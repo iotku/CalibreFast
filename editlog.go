@@ -238,10 +238,17 @@ func snapBook(uuid string) *bookSnap {
 
 // bookTitle is the book's title in metadata.db, "" if it isn't there.
 func bookTitle(uuid string) string {
-	var t string
-	if calibreDB == nil {
-		return ""
+	// From the catalog: metadata.db has no index on books.uuid, so asking
+	// it reads the whole table (bookWhere), and /missing asks for up to
+	// removedPlaceholdersShown titles at every view.
+	c := currentCatalog()
+	if b, ok := c.lookup(uuid); ok {
+		return b.Title
 	}
+	if c.known(uuid) || calibreDB == nil {
+		return "" // removed from the library
+	}
+	var t string
 	_ = calibreDB.QueryRow(`SELECT title FROM books WHERE uuid = ?`, uuid).Scan(&t)
 	return t
 }

@@ -940,9 +940,18 @@ func newPlaceholderPageHandler(w http.ResponseWriter, r *http.Request) {
 
 // GET /missing: every placeholder, and the gaps in the library's series.
 func missingPageHandler(w http.ResponseWriter, r *http.Request) {
+	// Its parts' times in the Server-Timing header (-server-timing).
 	phs := allPlaceholders()
-	d := MissingPageData{Title: "Missing books — " + SiteTitle, Count: len(phs), Writable: true, Gaps: seriesGaps(), Hardcover: missingHardcover(),
-		Removed: removedPlaceholders(removedPlaceholdersShown)}
+	d := MissingPageData{Title: "Missing books — " + SiteTitle, Count: len(phs), Writable: true}
+	done := timeStage(r, "gaps")
+	d.Gaps = seriesGaps()
+	done()
+	done = timeStage(r, "hardcover")
+	d.Hardcover = missingHardcover()
+	done()
+	done = timeStage(r, "removed")
+	d.Removed = removedPlaceholders(removedPlaceholdersShown)
+	done()
 	by := map[string]*missingSeries{}
 	for _, p := range phs {
 		k := strings.ToLower(p.Meta.Series)
