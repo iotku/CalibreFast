@@ -15,6 +15,8 @@ package main
 import (
 	"database/sql"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -34,10 +36,13 @@ type mergePlaceholderView struct {
 	Series  string // "Dune #2", "" for none
 	Href    string
 	Cover   string // its picture's URL, "" for none
+	// CoverUsable: its picture can be the merged book's cover (a JPEG;
+	// a drawn SVG can't be a Calibre cover.jpg).
+	CoverUsable bool
 }
 
 func newMergePlaceholderView(p *placeholder) *mergePlaceholderView {
-	v := &mergePlaceholderView{UUID: p.UUID, Title: p.Meta.Title, Authors: p.authors(), Href: p.href(), Cover: p.coverURL()}
+	v := &mergePlaceholderView{UUID: p.UUID, Title: p.Meta.Title, Authors: p.authors(), Href: p.href(), Cover: p.coverURL(), CoverUsable: placeholderCoverFile(p) != ""}
 	if s := strings.TrimSpace(p.Meta.Series); s != "" {
 		v.Series = s + " #" + strings.TrimSpace(p.Meta.SeriesIndex)
 		if strings.TrimSpace(p.Meta.SeriesIndex) == "" {
@@ -45,6 +50,20 @@ func newMergePlaceholderView(p *placeholder) *mergePlaceholderView {
 		}
 	}
 	return v
+}
+
+// placeholderCoverFile: the path of p's picture when it can be a book's
+// cover.jpg (a JPEG that is there), "" otherwise.
+func placeholderCoverFile(p *placeholder) string {
+	name := p.Cover
+	if name == "" || !aggregateImageRe.MatchString(name) || !strings.HasSuffix(name, ".jpg") {
+		return ""
+	}
+	path := filepath.Join(dataDir, placeholderCoversDir, name)
+	if st, err := os.Stat(path); err != nil || !st.Mode().IsRegular() {
+		return ""
+	}
+	return path
 }
 
 // mergePlaceholder finds the placeholder a merge names ("": none).

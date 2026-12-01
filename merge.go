@@ -511,10 +511,13 @@ type mergeRequest struct {
 	Keep    string            `json:"keep"`
 	UUIDs   []string          `json:"uuids"`   // every book, the kept one too
 	Formats map[string]string `json:"formats"` // format -> uuid of the book whose file to keep
-	Cover   string            `json:"cover"`   // uuid of the book whose cover to keep ("": the kept book's)
+	Cover   string            `json:"cover"`   // uuid of the book (or the placeholder) whose cover to keep ("": the kept book's)
 	// Placeholder: a book not in the library yet that the kept book
 	// replaces (merge_placeholder.go); then UUIDs may be the kept book alone.
 	Placeholder string `json:"placeholder,omitempty"`
+	// coverFile: the placeholder's picture, when Cover names it
+	// (mergeBooksAs); set by the server only.
+	coverFile string
 }
 
 type mergeResult struct {
@@ -558,6 +561,11 @@ func mergeBooksAs(req *mergeRequest, u *User) (*mergeResult, error) {
 	}
 	if p == nil {
 		return mergeInto(books, req, u.Username)
+	}
+	if req.Cover == p.UUID {
+		if req.coverFile = placeholderCoverFile(p); req.coverFile == "" {
+			return nil, errors.New("the placeholder's picture can't be the book's cover")
+		}
 	}
 	// The book is about to be edited into what the placeholder is: that
 	// edit isn't matched against placeholders (placeholder_resolve.go), as
@@ -664,7 +672,15 @@ func mergeInto(books []*mergeBook, req *mergeRequest, by string) (*mergeResult, 
 			replacing = true
 		}
 	}
-	if req.Cover != "" && req.Cover != keep.UUID {
+	if req.coverFile != "" {
+		coverTemp = filepath.Join(keep.Dir, mergeTempName("jpg"))
+		if err := copyFile(req.coverFile, coverTemp); err != nil {
+			os.Remove(coverTemp)
+			coverTemp = ""
+			cleanup()
+			return nil, fmt.Errorf("couldn't copy the placeholder's picture: %w", err)
+		}
+	} else if req.Cover != "" && req.Cover != keep.UUID {
 		for _, b := range others {
 			if b.UUID == req.Cover && b.HasCover {
 				coverTemp = filepath.Join(keep.Dir, mergeTempName("jpg"))

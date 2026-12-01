@@ -137,9 +137,16 @@
                     <!-- A book not in the library yet that the kept book replaces (merge_placeholder.go) -->
                     <li class="merge-book merge-placeholder">
                         <span class="merge-letter" aria-label="Placeholder">P</span>
-                        <span class="merge-cover-pick" title="A placeholder's picture isn't used: pick a book's cover">
+                        {{ if .CoverUsable }}
+                        <label class="merge-cover-pick" title="Use the placeholder's picture as the cover">
+                            <input type="radio" name="merge-cover" value="{{ .UUID }}" />
+                            <img src="{{ .Cover }}" alt="Picture of {{ .Title }}" loading="lazy" />
+                        </label>
+                        {{ else }}
+                        <span class="merge-cover-pick" title="{{ if .Cover }}This picture can't be a book's cover: pick a book's{{ else }}The placeholder has no picture{{ end }}">
                             {{ if .Cover }}<img src="{{ .Cover }}" alt="Picture of {{ .Title }}" loading="lazy" />{{ else }}<span class="merge-nocover">No cover</span>{{ end }}
                         </span>
+                        {{ end }}
                         <div class="merge-book-info">
                             <a href="{{ .Href }}" target="_blank" class="merge-book-title">{{ .Title }}</a>
                             <span class="merge-book-authors">{{ .Authors }}</span>
