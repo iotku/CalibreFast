@@ -59,7 +59,8 @@ func placeholderCoverFile(p *placeholder) string {
 	if name == "" || !aggregateImageRe.MatchString(name) || !strings.HasSuffix(name, ".jpg") {
 		return ""
 	}
-	path := filepath.Join(dataDir, placeholderCoversDir, name)
+	// The pattern already rules out separators; Base says so to scanners.
+	path := filepath.Join(dataDir, placeholderCoversDir, filepath.Base(name))
 	if st, err := os.Stat(path); err != nil || !st.Mode().IsRegular() {
 		return ""
 	}
