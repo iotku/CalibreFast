@@ -771,7 +771,6 @@ function applyFilters(): void {
         });
     }
     shownSet = new Set(shown.map((r) => r.b.uuid));
-    shownIndex = new Map(shown.map((r, i) => [r.b.uuid, i]));
     updatePinned();
 }
 
@@ -781,8 +780,15 @@ function applyFilters(): void {
  */
 let pinned: Row[] = [];
 let shownSet = new Set<string>();
-/** Each shown book's row number in shown. */
-let shownIndex = new Map<string, number>();
+/**
+ * Each book's place among the rows the active cell moves over: the pinned
+ * ones, then the shown ones. A cell edit that takes its book out of the
+ * filters pins it, and the cursor (Tab on to the next field) stays on it.
+ */
+let navIndex = new Map<string, number>();
+/** The row at place i of navIndex. */
+const navRow = (i: number): Row | undefined => (i < pinned.length ? pinned[i] : shown[i - pinned.length]);
+const navCount = (): number => pinned.length + shown.length;
 /** The rows above the shown ones: the heading and the pinned rows (none if nothing's pinned). */
 const pinOffset = (): number => (pinned.length ? pinned.length + 1 : 0);
 
@@ -791,6 +797,7 @@ function updatePinned(): boolean {
     const next = selected.size ? sortedRows().filter((r) => selected.has(r.b.uuid) && !shownSet.has(r.b.uuid)) : [];
     const same = next.length === pinned.length && next.every((r, i) => r === pinned[i]);
     pinned = next;
+    navIndex = new Map([...pinned, ...shown].map((r, i) => [r.b.uuid, i]));
     return !same;
 }
 
@@ -1096,7 +1103,7 @@ function rowElement(r: Row, i: number, pin = false): HTMLElement {
         }
         if (c.edit) cell.classList.add("lt-editable");
         if (selectedCell?.uuid === b.uuid && selectedCell.col === c.key) cell.classList.add("lt-cell-selected");
-        if (!pin && active?.uuid === b.uuid && active.col === c.key) cell.classList.add("lt-cell-active");
+        if (active?.uuid === b.uuid && active.col === c.key) cell.classList.add("lt-cell-active");
         row.append(cell);
     }
     const actions = el("span", { className: "lt-cell lt-actions" });
@@ -1284,7 +1291,7 @@ body.addEventListener("click", (e) => {
     // A click makes the cell the active one (the edit bar shows it); a
     // double-click, F2 or typing edits it (dblclick, below).
     const key = target.closest<HTMLElement>("[data-col]")?.dataset["col"] as ColKey | undefined;
-    if (!key || row.classList.contains("lt-row-pinned")) return;
+    if (!key) return;
     if (!target.closest(".lt-expanded")) closeExpanded();
     setActive(uuid, key, false);
     focusGrid();
@@ -1319,10 +1326,10 @@ let barEditing: { uuid: string; col: ColKey; before: string } | null = null;
 scroller.tabIndex = 0;
 const focusGrid = (): void => scroller.focus({ preventScroll: true });
 
-/** The active cell's element, if its row is drawn (not a pinned copy). */
+/** The active cell's element, if its row is drawn. */
 function activeCell(): HTMLElement | null {
     if (!active) return null;
-    const row = [...body.querySelectorAll<HTMLElement>(".lt-row:not(.lt-row-pinned)")].find((x) => x.dataset["uuid"] === active!.uuid);
+    const row = [...body.querySelectorAll<HTMLElement>(".lt-row[data-uuid]")].find((x) => x.dataset["uuid"] === active!.uuid);
     return row?.querySelector<HTMLElement>(`.lt-cell[data-col="${active.col}"]`) ?? null;
 }
 
@@ -1339,9 +1346,10 @@ function setActive(uuid: string, col: ColKey, scroll = true): void {
 
 /** Scroll the active cell's row into sight, under the sticky head, and draw it. */
 function scrollToActive(): void {
-    const i = active ? shownIndex.get(active.uuid) : undefined;
+    const i = active ? navIndex.get(active.uuid) : undefined;
     if (i === undefined) return;
-    const y = body.offsetTop + (i + pinOffset()) * ROW_H;
+    // Past the pinned heading, if there is one.
+    const y = body.offsetTop + (i + (pinned.length ? 1 : 0)) * ROW_H;
     const headH = head.offsetHeight;
     if (y < scroller.scrollTop + headH) scroller.scrollTop = y - headH;
     else if (y + ROW_H > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = y + ROW_H - scroller.clientHeight;
@@ -1355,28 +1363,29 @@ function scrollToActive(): void {
  */
 function moveActive(dr: number, dc: number, wrap = false): void {
     const cols = shownColumns();
-    if (!shown.length || !cols.length) return;
-    const at = active ? shownIndex.get(active.uuid) : undefined;
+    const count = navCount();
+    if (!count || !cols.length) return;
+    const at = active ? navIndex.get(active.uuid) : undefined;
     let j = active ? cols.findIndex((c) => c.key === active!.col) : -1;
     if (at === undefined || j < 0) {
-        setActive(shown[0]!.b.uuid, cols[Math.max(j, 0)]!.key);
+        setActive(navRow(0)!.b.uuid, cols[Math.max(j, 0)]!.key);
         return;
     }
     let i = at + dr;
     j += dc;
-    if (wrap && j >= cols.length && i < shown.length - 1) [i, j] = [i + 1, 0];
+    if (wrap && j >= cols.length && i < count - 1) [i, j] = [i + 1, 0];
     if (wrap && j < 0 && i > 0) [i, j] = [i - 1, cols.length - 1];
-    i = Math.min(Math.max(i, 0), shown.length - 1);
+    i = Math.min(Math.max(i, 0), count - 1);
     j = Math.min(Math.max(j, 0), cols.length - 1);
-    setActive(shown[i]!.b.uuid, cols[j]!.key);
+    setActive(navRow(i)!.b.uuid, cols[j]!.key);
 }
 
-/** The active cell's book and column, if it's still shown. */
+/** The active cell's book and column, if it's still shown (or pinned). */
 function activeTarget(): { b: TableBook; col: Column } | null {
-    const i = active ? shownIndex.get(active.uuid) : undefined;
+    const i = active ? navIndex.get(active.uuid) : undefined;
     const col = COLUMNS.find((c) => c.key === active?.col);
     if (i === undefined || !col || !isShown(col)) return null;
-    return { b: shown[i]!.b, col };
+    return { b: navRow(i)!.b, col };
 }
 
 /** Whether this book's cell can be edited now (a number needs a series). */
@@ -1465,14 +1474,14 @@ scroller.addEventListener("keydown", (e) => {
     const ctrl = e.ctrlKey || e.metaKey;
     const cols = shownColumns().length;
     const moves: Record<string, () => void> = {
-        ArrowUp: () => moveActive(ctrl ? -shown.length : -1, 0),
-        ArrowDown: () => moveActive(ctrl ? shown.length : 1, 0),
+        ArrowUp: () => moveActive(ctrl ? -navCount() : -1, 0),
+        ArrowDown: () => moveActive(ctrl ? navCount() : 1, 0),
         ArrowLeft: () => moveActive(0, ctrl ? -cols : -1),
         ArrowRight: () => moveActive(0, ctrl ? cols : 1),
         PageUp: () => moveActive(-page, 0),
         PageDown: () => moveActive(page, 0),
-        Home: () => moveActive(ctrl ? -shown.length : 0, -cols),
-        End: () => moveActive(ctrl ? shown.length : 0, cols),
+        Home: () => moveActive(ctrl ? -navCount() : 0, -cols),
+        End: () => moveActive(ctrl ? navCount() : 0, cols),
         Enter: () => moveActive(e.shiftKey ? -1 : 1, 0),
         Tab: () => moveActive(0, e.shiftKey ? -1 : 1, true),
     };
