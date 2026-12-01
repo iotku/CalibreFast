@@ -60,8 +60,9 @@ type Host interface {
 	SeriesAuthors(si SeriesInfo) []string
 	// Placeholders are the library's placeholders.
 	Placeholders() []Placeholder
-	// StatusChanged: a link, or what's dismissed, changed.
-	StatusChanged()
+	// StatusChanged: the named series' link, or what's dismissed or
+	// refused in it, changed.
+	StatusChanged(name string)
 	// ReviewURL is a series' review page.
 	ReviewURL(series string) string
 }

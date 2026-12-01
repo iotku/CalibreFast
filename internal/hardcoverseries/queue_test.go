@@ -46,7 +46,7 @@ func (*fakeHost) SeriesISBNs(SeriesInfo) ([]string, error) { return nil, nil }
 func (*fakeHost) SeriesTitles(SeriesInfo) []string         { return nil }
 func (*fakeHost) SeriesAuthors(SeriesInfo) []string        { return nil }
 func (*fakeHost) Placeholders() []Placeholder              { return nil }
-func (h *fakeHost) StatusChanged()                         { h.changed++ }
+func (h *fakeHost) StatusChanged(string)                   { h.changed++ }
 func (*fakeHost) ReviewURL(series string) string           { return "/review/" + series }
 
 type clock struct{ t time.Time }

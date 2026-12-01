@@ -399,10 +399,12 @@ func hcStatuses() map[string]seriesStatus {
 	if hcLinks == nil {
 		return nil
 	}
-	revs := hcLinks.LinkedReviews()
-	m := make(map[string]seriesStatus, len(revs))
-	for k, rev := range revs {
-		m[k] = hcReviewStatus(rev)
+	rows := hcLinkedReviews() // kept, worked out again only as needed (hardcover_reviews.go)
+	m := make(map[string]seriesStatus, len(rows))
+	for _, r := range rows {
+		if r.InLibrary && !r.Failed && r.Link.Snapshot != nil {
+			m[strings.ToLower(r.Info.Name)] = hcReviewStatus(r.Without)
+		}
 	}
 	return m
 }
@@ -436,5 +438,8 @@ func (hcSeriesHost) SeriesAuthors(s hardcoverseries.SeriesInfo) []string { retur
 func (hcSeriesHost) Placeholders() []hardcoverseries.Placeholder {
 	return hcPlaceholderViews(allPlaceholders())
 }
-func (hcSeriesHost) StatusChanged()                 { seriesStatusChanged() }
+func (hcSeriesHost) StatusChanged(name string) {
+	hcReviewsLinkChanged(name)
+	seriesStatusChanged()
+}
 func (hcSeriesHost) ReviewURL(series string) string { return hcReviewURL(series) }
