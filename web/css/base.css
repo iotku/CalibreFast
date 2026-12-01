@@ -9,6 +9,13 @@ body {
     color: var(--text-primary);
 }
 
+/* Placeholders: the theme's muted text, not the browser's own gray, which
+   is too faint on the light theme's fields. */
+::placeholder {
+    color: var(--text-muted);
+    opacity: 1;
+}
+
 /* Opening the book modal hides the page scrollbar (body.no-scroll). If the
    page had one, modal.ts sets .keep-gutter so its space stays reserved and
    the content doesn't shift; pages that don't scroll get no empty strip. */

@@ -31,6 +31,7 @@ import { cachedMarks, fetchMarks, statusOf, type Marks } from "./reading.js";
 import { syncBooks } from "./book-sync.js";
 import { makeRoom, requestPersist, savedList, storageLimit } from "./retention.js";
 import { onSyncChange, readSync } from "./sync-state.js";
+import { setThemePref, THEME_KEY, THEME_PREFS, themePref, type ThemePref } from "./theme-pref.js";
 import { installedApp, pushState, turnOffPush, turnOnPush, type PushState } from "./push.js";
 
 const MB = 1 << 20;
@@ -66,6 +67,29 @@ for (const r of document.querySelectorAll<HTMLInputElement>('input[name="format"
                 formatStatus.textContent = `Couldn't save: ${errorMessage(err)}`;
                 showFormat();
             });
+    });
+}
+
+/* ------------------------------------------------------------------ */
+/* Appearance (this device's)                                         */
+/* ------------------------------------------------------------------ */
+
+{
+    const radios = document.querySelectorAll<HTMLInputElement>('input[name="theme"]');
+    const current = themePref();
+    for (const r of radios) {
+        r.checked = r.value === current;
+        r.addEventListener("change", () => {
+            const pref = r.value as ThemePref;
+            if (THEME_PREFS.includes(pref)) setThemePref(pref);
+        });
+    }
+    // Another tab changed it: show that here too (the page itself follows
+    // through the script in <head>).
+    addEventListener("storage", (e) => {
+        if (e.key !== THEME_KEY && e.key !== null) return;
+        const now = themePref();
+        for (const r of radios) r.checked = r.value === now;
     });
 }
 

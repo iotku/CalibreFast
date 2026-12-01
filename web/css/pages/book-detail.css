@@ -115,7 +115,7 @@ body.book-standalone {
 }
 
 .cover-placeholder-author {
-    color: color-mix(in srgb, var(--tint) 80%, transparent);
+    color: color-mix(in srgb, var(--text-on-color) 80%, transparent);
     font-size: var(--font-size-small);
 }
 

@@ -106,6 +106,15 @@ const (
 	backgroundColor = "#111111"
 )
 
+// themeScript sets <html data-theme> before the first paint, so a light
+// page doesn't flash dark: this device's choice ("cf-theme" in
+// localStorage, set on /preferences), or the system's. It follows the
+// system and other tabs as they change, and sets the browser bar's colour
+// once the styles are in. web/theme-pref.ts does the same for the
+// Preferences page's choice; keep the two in step.
+const themeScript = `
+    <script>(function(){var d=document.documentElement,q=matchMedia("(prefers-color-scheme: light)"),a=function(){var p=null;try{p=localStorage.getItem("cf-theme")}catch(x){}d.setAttribute("data-theme",p==="light"||p==="dark"?p:q.matches?"light":"dark");var m=document.querySelector('meta[name="theme-color"]'),b=getComputedStyle(d).getPropertyValue("--bg-primary").trim();if(m&&b)m.setAttribute("content",b)};a();q.addEventListener("change",a);addEventListener("storage",function(e){if(e.key==="cf-theme"||e.key===null)a()});document.addEventListener("DOMContentLoaded",a)})()</script>`
+
 // appHead is the template function appHead: what every signed-in page's
 // <head> has for the installed app. The manifest needs a session on a
 // private library (it names the library), so it's fetched with the cookie.
@@ -116,6 +125,9 @@ func appHead(page ...string) template.HTML {
     <meta name="theme-color" content="` + themeColor + `">`
 	if len(page) > 0 && page[0] == "reader" {
 		theme = ""
+	}
+	if theme != "" {
+		theme += themeScript
 	}
 	return template.HTML(`<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">` + theme + `
     <link rel="icon" type="image/png" sizes="32x32" href="/static/icons/icon-32-v1.png">
