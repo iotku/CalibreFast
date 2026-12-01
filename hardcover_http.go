@@ -373,17 +373,14 @@ func missingHardcover() *MissingHardcover {
 		return nil
 	}
 	m := &MissingHardcover{Enabled: true, Usage: hcUsageNow(), Jobs: hcOpenJobs("")}
-	links, err := hcLinks.AllLinks()
-	if err != nil {
-		log.Println("hardcover:", err)
-	}
-	for _, l := range links {
+	// Kept, and worked out again only for series that changed
+	// (hardcover_reviews.go).
+	for _, r := range hcLinkedReviews() {
+		l := r.Link
 		row := hcMissingRow{Name: l.Name, Review: hcReviewURL(l.Name), HCName: l.HCName, Checked: hcAgo(l.CheckedAt), Stale: l.Stale(hcNow())}
-		if s, ok := hcSeries(l.Name); ok {
-			if rev, err := hcLinks.ReviewFor(s, l); err == nil {
-				row.Pending = rev.Pending()
-				row.Status = hcReviewStatus(rev)
-			}
+		if r.InLibrary && !r.Failed {
+			row.Pending = r.With.Pending()
+			row.Status = hcReviewStatus(r.With)
 		}
 		if row.Status.Complete && row.Pending == 0 {
 			m.Complete = append(m.Complete, row)

@@ -196,14 +196,14 @@ func (s *Service) SaveLink(name string, d *hardcover.SeriesDetail, byUserID int6
 	if err != nil {
 		return err
 	}
-	defer s.host.StatusChanged()
+	defer s.host.StatusChanged(name)
 	return tx.Commit()
 }
 
 // Unlink forgets the series' link. Its dismissals stay, for when it's
 // linked again.
 func (s *Service) Unlink(name string) error {
-	defer s.host.StatusChanged()
+	defer s.host.StatusChanged(name)
 	if _, err := s.db.Exec(`DELETE FROM hardcover_series_parts WHERE name = ?`, name); err != nil {
 		return err
 	}
@@ -215,7 +215,7 @@ func (s *Service) Unlink(name string) error {
 // an editor restores them); Restore brings them back, all when ids is
 // empty.
 func (s *Service) Dismiss(name string, ids []int64) (int, error) {
-	defer s.host.StatusChanged()
+	defer s.host.StatusChanged(name)
 	n := 0
 	for _, id := range ids {
 		res, err := s.db.Exec(`INSERT OR IGNORE INTO hardcover_dismissed (name, hc_book_id) VALUES (?, ?)`, name, id)
@@ -230,7 +230,7 @@ func (s *Service) Dismiss(name string, ids []int64) (int, error) {
 }
 
 func (s *Service) Restore(name string, ids []int64) error {
-	defer s.host.StatusChanged()
+	defer s.host.StatusChanged(name)
 	if len(ids) == 0 {
 		if _, err := s.db.Exec(`DELETE FROM hardcover_not_match WHERE name = ?`, name); err != nil {
 			return err
@@ -249,7 +249,7 @@ func (s *Service) Restore(name string, ids []int64) error {
 // RestoreMatch undoes a "Not a match": the library book may be matched
 // to the Hardcover book (ids: it and the books merged with it) again.
 func (s *Service) RestoreMatch(name, uuid string, ids []int64) error {
-	defer s.host.StatusChanged()
+	defer s.host.StatusChanged(name)
 	for _, id := range ids {
 		if _, err := s.db.Exec(`DELETE FROM hardcover_not_match WHERE name = ? AND hc_book_id = ? AND uuid = ?`, name, id, uuid); err != nil {
 			return err
@@ -348,12 +348,27 @@ func (s *Service) ReviewFor(si SeriesInfo, l *Link) (Review, error) {
 	return Match(l.Snapshot, lib, s.host.Placeholders(), s.dismissed(si.Name)), nil
 }
 
+// Reviews matches the link's list against the library now, twice from
+// one library: with phs (as /missing shows it) and without (as
+// LinkedReviews works out statuses).
+func (s *Service) Reviews(si SeriesInfo, l *Link, phs []Placeholder) (with, without Review, err error) {
+	if s == nil || l == nil || l.Snapshot == nil {
+		return Review{}, Review{}, nil
+	}
+	lib, err := s.library(si, l.Snapshot)
+	if err != nil {
+		return Review{}, Review{}, err
+	}
+	dismissed := s.dismissed(si.Name)
+	return Match(l.Snapshot, lib, phs, dismissed), Match(l.Snapshot, lib, nil, dismissed), nil
+}
+
 // NotMatch records an editor's "Not a match": library book uuid isn't
 // Hardcover book hcBookID, in the series name.
 func (s *Service) NotMatch(name string, hcBookID int64, uuid string) error {
 	if _, err := s.db.Exec(`INSERT OR IGNORE INTO hardcover_not_match (name, hc_book_id, uuid) VALUES (?, ?, ?)`, name, hcBookID, uuid); err != nil {
 		return err
 	}
-	s.host.StatusChanged()
+	s.host.StatusChanged(name)
 	return nil
 }
