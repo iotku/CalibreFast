@@ -718,7 +718,7 @@ function applyFilters(): void {
         // Look-alikes and tags no other book has are among every book.
         shown = [];
         shownSet = new Set();
-        updatePinned();
+        updatePinned(true);
         return;
     }
     let groups: Set<string> | null = null;
@@ -771,7 +771,7 @@ function applyFilters(): void {
         });
     }
     shownSet = new Set(shown.map((r) => r.b.uuid));
-    updatePinned();
+    updatePinned(true);
 }
 
 /**
@@ -786,18 +786,25 @@ let shownSet = new Set<string>();
  * filters pins it, and the cursor (Tab on to the next field) stays on it.
  */
 let navIndex = new Map<string, number>();
+/** The active cell, as in a spreadsheet (see "The active cell" below). */
+let active: { uuid: string; col: ColKey } | null = null;
 /** The row at place i of navIndex. */
 const navRow = (i: number): Row | undefined => (i < pinned.length ? pinned[i] : shown[i - pinned.length]);
 const navCount = (): number => pinned.length + shown.length;
 /** The rows above the shown ones: the heading and the pinned rows (none if nothing's pinned). */
 const pinOffset = (): number => (pinned.length ? pinned.length + 1 : 0);
 
-/** Work out the pinned rows again; true if they changed. */
-function updatePinned(): boolean {
+/**
+ * Work out the pinned rows again; true if they changed. reindex: shown
+ * changed too. An active cell whose book is in neither (unticked, filtered
+ * out) stops being active, so the edit bar can't change a book out of sight.
+ */
+function updatePinned(reindex = false): boolean {
     const next = selected.size ? sortedRows().filter((r) => selected.has(r.b.uuid) && !shownSet.has(r.b.uuid)) : [];
     const same = next.length === pinned.length && next.every((r, i) => r === pinned[i]);
     pinned = next;
-    navIndex = new Map([...pinned, ...shown].map((r, i) => [r.b.uuid, i]));
+    if (reindex || !same) navIndex = new Map([...pinned, ...shown].map((r, i) => [r.b.uuid, i]));
+    if (active && !navIndex.has(active.uuid)) active = null;
     return !same;
 }
 
@@ -901,9 +908,15 @@ function refresh(): void {
     updateBar();
 }
 
+/**
+ * Where the rows start in the scroller's content, under its sticky head.
+ * Not body.offsetTop: that counts from the page (the scroller isn't positioned).
+ */
+const bodyTop = (): number => body.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+
 let drawn = { from: -1, to: -1 };
 function draw(force = false): void {
-    const top = Math.max(0, scroller.scrollTop - body.offsetTop);
+    const top = Math.max(0, scroller.scrollTop - bodyTop());
     const from = Math.max(0, Math.floor(top / ROW_H) - OVERSCAN);
     const pins = pinOffset();
     const last = pins + shown.length;
@@ -1168,6 +1181,7 @@ function selectionChanged(): void {
         sizeBody();
         draw(true);
     }
+    updateBar(); // the active book may have gone, or changed
     const k = selected.size;
     bar.hidden = k === 0;
     selectedEl.textContent = `${plural(k, "book")} selected`;
@@ -1317,7 +1331,6 @@ body.addEventListener("dblclick", (e) => {
 // F2, a double-click or typing edits it; the edit bar shows (and edits) it
 // ---------------------------------------------------------------------------
 
-let active: { uuid: string; col: ColKey } | null = null;
 const editBar = byId("lt-editbar-input", HTMLInputElement);
 const editBarLabel = byId("lt-editbar-label");
 /** The edit bar has the focus, with what it showed when it got it. */
@@ -1349,7 +1362,7 @@ function scrollToActive(): void {
     const i = active ? navIndex.get(active.uuid) : undefined;
     if (i === undefined) return;
     // Past the pinned heading, if there is one.
-    const y = body.offsetTop + (i + (pinned.length ? 1 : 0)) * ROW_H;
+    const y = bodyTop() + (i + (pinned.length ? 1 : 0)) * ROW_H;
     const headH = head.offsetHeight;
     if (y < scroller.scrollTop + headH) scroller.scrollTop = y - headH;
     else if (y + ROW_H > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = y + ROW_H - scroller.clientHeight;
@@ -1864,6 +1877,7 @@ function swapRows(books: TableBook[]): void {
     };
     rows = rows.map(swap);
     shown = shown.map(swap);
+    pinned = pinned.map(swap);
     changedHere++;
 }
 
@@ -2527,6 +2541,9 @@ async function saveCell(b: TableBook, col: Column, before: string, typed: string
         say(`Couldn't save: ${errorMessage(err)}`, "error");
     }
     refresh();
+    // The edit may have pinned the book (or let it go back among the shown
+    // ones), and Tab or Enter moved on along its row: keep that cell in sight.
+    scrollToActive();
 }
 
 // The dialog.
