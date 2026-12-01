@@ -44,7 +44,7 @@ This keeps coming back. Calibre stores a comma in an author's name as `|`: "Asht
 
 - Pages use `html/template`, which escapes by context. **Don't** convert data to `template.HTML`, `template.HTMLAttr`, `template.URL`, `template.JS` or `template.CSS` unless it has just been through a sanitizer (as with `descriptionPolicy`). Don't build HTML with `fmt.Sprintf` or `+` and write it out raw.
 - SQL: always `?` placeholders, never string concatenation of values. Identifiers (column names, sort orders) come from fixed allow-lists only.
-- File paths: a library path built from metadata must stay inside the library. Use the existing helpers and reject `..`, absolute paths and NUL bytes. Never serve a book's inner files (from inside an EPUB) from our origin as a page.
+- File paths: a library path built from metadata must stay inside the library. Use the existing helpers and reject `..`, absolute paths and NUL bytes. When a single file name from data is joined onto a directory, join `filepath.Base(name)` (after rejecting `""`, `.` and `..`) rather than relying on a regex to rule out separators: it reads plainly, and CodeQL's `go/path-injection` recognizes it where it doesn't recognize a regex. Never serve a book's inner files (from inside an EPUB) from our origin as a page.
 - Every state-changing handler rejects GET (CSRF protection relies on it) and checks permissions server-side (`requireUser`, `requireEditor`, `requireWrites`, `requireAdminUser`). Routes and their guards are all in `routes.go`; add new ones there. Hiding a button is not access control.
 - Responses that echo data as JSON use `encoding/json`, never hand-built JSON strings.
 - Don't log secrets: passwords, session tokens, sync keys, one-time links or OAuth codes.
