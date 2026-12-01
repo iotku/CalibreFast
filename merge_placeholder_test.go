@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -251,5 +253,64 @@ func TestResolveMergedPlaceholderGone(t *testing.T) {
 	}
 	if by != "" {
 		t.Errorf("a removed placeholder was replaced again, by %q", by)
+	}
+}
+
+// The placeholder's picture can be the merged book's cover; an SVG can't.
+func TestMergePlaceholderCover(t *testing.T) {
+	db := setupRecycleLibrary(t)
+	origData := dataDir
+	dataDir = t.TempDir()
+	t.Cleanup(func() { dataDir = origData })
+	a := addOPFTestBook(t, db, "Dune Messiah", []string{"Frank Herbert"}, nil, nil)
+	dir := filepath.Join(dataDir, placeholderCoversDir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pic := strings.Repeat("c", 32) + ".jpg"
+	if err := os.WriteFile(filepath.Join(dir, pic), []byte("placeholder jpeg"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	svg := strings.Repeat("d", 32) + ".svg"
+	if err := os.WriteFile(filepath.Join(dir, svg), []byte("<svg/>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	admin, _ := createUser("boss", "a long enough password", true)
+
+	// An SVG picture isn't offered, and isn't taken.
+	ps := mergeTestPlaceholder(t, messiahMeta())
+	ps.Cover = svg
+	if err := savePlaceholder(ps, nil); err != nil {
+		t.Fatal(err)
+	}
+	if v := newMergePlaceholderView(ps); v.CoverUsable {
+		t.Error("an SVG offered as the cover")
+	}
+	if _, err := mergeBooksAs(&mergeRequest{Keep: a.uuid, UUIDs: []string{a.uuid}, Placeholder: ps.UUID, Cover: ps.UUID}, admin); err == nil {
+		t.Error("an SVG became the cover")
+	}
+
+	p := mergeTestPlaceholder(t, messiahMeta())
+	p.Cover = pic
+	if err := savePlaceholder(p, nil); err != nil {
+		t.Fatal(err)
+	}
+	if v := newMergePlaceholderView(p); !v.CoverUsable {
+		t.Error("the placeholder's JPEG not offered as the cover")
+	}
+	if _, err := mergeBooksAs(&mergeRequest{Keep: a.uuid, UUIDs: []string{a.uuid}, Placeholder: p.UUID, Cover: p.UUID}, admin); err != nil {
+		t.Fatal(err)
+	}
+	books, err := loadMergeBooksMin([]string{a.uuid}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(books[0].Dir, "cover.jpg"))
+	if err != nil || string(got) != "placeholder jpeg" {
+		t.Errorf("cover %q, %v", got, err)
+	}
+	var has int
+	if err := db.QueryRow(`SELECT has_cover FROM books WHERE id = ?`, a.id).Scan(&has); err != nil || has != 1 {
+		t.Errorf("has_cover %d, %v", has, err)
 	}
 }
