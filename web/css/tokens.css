@@ -8,9 +8,8 @@
      named for what they're for. Every other stylesheet uses only these, so a
      theme is just another set of values for them.
 
-   The theme is the dark one below. A light theme is a [data-theme="light"]
-   block that gives the semantic tokens other values (see the stub at the
-   end); nothing else has to change. TestNoRawColorsOutsideTokens keeps
+   The dark theme is the default. The light one, at the end, gives the
+   semantic tokens other values; nothing else has to change. TestNoRawColorsOutsideTokens keeps
    colors out of the other files.
 
    Imported by every entry stylesheet (style.css, auth.css, book-edit.css,
@@ -214,17 +213,72 @@
     --shadow-large: 0 2px 6px rgba(0, 0, 0, 0.35);
 }
 
-/* A light theme gives the semantic tokens above other values, e.g.:
-
+/* ---- Semantic tokens: the light theme ----
+   On when <html> has data-theme="light", which web/theme.ts sets before the
+   first paint: this device's choice in Preferences, or the system's when
+   that's "system" (the default). Tokens built with color-mix() above
+   (--tint-*, --accent-soft, …) follow these values, since they're declared
+   on the same element. */
 [data-theme="light"] {
     color-scheme: light;
-    --bg-primary: #fafafa;
-    --text-primary: #1b1b1b;
-    --tint: #000;
-    --border-subtle: rgba(0, 0, 0, 0.08);
-    …
-}
 
-and is turned on by setting data-theme on <html> (or, to follow the system,
-the same values in @media (prefers-color-scheme: light) for
-:root:not([data-theme="dark"])). */
+    --bg-primary: #f7f7f5;
+    --bg-secondary: #efefec;
+    --bg-surface: #e8e8e4;
+    --bg-elevated: var(--palette-white);
+    --bg-skeleton: #e0e0dc;
+    --bg-strong: #d4d4cf;
+    --bg-topbar: rgba(247, 247, 245, 0.88);
+    --bg-modal: rgba(250, 250, 248, 0.85);
+    --bg-modal-overlay: rgba(0, 0, 0, 0.35);
+    --bg-glass: rgba(255, 255, 255, 0.72);
+    --bg-glass-strong: rgba(255, 255, 255, 0.94);
+
+    --text-primary: var(--palette-gray-900);
+    --text-secondary: #333;
+    --text-muted: #5e5e5e;
+    --text-link: #444;
+    --text-strong: var(--palette-black);
+    --text-on-accent: var(--palette-white);
+
+    --tint: var(--palette-black);
+
+    --border-subtle: rgba(0, 0, 0, 0.08);
+    --border-light: rgba(0, 0, 0, 0.11);
+    --border-medium: rgba(0, 0, 0, 0.18);
+    --border-strong: rgba(0, 0, 0, 0.4);
+
+    /* A darker gold: the dark theme's reads too faintly on white. */
+    --accent: #765a1e;
+    --accent-hover: #634b19;
+    --accent-light: #5c4518;
+    --accent-dim: #cdb98c;
+
+    --danger: #c03838;
+    --danger-text: #a52c2c;
+    --danger-light: var(--palette-red-800);
+    --danger-muted: #b45a5a;
+
+    --success: #3f7a44;
+    --success-text: #2f6a35;
+    --success-light: #285c2d;
+
+    --warning: #a87412;
+
+    --status-wanted: #2f74c0;
+    --status-reading: var(--accent);
+    --status-finished: #2f9a55;
+    --status-paused: #7d58b0;
+    --status-dropped: var(--palette-gray-400);
+    --heat-0: #e3e3df;
+    --heat-1: #b9e2c4;
+    --heat-2: #7fc795;
+    --heat-3: #3f9d5a;
+    --heat-4: #24713c;
+
+    --chart-muted: #a5a5a5;
+
+    --shadow-small: 0 2px 8px rgba(0, 0, 0, 0.12);
+    --shadow-medium: 0 6px 18px rgba(0, 0, 0, 0.16);
+    --shadow-large: 0 2px 6px rgba(0, 0, 0, 0.14);
+}

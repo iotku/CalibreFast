@@ -94,7 +94,7 @@ h1 {
 
 .drop-formats {
     font-size: 0.65rem;
-    color: var(--accent-dim);
+    color: var(--text-muted);
     margin-top: 0.8rem;
 }
 
