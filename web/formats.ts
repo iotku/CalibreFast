@@ -49,7 +49,10 @@ export function readerFormat(url: string): BookFormat | null {
 }
 
 /** Every format a reader opens, in the order one is picked (as readerFormats in Go). */
-const READER_FORMATS: readonly BookFormat[] = ["epub", "pdf", ...CONVERTED_FORMATS, ...COMIC_FORMATS];
+export const READER_FORMATS: readonly BookFormat[] = ["epub", "pdf", ...CONVERTED_FORMATS, ...COMIC_FORMATS];
+
+/** The reader formats as a regular expression's alternatives ("epub|pdf|…"), for names of kept records. */
+export const FORMATS_PATTERN = READER_FORMATS.join("|");
 
 /**
  * A book's reader in preview mode (nothing saved, reader-preview.ts), as

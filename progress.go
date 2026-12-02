@@ -49,11 +49,29 @@ func validFormat(f string) bool {
 // koreaderFormat: a format whose places KOReader shares with the web readers.
 func koreaderFormat(f string) bool { return f == "epub" || f == "pdf" }
 
-// pagedFormat: a format whose place is a page number, for the web readers and
-// KOReader alike (a PDF, a CBZ: comic.go). KOReader's CBR support depends on
-// how it was built, and its pages may not be the repacked zip's, so a CBR's
-// place stays the web reader's own.
-func pagedFormat(f string) bool { return f == "pdf" || f == "cbz" }
+// pagedFormat: a format whose place is a page number for the web reader and
+// KOReader alike. Comics (comic.go) aren't: KOReader's page list for an
+// archive may not be the reader's, so a page number could be another page.
+func pagedFormat(f string) bool { return f == "pdf" }
+
+// noteReading is what moving through a book in a format means: reading, or
+// finished at the end (only ever forward: setStatus), and a sync to
+// Hardcover. Reading a comic is kept out of Hardcover: its pages aren't an
+// edition's, and its status changes stay here.
+func noteReading(userID int64, uuid, format string, percent float64) error {
+	status := "reading"
+	if percent >= finishedPercent {
+		status = "finished"
+	}
+	if isComicFormat(format) {
+		return setAutoStatus(userID, uuid, status, false)
+	}
+	if err := setStatus(userID, uuid, status, "auto"); err != nil {
+		return err
+	}
+	hcSync.Touch(userID, uuid, hardcoversync.ProgressDelay) // internal/hardcoversync/sync.go
+	return nil
+}
 
 func getProgress(userID int64, uuid, format string) (*progressRec, error) {
 	p := progressRec{Format: format}
@@ -126,12 +144,7 @@ func progressPutHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Moving through a book marks it as being read; reaching the end, finished.
-	status := "reading"
-	if in.Percent >= finishedPercent {
-		status = "finished"
-	}
-	_ = setStatus(u.ID, uuid, status, "auto")
-	hcSync.Touch(u.ID, uuid, hardcoversync.ProgressDelay) // internal/hardcoversync/sync.go
+	_ = noteReading(u.ID, uuid, in.Format, in.Percent)
 
 	stored, err := getProgress(u.ID, uuid, in.Format)
 	if err != nil {

@@ -5,8 +5,9 @@
  * remembers its own direction on this device; until it's chosen, a book
  * whose ComicInfo.xml says so, or tagged as manga, opens right to left.
  *
- * Its place is its page number, saved as the PDF reader saves one. There are
- * no highlights (pictures have no text), and no copy is kept offline.
+ * Its place is its page number, saved as the PDF reader saves one, but not
+ * shared with KOReader or sent to Hardcover (noteReading, progress.go). There
+ * are no highlights (pictures have no text), and no copy is kept offline.
  */
 
 import { createActivityTracker } from "./activity.js";

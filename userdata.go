@@ -469,6 +469,15 @@ func setStatus(userID int64, uuid, status, source string) error {
 		_, err := setManualStatus(userID, uuid, status, nowMilli())
 		return err
 	}
+	return setAutoStatus(userID, uuid, status, true)
+}
+
+// setAutoStatus is setStatus's automatic change; hardcover: whether it goes
+// to Hardcover too (not for reading a comic: noteReading, progress.go).
+func setAutoStatus(userID int64, uuid, status string, hardcover bool) error {
+	if !validStatus(status) {
+		return errBadStatus
+	}
 	cur, _ := readStatus(userID, uuid)
 	if autoRank[status] <= autoRank[cur] {
 		// Not an advance. Still bump "reading" so recently read books sort first.
@@ -490,7 +499,9 @@ func setStatus(userID int64, uuid, status, source string) error {
 	if _, err = claimMarkChange(appDB, userID, uuid, "status", nowMilli()); err != nil {
 		return err
 	}
-	hcSync.Status(userID, uuid, status) // internal/hardcoversync/sync.go
+	if hardcover {
+		hcSync.Status(userID, uuid, status) // internal/hardcoversync/sync.go
+	}
 	return nil
 }
 

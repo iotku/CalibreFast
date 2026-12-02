@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // tinyJPEG is enough of a JPEG for the server: it only looks at names.
@@ -80,6 +81,7 @@ func TestRepackRAR(t *testing.T) {
 		{"notes.txt", "not a page"},
 		{"__MACOSX/._1.jpg", "metadata"},
 		{"Chapter 1/2.jpg", "a second copy of the same name"},
+		{"Chapter 1/ComicInfo.xml", "<ComicInfo/>"},
 	})
 	src := filepath.Join(t.TempDir(), "comic.cbr")
 	if err := os.WriteFile(src, rar, 0o644); err != nil {
@@ -98,7 +100,7 @@ func TestRepackRAR(t *testing.T) {
 	}
 	f.Close()
 	got := zipNames(t, out)
-	want := []string{"Chapter 1/2.jpg", "Chapter 1/10.jpg", "ComicInfo.xml"}
+	want := []string{"Chapter 1/2.jpg", "Chapter 1/10.jpg", "ComicInfo.xml", "Chapter 1/ComicInfo.xml"}
 	if !slices.Equal(got, want) {
 		t.Errorf("repacked %q, want %q", got, want)
 	}
@@ -230,7 +232,77 @@ func TestComicReaderLinks(t *testing.T) {
 	if got := previewReadLink("uuid", "abc", []string{"cbr", "cbz"}); got != "/read-comic?uuid=abc&format=cbz&preview=1" {
 		t.Errorf("preview: %q", got)
 	}
-	if !validFormat("cbz") || !validFormat("cbr") || !pagedFormat("cbz") || pagedFormat("cbr") {
+	if !validFormat("cbz") || !validFormat("cbr") || pagedFormat("cbz") || pagedFormat("cbr") || !pagedFormat("pdf") {
 		t.Error("comic formats")
+	}
+}
+
+// Files that aren't pages count towards the size limit: a solid RAR must
+// unpack them to reach the next page.
+func TestRepackRARSkippedLimit(t *testing.T) {
+	big := strings.Repeat("x", 4096)
+	src := filepath.Join(t.TempDir(), "padded.cbr")
+	_ = os.WriteFile(src, makeRAR(t, [][2]string{{"pad.bin", big}, {"1.jpg", string(tinyJPEG)}}), 0o644)
+	if err := repackRAR(src, &bytes.Buffer{}); err != nil {
+		t.Fatalf("a small padding file: %v", err)
+	}
+	if err := withComicMaxTotal(1024, func() error { return repackRAR(src, &bytes.Buffer{}) }); err == nil {
+		t.Error("skipped files past the limit were unpacked")
+	}
+}
+
+func withComicMaxTotal(n int64, f func() error) error {
+	old := comicMaxTotalBytes
+	comicMaxTotalBytes = n
+	defer func() { comicMaxTotalBytes = old }()
+	return f()
+}
+
+// Pages named with a leading "/", or twice, are counted as the reader lists them.
+func TestComicPageCountNames(t *testing.T) {
+	_, books := setupLibraryAndUser(t, 1)
+	var b bytes.Buffer
+	zw := zip.NewWriter(&b)
+	for _, n := range []string{"/1.jpg", "/2.jpg", "2.jpg", "dir/", "notes.txt"} {
+		w, _ := zw.Create(n)
+		_, _ = w.Write(tinyJPEG)
+	}
+	_ = zw.Close()
+	path, _ := resolveBookPath(books[0])
+	dir := filepath.Join(baseDir, path)
+	_ = os.MkdirAll(dir, 0o755)
+	if err := os.WriteFile(filepath.Join(dir, "C.cbz"), b.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	formatCache.Delete(books[0])
+	t.Cleanup(func() { formatCache.Delete(books[0]) })
+	if n := comicPageCount(books[0], "cbz"); n != 2 {
+		t.Errorf("pages: %d, want 2", n)
+	}
+}
+
+// Reading a comic sets the reading status but sends nothing to Hardcover:
+// no progress from a comic's place.
+func TestComicProgressNotForHardcover(t *testing.T) {
+	u, books := setupLibraryAndUser(t, 1)
+	now := time.Now().UnixMilli()
+	for _, r := range []struct {
+		format  string
+		percent float64
+		at      int64
+	}{{"epub", 0.25, now - 1000}, {"cbz", 0.9, now}} {
+		if _, err := appDB.Exec(`INSERT INTO reading_progress (user_id, book_uuid, format, position, percent, updated_at) VALUES (?, ?, ?, '1', ?, ?)`,
+			u.ID, books[0], r.format, r.percent, r.at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if p, _, ok := (hcHost{}).Progress(u.ID, books[0]); !ok || p != 0.25 {
+		t.Errorf("Hardcover's progress: %v %v, want the EPUB's 0.25", p, ok)
+	}
+	if err := noteReading(u.ID, books[0], "cbz", 0.5); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := readStatus(u.ID, books[0]); s != "reading" {
+		t.Errorf("status %q, want reading", s)
 	}
 }

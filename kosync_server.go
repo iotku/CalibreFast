@@ -33,7 +33,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/iotku/CalibreFast/internal/hardcoversync"
 	"github.com/iotku/CalibreFast/pkg/koreader"
 	"github.com/iotku/CalibreFast/pkg/kosync"
 )
@@ -278,12 +277,7 @@ func kosyncPutHandler(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	// Opening a book (0%) isn't reading it yet, as in the web readers.
 	if b, ok := resolveDocument(u.ID, doc); ok && percentage > 0 {
-		status := "reading"
-		if percentage >= finishedPercent {
-			status = "finished"
-		}
-		_ = setStatus(u.ID, b.UUID, status, "auto")
-		hcSync.Touch(u.ID, b.UUID, hardcoversync.ProgressDelay) // internal/hardcoversync/sync.go
+		_ = noteReading(u.ID, b.UUID, b.Format, percentage)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"document": doc, "timestamp": now / 1000})
 }

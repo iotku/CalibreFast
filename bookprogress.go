@@ -35,9 +35,15 @@ type bookProgress struct {
 // only that book when only isn't "". Device positions count when their
 // document is already matched to a library file; nothing is hashed here.
 func latestProgress(userID int64, only string) map[string]bookProgress {
+	return latestProgressExcept(userID, only, nil)
+}
+
+// latestProgressExcept is latestProgress leaving out places in the formats
+// skip says (nil: none).
+func latestProgressExcept(userID int64, only string, skip func(format string) bool) map[string]bookProgress {
 	out := map[string]bookProgress{}
 	keep := func(uuid string, p bookProgress) {
-		if only != "" && uuid != only {
+		if (only != "" && uuid != only) || (skip != nil && skip(p.Format)) {
 			return
 		}
 		if cur, ok := out[uuid]; !ok || p.UpdatedAt > cur.UpdatedAt {

@@ -12,8 +12,9 @@ package main
 // decides, not its extension. Nothing from inside a comic is served by our
 // origin: the browser unzips it and shows its pictures from blob: URLs.
 //
-// A comic's place is its page number, as a PDF's. KOReader opens CBZ files
-// as pages too, so its progress syncs with the web reader's (progress.go).
+// A comic's place is its page number, as a PDF's. It isn't shared with
+// KOReader (whose page list for an archive may differ from ours) or sent to
+// Hardcover (a comic's pages aren't an edition's): noteReading, progress.go.
 
 import (
 	"archive/zip"
@@ -30,6 +31,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/nwaples/rardecode/v2"
 )
 
@@ -63,13 +65,19 @@ func isComicPage(name string) bool {
 	return true
 }
 
+// comicMaxTotalBytes: the most a RAR repacked as a zip may unpack, pages and
+// skipped files together (a variable for tests).
+var comicMaxTotalBytes int64 = 2<<30 - 1
+
 // Limits on a RAR repacked as a zip: what the browser's reader takes (a
 // picture up to 64 MB, as web/epub-source.ts's MAX_ENTRY), and few enough
 // pages and bytes that the zip needs no ZIP64, which it doesn't read.
 const (
 	comicMaxEntry   = 64 << 20
-	comicMaxTotal   = 2<<30 - 1
 	comicMaxEntries = 20000
+	// Everything else in the archive, skipped: in a solid RAR each must still
+	// be unpacked to reach the next, so it counts towards comicMaxTotal too.
+	comicMaxSkipped = 20000
 	// RAR's decoder allocates its dictionary as the archive says: comics
 	// are packed with far smaller ones (RAR 5's default is 32 MB).
 	comicMaxDictionary = 256 << 20
@@ -114,7 +122,7 @@ func comicHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this comic is password-protected and can't be read here", http.StatusUnprocessableEntity)
 		return
 	case err != nil:
-		log.Printf("comic %s (%s): %v", uuid, format, err)
+		log.Printf("comic %s (%s): %v", uuid, format, logsafe.Text(err.Error())) // names from inside the archive
 		http.Error(w, "this comic's file couldn't be opened for reading", http.StatusUnprocessableEntity)
 		return
 	}
@@ -203,7 +211,7 @@ func repackRAR(src string, out io.Writer) error {
 	}
 	zw := zip.NewWriter(out)
 	var total int64
-	entries := 0
+	entries, skipped := 0, 0
 	seen := map[string]bool{}
 	for {
 		h, err := rr.Next()
@@ -214,7 +222,20 @@ func repackRAR(src string, out io.Writer) error {
 			return err
 		}
 		name, ok := comicEntryName(h.Name)
-		if h.IsDir || !ok || seen[name] || !(isComicPage(name) || strings.EqualFold(name, "ComicInfo.xml")) {
+		if h.IsDir || !ok || seen[name] || !(isComicPage(name) || strings.EqualFold(path.Base(name), "ComicInfo.xml")) {
+			// Unpacking these is the price of the next entry in a solid
+			// archive: bounded like the pages, by what they say they hold.
+			if !h.IsDir {
+				if skipped++; skipped > comicMaxSkipped {
+					return fmt.Errorf("more than %d files that aren't pages", comicMaxSkipped)
+				}
+				if h.UnKnownSize || h.UnPackedSize < 0 {
+					return errors.New("a file of unknown size")
+				}
+				if total += h.UnPackedSize; total > comicMaxTotalBytes {
+					return errors.New("the comic is larger than 2 GB")
+				}
+			}
 			continue
 		}
 		if entries++; entries > comicMaxEntries {
@@ -233,7 +254,7 @@ func repackRAR(src string, out io.Writer) error {
 		if n > comicMaxEntry {
 			return fmt.Errorf("%s is larger than %d MB", name, comicMaxEntry>>20)
 		}
-		if total += n; total > comicMaxTotal {
+		if total += n; total > comicMaxTotalBytes {
 			return errors.New("the comic is larger than 2 GB")
 		}
 	}
@@ -300,8 +321,16 @@ func comicPageCount(uuid, format string) int {
 	}
 	defer zr.Close()
 	c = pdfCount{size: fi.Size(), mtime: fi.ModTime().UnixNano()}
+	seen := map[string]bool{}
 	for _, f := range zr.File {
-		if !strings.HasSuffix(f.Name, "/") && isComicPage(f.Name) {
+		// As the reader lists them (web/epub-source.ts): no leading "/", the
+		// first of any name given twice.
+		name := strings.TrimLeft(f.Name, "/")
+		if strings.HasSuffix(name, "/") || seen[name] {
+			continue
+		}
+		seen[name] = true
+		if isComicPage(name) {
 			c.pages++
 		}
 	}
