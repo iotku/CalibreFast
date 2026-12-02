@@ -6,7 +6,7 @@
  * narrator, keeps the screen on while it reads, and saves speed and voice.
  */
 
-import { byId, maybeId } from "./dom.js";
+import { byId, el, maybeId } from "./dom.js";
 import { getSettings, setSettings } from "./reader-settings.js";
 import { browserSpeechAvailable, Narrator, type Chunk } from "./tts.js";
 import { voiceRouter } from "./tts-ai.js";
@@ -131,24 +131,29 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
         voicesFilled = true;
         const all = await engine.voices();
         const base = (source.lang() || navigator.language).toLowerCase().split(/[-_]/)[0];
-        // The browser's voices for the book's language (all of them if there
-        // are none), then each AI engine's under its own heading.
+        // Each AI engine's voices under its own heading, first (a Mac has
+        // dozens of its own), then the browser's for the book's language
+        // (all of them if there are none).
         const browser = all.filter((v) => !v.group);
         const mine = browser.filter((v) => v.lang.toLowerCase().split(/[-_]/)[0] === base);
         const list = mine.length ? mine : browser;
         const opts: HTMLElement[] = [new Option("Default voice", "")];
-        for (const v of list) opts.push(new Option(`${v.label} (${v.lang})`, v.id));
         const groups = new Map<string, HTMLOptGroupElement>();
         for (const v of all) {
             if (!v.group) continue;
             let g = groups.get(v.group);
             if (!g) {
-                g = document.createElement("optgroup");
-                g.label = v.group;
+                g = el("optgroup", { label: v.group });
                 groups.set(v.group, g);
                 opts.push(g);
             }
             g.append(new Option(v.label, v.id));
+        }
+        if (list.length) {
+            const own = list.map((v) => new Option(`${v.label} (${v.lang})`, v.id));
+            // Under a heading of their own when there are AI ones above.
+            if (groups.size) opts.push(el("optgroup", { label: "This browser's voices" }, ...own));
+            else opts.push(...own);
         }
         voiceSel.replaceChildren(...opts);
         const saved = getSettings().ttsVoice;
