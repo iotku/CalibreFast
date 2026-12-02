@@ -526,7 +526,7 @@ void meRequest()
     const form = byId("prefs-tts-form", HTMLFormElement);
     const status = byId("prefs-tts-status");
     const say = (text: string): void => void (status.textContent = text);
-    const field = (name: string): HTMLInputElement | HTMLTextAreaElement => form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement;
+    const field = (name: string): HTMLInputElement => form.elements.namedItem(name) as HTMLInputElement;
     const BAD_URL = "The address must be an http:// or https:// URL, such as http://localhost:8880/v1.";
     const read = (): MyEngine => ({
         url: field("url").value.trim().replace(/\/+$/, ""),
@@ -542,7 +542,7 @@ void meRequest()
         field("url").value = e?.url ?? "";
         field("model").value = e?.model ?? "";
         field("key").value = e?.key ?? "";
-        field("voices").value = e?.voices.join("\n") ?? "";
+        field("voices").value = e?.voices.join(", ") ?? "";
     };
     show();
 
@@ -579,7 +579,7 @@ void meRequest()
         try {
             const voices = (await engine.voices()).map((v) => v.id).filter(Boolean);
             await engine.speak("This is how books will sound when read aloud.", { rate: 1, voice: voices[0] ?? "", lang: "" });
-            say(voices.length ? `It works. Voices: ${voices.join(", ")}.` : "It works, but the engine didn't list its voices: list them above to choose one.");
+            say(voices.length ? `It works. Voices: ${voices.join(", ")}` : "It works, but the engine didn't list its voices: list them above to choose one.");
         } catch (err) {
             // Refused by CORS and not running look the same from here.
             say(

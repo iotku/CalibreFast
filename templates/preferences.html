@@ -48,7 +48,7 @@
         <form id="prefs-tts-form" class="auth-form">
             <label>API address <input name="url" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="http://localhost:8880/v1"></label>
             <label>Model <input name="model" type="text" autocomplete="off" spellcheck="false" placeholder="tts-1"></label>
-            <label>Voices, one per line <textarea name="voices" rows="3" autocomplete="off" spellcheck="false" placeholder="Blank: ask the engine"></textarea></label>
+            <label>Voices, separated by commas <input name="voices" type="text" autocomplete="off" spellcheck="false" placeholder="Blank: all the engine offers"></label>
             <label>API key, if it needs one <input name="key" type="password" autocomplete="off" spellcheck="false"></label>
             <div class="tts-actions">
                 <button type="submit" class="btn-standard btn-primary">Save</button>

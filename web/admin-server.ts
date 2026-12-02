@@ -317,7 +317,7 @@ const ttsForm = maybeId("tts-form", HTMLFormElement);
 if (ttsForm) {
     const sayTTS = statusLine("tts-status");
     const input = (name: string): HTMLInputElement => ttsForm.elements.namedItem(name) as HTMLInputElement;
-    const voicesBox = ttsForm.elements.namedItem("voices") as HTMLTextAreaElement;
+    const voicesBox = ttsForm.elements.namedItem("voices") as HTMLInputElement;
     const clearKey = byId("tts-clear-key");
     const testBtn = byId("tts-test", HTMLButtonElement);
 
@@ -334,7 +334,7 @@ if (ttsForm) {
         const s = await api<TTSSettings>("GET", "/api/admin/tts");
         input("url").value = s.url;
         input("model").value = s.model;
-        voicesBox.value = s.voices.join("\n");
+        voicesBox.value = s.voices.join(", ");
         input("key").value = "";
         input("key").placeholder = s.has_key ? "Saved (type to replace)" : "";
         clearKey.hidden = !s.has_key;
@@ -344,7 +344,7 @@ if (ttsForm) {
         offered.hidden = !s.url;
         offered.textContent = s.engine_error
             ? `Couldn't get the engine's voices: ${s.engine_error}.`
-            : `The engine offers: ${s.engine_voices.join(", ")}.`;
+            : `The engine offers: ${s.engine_voices.join(", ")}`;
         offered.className = s.engine_error ? "auth-error" : "auth-muted";
     };
 
@@ -384,7 +384,7 @@ if (ttsForm) {
             sample = new Audio(url);
             sample.addEventListener("ended", () => URL.revokeObjectURL(url), { once: true });
             await sample.play();
-            sayTTS(voices.length ? `It works. Voices: ${voices.join(", ")}.` : "It works, but the engine didn't list its voices: list them above to offer a choice.");
+            sayTTS(voices.length ? `It works. Voices: ${voices.join(", ")}` : "It works, but the engine didn't list its voices: list them above to offer a choice.");
         } catch (err) {
             sayTTS(errorMessage(err), true);
         } finally {
