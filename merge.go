@@ -539,9 +539,6 @@ type mergeRequest struct {
 	// Placeholder: a book not in the library yet that the kept book
 	// replaces (merge_placeholder.go); then UUIDs may be the kept book alone.
 	Placeholder string `json:"placeholder,omitempty"`
-	// coverFile: the placeholder's picture, when Cover names it
-	// (mergeBooksAs); set by the server only.
-	coverFile string
 }
 
 type mergeResult struct {
@@ -584,10 +581,11 @@ func mergeBooksAs(req *mergeRequest, u *User) (*mergeResult, error) {
 		return nil, err
 	}
 	if p == nil {
-		return mergeInto(books, req, u.Username)
+		return mergeInto(books, req, u.Username, "")
 	}
+	var coverFile string // the placeholder's picture, when Cover names it
 	if req.Cover == p.UUID {
-		if req.coverFile = placeholderCoverFile(p); req.coverFile == "" {
+		if coverFile = placeholderCoverFile(p); coverFile == "" {
 			return nil, errors.New("the placeholder's picture can't be the book's cover")
 		}
 	}
@@ -595,7 +593,7 @@ func mergeBooksAs(req *mergeRequest, u *User) (*mergeResult, error) {
 	// edit isn't matched against placeholders (placeholder_resolve.go), as
 	// this merge says which one it replaces.
 	placeholdersSettled.Store(req.Keep, struct{}{})
-	res, err := mergeInto(books, req, u.Username)
+	res, err := mergeInto(books, req, u.Username, coverFile)
 	if res == nil {
 		placeholdersSettled.Delete(req.Keep)
 		return nil, err
@@ -609,7 +607,10 @@ func mergeBooksAs(req *mergeRequest, u *User) (*mergeResult, error) {
 // mergeInto merges books into req.Keep, one of them; the caller holds
 // bulkMu. Library books other than the kept one go to the Recycling Bin;
 // a new file's "book" (Incoming) is left for the caller to clear away.
-func mergeInto(books []*mergeBook, req *mergeRequest, by string) (*mergeResult, error) {
+// coverFile, when not "", is a picture to make the kept book's cover (a
+// placeholder's, from placeholderCoverFile): a path the server found, kept
+// out of req, which holds only what the client sent.
+func mergeInto(books []*mergeBook, req *mergeRequest, by, coverFile string) (*mergeResult, error) {
 	var keep *mergeBook
 	var others, recycled []*mergeBook
 	for _, b := range books {
@@ -696,9 +697,9 @@ func mergeInto(books []*mergeBook, req *mergeRequest, by string) (*mergeResult, 
 			replacing = true
 		}
 	}
-	if req.coverFile != "" {
+	if coverFile != "" {
 		coverTemp = filepath.Join(keep.Dir, mergeTempName("jpg"))
-		if err := copyFile(req.coverFile, coverTemp); err != nil {
+		if err := copyFile(coverFile, coverTemp); err != nil {
 			os.Remove(coverTemp)
 			coverTemp = ""
 			cleanup()
