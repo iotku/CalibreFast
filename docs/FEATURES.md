@@ -334,7 +334,7 @@ Admins on a server with `-allow-writes` can remove books from the library. Nothi
   - **Manga mode:** **Right to left (manga), for this book** in the settings reads it right to left, as the PDF reader's does, and is remembered for that book on this device. Until you choose, a comic opens right to left when its `ComicInfo.xml` says so or it has a tag starting with "Manga".
   - **Double-page spreads** (a picture wider than tall) show on their own, with two pages side by side too.
   - **Contents** lists the comic's folders of pages (chapters), when it has more than one.
-  - **Your place and bookmarks** are saved as in the other readers; a CBZ's place syncs with KOReader. CBR files are repacked by the server for reading, once; the library's file isn't changed. Comics aren't kept for reading offline.
+  - **Your place and bookmarks** are saved as in the other readers. A comic's place isn't synced with KOReader, and reading a comic isn't sent to Hardcover (its reading status here still follows it). CBR files are repacked by the server for reading, once; the library's file isn't changed. Comics aren't kept for reading offline.
 - **Highlights and notes** (EPUB, and PDFs that have text):
   - Select text and a small toolbar offers six colours, **Note** (highlights and opens the note editor) and **Copy**.
   - Tap or click a highlight to change its colour, edit its note or delete it.

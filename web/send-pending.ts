@@ -13,6 +13,7 @@
  * same book in another tab loses nothing (its sends are the same, by id).
  */
 
+import { FORMATS_PATTERN } from "./formats.js";
 import { ACTIVITY_RECORD, sendActivity } from "./activity.js";
 import { api } from "./dom.js";
 import { localKey } from "./local-keys.js";
@@ -145,7 +146,7 @@ async function sendMarkOf(user: string, uuid: string): Promise<void> {
     }
 }
 
-const RECORD = /^(progress|bookmarks-deleted|bookmarks|annotations|mark)-(.+?)(?:-(epub|pdf))?$/;
+const RECORD = new RegExp(`^(progress|bookmarks-deleted|bookmarks|annotations|mark)-(.+?)(?:-(${FORMATS_PATTERN}))?$`);
 
 let sending: Promise<void> | null = null;
 /** Asked again while a run was out: something new may wait that it already passed. */

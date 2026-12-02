@@ -51,7 +51,9 @@ export function readerBook(): ReaderBook | null {
     return {
         id: uuid,
         preview: !!params.get("preview"),
-        format: isConvertedFormat(format) || isComicFormat(format) ? format : "epub",
+        // Each reader takes its own formats: the comic reader comics, the
+        // EPUB reader EPUB and Kindle formats (anything else reads the EPUB).
+        format: location.pathname === "/read-comic" ? (isComicFormat(format) ? format : "cbz") : isConvertedFormat(format) ? format : "epub",
         file(f) {
             if (isConvertedFormat(f)) return `/book/as-epub/${id}/${f}`;
             if (isComicFormat(f)) return `/book/comic/${id}/${f}`; // as a zip (comic.go)
