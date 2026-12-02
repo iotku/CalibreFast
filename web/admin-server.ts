@@ -7,6 +7,7 @@
 // the build's output, and reloads once the new build answers.
 import { api, byId, el, errorMessage, maybeId, safeUrl, statusLine } from "./dom.js";
 import { parseServerHtml } from "./trusted.js";
+import { presetButtons, presetUrl, rememberPresetUrl } from "./tts-presets.js";
 import type { SystemNotice } from "./types.js";
 
 const say = statusLine("server-status");
@@ -348,6 +349,16 @@ if (ttsForm) {
         offered.className = s.engine_error ? "auth-error" : "auth-muted";
     };
 
+    // One click: the engine's usual address (or where it was last saved) and model, saved at once.
+    ttsForm.prepend(
+        presetButtons((p) => {
+            input("url").value = presetUrl("server", p, "127.0.0.1");
+            input("model").value = p.model;
+            voicesBox.value = ""; // the other engine's voices may not be this one's
+            ttsForm.requestSubmit();
+        }),
+    );
+
     ttsForm.addEventListener("submit", async (e) => {
         e.preventDefault();
         const key = input("key").value;
@@ -359,6 +370,7 @@ if (ttsForm) {
                 ...(key ? { key } : {}),
                 clear_key: input("clear_key").checked,
             });
+            rememberPresetUrl("server", input("model").value, input("url").value);
             await load();
             sayTTS(input("url").value ? "Saved. Readers offer it from their next page." : "Saved: the server's voice is off.");
         } catch (err) {

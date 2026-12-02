@@ -34,6 +34,7 @@ import { onSyncChange, readSync } from "./sync-state.js";
 import { setThemePref, THEME_KEY, THEME_PREFS, themePref, type ThemePref } from "./theme-pref.js";
 import { installedApp, pushState, turnOffPush, turnOnPush, type PushState } from "./push.js";
 import { engineUrlOk, myEngine, setMyEngine, userEngine, type MyEngine } from "./tts-ai.js";
+import { presetButtons, presetUrl, rememberPresetUrl } from "./tts-presets.js";
 
 const MB = 1 << 20;
 
@@ -556,9 +557,19 @@ void meRequest()
             say(BAD_URL);
         } else {
             setMyEngine(e);
+            rememberPresetUrl("mine", e.model, e.url);
             say("Saved. The readers offer it from their next page.");
         }
     });
+    // One click: the engine's usual address (or where it was last saved) and model, saved at once.
+    form.prepend(
+        presetButtons((p) => {
+            field("url").value = presetUrl("mine", p, "localhost");
+            field("model").value = p.model;
+            field("voices").value = "";
+            form.requestSubmit();
+        }),
+    );
     byId("prefs-tts-remove").addEventListener("click", () => {
         setMyEngine(null);
         show();
