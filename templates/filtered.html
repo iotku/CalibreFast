@@ -298,7 +298,6 @@
         <div id="modal-body"></div>
     </div>
 </div>
-<div id="scroll-badge"></div>
 <script type="module" src="{{ asset "app-htmx.js" }}"></script>
 {{ $feat := false }}{{ with .Extra }}{{ if and .Shelf .CanFeature }}{{ $feat = true }}{{ end }}{{ end }}
 {{ if or .Writable .CanVerify }}<script type="module" src="{{ asset "manage-panel.js" }}"></script>{{ end }}
