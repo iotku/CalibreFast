@@ -793,10 +793,28 @@ func GetOptionsForBook(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	// If there are cached per-format options from an upload, include those too.
+	// What each of the book's files says (its EPUB's OPF, its PDF's info),
+	// as the merge editor offers it: a file may carry something the library
+	// lacks. Editors only: it opens every file.
+	read := map[string]bool{}
+	if isEditor(currentUser(r)) {
+		if b, err := loadMergeBook(uuid, ""); err == nil {
+			for _, m := range fileMetaSources(b, "") {
+				m.Date = normalizeDateOnly(m.Date)
+				metas = append(metas, m)
+				read[m.Format] = true
+			}
+		}
+	}
+
+	// Cached per-format options from an upload too, but for the files just
+	// read: those are the same files, as they are now.
 	if val, ok := bookMetadataCache.Load(uuid); ok {
-		cached := val.([]*UploadedBookMeta)
-		metas = append(metas, cached...)
+		for _, m := range val.([]*UploadedBookMeta) {
+			if !read[m.Format] {
+				metas = append(metas, m)
+			}
+		}
 	}
 
 	// ?import=<id>: a waiting book whose file this book already has, byte

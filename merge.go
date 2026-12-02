@@ -481,15 +481,39 @@ func mergeSourcesWith(books []*mergeBook, keep string, p *placeholder) []Uploade
 		}
 	}
 	for _, b := range books {
-		for _, f := range b.FormatList() {
-			m := readBookMeta(b.Files[f], filepath.Base(b.Files[f]))
-			if m.Title == "" && len(m.Creators) == 0 && m.Description == "" && m.Publisher == "" && len(m.Subjects) == 0 && len(m.Identifiers) == 0 {
-				continue
-			}
-			m.Format = b.Letter + " " + f
-			m.FileName = ""
+		for _, m := range fileMetaSources(b, b.Letter+" ") {
 			add(*m)
 		}
+	}
+	return out
+}
+
+// fileMetaSources: what each of the book's files says about it, as sources
+// for the metadata editor named prefix+format ("A epub"), leaving out files
+// that say nothing (a comic, a PDF without metadata). What the reader makes
+// up for a file without it (a PDF's title from its file name, which in the
+// library is the book's own title, an "Unknown" author, an undetermined
+// language) isn't offered.
+func fileMetaSources(b *mergeBook, prefix string) []*UploadedBookMeta {
+	var out []*UploadedBookMeta
+	for _, f := range b.FormatList() {
+		name := filepath.Base(b.Files[f])
+		m := readBookMeta(b.Files[f], name)
+		if f == "pdf" && m.Title == strings.TrimSuffix(name, filepath.Ext(name)) {
+			m.Title = ""
+		}
+		if len(m.Creators) == 1 && m.Creators[0] == "Unknown" {
+			m.Creators = nil
+		}
+		if len(m.Languages) == 1 && m.Languages[0] == opf.UndefinedLanguage {
+			m.Languages = nil
+		}
+		if m.Title == "" && len(m.Creators) == 0 && m.Description == "" && m.Publisher == "" && len(m.Subjects) == 0 && len(m.Identifiers) == 0 {
+			continue
+		}
+		m.Format = prefix + f
+		m.FileName = ""
+		out = append(out, m)
 	}
 	return out
 }
