@@ -460,15 +460,16 @@ body[data-preview] #tab-notes {
 
 /* With the bars put away it shrinks to its buttons in the bottom right
    corner (speed and voice come back with the bars), and the position line
-   moves to the left, so neither covers the other. */
-.bars-hidden .r-tts {
+   moves to the left, so neither covers the other. When the bottom bar comes
+   out under the mouse it goes back above the bar, whole. */
+.bars-hidden:not(:has(.r-bottom.r-peek)) .r-tts {
     left: auto;
     right: calc(var(--safe-right) + 8px);
     bottom: calc(var(--safe-bottom) + 4px);
     transform: none;
 }
 
-.bars-hidden .r-tts-select {
+.bars-hidden:not(:has(.r-bottom.r-peek)) .r-tts-select {
     display: none;
 }
 
