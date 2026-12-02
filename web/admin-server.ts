@@ -310,3 +310,78 @@ if (noticeList && noticeForm) {
 
     loadNotices().catch((err: unknown) => sayNotice(errorMessage(err), true));
 }
+
+// ---- the read-aloud voice (Go: tts.go) ---------------------------------------
+
+const ttsForm = maybeId("tts-form", HTMLFormElement);
+if (ttsForm) {
+    const sayTTS = statusLine("tts-status");
+    const input = (name: string): HTMLInputElement => ttsForm.elements.namedItem(name) as HTMLInputElement;
+    const voicesBox = ttsForm.elements.namedItem("voices") as HTMLTextAreaElement;
+    const clearKey = byId("tts-clear-key");
+    const testBtn = byId("tts-test", HTMLButtonElement);
+
+    interface TTSSettings {
+        url: string;
+        model: string;
+        voices: string[];
+        has_key: boolean;
+    }
+    const load = async (): Promise<void> => {
+        const s = await api<TTSSettings>("GET", "/api/admin/tts");
+        input("url").value = s.url;
+        input("model").value = s.model;
+        voicesBox.value = s.voices.join("\n");
+        input("key").value = "";
+        input("key").placeholder = s.has_key ? "Saved (type to replace)" : "";
+        clearKey.hidden = !s.has_key;
+        input("clear_key").checked = false;
+        testBtn.disabled = !s.url;
+    };
+
+    ttsForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const key = input("key").value;
+        try {
+            await api("PUT", "/api/admin/tts", {
+                url: input("url").value,
+                model: input("model").value,
+                voices: voicesBox.value,
+                ...(key ? { key } : {}),
+                clear_key: input("clear_key").checked,
+            });
+            await load();
+            sayTTS(input("url").value ? "Saved. Readers offer it from their next page." : "Saved: the server's voice is off.");
+        } catch (err) {
+            sayTTS(errorMessage(err), true);
+        }
+    });
+
+    let sample: HTMLAudioElement | null = null;
+    testBtn.addEventListener("click", async () => {
+        testBtn.disabled = true;
+        sayTTS("Asking the engine…");
+        try {
+            const { voices } = await api<{ voices: string[] }>("GET", "/api/tts/voices");
+            const res = await fetch("/api/tts", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ input: "This is how books will sound when read aloud.", voice: voices[0] ?? "" }),
+            });
+            if (!res.ok) throw new Error((await res.text()).trim() || `HTTP ${res.status}`);
+            const url = URL.createObjectURL(await res.blob());
+            sample?.pause();
+            sample = new Audio(url);
+            sample.addEventListener("ended", () => URL.revokeObjectURL(url), { once: true });
+            await sample.play();
+            sayTTS(voices.length ? `It works. Voices: ${voices.join(", ")}.` : "It works, but the engine didn't list its voices: list them above to offer a choice.");
+        } catch (err) {
+            sayTTS(errorMessage(err), true);
+        } finally {
+            testBtn.disabled = false;
+        }
+    });
+
+    load().catch((err: unknown) => sayTTS(errorMessage(err), true));
+}

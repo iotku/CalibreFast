@@ -47,6 +47,23 @@
         </form>
         <p id="notice-status" class="auth-notice" role="status" hidden></p>
     </section>
+    {{/* The server's AI voice for read aloud (tts.go, admin-server.ts). */}}
+    <section class="auth-card" id="tts-settings">
+        <h2>Read-aloud voice</h2>
+        <p class="auth-muted">A self-hosted AI voice everyone signed in can choose in the readers, besides their browser's own. Any engine with the OpenAI-compatible speech API works, such as Kokoro-FastAPI. The server passes each sentence on to it, so it only has to be reachable from here. See <code>docs/TTS.md</code>.</p>
+        <form id="tts-form" class="auth-form">
+            <label>API address <input name="url" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:8880/v1"></label>
+            <label>Model <input name="model" type="text" autocomplete="off" spellcheck="false" placeholder="tts-1"></label>
+            <label>Voices, one per line <textarea name="voices" rows="3" autocomplete="off" spellcheck="false" placeholder="Blank: ask the engine"></textarea></label>
+            <label>API key, if it needs one <input name="key" type="password" autocomplete="new-password" spellcheck="false"></label>
+            <label class="auth-check" id="tts-clear-key" hidden><input name="clear_key" type="checkbox"> Remove the saved key</label>
+            <div class="tts-actions">
+                <button type="submit" class="btn-standard btn-primary">Save</button>
+                <button type="button" id="tts-test" class="btn-standard">Try it</button>
+            </div>
+        </form>
+        <p id="tts-status" class="auth-notice" role="status" hidden></p>
+    </section>
     <section class="auth-card">
         <h2>Backups</h2>
         {{ if .Backups.On }}

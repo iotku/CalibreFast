@@ -8,7 +8,8 @@
 
 import { byId, maybeId } from "./dom.js";
 import { getSettings, setSettings } from "./reader-settings.js";
-import { browserEngine, browserSpeechAvailable, Narrator, type Chunk } from "./tts.js";
+import { browserSpeechAvailable, Narrator, type Chunk } from "./tts.js";
+import { voiceRouter } from "./tts-ai.js";
 
 export interface ReadAloudSource<C extends Chunk> {
     /** The language to read in (a BCP 47 tag), or "". */
@@ -36,7 +37,8 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
     const playBtn = byId("tts-play");
     const rateSel = byId("tts-rate") as HTMLSelectElement;
     const voiceSel = byId("tts-voice") as HTMLSelectElement;
-    const engine = browserEngine();
+    // The browser's voices, and the AI ones there are (tts-ai.ts), chosen by voice.
+    const engine = voiceRouter(() => source.toast("The AI voice isn't answering: reading with the browser's voice for now."));
 
     const narrator: Narrator<C> = new Narrator<C>(engine, {
         options: () => ({ rate: Math.min(Math.max(getSettings().ttsRate, 0.5), 3), voice: getSettings().ttsVoice, lang: source.lang() || navigator.language }),
@@ -95,9 +97,14 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
         button.setAttribute("aria-expanded", "false");
     }
 
-    button.addEventListener("click", () => (bar.hidden ? void open() : close()));
+    button.addEventListener("click", () => {
+        engine.prime?.(); // a tap, so the AI voice's audio may play later
+        if (bar.hidden) void open();
+        else close();
+    });
     byId("tts-close").addEventListener("click", close);
     playBtn.addEventListener("click", () => {
+        engine.prime?.();
         if (narrator.playing) narrator.pause();
         else if (narrator.current) narrator.play();
         else void start().then((ok) => ok && narrator.play());
@@ -124,13 +131,28 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
         voicesFilled = true;
         const all = await engine.voices();
         const base = (source.lang() || navigator.language).toLowerCase().split(/[-_]/)[0];
-        // Voices for the book's language; all of them if there are none.
-        const mine = all.filter((v) => v.lang.toLowerCase().split(/[-_]/)[0] === base);
-        const list = mine.length ? mine : all;
-        const opts = [new Option("Default voice", "")];
+        // The browser's voices for the book's language (all of them if there
+        // are none), then each AI engine's under its own heading.
+        const browser = all.filter((v) => !v.group);
+        const mine = browser.filter((v) => v.lang.toLowerCase().split(/[-_]/)[0] === base);
+        const list = mine.length ? mine : browser;
+        const opts: HTMLElement[] = [new Option("Default voice", "")];
         for (const v of list) opts.push(new Option(`${v.label} (${v.lang})`, v.id));
+        const groups = new Map<string, HTMLOptGroupElement>();
+        for (const v of all) {
+            if (!v.group) continue;
+            let g = groups.get(v.group);
+            if (!g) {
+                g = document.createElement("optgroup");
+                g.label = v.group;
+                groups.set(v.group, g);
+                opts.push(g);
+            }
+            g.append(new Option(v.label, v.id));
+        }
         voiceSel.replaceChildren(...opts);
-        voiceSel.value = list.some((v) => v.id === getSettings().ttsVoice) ? getSettings().ttsVoice : "";
+        const saved = getSettings().ttsVoice;
+        voiceSel.value = [...list, ...all.filter((v) => v.group)].some((v) => v.id === saved) ? saved : "";
     }
 
     addEventListener("pagehide", () => narrator.pause());

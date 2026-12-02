@@ -5,14 +5,17 @@
  * when each starts (to highlight it and turn the page) and when the list
  * runs out (to load the next chapter or page).
  *
- * The only engine so far is the browser's own (speechSynthesis). Others
- * (a self-hosted AI voice) implement SpeechEngine the same way.
+ * Engines: the browser's own (speechSynthesis, here) and self-hosted AI
+ * voices (tts-ai.ts), which implement SpeechEngine the same way.
  */
 
 export interface Voice {
     id: string;
     label: string;
+    /** "" when the engine doesn't say. */
     lang: string;
+    /** The heading it's listed under in the voice menu, if not the browser's. */
+    group?: string;
 }
 
 export interface SpeakOptions {
@@ -31,6 +34,10 @@ export interface SpeechEngine {
     speak(text: string, opts: SpeakOptions): Promise<SpeakResult>;
     cancel(): void;
     voices(): Promise<Voice[]>;
+    /** The chunks likely to come next: an engine that fetches audio can start on them. */
+    prefetch?(texts: string[], opts: SpeakOptions): void;
+    /** Called in a click handler: lets audio start later, out of it (Safari asks for a tap). */
+    prime?(): void;
 }
 
 // ---- the browser's voices ---------------------------------------------------
@@ -106,6 +113,9 @@ export function browserEngine(): SpeechEngine {
 export interface Chunk {
     text: string;
 }
+
+/** Chunks after the one being spoken that an engine may fetch ahead. */
+const PREFETCH = 2;
 
 export interface NarratorHooks<C extends Chunk> {
     /** Before a chunk is spoken (highlight it, bring it on screen). */
@@ -193,7 +203,12 @@ export class Narrator<C extends Chunk> {
                 const chunk = this.chunks[this.index];
                 await this.hooks.onChunk(chunk, this.index);
                 if (run !== this.run) return;
-                const result = await this.engine.speak(chunk.text, this.hooks.options());
+                const opts = this.hooks.options();
+                this.engine.prefetch?.(
+                    this.chunks.slice(this.index + 1, this.index + 1 + PREFETCH).map((c) => c.text),
+                    opts,
+                );
+                const result = await this.engine.speak(chunk.text, opts);
                 if (run !== this.run) return;
                 if (result === "cancelled") {
                     // Cancelled by something else (another tab, the system): stop here.

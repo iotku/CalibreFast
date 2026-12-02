@@ -511,6 +511,13 @@ func registerServerRoutes() {
 	http.HandleFunc("POST /api/admin/server/stop", requireAdminUser(serverStopHandler))
 	http.HandleFunc("POST /api/admin/server/update", requireAdminUser(serverUpdateStart)) // server_update.go
 	http.HandleFunc("GET /api/admin/server/update", requireAdminUser(serverUpdateStatus))
+
+	// Read aloud with the server's AI voice (tts.go): the admin sets it up,
+	// signed-in readers use it.
+	http.HandleFunc("GET /api/admin/tts", requireAdminUser(ttsSettingsHandler))
+	http.HandleFunc("PUT /api/admin/tts", requireAdminUser(ttsSettingsPutHandler))
+	http.HandleFunc("GET /api/tts/voices", requireUser(ttsVoicesHandler))
+	http.HandleFunc("POST /api/tts", requireUser(ttsSpeakHandler))
 }
 
 func registerBackupRoutes() {

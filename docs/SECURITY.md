@@ -148,6 +148,14 @@ Notifications live in the app (the bell menu and `/me/notifications`). A user ca
 - **Signing:** VAPID (RFC 8292), with a P-256 key made the first time and kept in `settings`, sealed with `secrets.key`. If that key is lost, a new one is made and every device's endpoint is dropped; devices subscribe again the next time the app is opened.
 - **`-no-web-push`** turns it off: nothing is sent, nobody can turn it on, and turning it off still works.
 
+## Read aloud with an AI voice
+
+By default read aloud uses the browser's own voices, and the book's text stays in the browser (or goes wherever the browser or the system sends it for its voices). The text goes to an AI voice only when someone set one up (`tts.go`, `web/tts-ai.ts`, `docs/TTS.md`):
+
+- **The server's voice:** an admin sets its address in **Server → Read-aloud voice**. Readers send one sentence at a time to `POST /api/tts` (signed-in users only, 120 a minute each, at most 1000 characters), and the server passes it on, without following redirects, and passes back only an `audio/*` answer (up to 32 MB). Only an admin chooses where the server calls, so it reaches nothing the admin didn't point it at. The engine's API key is kept in `settings`, sealed with `secrets.key`, and is never sent to a browser or shown again. The text is never logged.
+- **A user's own voice:** set in **Preferences → My read-aloud voice**, kept in that browser's `localStorage` only (address, model and key) and never sent to this server. The browser calls the engine directly, with no cookies, so the engine has to allow this site (CORS). Its key is as safe as anything else in that browser's storage for this site. The server never calls a user's address, so this can't be used to make the server reach a network it can see and the user can't.
+- Audio is played from `blob:` URLs in an `<audio>` element; nothing from the engine is parsed as HTML.
+
 ## Writes can conflict with Calibre itself
 
 CalibreFast writes to the same `metadata.db` and book folders that the Calibre desktop app uses. Editing in both at once can lose changes or confuse Calibre. **Close Calibre while editing through CalibreFast.**

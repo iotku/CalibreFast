@@ -61,7 +61,8 @@
     flex: none;
 }
 
-.server-backup-actions {
+.server-backup-actions,
+.tts-actions /* the read-aloud voice forms: admin server, preferences */ {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;

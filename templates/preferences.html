@@ -41,6 +41,24 @@
         <p class="prefs-status" id="prefs-format-status" role="status"></p>
     </section>
 
+    {{/* The user's own AI voice for read aloud (web/tts-ai.ts): kept on this device, called by the browser. */}}
+    <section class="auth-card" aria-labelledby="prefs-tts-title">
+        <h2 id="prefs-tts-title">My read-aloud voice</h2>
+        <p class="auth-muted">A self-hosted AI voice of your own, such as Kokoro-FastAPI on your computer, offered in the readers' voice menu. Any engine with the OpenAI-compatible speech API works. Your browser calls it directly, so it must be reachable from this device and allow this site (CORS); the book's text goes to it and nowhere else. Saved on this device only.</p>
+        <form id="prefs-tts-form" class="auth-form">
+            <label>API address <input name="url" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="http://localhost:8880/v1"></label>
+            <label>Model <input name="model" type="text" autocomplete="off" spellcheck="false" placeholder="tts-1"></label>
+            <label>Voices, one per line <textarea name="voices" rows="3" autocomplete="off" spellcheck="false" placeholder="Blank: ask the engine"></textarea></label>
+            <label>API key, if it needs one <input name="key" type="password" autocomplete="off" spellcheck="false"></label>
+            <div class="tts-actions">
+                <button type="submit" class="btn-standard btn-primary">Save</button>
+                <button type="button" id="prefs-tts-test" class="btn-standard">Try it</button>
+                <button type="button" id="prefs-tts-remove" class="btn-standard">Remove</button>
+            </div>
+        </form>
+        <p class="prefs-status" id="prefs-tts-status" role="status"></p>
+    </section>
+
     <section class="auth-card prefs-signed-in" aria-labelledby="prefs-stats-title" hidden>
         <h2 id="prefs-stats-title">Reading stats</h2>
         <p class="auth-muted">The pages you read each day and the time spent reading, for your <a href="/me/stats" class="meta-link">reading stats</a>, streaks and goals. Only you can see them.</p>
