@@ -312,7 +312,7 @@ Admins on a server with `-allow-writes` can remove books from the library. Nothi
   - In the grid, books you're reading have a ring and a bar along the bottom showing how far along you are.
   - The popup shows where you are and when it was saved, e.g. "Page 5 of 25 · synced 2 minutes ago from Kobo Clara" (EPUBs show a percentage). The newest position wins, from the web readers or a KOReader device.
   - Automatic changes only move forward and never override a status you set yourself.
-- **Readers** (EPUB and PDF) share their controls:
+- **Readers** (EPUB, PDF and comics) share their controls:
   - **Bars.** A top bar (back, title and chapter, bookmark, contents, settings) and a bottom bar (previous/next, a scrubber, the position). A tap or click in the middle of the page hides and shows them; turning a page from the page hides them. Escape does the same, and Tab brings them back for the keyboard. While they're hidden the position stays in small print at the bottom.
   - **Turning pages:** tap or click the left or right third, swipe (EPUB), the wheel, ←/→, PageUp/PageDown, Space/Shift+Space. Right-to-left EPUBs turn the other way.
   - **Themes:** light, sepia, dark and black, or the system's light/dark setting (the default). Dark themes recolour an EPUB's text and backgrounds and leave its images alone. PDF pages keep their own colours in every theme: recolouring them would spoil photos and scans.
@@ -329,6 +329,12 @@ Admins on a server with `-allow-writes` can remove books from the library. Nothi
   - **Text** can be selected and copied. **Links** work: web links open in a new tab, links within the document go there and Back returns.
   - **Two pages side by side:** on when the reader opens in a window wider than tall, off in a taller one, and following the window as it turns until you tick or untick it yourself (which then holds for that visit, in either shape). **First page on its own** (on by default) keeps a cover from pushing every later pair off by one. **Right to left (manga)** puts the first page of a pair on the right and reverses what "forward" means for taps, swipes, the arrow keys, the bottom bar's buttons and the scrubber; it applies to single pages too.
   - **Contents** marks the current chapter; scanned and CJK PDFs get the fonts and character maps they need from the server.
+- **Comic reader** (CBZ and CBR; **Read CBZ** on a book's page):
+  - **Zoom, moving a zoomed page, turning pages, two pages side by side and the magnifier** work as in the PDF reader. 100% is one pixel of the picture to one of the screen.
+  - **Manga mode:** **Right to left (manga), for this book** in the settings reads it right to left, as the PDF reader's does, and is remembered for that book on this device. Until you choose, a comic opens right to left when its `ComicInfo.xml` says so or it has a tag starting with "Manga".
+  - **Double-page spreads** (a picture wider than tall) show on their own, with two pages side by side too.
+  - **Contents** lists the comic's folders of pages (chapters), when it has more than one.
+  - **Your place and bookmarks** are saved as in the other readers; a CBZ's place syncs with KOReader. CBR files are repacked by the server for reading, once; the library's file isn't changed. Comics aren't kept for reading offline.
 - **Highlights and notes** (EPUB, and PDFs that have text):
   - Select text and a small toolbar offers six colours, **Note** (highlights and opens the note editor) and **Copy**.
   - Tap or click a highlight to change its colour, edit its note or delete it.

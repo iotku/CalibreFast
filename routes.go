@@ -92,6 +92,7 @@ func registerLibraryRoutes() {
 	// The readers
 	http.HandleFunc("/read", requireReader(readerPage("reader.html", true)))
 	http.HandleFunc("/read-pdf", requireReader(readerPage("reader-pdf.html", false)))
+	http.HandleFunc("/read-comic", requireReader(readerPage("reader-comic.html", false)))
 
 	http.HandleFunc("/view/", requireReader(viewHandler))
 
@@ -104,6 +105,7 @@ func registerRobotsRoutes() {
 
 func registerConvertedReadRoutes() {
 	http.HandleFunc("GET /book/as-epub/{uuid}/{format}", requireReader(asEPUBHandler))
+	http.HandleFunc("GET /book/comic/{uuid}/{format}", requireReader(comicHandler)) // comic.go
 }
 
 // registerCategoryRoutes wires aggregate pages, filtered pages, JSON APIs and

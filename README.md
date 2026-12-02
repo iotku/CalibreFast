@@ -25,7 +25,7 @@ CalibreFast reads directly from your Calibre `metadata.db` and serves your libra
 
 - **Fast browsing.** Scroll your whole library in one grid, or jump straight to any page.
 - **Book details.** A popup for each book with read and download buttons for every format (EPUB, PDF, MOBI, AZW3, DJVU).
-- **Read in the browser:** EPUB and PDF readers.
+- **Read in the browser:** EPUB and PDF readers, and a comic reader (CBZ, CBR) with a manga mode.
 - **Search** by title, author, series, tag, publisher or ISBN, with field filters (`author:`, `lang:`, `format:`…).
 - **Browse by author, publisher, tag or language,** with language codes shown as names (`eng` → English).
 - **Groups** merge values that mean the same thing, like `en`/`eng`/`en-US` → English, without editing any books.

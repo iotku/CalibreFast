@@ -223,6 +223,9 @@ type ReaderPageData struct {
 	// kept offline); web/reader-preview.ts. Always so for a book in the
 	// import queue (?import=<id>), which isn't in the library yet.
 	Preview bool
+	// Manga: the book is tagged as manga, so the comic reader opens it right
+	// to left until the reader chooses otherwise (comic.go).
+	Manga bool
 }
 
 // readerPage serves a reader's page. The book itself is fetched by the
@@ -242,6 +245,9 @@ func readerPage(name string, search bool) http.HandlerFunc {
 			if redirectMerged(w, r, q.Get("uuid")) {
 				return
 			}
+		}
+		if data.BookTitle != "" && q.Get("import") == "" {
+			data.Manga = isMangaBook(q.Get("uuid"))
 		}
 		if data.Preview {
 			w.Header().Set("Cache-Control", "no-store")

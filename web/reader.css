@@ -1128,7 +1128,8 @@ body[data-margin="wide"] #reader-container {
 }
 
 /* ============================================
-   PDF (web/pdf-view.ts)
+   PDF (web/pdf-view.ts) and comics (web/comic-view.ts): pages in a
+   paged view (web/paged-view.ts)
    ============================================ */
 .reader-pdf {
     background: var(--surround);
@@ -1176,6 +1177,25 @@ body[data-margin="wide"] #reader-container {
     inset: 0;
     width: 100%;
     height: 100%;
+}
+
+/* A comic's page: its picture, scaled by the browser (web/comic-view.ts). */
+.comic-picture {
+    display: block;
+    width: 100%;
+    height: 100%;
+    user-select: none;
+    -webkit-user-drag: none;
+}
+
+.comic-broken {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    text-align: center;
+    color: var(--page-fg);
+    background: var(--surround);
 }
 
 #pdf-container.dragging {

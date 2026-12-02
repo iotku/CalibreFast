@@ -9,7 +9,7 @@
  *   - mouse: drag a zoomed page by anything that isn't text or a link.
  */
 
-import type { Anchor, PdfView } from "./pdf-view.js";
+import type { Anchor, PagedView } from "./paged-view.js";
 
 export interface PdfGestures {
     /** Whether this click is the tail of a drag, pinch or swipe (so it isn't a tap). */
@@ -23,7 +23,7 @@ interface GestureEvent extends UIEvent {
     clientY: number;
 }
 
-export function setupPdfGestures(container: HTMLElement, getView: () => PdfView | null, onSwipe: (side: 1 | -1) => void): PdfGestures {
+export function setupPdfGestures(container: HTMLElement, getView: () => PagedView | null, onSwipe: (side: 1 | -1) => void): PdfGestures {
     let gestureAt = -Infinity;
 
     // ---- touch --------------------------------------------------------------
