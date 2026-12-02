@@ -327,7 +327,7 @@ func canAdminLibrary(r *http.Request) bool {
 // (whose asset list names them all) and its offline page need a session.
 func isPublicPath(p string) bool {
 	return p == "/login" || p == "/about/privacy" || p == "/about/terms" || p == "/logout" || p == "/register" || p == "/api/me" ||
-		p == "/robots.txt" || strings.HasPrefix(p, "/l/") || isKosyncPath(p) ||
+		p == "/robots.txt" || strings.HasPrefix(p, "/l/") || isKosyncPath(p) || isOPDSPath(p) ||
 		strings.HasPrefix(p, "/auth/") || isPublicAsset(p) ||
 		strings.HasPrefix(p, "/"+iconDir+"/") // the app's icons (sw.go)
 }
@@ -492,6 +492,7 @@ type AuthPageData struct {
 	AtRisk       bool // account.html: no lasting way to sign in (signInAtRisk)
 	Identities   []Identity
 	SyncURL      string       // KOReader's custom sync server address (kosync_server.go)
+	OPDSURL      string       // the OPDS catalog's address (opds.go)
 	SyncKey      *syncKeyInfo // nil: no sync key
 	NewSyncKey   string       // shown once, right after it is generated
 	SyncNotice   string

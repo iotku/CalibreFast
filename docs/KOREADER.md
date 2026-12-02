@@ -6,6 +6,8 @@
 
 CalibreFast speaks KOReader's own sync protocol, so nothing needs installing on the device, and no outside service is involved.
 
+To get books onto the device, browse and download them from KOReader itself with CalibreFast's [OPDS catalog](OPDS.md), using the same username and sync key. Books downloaded that way are recognised by Progress sync straight away.
+
 ## Set it up
 
 1. **In CalibreFast:** open **Account → Device sync** and click **Create sync key**. The page shows:
@@ -84,7 +86,7 @@ KOReader sends your username and an MD5 of the sync key with every request.
 
 Over plain HTTP, anyone who can watch the traffic can copy the key and change your reading positions. They still can't sign in or reach the library. If that may have happened, replace the key.
 
-Behind a reverse proxy with its own login, let `/kosync/` through: KOReader can only send its own credentials.
+Behind a reverse proxy with its own login, let `/kosync/` and `/opds` through: KOReader can only send its own credentials.
 
 ## Troubleshooting
 

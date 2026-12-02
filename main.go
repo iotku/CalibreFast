@@ -1286,9 +1286,16 @@ func downloadHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	serveBookFile(w, r, uuid, path, format)
+}
 
+// serveBookFile sends a book's format file exactly as it is in the library,
+// under its library file name, so KOReader's fingerprints of the copy (the
+// partial MD5, or the file name's) match the library's (kosync_digest.go).
+// path is the book's folder in the library. /download/ and OPDS both use it.
+func serveBookFile(w http.ResponseWriter, r *http.Request, uuid, path, format string) {
 	// ensure cache exists (lazy init)
-	value, ok = formatCache.Load(uuid)
+	value, ok := formatCache.Load(uuid)
 	files, ok2 := value.([]string) // typecast
 	if !ok || !ok2 {
 		files = resolveFormats(uuid, baseDir, path)

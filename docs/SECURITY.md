@@ -40,18 +40,20 @@ CalibreFast has accounts, but it's a personal project: the authentication code i
 - **The last admin** can't be demoted, disabled or deleted.
 - **Stopping the server** from the web (`/admin/server`) is for admins only. It's a clean stop, and under systemd also a restart that pulls and rebuilds the latest commit ([DEPLOY.md](DEPLOY.md)), so it can't change the library or the server's options. Like any admin action it needs a signed-in admin's session and a same-origin request.
 
-### Device sync keys (KOReader)
+### Device sync keys (KOReader and OPDS)
 
-KOReader devices sync reading positions through `/kosync` ([KOREADER.md](KOREADER.md)). They never use the account password:
+KOReader devices sync reading positions through `/kosync` ([KOREADER.md](KOREADER.md)), and reading apps browse the OPDS catalog at `/opds` ([OPDS.md](OPDS.md)), both with the same key. They never use the account password:
 - **The key:** each user can create one sync key on the sync page (`/me/sync`).
   - It's 16 random lower-case letters, about 73 bits, easy to type on an e-reader.
   - It is shown once. KOReader sends its MD5 with every request, and only a SHA-256 of that MD5 is stored.
   - It is compared in constant time.
-- **What it allows:** reading and writing that user's reading positions, and the reading status they update. It can't sign in, read books or reach the catalog.
-- **Replacing or revoking** it takes effect at once. Disabled accounts can't sync.
-- **Rate limiting:** an address that sends 10 different wrong username/key pairs within 15 minutes is refused (429) until the window passes. A device repeating one stale key counts once, so it can't lock out other devices behind the same address.
+- **What it allows:** reading and writing that user's reading positions, and the reading status they update; and browsing, searching and downloading, through `/opds` only, the books that user can read on the web, and the shelves they can see.
+  - The catalog only reads (GET).
+  - The key works only under `/kosync` and `/opds`. It never makes a session, and no other route reads it, so it can't sign in, edit or upload, or reach accounts or admin pages, even an admin's key.
+- **Replacing or revoking** it takes effect at once, for sync and the catalog alike. Disabled accounts can't sync or browse.
+- **Rate limiting:** an address that sends 10 different wrong username/key pairs within 15 minutes, to sync or the catalog, is refused (429) until the window passes. A device repeating one stale key counts once, so it can't lock out other devices behind the same address.
 - **Registering** from KOReader is refused: accounts only come from CalibreFast.
-- **Plain HTTP:** the key's MD5 is sent in a header with every request. **Use HTTPS for anything beyond your own network.** Anyone who copies it can change your reading positions until you replace the key, but can do nothing else.
+- **Plain HTTP:** sync sends the key's MD5, and OPDS apps the key itself (HTTP Basic), with every request. **Use HTTPS for anything beyond your own network.** Anyone who copies it can change your reading positions and download the books you can read until you replace the key, but can do nothing else.
 
 ### One-time links
 
