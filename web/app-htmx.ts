@@ -83,7 +83,7 @@ const pageInputEl = maybeId("page-input", HTMLInputElement);
 const prevBtn = maybeId("prev-page", HTMLButtonElement);
 const nextBtn = maybeId("next-page", HTMLButtonElement);
 const totalPagesEl = maybeId("total-pages");
-const badgeEl = maybeId("scroll-badge"); // in index.html
+const pageHeadEl = document.querySelector<HTMLElement>(".page-head"); // its bottom edge shows the progress
 const topSpacer = makeSpacer();
 const bottomSpacer = makeSpacer();
 
@@ -111,8 +111,7 @@ let fetchSecs = 0.1; // how long a page fetch takes (moving average)
 let lastY = 0; // scrollY the scroll handler last saw
 let lastWidth = 0;
 let keyScrolling = false;
-let draggingScrollbar = false; // mouse held on the scrollbar, or a touch is active
-let badgeTimer: ReturnType<typeof setTimeout> | undefined;
+let lastProgress = "";
 let historyTimer: ReturnType<typeof setTimeout> | undefined;
 let historyPending = false; // the anchor moved since the URL was written
 
@@ -136,20 +135,19 @@ function clampPage(n: number): number {
     return clamp(n, 1, Math.max(1, totalPages));
 }
 
-/** Floating "page / total" label that rides alongside the scrollbar thumb. */
-function showScrollBadge(page: number): void {
-    if (!badgeEl) return;
-    const root = document.documentElement;
-    const header = headerHeight();
-    const ratio = window.scrollY / Math.max(1, root.scrollHeight - window.innerHeight);
-    const room = window.innerHeight - header - badgeEl.offsetHeight - 8;
-
-    badgeEl.textContent = `${page} / ${totalPages}`;
-    badgeEl.style.top = `${header + 4 + ratio * Math.max(0, room)}px`;
-    badgeEl.classList.add("visible");
-
-    clearTimeout(badgeTimer);
-    badgeTimer = setTimeout(() => badgeEl.classList.remove("visible"), 700);
+/**
+ * How far through the grid the screen is, as the line under the page's
+ * heading: 0 with the first row at the top, the full width with the last
+ * row at the bottom. A grid of one page shows none, as it shows no pager.
+ */
+function updateProgress(): void {
+    if (!pageHeadEl) return;
+    const room = rows * rowH - rowGap - (window.innerHeight - headerHeight());
+    const f = totalPages > 1 && room > 0 ? clamp(viewTop() / room, 0, 1) : 0;
+    const value = f.toFixed(4);
+    if (value === lastProgress) return;
+    lastProgress = value;
+    pageHeadEl.style.setProperty("--grid-progress", value);
 }
 
 /* ------------------------------------------------------------------ */
@@ -460,6 +458,7 @@ function sync(): void {
     // Covers are heavier, and only worth it once things slow down.
     if (speed * rowH < window.innerHeight * COVERS_WAIT_SCREENS_PER_SEC) pumpCovers();
     updatePageLabel(pageAtTop());
+    updateProgress();
 }
 
 /** Lay out the rows around a book, then scroll its row to the top of the screen. */
@@ -713,32 +712,10 @@ function setupScrollTracking(): void {
                     sync();
                 }, SETTLE_MS);
                 sync();
-                if (draggingScrollbar) showScrollBadge(targetPage);
             });
         },
         { passive: true },
     );
-
-    // The badge is a drag affordance: only show it while the scrollbar is held
-    // (or a finger is down), not for keys/wheel where the top bar already says it.
-    window.addEventListener(
-        "mousedown",
-        (e) => {
-            const root = document.documentElement;
-            const edge = Math.min(root.clientWidth, window.innerWidth - 16); // classic + overlay scrollbars
-            draggingScrollbar = e.button === 0 && e.clientX >= edge;
-        },
-        true,
-    );
-    const endDrag = () => (draggingScrollbar = false);
-    window.addEventListener("mouseup", endDrag, true);
-    window.addEventListener("dragend", endDrag, true);
-    window.addEventListener("blur", endDrag);
-    window.addEventListener("touchstart", () => (draggingScrollbar = true), {
-        passive: true,
-    });
-    window.addEventListener("touchend", endDrag, { passive: true });
-    window.addEventListener("touchcancel", endDrag, { passive: true });
 
     // Home/End step one page per press; auto-repeat is ignored.
     window.addEventListener("keydown", (e) => {
