@@ -11,9 +11,8 @@
  * Reading on with the screen locked (a phone, an installed app): a page in
  * the background keeps running only while it plays audio, and the lock
  * screen's controls (tts-media.ts) appear only for a page playing media. So
- * while the narrator plays, an engine "holds" the audio: an <audio> playing
- * all the time, silence between sentences (and, for the browser's voice,
- * under them). A pause that comes from outside (a phone call, another app's
+ * while the narrator plays, an engine "holds" the audio: an <audio> of its
+ * own plays silence on a loop the whole time, under the sentences. A pause that comes from outside (a phone call, another app's
  * audio) stops the narrator: through onInterrupted, or as a cancelled chunk.
  */
 
@@ -61,13 +60,15 @@ export interface SpeechEngine {
 let silentUrl: string | null = null;
 
 /**
- * Five seconds of silence as a WAV (blob: URL), played on a loop to hold the
- * audio. Android's media controls appear only for media at least that long.
+ * Thirty seconds of silence as a WAV (blob: URL), played on a loop to hold
+ * the audio. Chrome on Android takes full audio focus, shows the media
+ * controls and keeps a hidden page running only for media at least five
+ * seconds long: well past that, so rounding never makes it "transient".
  */
 export function silence(): string {
     if (silentUrl) return silentUrl;
     const rate = 8000;
-    const samples = rate * 5; // 8-bit mono: one byte each, 128 is silence
+    const samples = rate * 30; // 8-bit mono: one byte each, 128 is silence
     const b = new DataView(new ArrayBuffer(44 + samples));
     const s = (o: number, t: string): void => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
     s(0, "RIFF");
