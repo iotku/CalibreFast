@@ -1,6 +1,6 @@
 /**
  * Splitting text into what read aloud speaks at a time: sentences, with
- * long ones cut at punctuation. Shared by the EPUB reader (reader-tts.ts)
+ * long ones cut at punctuation and short ones side by side read together. Shared by the EPUB reader (reader-tts.ts)
  * and the PDF reader (reader-pdf-tts.ts), which map the offsets back to
  * the page to highlight them.
  */
@@ -88,6 +88,32 @@ export function sentenceSpans(text: string, lang: string): [number, number][] {
             start = cut;
         }
         add(start, to);
+    }
+    return joinShort(text, out);
+}
+
+/** A chunk shorter than this takes the sentence after it along. */
+const SHORT = 100;
+/** ...as long as the two together are no longer than this. */
+const JOINED_MAX = 200;
+
+/**
+ * Short sentences side by side ("Hello. I am here. Where are you?") read as
+ * one chunk. An AI voice fetches each chunk on its own and pads each with
+ * silence, so short ones read alone come out with long pauses between them;
+ * the browser's voice pauses between them too. Only within the text given
+ * (a paragraph), so a pause is kept where the book has one.
+ */
+function joinShort(text: string, spans: [number, number][]): [number, number][] {
+    const out: [number, number][] = [];
+    const len = (from: number, to: number): number => text.slice(from, to).trim().length;
+    for (const s of spans) {
+        const prev = out[out.length - 1];
+        if (prev && len(prev[0], prev[1]) < SHORT && len(prev[0], s[1]) <= JOINED_MAX) {
+            prev[1] = s[1];
+            continue;
+        }
+        out.push([s[0], s[1]]);
     }
     return out;
 }
