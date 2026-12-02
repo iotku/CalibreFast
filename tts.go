@@ -144,12 +144,23 @@ func checkTTSURL(s string) (string, error) {
 // GET /api/admin/tts: the settings, without the key (only whether there is one).
 func ttsSettingsHandler(w http.ResponseWriter, r *http.Request) {
 	c := loadTTSConfig()
+	// What the engine offers, asked afresh, so the admin can see what to list.
+	var offered []string
+	engineErr := ""
+	if c.on() {
+		var err error
+		if offered, err = engineVoices(r.Context(), c, true); err != nil {
+			engineErr = err.Error()
+		}
+	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	writeJSON(w, http.StatusOK, map[string]any{
-		"url":     c.URL,
-		"model":   c.Model,
-		"voices":  stringsOrEmpty(c.Voices),
-		"has_key": c.Key != "",
+		"url":           c.URL,
+		"model":         c.Model,
+		"voices":        stringsOrEmpty(c.Voices),
+		"has_key":       c.Key != "",
+		"engine_voices": stringsOrEmpty(offered),
+		"engine_error":  engineErr,
 	})
 }
 
@@ -222,8 +233,7 @@ func ttsSettingsPutHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ttsCache.Lock()
-	ttsCache.cfg = nil
-	ttsCache.voices = nil
+	ttsCache.cfg, ttsCache.voices, ttsCache.asked = nil, nil, time.Time{}
 	ttsCache.Unlock()
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -242,44 +252,48 @@ func ttsVoicesHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	voices := c.Voices
 	if len(voices) == 0 {
-		voices = engineVoices(r.Context(), c)
+		voices, _ = engineVoices(r.Context(), c, false)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"on": true, "voices": stringsOrEmpty(voices)})
 }
 
-func engineVoices(ctx context.Context, c ttsConfig) []string {
+// engineVoices asks the engine for its voices. A list it gave is kept for ten
+// minutes (fresh: ask anyway); a failure isn't kept, so it's asked again next time.
+func engineVoices(ctx context.Context, c ttsConfig, fresh bool) ([]string, error) {
 	ttsCache.Lock()
-	if time.Since(ttsCache.asked) < 10*time.Minute {
+	if !fresh && len(ttsCache.voices) > 0 && time.Since(ttsCache.asked) < 10*time.Minute {
 		v := ttsCache.voices
 		ttsCache.Unlock()
-		return v
+		return v, nil
 	}
-	ttsCache.asked = time.Now()
 	ttsCache.Unlock()
 
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.URL+"/audio/voices", nil)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	if c.Key != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Key)
 	}
 	res, err := ttsHTTP.Do(req)
 	if err != nil {
-		log.Printf("read aloud: asking the engine for its voices: %v", err)
-		return nil
+		log.Printf("read aloud: asking the engine for its voices: %v", logsafeErr(err))
+		return nil, errors.New("the engine didn't answer")
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return nil
+		return nil, fmt.Errorf("the engine doesn't list its voices (%d at %s/audio/voices)", res.StatusCode, c.URL)
 	}
 	voices := parseEngineVoices(io.LimitReader(res.Body, 1<<20))
+	if len(voices) == 0 {
+		return nil, errors.New("the engine listed no voices")
+	}
 	ttsCache.Lock()
-	ttsCache.voices = voices
+	ttsCache.voices, ttsCache.asked = voices, time.Now()
 	ttsCache.Unlock()
-	return voices
+	return voices, nil
 }
 
 // parseEngineVoices reads {"voices": [...]}, where each voice is a name or
@@ -353,8 +367,13 @@ func ttsSpeakHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no such voice", http.StatusBadRequest)
 		return
 	}
-	if voice == "" && len(c.Voices) > 0 {
-		voice = c.Voices[0]
+	if voice == "" {
+		// The first listed (the admin's, else the engine's): an engine may require one.
+		if len(c.Voices) > 0 {
+			voice = c.Voices[0]
+		} else if vs, _ := engineVoices(r.Context(), c, false); len(vs) > 0 {
+			voice = vs[0]
+		}
 	}
 	model := c.Model
 	if model == "" {

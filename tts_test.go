@@ -162,6 +162,22 @@ func TestTTSProxy(t *testing.T) {
 		t.Errorf("key after clearing: %q", got.auth)
 	}
 
+	// Saved again with no voices listed: the engine is asked again (not a
+	// stale "already asked"), and a sentence without a voice gets its first.
+	if rec := put(admin, `{"url":"`+engine.URL+`/v1","voices":""}`); rec.Code != http.StatusNoContent {
+		t.Fatal(rec.Code)
+	}
+	if rec := call(reader, requireUser(ttsVoicesHandler), http.MethodGet, ""); !strings.Contains(rec.Body.String(), `"voices":["af_bella","bm_george"]`) {
+		t.Errorf("voices after saving with none listed: %s", rec.Body)
+	}
+	if rec := speak(reader, `{"input":"Hi."}`); rec.Code != http.StatusOK || got.body["voice"] != "af_bella" {
+		t.Errorf("default voice from the engine: %d %v", rec.Code, got.body["voice"])
+	}
+	rec = call(admin, requireAdminUser(ttsSettingsHandler), http.MethodGet, "")
+	if !strings.Contains(rec.Body.String(), `"engine_voices":["af_bella","bm_george"]`) {
+		t.Errorf("admin settings without the engine's voices: %s", rec.Body)
+	}
+
 	// Blank address: off.
 	put(admin, `{"url":""}`)
 	if rec := call(reader, requireUser(ttsVoicesHandler), http.MethodGet, ""); !strings.Contains(rec.Body.String(), `"on":false`) {

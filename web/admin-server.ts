@@ -326,7 +326,10 @@ if (ttsForm) {
         model: string;
         voices: string[];
         has_key: boolean;
+        engine_voices: string[];
+        engine_error: string;
     }
+    const offered = byId("tts-offered");
     const load = async (): Promise<void> => {
         const s = await api<TTSSettings>("GET", "/api/admin/tts");
         input("url").value = s.url;
@@ -337,6 +340,12 @@ if (ttsForm) {
         clearKey.hidden = !s.has_key;
         input("clear_key").checked = false;
         testBtn.disabled = !s.url;
+        // What the engine has, to pick from (blank above offers all of them).
+        offered.hidden = !s.url;
+        offered.textContent = s.engine_error
+            ? `Couldn't get the engine's voices: ${s.engine_error}.`
+            : `The engine offers: ${s.engine_voices.join(", ")}.`;
+        offered.className = s.engine_error ? "auth-error" : "auth-muted";
     };
 
     ttsForm.addEventListener("submit", async (e) => {
