@@ -45,6 +45,12 @@ export interface ReaderSettings {
      * on the page).
      */
     barLinger: number;
+
+    // ---- read aloud (reader-tts.ts) ----
+    /** Speech speed: 1 is normal. */
+    ttsRate: number;
+    /** The voice's id (the engine's), or "" for the default for the book's language. */
+    ttsVoice: string;
 }
 
 /** What each setting with a fixed set of choices may be (anything else stored is ignored). */
@@ -83,6 +89,8 @@ function defaults(): ReaderSettings {
         pdfCover: true,
         pdfZoom: "page",
         barLinger: 500,
+        ttsRate: 1,
+        ttsVoice: "",
     };
 }
 

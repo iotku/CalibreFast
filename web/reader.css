@@ -254,6 +254,11 @@ input {
         border-bottom: 0;
         border-radius: 8px 8px 0 0;
     }
+
+    /* Clear of the handle. */
+    .r-bottom .r-tts {
+        bottom: calc(100% + 22px);
+    }
 }
 
 .r-btn {
@@ -428,6 +433,54 @@ body[data-preview] #tab-notes {
 .r-toast.show {
     opacity: 1;
     visibility: visible;
+}
+
+/* ============================================
+   Read aloud (web/reader-tts.ts): its controls hang above the bottom bar,
+   inside it, so they come and go with it (and with the mouse, as it does).
+   ============================================ */
+.r-tts {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 10px);
+    z-index: 40;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    max-width: calc(100vw - 16px);
+    box-sizing: border-box;
+    padding: 4px 6px;
+    background: var(--chrome-bg);
+    color: var(--chrome-fg);
+    border: 1px solid var(--chrome-border);
+    border-radius: 999px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
+
+.r-tts[hidden] {
+    display: none;
+}
+
+.r-tts-select {
+    height: 32px;
+    padding: 0 6px;
+    border: 1px solid var(--chrome-border);
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 13px;
+}
+
+.r-tts-voice {
+    flex: 0 1 11rem;
+    min-width: 3rem;
+    text-overflow: ellipsis;
+}
+
+.r-tts-play .r-icon {
+    fill: currentColor;
 }
 
 /* ============================================
@@ -793,12 +846,22 @@ body[data-preview] #tab-notes {
     padding: 8px 0 0;
 }
 
-/* A PDF page's highlights: under the text layer, so text stays selectable. */
-.pdf-marks {
+/* A PDF page's highlights: under the text layer, so text stays selectable.
+   .pdf-tts: the sentence being read aloud (web/reader-pdf-tts.ts). */
+.pdf-marks,
+.pdf-tts {
     position: absolute;
     inset: 0;
     z-index: 0;
     pointer-events: none;
+}
+
+.pdf-tts div {
+    position: absolute;
+    border-radius: 2px;
+    background: var(--accent);
+    opacity: 0.3;
+    mix-blend-mode: multiply;
 }
 
 .pdf-marks div {

@@ -162,12 +162,21 @@ export function setupChrome(opts: ChromeOptions): Chrome {
     let outTimer: ReturnType<typeof setTimeout> | undefined;
     const inUse = (b: HTMLElement): boolean =>
         b === held || !!b.querySelector("input:focus:not([type=range]), select:focus");
+    // How far past its inner edge a shown .r-hang inside the bar reaches (px), with a little slack.
+    const hang = (b: HTMLElement): number => {
+        let n = 0;
+        for (const h of b.querySelectorAll<HTMLElement>(".r-hang:not([hidden])")) {
+            n = Math.max(n, b.classList.contains("r-top") ? h.offsetTop + h.offsetHeight - b.offsetHeight : -h.offsetTop);
+        }
+        return n > 0 ? n + 4 : 0;
+    };
     // 0..1: how far out the bar should be for the pointer at y (or off the window).
     const nearness = (b: HTMLElement, y: number, out: boolean): number => {
         if (out) return 1;
         const d = b.classList.contains("r-top") ? y - b.offsetHeight : window.innerHeight - b.offsetHeight - y;
-        // A bar that's out stays out while the pointer is on its way to the handle.
-        if (peek.get(b) === 1 && d <= HANDLE) return 1;
+        // A bar that's out stays out while the pointer is on its way to the handle,
+        // or to what hangs off it (read aloud's controls).
+        if (peek.get(b) === 1 && d <= Math.max(HANDLE, hang(b))) return 1;
         return Math.min(1, Math.max(0, 1 - (d - FULL) / RAMP));
     };
     const target = (b: HTMLElement): number => {

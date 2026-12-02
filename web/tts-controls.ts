@@ -1,0 +1,138 @@
+/**
+ * Read aloud's controls, the same in both readers (templates/reader-parts.html,
+ * "reader-tts"): the top bar's speaker button opens a bar with previous and
+ * next sentence, play/pause, speed and voice. The reader supplies what is
+ * read (reader-tts.ts for EPUB, reader-pdf-tts.ts for PDF); this runs the
+ * narrator, keeps the screen on while it reads, and saves speed and voice.
+ */
+
+import { byId, maybeId } from "./dom.js";
+import { getSettings, setSettings } from "./reader-settings.js";
+import { browserEngine, browserSpeechAvailable, Narrator, type Chunk } from "./tts.js";
+
+export interface ReadAloudSource<C extends Chunk> {
+    /** The language to read in (a BCP 47 tag), or "". */
+    lang(): string;
+    /** Loads the chunks from the place on screen with narrator.load(). False: nothing to read. */
+    startHere(narrator: Narrator<C>): Promise<boolean> | boolean;
+    /** A chunk is about to be read: highlight it, bring it on screen. */
+    onChunk(chunk: C): Promise<void> | void;
+    /** The chunks ran out: load the next ones and resolve true, or false at the end. */
+    onEnd(narrator: Narrator<C>): Promise<boolean>;
+    /** Read aloud was closed: take the highlight away. */
+    onClose(): void;
+    toast(msg: string): void;
+}
+
+/** Wires up the controls; null when the page has none or the browser can't speak. */
+export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<C>): Narrator<C> | null {
+    if (!maybeId("tts-btn") || !maybeId("tts-bar")) return null;
+    const button = byId("tts-btn");
+    const bar = byId("tts-bar");
+    if (!browserSpeechAvailable()) {
+        button.hidden = true;
+        return null;
+    }
+    const playBtn = byId("tts-play");
+    const rateSel = byId("tts-rate") as HTMLSelectElement;
+    const voiceSel = byId("tts-voice") as HTMLSelectElement;
+    const engine = browserEngine();
+
+    const narrator: Narrator<C> = new Narrator<C>(engine, {
+        options: () => ({ rate: Math.min(Math.max(getSettings().ttsRate, 0.5), 3), voice: getSettings().ttsVoice, lang: source.lang() || navigator.language }),
+        onChunk: (c) => source.onChunk(c),
+        onEnd: () => source.onEnd(narrator),
+        onState: (playing) => {
+            playBtn.setAttribute("aria-label", playing ? "Pause" : "Read aloud");
+            playBtn.title = playing ? "Pause" : "Read aloud";
+            playBtn.querySelector("use")?.setAttribute("href", playing ? "#i-pause" : "#i-play");
+            void wakeLock(playing);
+        },
+        onError: (err) => {
+            console.error(err);
+            source.toast("Reading aloud stopped: the voice failed.");
+        },
+    });
+
+    // ---- keeping the screen on while reading (else the phone sleeps and speech stops) ----
+
+    let lock: { release(): Promise<void> } | null = null;
+    async function wakeLock(on: boolean): Promise<void> {
+        const wl = (navigator as Navigator & { wakeLock?: { request(type: "screen"): Promise<{ release(): Promise<void> }> } }).wakeLock;
+        try {
+            if (on && !lock && wl) lock = await wl.request("screen");
+            else if (!on && lock) {
+                await lock.release();
+                lock = null;
+            }
+        } catch {
+            lock = null; // not allowed (battery saver, hidden page): read anyway
+        }
+    }
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" && narrator.playing) void wakeLock(true);
+    });
+
+    // ---- open, close, play ----
+
+    async function start(): Promise<boolean> {
+        if (await source.startHere(narrator)) return true;
+        source.toast("There's no text to read here.");
+        return false;
+    }
+
+    async function open(): Promise<void> {
+        bar.hidden = false;
+        button.setAttribute("aria-expanded", "true");
+        void fillVoices();
+        if (await start()) narrator.play();
+    }
+
+    function close(): void {
+        narrator.pause();
+        source.onClose();
+        bar.hidden = true;
+        button.setAttribute("aria-expanded", "false");
+    }
+
+    button.addEventListener("click", () => (bar.hidden ? void open() : close()));
+    byId("tts-close").addEventListener("click", close);
+    playBtn.addEventListener("click", () => {
+        if (narrator.playing) narrator.pause();
+        else if (narrator.current) narrator.play();
+        else void start().then((ok) => ok && narrator.play());
+    });
+    byId("tts-back").addEventListener("click", () => narrator.skip(-1));
+    byId("tts-forward").addEventListener("click", () => narrator.skip(1));
+
+    // ---- speed and voice ----
+
+    rateSel.value = String(getSettings().ttsRate);
+    if (rateSel.value === "") rateSel.value = "1";
+    rateSel.addEventListener("change", () => {
+        setSettings({ ttsRate: parseFloat(rateSel.value) || 1 });
+        narrator.refresh();
+    });
+    voiceSel.addEventListener("change", () => {
+        setSettings({ ttsVoice: voiceSel.value });
+        narrator.refresh();
+    });
+
+    let voicesFilled = false;
+    async function fillVoices(): Promise<void> {
+        if (voicesFilled) return;
+        voicesFilled = true;
+        const all = await engine.voices();
+        const base = (source.lang() || navigator.language).toLowerCase().split(/[-_]/)[0];
+        // Voices for the book's language; all of them if there are none.
+        const mine = all.filter((v) => v.lang.toLowerCase().split(/[-_]/)[0] === base);
+        const list = mine.length ? mine : all;
+        const opts = [new Option("Default voice", "")];
+        for (const v of list) opts.push(new Option(`${v.label} (${v.lang})`, v.id));
+        voiceSel.replaceChildren(...opts);
+        voiceSel.value = list.some((v) => v.id === getSettings().ttsVoice) ? getSettings().ttsVoice : "";
+    }
+
+    addEventListener("pagehide", () => narrator.pause());
+    return narrator;
+}

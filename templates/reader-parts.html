@@ -36,6 +36,11 @@
     <symbol id="i-note" viewBox="0 0 24 24"><path d="M5 5h14v10l-4 4H5zM15 19v-4h4M8 9h8M8 12h5"/></symbol>
     <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h10v11H9zM15 9V5H5v11h4"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v6M14 11v6"/></symbol>
+    <symbol id="i-speak" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 5.5v13M15.5 5.5v13"/></symbol>
+    <symbol id="i-sentence-back" viewBox="0 0 24 24"><path d="M6 6v12M18 6l-8 6 8 6z"/></symbol>
+    <symbol id="i-sentence-next" viewBox="0 0 24 24"><path d="M18 6v12M6 6l8 6-8 6z"/></symbol>
     {{/* The sync button's states (web/sync-indicator.ts): synced, sending, no connection, this device only. */}}
     <symbol id="i-sync-synced" viewBox="0 0 24 24"><path d="M7 19h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.2 11.6 3.7 3.7 0 0 0 7 19zM9.5 14.5l2 2 3.5-3.5"/></symbol>
     <symbol id="i-sync-sending" viewBox="0 0 24 24"><path d="M7 19h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.2 11.6 3.7 3.7 0 0 0 7 19zM12 17v-5M9.6 14.2L12 11.8l2.4 2.4"/></symbol>
@@ -77,8 +82,38 @@
 </header>
 {{ end }}
 
+{{/* Read aloud's controls (web/reader-tts.ts), shown by the top bar's speaker button. */}}
+{{ define "reader-tts" }}
+<div id="tts-bar" class="r-tts r-hang" role="toolbar" aria-label="Read aloud" hidden>
+    <button id="tts-back" class="r-btn" type="button" title="Previous sentence" aria-label="Previous sentence">
+        <svg class="r-icon"><use href="#i-sentence-back"/></svg>
+    </button>
+    <button id="tts-play" class="r-btn r-tts-play" type="button" title="Read aloud" aria-label="Read aloud">
+        <svg class="r-icon"><use href="#i-play"/></svg>
+    </button>
+    <button id="tts-forward" class="r-btn" type="button" title="Next sentence" aria-label="Next sentence">
+        <svg class="r-icon"><use href="#i-sentence-next"/></svg>
+    </button>
+    <select id="tts-rate" class="r-tts-select" aria-label="Speed">
+        <option value="0.75">0.75×</option>
+        <option value="1">1×</option>
+        <option value="1.25">1.25×</option>
+        <option value="1.5">1.5×</option>
+        <option value="1.75">1.75×</option>
+        <option value="2">2×</option>
+    </select>
+    <select id="tts-voice" class="r-tts-select r-tts-voice" aria-label="Voice">
+        <option value="">Default voice</option>
+    </select>
+    <button id="tts-close" class="r-btn" type="button" title="Stop reading aloud" aria-label="Stop reading aloud">
+        <svg class="r-icon"><use href="#i-close"/></svg>
+    </button>
+</div>
+{{ end }}
+
 {{ define "reader-bottom" }}
 <footer class="r-bar r-bottom">
+    {{ template "reader-tts" . }}
     <button id="prev-btn" class="r-btn" type="button" title="Previous page" aria-label="Previous page">
         <svg class="r-icon"><use href="#i-prev"/></svg>
     </button>
