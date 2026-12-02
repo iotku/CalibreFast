@@ -12,6 +12,9 @@
     <button id="search-btn" class="r-btn" type="button" title="Search in this book" aria-label="Search in this book">
         <svg class="r-icon"><use href="#i-search"/></svg>
     </button>
+    <button id="tts-btn" class="r-btn" type="button" title="Read aloud" aria-label="Read aloud" aria-controls="tts-bar" aria-expanded="false">
+        <svg class="r-icon"><use href="#i-speak"/></svg>
+    </button>
 {{ template "reader-top-end" . }}
 
 {{ template "reader-sidebar" . }}
@@ -71,6 +74,7 @@
 
 <main id="reader-container"></main>
 
+{{ template "reader-tts" . }}
 {{ template "reader-bottom" . }}
 
 <script type="module" src="{{ asset "reader.js" }}"></script>

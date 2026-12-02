@@ -16,6 +16,7 @@ import { keepsHistory, leaveReader, previewSync, readerBook, type ReaderBook } f
 import { getSettings, onSettingsChange, type ReaderSettings } from "./reader-settings.js";
 import { noteFormatOpened } from "./last-format.js";
 import { createActivityTracker } from "./activity.js";
+import { setupReadAloud } from "./reader-tts.js";
 import { createReadingSync, renderBookmarks, type Bookmark, type BookmarkHandlers } from "./reading-sync.js";
 
 const found = readerBook();
@@ -244,6 +245,8 @@ function contentCss(): string {
         "html, body { background: transparent !important; }",
         `body { color: ${c.fg}; }`,
         "img, svg, video { max-width: 100% !important; max-height: 100vh !important; object-fit: contain; break-inside: avoid; }",
+        // The sentence being read aloud (reader-tts.ts).
+        `::highlight(cf-tts) { background-color: color-mix(in srgb, ${c.link} 28%, transparent); }`,
     ];
     // Light keeps the book's own colours. Every other theme replaces text
     // and background colours (images are left alone).
@@ -655,6 +658,24 @@ const turnSide = (side: 1 | -1, fromPage = true): void => turn(rtl ? (-side as 1
 
 byId("prev-btn").addEventListener("click", () => turn(-1, false));
 byId("next-btn").addEventListener("click", () => turn(1, false));
+
+// ---- read aloud (reader-tts.ts) ----------------------------------------------
+
+let lastLocation: EpubJS.Location | null = null;
+rendition.on("relocated", (loc) => {
+    if (loc?.start?.cfi) lastLocation = loc;
+});
+setupReadAloud({
+    rendition,
+    lang: () => bookLang,
+    location: () => lastLocation,
+    turnForward: () => turn(1, false),
+    onRelocated: (cb) =>
+        rendition.on("relocated", (loc) => {
+            if (loc?.start?.cfi) cb(loc);
+        }),
+    toast: chrome.toast,
+});
 
 function onKey(e: KeyboardEvent): void {
     if (modalOpen()) return; // typing a note
