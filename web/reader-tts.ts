@@ -8,10 +8,16 @@
  * Chapters live in sandboxed iframes without scripts; this only reads their
  * DOM and sets highlights on them from here (CSS Custom Highlights, or
  * epub.js's own highlight layer where those aren't supported).
+ *
+ * With the page hidden (the screen locked), epub.js can't turn pages (it
+ * works in animation frames, which a hidden page doesn't get), so reading
+ * goes on through the chapters' text loaded off screen, the way search reads
+ * them, and the page catches up when it's shown again.
  */
 
 import { sentenceSpans, speakable } from "./sentences.js";
 import { setupReadAloudControls } from "./tts-controls.js";
+import type { MediaInfo } from "./tts-media.js";
 import type { Chunk, Narrator } from "./tts.js";
 
 interface Sentence extends Chunk {
@@ -20,6 +26,9 @@ interface Sentence extends Chunk {
 
 export interface ReadAloudDeps {
     rendition: EpubJS.Rendition;
+    book: EpubJS.Book;
+    /** The book, for the lock screen. */
+    mediaInfo: () => MediaInfo;
     /** The book's language (from its metadata), or "". */
     lang: () => string;
     /** The last location epub.js reported. */
@@ -108,10 +117,13 @@ export function sentencesOf(doc: Document, lang: string): Sentence[] {
 // ---- reader -----------------------------------------------------------------------
 
 export function setupReadAloud(deps: ReadAloudDeps): void {
-    const { rendition } = deps;
+    const { rendition, book } = deps;
     let chapter = -1; // the spine index the sentences are from
     let contents: EpubJS.Contents | null = null;
     let sentences: Sentence[] = [];
+    // The chapter loaded off screen that the sentences are from, after
+    // reading on hidden; null when they're from the one on screen.
+    let detached: EpubJS.Section | null = null;
     let fallbackCfi: string | null = null; // the epub.js highlight, where CSS highlights aren't supported
 
     const lang = (): string => deps.lang() || contents?.document.documentElement.lang || "";
@@ -121,6 +133,7 @@ export function setupReadAloud(deps: ReadAloudDeps): void {
         const loc = deps.location();
         contents = rendition.getContents()[0] ?? null;
         if (!contents || !loc) return false;
+        dropDetached(loc.start.index);
         chapter = loc.start.index;
         sentences = sentencesOf(contents.document, lang());
         return true;
@@ -196,6 +209,80 @@ export function setupReadAloud(deps: ReadAloudDeps): void {
         }
     }
 
+    // ---- reading on with the page hidden ----
+
+    /** Done with the chapter loaded off screen (kept if it's the one now on screen). */
+    function dropDetached(onScreen: number): void {
+        if (detached && detached !== book.spine.get(onScreen)) detached.unload();
+        detached = null;
+    }
+
+    /** The next chapter with text, loaded off screen. False at the end of the book. */
+    async function nextHidden(n: Narrator<Sentence>): Promise<boolean> {
+        const count = book.spine.length ?? 0;
+        for (let i = chapter + 1; i < count; i++) {
+            const section = book.spine.get(i);
+            if (!section) continue;
+            try {
+                await section.load(book.load.bind(book));
+            } catch {
+                continue; // a chapter that can't be read is passed over
+            }
+            const found = section.document ? sentencesOf(section.document, lang()) : [];
+            if (!found.length) {
+                section.unload();
+                continue;
+            }
+            clearHighlight();
+            if (detached) detached.unload();
+            contents = null;
+            detached = section;
+            chapter = i;
+            sentences = found;
+            n.load(sentences, 0);
+            return true;
+        }
+        return false;
+    }
+
+    /** Shown again: the page goes to the sentence being read, which is highlighted. */
+    let catchingUp = false;
+    async function catchUp(n: Narrator<Sentence>): Promise<void> {
+        if (catchingUp) return;
+        catchingUp = true;
+        try {
+            // Reading may move on to another chapter meanwhile: then again.
+            for (let tries = 0; tries < 3; tries++) {
+                const cur = n.current;
+                if (!cur) return;
+                const from = detached;
+                if (!from && where(cur) === 0) {
+                    highlight(cur);
+                    return;
+                }
+                let cfi: string;
+                try {
+                    cfi = from ? from.cfiFromRange(cur.range) : (contents?.cfiFromRange(cur.range) ?? "");
+                } catch {
+                    cfi = "";
+                }
+                if (!cfi) return;
+                const moved = waitRelocated();
+                await rendition.display(cfi);
+                await moved;
+                if (detached !== from) continue;
+                const before = sentences;
+                const at = n.current ? before.indexOf(n.current) : -1;
+                if (!loadChapter()) return;
+                if (at >= 0) n.rebase(sentences, matching(before, at, sentences));
+                if (n.current) highlight(n.current);
+                return;
+            }
+        } finally {
+            catchingUp = false;
+        }
+    }
+
     // ---- read aloud ----
 
     const startHere = (n: Narrator<Sentence>): boolean => {
@@ -208,10 +295,13 @@ export function setupReadAloud(deps: ReadAloudDeps): void {
         lang,
         startHere,
         onChunk: async (s) => {
+            // Hidden, or the page is catching up: it moves when it's shown.
+            if (document.hidden || detached || catchingUp) return;
             highlight(s);
             await bringOnScreen(s);
         },
         onEnd: async (n) => {
+            if (document.hidden || detached) return nextHidden(n);
             const loc = deps.location();
             if (!loc || loc.atEnd) return false;
             const was = chapter;
@@ -228,6 +318,8 @@ export function setupReadAloud(deps: ReadAloudDeps): void {
             return true;
         },
         onClose: clearHighlight,
+        onVisible: (n) => void catchUp(n),
+        mediaInfo: deps.mediaInfo,
         toast: deps.toast,
     });
     if (!narrator) return;
@@ -235,11 +327,27 @@ export function setupReadAloud(deps: ReadAloudDeps): void {
     deps.onRelocated((loc) => {
         const ours = waiters.length > 0;
         for (const w of [...waiters]) w(loc);
-        if (ours || !narrator.playing) return;
+        if (ours || catchingUp || !narrator.playing) return;
         // The reader moved (a page turn, a jump): carry on from there unless
         // the sentence being read is still on screen (a resize, new settings).
         const cur = narrator.current;
         if (cur && loc.start.index === chapter && where(cur) === 0) return;
         startHere(narrator);
     });
+}
+
+/**
+ * The index in next of the sentence at in before: the same chapter split
+ * again, as rendered (where text the book hides isn't read, so the lists
+ * can differ a little). The same text nearest the same place, else the
+ * same place.
+ */
+export function matching(before: Chunk[], at: number, next: Chunk[]): number {
+    const text = before[at]?.text;
+    const same = (i: number): boolean => i >= 0 && i < next.length && next[i].text === text;
+    for (let d = 0; d < next.length; d++) {
+        if (same(at - d)) return at - d;
+        if (same(at + d)) return at + d;
+    }
+    return Math.min(at, next.length);
 }

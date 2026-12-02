@@ -10,6 +10,7 @@ import { ACTUAL_SIZE, createPdfView, type PdfView } from "./pdf-view.js";
 import { syncGuestBook } from "./guest-sync.js";
 import { noteFormatOpened } from "./last-format.js";
 import { keepCover } from "./offline-books.js";
+import { coverPath } from "./tts-media.js";
 import { offerSignIn, setupChrome } from "./reader-chrome.js";
 import { keepsHistory, leaveReader, previewSync, readerBook, type ReaderBook } from "./reader-preview.js";
 import { getSettings } from "./reader-settings.js";
@@ -135,9 +136,13 @@ const readAloud = setupPdfReadAloud({
     view: () => view,
     pdf: () => pdfDoc,
     turnForward: () => reader.turn(1, false),
+    goTo: (n) => void view?.show(n),
     lang: () => "",
+    mediaInfo: () => ({ title: bookTitle() || document.title, author: pdfAuthor, cover: coverPath(uuid) }),
     toast: chrome.toast,
 });
+/** The PDF's own author, for the lock screen while reading aloud. */
+let pdfAuthor = "";
 
 /** Goes to a page from somewhere else in the book; Back returns. */
 function jump(page: number): void {
@@ -337,6 +342,10 @@ async function init(): Promise<void> {
         throw err;
     }
     pdfDoc = pdf;
+    void pdf
+        .getMetadata()
+        .then((m) => (pdfAuthor = typeof m?.info?.Author === "string" ? m.info.Author.trim() : ""))
+        .catch(() => {});
     view = createPdfView({
         container,
         pdf,

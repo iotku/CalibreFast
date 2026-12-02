@@ -584,12 +584,13 @@ void meRequest()
             return;
         }
         const engine = userEngine(e);
-        engine.prime?.();
+        const opts = { rate: 1, voice: "", lang: "" };
+        engine.prime?.(opts); // in the tap, so its audio may play
         test.disabled = true;
         say("Asking the engine…");
         try {
             const voices = (await engine.voices()).map((v) => v.id).filter(Boolean);
-            await engine.speak("This is how books will sound when read aloud.", { rate: 1, voice: voices[0] ?? "", lang: "" });
+            await engine.speak("This is how books will sound when read aloud.", { ...opts, voice: voices[0] ?? "" });
             say(voices.length ? `It works. Voices: ${voices.join(", ")}` : "It works, but the engine didn't list its voices: list them above to choose one.");
         } catch (err) {
             // Refused by CORS and not running look the same from here.
@@ -599,6 +600,7 @@ void meRequest()
                     : `It answered with an error: ${errorMessage(err)}`,
             );
         } finally {
+            engine.hold?.(false, opts); // prime() held the audio
             test.disabled = false;
         }
     });

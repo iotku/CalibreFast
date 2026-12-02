@@ -5,12 +5,17 @@
  * on the page, the next page follows the last sentence, and a sentence
  * that runs onto the next page is read whole. Pages with no text (scans)
  * are passed over; a PDF that is only scans has nothing to read.
+ *
+ * With the page hidden (the screen locked), pages aren't turned: reading goes
+ * on through the next pages' text, and the reader goes to the page being
+ * read when it's shown again.
  */
 
 import { continues, joined, linesOf, marginKeys, paragraphsOf, textOf, type Ch, type Line, type Paragraph, type PdfTextItem } from "./pdf-text.js";
 import type { PdfView } from "./pdf-view.js";
 import { sentenceSpans, speakable } from "./sentences.js";
 import { setupReadAloudControls } from "./tts-controls.js";
+import type { MediaInfo } from "./tts-media.js";
 import type { Chunk, Narrator } from "./tts.js";
 
 interface Sentence extends Chunk {
@@ -24,6 +29,10 @@ export interface PdfReadAloudDeps {
     pdf: () => PdfJS.Document | null;
     /** The next page (or spread), as the Next button does. */
     turnForward: () => void;
+    /** Shows page n. */
+    goTo: (n: number) => void;
+    /** The book, for the lock screen. */
+    mediaInfo: () => MediaInfo;
     lang: () => string;
     toast: (msg: string) => void;
 }
@@ -206,6 +215,11 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
 
     const lang = (): string => deps.lang();
 
+    /** The last page whose sentences are loaded. */
+    let readTo = 0;
+    /** Reading went on hidden: the pages on screen aren't the ones read. */
+    let offScreen = false;
+
     /** Loads the sentences of the pages on screen, or of the next pages with text. */
     async function loadFrom(n: Narrator<Sentence>, turnFirst: boolean): Promise<boolean> {
         let empty = 0;
@@ -215,11 +229,46 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
             if (!view) return false;
             const sentences = await sentencesFor(view.first, view.last, lang());
             if (sentences.length) {
+                readTo = view.last;
                 n.load(sentences, 0);
                 return true;
             }
             empty += view.last - view.first + 1;
             if (empty >= MAX_EMPTY_PAGES || !(await turn())) return false;
+        }
+    }
+
+    /** Hidden: the next page with text, by number, without turning. */
+    async function nextHidden(n: Narrator<Sentence>): Promise<boolean> {
+        const count = deps.pdf()?.numPages ?? 0;
+        for (let p = readTo + 1, empty = 0; p <= count && empty < MAX_EMPTY_PAGES; p++, empty++) {
+            const sentences = await sentencesFor(p, p, lang());
+            if (!sentences.length) continue;
+            offScreen = true;
+            readTo = p;
+            n.load(sentences, 0);
+            return true;
+        }
+        return false;
+    }
+
+    /** Shown again: to the page being read, highlighted. */
+    let catchingUp = false;
+    async function catchUp(n: Narrator<Sentence>): Promise<void> {
+        if (catchingUp) return;
+        catchingUp = true;
+        try {
+            const cur = n.current;
+            const view = deps.view();
+            if (cur && view && (cur.page < view.first || cur.page > view.last)) {
+                const shown = waitShown();
+                deps.goTo(cur.page);
+                await shown;
+            }
+            offScreen = false;
+            if (n.current) await highlight(n.current);
+        } finally {
+            catchingUp = false;
         }
     }
 
@@ -233,19 +282,25 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
             if (!view) return false;
             const sentences = await sentencesFor(view.first, view.last, lang());
             if (!sentences.length) return false;
+            offScreen = false;
+            readTo = view.last;
             n.load(sentences, 0);
             return true;
         },
         onChunk: async (s) => {
+            // Hidden, or the page is catching up: it moves when it's shown.
+            if (document.hidden || offScreen || catchingUp) return;
             const view = deps.view();
             if (view && s.page > view.last) await turn();
             await highlight(s);
         },
-        onEnd: (n) => loadFrom(n, true),
+        onEnd: (n) => (document.hidden || offScreen ? nextHidden(n) : loadFrom(n, true)),
         onClose: () => {
             shownChunk = null;
             clearHighlight();
         },
+        onVisible: (n) => void catchUp(n),
+        mediaInfo: deps.mediaInfo,
         toast: deps.toast,
     });
 
@@ -253,12 +308,15 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
         shown(first, last) {
             const ours = waiters.length > 0;
             for (const w of [...waiters]) w();
-            if (!narrator) return;
+            if (!narrator || offScreen || catchingUp) return; // catchUp sees to it
             const cur = narrator.current;
             if (!ours && narrator.playing && (!cur || cur.page < first || cur.page > last)) {
                 // The reader went somewhere else: read from there.
                 void sentencesFor(first, last, lang()).then((s) => {
-                    if (s.length) narrator?.load(s, 0);
+                    if (s.length) {
+                        readTo = last;
+                        narrator?.load(s, 0);
+                    }
                     else void loadFrom(narrator as Narrator<Sentence>, false);
                 });
                 return;

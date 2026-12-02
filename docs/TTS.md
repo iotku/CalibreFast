@@ -22,6 +22,10 @@ Any engine with the OpenAI-compatible speech API works: `POST {address}/audio/sp
 
 The address is the API's base, the part before `/audio/speech`: usually ending in `/v1`. The model is whatever the engine expects (`tts-1` when blank, which most engines accept). An API key, if set, is sent as `Authorization: Bearer …`.
 
+## With the screen locked
+
+On a phone, reading aloud goes on with the screen locked or the app in the background, through chapters and pages. The lock screen (and the system's media controls) shows the book with play/pause and previous/next sentence. When you come back, the page turns to the sentence being read. To keep the page running, the reader plays silence between sentences (and under the browser's voice), so the system treats it like any audio app. Some phones stop the browser's own voice with the screen locked anyway; an AI voice keeps going because it is ordinary audio.
+
 The reader sends one sentence at a time (up to about 280 characters) and fetches the next two while one plays, so an engine that takes a second or two per sentence still reads without gaps. Speed is set in the reader and applied when playing, so it works with every engine.
 
 ## The server's voice
