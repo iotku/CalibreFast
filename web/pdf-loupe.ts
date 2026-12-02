@@ -9,7 +9,7 @@
  * moves; a new tile is drawn when the pointer nears the edge of that one.
  */
 
-import type { PdfView } from "./pdf-view.js";
+import type { Drawing, PagedView } from "./paged-view.js";
 
 export interface Loupe {
     isOn(): boolean;
@@ -36,7 +36,7 @@ interface Tile {
     canvas: HTMLCanvasElement;
 }
 
-export function setupLoupe(container: HTMLElement, getView: () => PdfView | null, onChange: (on: boolean) => void): Loupe {
+export function setupLoupe(container: HTMLElement, getView: () => PagedView | null, onChange: (on: boolean) => void): Loupe {
     const lens = document.createElement("div");
     lens.className = "pdf-loupe";
     lens.hidden = true;
@@ -49,7 +49,7 @@ export function setupLoupe(container: HTMLElement, getView: () => PdfView | null
     let power = 2.5;
     let pointer: { x: number; y: number } | null = null;
     let tile: Tile | null = null;
-    let drawing: PdfJS.RenderTask | null = null;
+    let drawing: Drawing | null = null;
     let frame = 0;
 
     /** Slides the tile so the point under the pointer is at the lens's centre. */

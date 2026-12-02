@@ -4,16 +4,15 @@ import { shouldKeep, storeBook, sweep } from "./retention.js";
 import { holdBackgroundDownloads } from "./page-busy.js";
 import { createSyncIndicator } from "./sync-indicator.js";
 import { createAnnotationStore, parsePdfAnchor, type Annotation, type PdfAnchor } from "./annotations.js";
-import { byId, el, maybeId, modalOpen } from "./dom.js";
-import { setupPdfGestures } from "./pdf-gestures.js";
-import { setupLoupe } from "./pdf-loupe.js";
-import { ACTUAL_SIZE, createPdfView, type PdfView, type ViewLayout } from "./pdf-view.js";
+import { byId, el } from "./dom.js";
+import { setupPagedReader } from "./paged-reader.js";
+import { ACTUAL_SIZE, createPdfView, type PdfView } from "./pdf-view.js";
 import { syncGuestBook } from "./guest-sync.js";
 import { noteFormatOpened } from "./last-format.js";
 import { keepCover } from "./offline-books.js";
 import { offerSignIn, setupChrome } from "./reader-chrome.js";
 import { keepsHistory, leaveReader, previewSync, readerBook, type ReaderBook } from "./reader-preview.js";
-import { getSettings, onSettingsChange, setSettings, type ReaderSettings } from "./reader-settings.js";
+import { getSettings } from "./reader-settings.js";
 import { createActivityTracker } from "./activity.js";
 import { setupPdfReadAloud } from "./reader-pdf-tts.js";
 import { createReadingSync, renderBookmarks, type Bookmark, type BookmarkHandlers } from "./reading-sync.js";
@@ -60,84 +59,26 @@ if (!sync.signedIn && !preview) {
     offerSignIn();
 }
 
-// ---- layout from the settings -------------------------------------------------
+// ---- layout, turning, zoom, the magnifier, taps and keys (paged-reader.ts) ----
 
-// Two pages in a window wider than tall, one otherwise, following the window
-// as it turns, until the reader chooses for themself (for this visit).
-const wide = (): boolean => container.offsetWidth > container.offsetHeight;
-let dualChosen = false;
-let dualFollowing = false; // the change under way is ours, not the reader's
-function followWindow(): void {
-    if (dualChosen) return;
-    dualFollowing = true;
-    setSettings({ pdfDual: wide() });
-    dualFollowing = false;
-}
-followWindow();
-window.addEventListener("resize", followWindow);
-
-/** The scale set by hand (pinch, wheel, the zoom buttons), until a fit is chosen again. */
-let handZoom: number | null = null;
-
-function layoutFor(s: ReaderSettings): ViewLayout {
-    return {
-        dual: s.pdfDual,
-        rtl: s.pdfRtl,
-        coverAlone: s.pdfCover,
-        zoom: handZoom === null ? s.pdfZoom : "custom",
-        scale: handZoom ?? 1,
-    };
-}
-function applyLayout(): void {
-    void view?.setLayout(layoutFor(getSettings())).then(showZoom);
-}
-/** Back to fitting the page or its width. */
-function fit(mode: "page" | "width"): void {
-    handZoom = null;
-    setSettings({ pdfZoom: mode });
-    applyLayout();
-}
-
-const zoomLabel = byId("zoom-label");
-const fitButtons = [...document.querySelectorAll<HTMLElement>('[data-setting="pdfZoom"]')];
-function showZoom(): void {
-    if (view) zoomLabel.textContent = `${Math.round((view.scale / ACTUAL_SIZE) * 100)}%`;
-    // Neither fit is in effect after zooming by hand.
-    for (const b of fitButtons) b.setAttribute("aria-pressed", String(handZoom === null && b.dataset.value === getSettings().pdfZoom));
-}
-for (const b of fitButtons) b.addEventListener("click", () => fit(b.dataset.value === "width" ? "width" : "page"));
-
-function showDirection(): void {
-    const rtl = getSettings().pdfRtl;
-    // The buttons stay where they are; what they do follows the reading direction.
-    const label = (id: string, text: string): void => {
-        const b = byId(id);
-        b.title = text;
-        b.setAttribute("aria-label", text);
-    };
-    label("prev-btn", rtl ? "Next page" : "Previous page");
-    label("next-btn", rtl ? "Previous page" : "Next page");
-    byId("scrubber").dir = rtl ? "rtl" : "ltr";
-    const cover = document.querySelector<HTMLInputElement>('[data-setting="pdfCover"]');
-    if (cover) cover.disabled = !getSettings().pdfDual;
-}
-showDirection();
-
-onSettingsChange((s, changed) => {
-    showDirection();
-    if (!changed.some((k) => k.startsWith("pdf"))) return showZoom();
-    // One page's zoom doesn't suit two (or the other way round): fit the new spread.
-    if (changed.includes("pdfDual") || changed.includes("pdfCover")) handZoom = null;
-    if (changed.includes("pdfDual") && !dualFollowing) dualChosen = true;
-    const asked = dualChosen && changed.includes("pdfDual");
-    void view?.setLayout(layoutFor(s)).then(() => {
-        showZoom();
-        // Two pages were asked for and one is showing: say why.
-        if (asked && s.pdfDual && s.pdfCover && view && view.first === 1 && view.last === 1 && view.numPages > 1) {
-            chrome.toast("The first page stands alone, as a cover. Two pages show from the next.");
-        }
-    });
+const reader = setupPagedReader({
+    container,
+    chrome,
+    view: () => view,
+    keys: { dual: "pdfDual", cover: "pdfCover", zoom: "pdfZoom" },
+    rtl: () => getSettings().pdfRtl,
+    actualSize: ACTUAL_SIZE,
+    onTurn(to) {
+        turning = !!to;
+    },
+    onPress: () => notesUI.dismiss(),
+    onTap(e) {
+        const hit = highlightAt(e.clientX, e.clientY);
+        if (hit) notesUI.offerExisting(hit.rect, hit.annotation);
+        return !!hit;
+    },
 });
+const { loupe } = reader;
 
 // ---- position ---------------------------------------------------------------
 
@@ -174,7 +115,7 @@ function onShown(first: number, last: number): void {
     countPages(first, last);
     const n = numPages();
     chrome.setPosition(last > first ? `Pages ${first}–${last} of ${n}` : `Page ${first} of ${n}`, n > 1 ? (first - 1) / (n - 1) : 0);
-    showZoom();
+    reader.showZoom();
     markCurrentChapter(first);
     loupe.refresh();
     notesUI.hide();
@@ -189,21 +130,11 @@ function onShown(first: number, last: number): void {
     }
 }
 
-/** Forward (1) or back (-1) by what is on screen: one page, or two. */
-function turn(dir: 1 | -1, fromPage = true): void {
-    if (fromPage) chrome.hideBars();
-    const to = view?.neighbour(dir);
-    turning = !!to;
-    if (to) void view?.show(to);
-}
-/** A turn towards the right (1) or left (-1) side of the screen. */
-const turnSide = (side: 1 | -1, fromPage = true): void => turn(getSettings().pdfRtl ? (-side as 1 | -1) : side, fromPage);
-
 // Read aloud (reader-pdf-tts.ts).
 const readAloud = setupPdfReadAloud({
     view: () => view,
     pdf: () => pdfDoc,
-    turnForward: () => turn(1, false),
+    turnForward: () => reader.turn(1, false),
     lang: () => "",
     toast: chrome.toast,
 });
@@ -231,162 +162,6 @@ async function destPage(dest: PdfJS.Dest, pdf: PdfJS.Document): Promise<number |
         return null;
     }
 }
-
-// ---- gestures, taps and keys -----------------------------------------------------
-
-const gestures = setupPdfGestures(
-    container,
-    () => view,
-    (side) => turnSide(side),
-);
-const loupeBtn = maybeId("loupe-btn");
-const loupe = setupLoupe(
-    container,
-    () => view,
-    (on) => {
-        loupeBtn?.setAttribute("aria-pressed", String(on));
-        if (on) chrome.toast("Magnifier on. Scroll to change its strength; M or Esc turns it off.");
-    },
-);
-loupeBtn?.addEventListener("click", () => loupe.set(!loupe.isOn()));
-
-function zoomBy(factor: number): void {
-    view?.setScale(view.scale * factor);
-}
-function doubleTap(x: number, y: number): void {
-    if (!view) return;
-    const fitted = view.fitScale("page");
-    if (view.scale > fitted * 1.05) fit("page");
-    else view.setScale(fitted * 2.5, view.anchorAt(x, y));
-}
-
-// A tap on the left or right third turns the page; in the middle it shows or
-// hides the bars, and two taps zoom in on that spot (or back out). A page
-// zoomed wider than the window has no turning zones: taps there would mostly
-// be mistakes.
-let pendingTap: { x: number; y: number; t: number; timer: ReturnType<typeof setTimeout> } | null = null;
-let pressDismissed = false;
-container.addEventListener("pointerdown", () => {
-    pressDismissed = notesUI.dismiss(); // that press does nothing else
-});
-container.addEventListener("click", (e) => {
-    if (!view || gestures.wasGesture(e) || loupe.isOn() || pressDismissed) return;
-    const t = e.target instanceof Element ? e.target : null;
-    if (t?.closest("a") || window.getSelection()?.toString()) return;
-    const hit = highlightAt(e.clientX, e.clientY);
-    if (hit) return notesUI.offerExisting(hit.rect, hit.annotation);
-    if (!view.overflows().x) {
-        if (e.clientX < window.innerWidth * 0.3) return turnSide(-1);
-        if (e.clientX > window.innerWidth * 0.7) return turnSide(1);
-    }
-    if (pendingTap && e.timeStamp - pendingTap.t < 320 && Math.hypot(e.clientX - pendingTap.x, e.clientY - pendingTap.y) < 30) {
-        clearTimeout(pendingTap.timer);
-        pendingTap = null;
-        // A double click on text selects the word, as anywhere else.
-        if (!((e as PointerEvent).pointerType === "mouse" && t?.closest(".textLayer span"))) doubleTap(e.clientX, e.clientY);
-        return;
-    }
-    if (pendingTap) clearTimeout(pendingTap.timer);
-    const timer = setTimeout(() => {
-        pendingTap = null;
-        chrome.toggleBars();
-    }, 280);
-    pendingTap = { x: e.clientX, y: e.clientY, t: e.timeStamp, timer };
-});
-
-// The wheel turns pages when the page fits the window. When it doesn't, it
-// scrolls, and a new wheel gesture at the top or bottom edge turns.
-let wheelAt = -Infinity;
-container.addEventListener(
-    "wheel",
-    (e) => {
-        if (!view || e.ctrlKey || e.metaKey) return; // zooming: web/pdf-gestures.ts
-        const over = view.overflows();
-        const since = e.timeStamp - wheelAt;
-        wheelAt = e.timeStamp;
-        const dir = e.deltaY > 0 ? 1 : -1;
-        if (over.x || over.y) {
-            if (Math.abs(e.deltaY) < Math.abs(e.deltaX) || since < 250) return;
-            const max = container.scrollHeight - container.clientHeight;
-            const atEdge = dir > 0 ? container.scrollTop >= max - 1 : container.scrollTop <= 0;
-            if (!atEdge || over.x) return;
-        } else {
-            e.preventDefault();
-            if (Math.abs(e.deltaY) < 4 || since < 350) return;
-        }
-        turn(dir);
-    },
-    { passive: false },
-);
-
-window.addEventListener(
-    "keydown",
-    (e) => {
-        if (modalOpen()) return; // typing a note
-        if (e.key === "Escape" && loupe.isOn()) {
-            loupe.set(false);
-            e.stopImmediatePropagation(); // not also the bars
-            return;
-        }
-        if (e.ctrlKey || e.metaKey || e.altKey || !view) return;
-        // Keys belong to the control that has focus (the scrubber, a tab).
-        if (e.target instanceof Element && e.target.closest(".r-bar, .r-sidebar, .r-sheet")) return;
-        const page = (dir: 1 | -1): void => {
-            // Most of a screen first, when the page is taller than the window.
-            const max = container.scrollHeight - container.clientHeight;
-            const atEdge = dir > 0 ? container.scrollTop >= max - 1 : container.scrollTop <= 0;
-            if (atEdge) turn(dir);
-            else container.scrollBy({ top: dir * container.clientHeight * 0.9 });
-        };
-        switch (e.key) {
-            case "ArrowRight":
-                turnSide(1);
-                break;
-            case "ArrowLeft":
-                turnSide(-1);
-                break;
-            case "PageDown":
-                page(1);
-                break;
-            case "PageUp":
-                page(-1);
-                break;
-            case " ":
-                page(e.shiftKey ? -1 : 1);
-                break;
-            case "Home":
-                void view.show(1);
-                break;
-            case "End":
-                void view.show(numPages());
-                break;
-            case "+":
-            case "=":
-                zoomBy(1.25);
-                break;
-            case "-":
-                zoomBy(0.8);
-                break;
-            case "0":
-                fit("page");
-                break;
-            case "m":
-            case "M":
-                loupe.set(!loupe.isOn());
-                break;
-            default:
-                return;
-        }
-        e.preventDefault();
-    },
-    true,
-);
-
-byId("prev-btn").addEventListener("click", () => turnSide(-1, false));
-byId("next-btn").addEventListener("click", () => turnSide(1, false));
-byId("zoom-in").addEventListener("click", () => zoomBy(1.25));
-byId("zoom-out").addEventListener("click", () => zoomBy(0.8));
-byId("zoom-actual").addEventListener("click", () => view?.setScale(ACTUAL_SIZE));
 
 // ---- contents -------------------------------------------------------------------
 
@@ -566,12 +341,9 @@ async function init(): Promise<void> {
         container,
         pdf,
         lib: await loadPdfJs(),
-        layout: layoutFor(getSettings()),
+        layout: reader.layout(),
         onShown,
-        onZoom(scale) {
-            handZoom = scale;
-            showZoom();
-        },
+        onZoom: reader.onZoom,
         onDest: (dest) => void destPage(dest, pdf).then((page) => page && jump(page)),
     });
     chrome.setScrubbable(pdf.numPages > 1);

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+    {{ template "reader-head" . }}
+</head>
+<body class="reader-page reader-pdf reader-comic"{{ if .Preview }} data-preview{{ end }}{{ if .Manga }} data-manga{{ end }}>
+{{ template "reader-icons" }}
+{{ template "reader-top-start" . }}
+    <button id="loupe-btn" class="r-btn r-mouse-only" type="button" title="Magnifier (M)" aria-label="Magnifier" aria-pressed="false">
+        <svg class="r-icon"><use href="#i-loupe"/></svg>
+    </button>
+{{ template "reader-top-end" . }}
+
+{{ template "reader-sidebar" . }}
+
+{{ template "reader-settings-start" . }}
+    <div class="r-group">
+        <h3 id="set-zoom">Zoom</h3>
+        <div class="r-seg" role="group" aria-labelledby="set-zoom">
+            <button type="button" data-setting="comicZoom" data-value="page">Fit page</button>
+            <button type="button" data-setting="comicZoom" data-value="width">Fit width</button>
+            <button type="button" id="zoom-actual" title="One pixel of the picture to a pixel of the screen">100%</button>
+        </div>
+        <div class="r-stepper r-under">
+            <button type="button" id="zoom-out" aria-label="Zoom out"><svg class="r-icon"><use href="#i-minus"/></svg></button>
+            <output id="zoom-label"></output>
+            <button type="button" id="zoom-in" aria-label="Zoom in"><svg class="r-icon"><use href="#i-plus"/></svg></button>
+        </div>
+    </div>
+    <div class="r-group">
+        <h3 id="set-pages">Pages</h3>
+        <label class="r-check"><input type="checkbox" data-setting="comicDual"> Two pages side by side</label>
+        <label class="r-check r-indent"><input type="checkbox" data-setting="comicCover"> First page on its own, like a cover</label>
+        {{/* This book's own, not a setting (web/reader-comic.ts). */}}
+        <label class="r-check"><input type="checkbox" id="comic-rtl"> Right to left (manga), for this book</label>
+    </div>
+{{ template "reader-settings-end" . }}
+
+<main id="pdf-container"></main>
+
+{{ template "reader-bottom" . }}
+
+<script type="module" src="{{ asset "reader-comic.js" }}"></script>
+</body>
+</html>

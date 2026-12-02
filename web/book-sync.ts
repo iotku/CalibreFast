@@ -22,7 +22,7 @@
  * big for this device, isn't tried on every page (Skip).
  */
 
-import { isConvertedFormat, readerFormat } from "./formats.js";
+import { isComicFormat, isConvertedFormat, readerFormat } from "./formats.js";
 import {
     currentUser,
     deletePartial,
@@ -562,8 +562,9 @@ async function runSync({ marks, force = false, fresh = false }: SyncOptions): Pr
     if (prefs.readingKeepDays !== -1 && prefs.keepReadingN) {
         for (const b of (await readingOrder(m)).slice(0, prefs.keepReadingN)) {
             if (kept.has(b.uuid) || queued(b.uuid) || offlinePref(b.uuid) === "never") continue;
-            // Read converted from a Kindle format (formats.ts): no file is kept for it.
-            if (isConvertedFormat(readerFormat(m.resume.get(b.uuid) ?? ""))) continue;
+            // Read converted from a Kindle format, or a comic (formats.ts): no file is kept for it.
+            const read = readerFormat(m.resume.get(b.uuid) ?? "");
+            if (isConvertedFormat(read) || isComicFormat(read)) continue;
             jobs.push({ uuid: b.uuid, title: b.title, authors: b.authors, formats: formatsFor(b.uuid), status: "reading" });
         }
     }

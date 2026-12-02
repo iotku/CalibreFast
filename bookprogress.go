@@ -234,9 +234,15 @@ func resumeURL(uuid, format string) string {
 // synced 2 minutes ago from Kobo Clara" or "42% · synced yesterday".
 func progressNote(uuid string, p bookProgress, now time.Time) string {
 	where := "Started"
-	if page, err := strconv.Atoi(p.Position); p.Format == "pdf" && err == nil && page > 0 {
+	if page, err := strconv.Atoi(p.Position); (p.Format == "pdf" || isComicFormat(p.Format)) && err == nil && page > 0 {
 		where = "Page " + strconv.Itoa(page)
-		if total := pdfPageCount(uuid); total >= page {
+		total := 0
+		if p.Format == "pdf" {
+			total = pdfPageCount(uuid)
+		} else {
+			total = comicPageCount(uuid, p.Format)
+		}
+		if total >= page {
 			where += " of " + strconv.Itoa(total)
 		}
 	} else if pct := math.Round(p.Percent * 100); pct >= 1 {

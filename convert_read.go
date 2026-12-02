@@ -49,7 +49,7 @@ func isConvertedFormat(f string) bool {
 
 // readerFormats: every format a web reader opens, in the order a book's
 // reader is picked when it has several.
-var readerFormats = append([]string{"epub", "pdf"}, convertedFormats...)
+var readerFormats = append(append([]string{"epub", "pdf"}, convertedFormats...), comicFormats...)
 
 // readerLink is the web reader for one format of a book, "" for a format no
 // reader opens. extra is added to the query ("preview=1").
@@ -62,6 +62,9 @@ func readerLink(param, id, format, extra string) string {
 	case format == "pdf":
 		path = "/read-pdf?"
 	case isConvertedFormat(format) && param == "uuid":
+		q += "&format=" + format
+	case isComicFormat(format) && param == "uuid": // comic.go
+		path = "/read-comic?"
 		q += "&format=" + format
 	default:
 		return ""

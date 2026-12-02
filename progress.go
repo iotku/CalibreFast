@@ -42,10 +42,18 @@ type bookmarkRec struct {
 }
 
 // validFormat: a format the web readers save places in (convert_read.go).
-func validFormat(f string) bool { return f == "epub" || f == "pdf" || isConvertedFormat(f) }
+func validFormat(f string) bool {
+	return f == "epub" || f == "pdf" || isConvertedFormat(f) || isComicFormat(f)
+}
 
 // koreaderFormat: a format whose places KOReader shares with the web readers.
 func koreaderFormat(f string) bool { return f == "epub" || f == "pdf" }
+
+// pagedFormat: a format whose place is a page number, for the web readers and
+// KOReader alike (a PDF, a CBZ: comic.go). KOReader's CBR support depends on
+// how it was built, and its pages may not be the repacked zip's, so a CBR's
+// place stays the web reader's own.
+func pagedFormat(f string) bool { return f == "pdf" || f == "cbz" }
 
 func getProgress(userID int64, uuid, format string) (*progressRec, error) {
 	p := progressRec{Format: format}

@@ -26,6 +26,8 @@ func TestReaderPages(t *testing.T) {
 		{"reader.html", true, []string{`id="reader-container"`, `id="search-input"`, `id="search-results"`, `data-setting="flow"`}, ""},
 		{"reader-pdf.html", false, []string{`id="pdf-container"`, `id="zoom-in"`, `id="zoom-out"`, `id="zoom-actual"`, `id="zoom-label"`, `id="loupe-btn"`,
 			`data-setting="pdfDual"`, `data-setting="pdfRtl"`, `data-setting="pdfCover"`, `data-setting="pdfZoom"`}, `id="search-input"`},
+		{"reader-comic.html", false, []string{`id="pdf-container"`, `id="zoom-in"`, `id="zoom-out"`, `id="zoom-actual"`, `id="zoom-label"`, `id="loupe-btn"`,
+			`data-setting="comicDual"`, `data-setting="comicCover"`, `data-setting="comicZoom"`, `id="comic-rtl"`}, `id="search-input"`},
 	} {
 		var buf bytes.Buffer
 		data := ReaderPageData{Title: "Library", BookTitle: `A <b>Book</b>`, Search: tc.search}
@@ -50,7 +52,7 @@ func TestReaderPages(t *testing.T) {
 // A preview (opened from the metadata editor) is marked on the page, which
 // hides the bookmark and notes controls (web/reader.css).
 func TestReaderPreviewPage(t *testing.T) {
-	for _, name := range []string{"reader.html", "reader-pdf.html"} {
+	for _, name := range []string{"reader.html", "reader-pdf.html", "reader-comic.html"} {
 		for _, preview := range []bool{false, true} {
 			var buf bytes.Buffer
 			if err := templates.ExecuteTemplate(&buf, name, ReaderPageData{Title: "Library", Preview: preview}); err != nil {
@@ -81,6 +83,19 @@ func TestPreviewReadLink(t *testing.T) {
 	} {
 		if got := previewReadLink(tc.param, tc.id, tc.formats); got != tc.want {
 			t.Errorf("previewReadLink(%q, %q, %v) = %q, want %q", tc.param, tc.id, tc.formats, got, tc.want)
+		}
+	}
+}
+
+// A book tagged as manga opens right to left in the comic reader.
+func TestComicReaderMangaHint(t *testing.T) {
+	for _, manga := range []bool{false, true} {
+		var buf bytes.Buffer
+		if err := templates.ExecuteTemplate(&buf, "reader-comic.html", ReaderPageData{Title: "Library", Manga: manga}); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(buf.String(), " data-manga"); got != manga {
+			t.Errorf("manga=%v: marked %v", manga, got)
 		}
 	}
 }

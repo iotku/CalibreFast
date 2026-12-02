@@ -7,7 +7,7 @@
 // highlights, no copy kept in this browser. Books in the import queue
 // (?import=<id>) are always previews: they aren't in the library yet.
 
-import { isConvertedFormat, type BookFormat } from "./formats.js";
+import { isComicFormat, isConvertedFormat, type BookFormat } from "./formats.js";
 import type { ReadingSync } from "./reading-sync.js";
 
 export interface ReaderBook {
@@ -15,8 +15,9 @@ export interface ReaderBook {
     id: string;
     preview: boolean;
     /**
-     * The format read: "epub", or a Kindle format the server converts to
-     * EPUB (?format=azw3, formats.ts). Not used by the PDF reader.
+     * The format read: "epub", a Kindle format the server converts to EPUB
+     * (?format=azw3, formats.ts), or a comic's (?format=cbz). Not used by
+     * the PDF reader.
      */
     format: BookFormat;
     /** The book's file in a format (a Kindle format: converted to EPUB). */
@@ -50,8 +51,12 @@ export function readerBook(): ReaderBook | null {
     return {
         id: uuid,
         preview: !!params.get("preview"),
-        format: isConvertedFormat(format) ? format : "epub",
-        file: (f) => (isConvertedFormat(f) ? `/book/as-epub/${id}/${f}` : `/download/${id}/${encodeURIComponent(f)}`),
+        format: isConvertedFormat(format) || isComicFormat(format) ? format : "epub",
+        file(f) {
+            if (isConvertedFormat(f)) return `/book/as-epub/${id}/${f}`;
+            if (isComicFormat(f)) return `/book/comic/${id}/${f}`; // as a zip (comic.go)
+            return `/download/${id}/${encodeURIComponent(f)}`;
+        },
         editor: `/book/edit/${id}`,
     };
 }

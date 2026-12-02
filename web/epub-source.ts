@@ -1,5 +1,6 @@
 /**
- * Files out of an .epub, read without downloading all of it first.
+ * Files out of an .epub (or a comic's zip: comic-view.ts), read without
+ * downloading all of it first.
  *
  * The .epub stays a zip on the server (/download/<uuid>/epub, served as an
  * attachment) and is unzipped here: its central directory comes from the end
@@ -39,6 +40,8 @@ export interface EpubSource {
     read(path: string): Promise<Uint8Array>;
     /** Whether the book has the file. */
     has(path: string): boolean;
+    /** Every file in it (no folders), as the zip lists them. */
+    names(): string[];
     /** From now on, read from the whole file (in memory). */
     useBuffer(buf: Uint8Array): void;
     /** Resolves with the whole file once useBuffer has been called. */
@@ -68,6 +71,10 @@ class Source implements EpubSource {
 
     has(path: string): boolean {
         return this.entries.has(clean(path));
+    }
+
+    names(): string[] {
+        return [...this.entries.keys()];
     }
 
     useBuffer(buf: Uint8Array): void {

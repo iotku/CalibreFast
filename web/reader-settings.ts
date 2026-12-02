@@ -1,5 +1,5 @@
 /**
- * Reading settings for both readers, kept per device in localStorage
+ * Reading settings for every reader, kept per device in localStorage
  * (a phone and a desktop want different sizes and margins).
  *
  * Controls in the settings sheet bind to a setting by attribute, so adding
@@ -38,6 +38,12 @@ export interface ReaderSettings {
      */
     pdfZoom: "page" | "width";
 
+    // ---- comics (reader-comic.ts): as the PDF's, kept apart ----
+    /** Right to left is each book's own (comic-view.ts), not a setting. */
+    comicDual: boolean;
+    comicCover: boolean;
+    comicZoom: "page" | "width";
+
     // ---- both, with a mouse ----
     /**
      * How long (ms) a bar the mouse brought all the way out stays after the
@@ -61,6 +67,7 @@ const CHOICES: Partial<Record<keyof ReaderSettings, readonly string[]>> = {
     align: ["publisher", "left", "justify"],
     flow: ["paginated", "scrolled"],
     pdfZoom: ["page", "width"],
+    comicZoom: ["page", "width"],
     barLinger: ["250", "500", "1000", "0"],
 };
 
@@ -88,6 +95,9 @@ function defaults(): ReaderSettings {
         pdfRtl: false,
         pdfCover: true,
         pdfZoom: "page",
+        comicDual: false,
+        comicCover: true,
+        comicZoom: "page",
         barLinger: 500,
         ttsRate: 1,
         ttsVoice: "",

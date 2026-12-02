@@ -162,14 +162,14 @@ func clamp01(f float64) float64 { return math.Max(0, math.Min(1, f)) }
 // webPosition converts a device position in a book format for the web reader.
 func webPosition(b bookFile, d *devicePosition) (*progressRec, bool) {
 	rec := &progressRec{Format: b.Format, Percent: clamp01(d.Percentage), UpdatedAt: d.UpdatedAt}
-	switch b.Format {
-	case "pdf":
+	switch {
+	case pagedFormat(b.Format):
 		page, err := strconv.Atoi(strings.TrimSpace(d.Progress))
 		if err != nil || page < 1 {
 			return nil, false
 		}
 		rec.Position = strconv.Itoa(page)
-	case "epub":
+	case b.Format == "epub":
 		file, err := bookFilePath(b.UUID, b.Format)
 		if err != nil {
 			return nil, false
@@ -185,14 +185,14 @@ func webPosition(b bookFile, d *devicePosition) (*progressRec, bool) {
 
 // devicePositionFromWeb converts a web reader position for a device.
 func devicePositionFromWeb(b bookFile, p *progressRec) (string, bool) {
-	switch b.Format {
-	case "pdf":
+	switch {
+	case pagedFormat(b.Format):
 		page, err := strconv.Atoi(p.Position)
 		if err != nil || page < 1 {
 			return "", false
 		}
 		return strconv.Itoa(page), true
-	case "epub":
+	case b.Format == "epub":
 		file, err := bookFilePath(b.UUID, b.Format)
 		if err != nil {
 			return "", false

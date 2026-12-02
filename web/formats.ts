@@ -2,11 +2,13 @@
  * The formats the web readers open. EPUB and PDF are read as they are;
  * Kindle formats (AZW3, AZW, MOBI) are converted to EPUB by the server
  * (/book/as-epub/<uuid>/<format>, convert_read.go) and read in the EPUB
- * reader, with their places saved under their own format.
+ * reader, with their places saved under their own format. Comics (CBZ,
+ * CBR) are read in the comic reader (/read-comic, reader-comic.ts).
  */
 
 export type ConvertedFormat = "azw3" | "azw" | "mobi";
-export type BookFormat = "epub" | "pdf" | ConvertedFormat;
+export type ComicFormat = "cbz" | "cbr";
+export type BookFormat = "epub" | "pdf" | ConvertedFormat | ComicFormat;
 
 /** In the order one is picked for a book with several (as convertedFormats in Go). */
 export const CONVERTED_FORMATS: readonly ConvertedFormat[] = ["azw3", "azw", "mobi"];
@@ -15,11 +17,19 @@ export function isConvertedFormat(f: string | null | undefined): f is ConvertedF
     return (CONVERTED_FORMATS as readonly string[]).includes(f ?? "");
 }
 
+/** In the order one is picked for a book with several (as comicFormats in Go). */
+export const COMIC_FORMATS: readonly ComicFormat[] = ["cbz", "cbr"];
+
+export function isComicFormat(f: string | null | undefined): f is ComicFormat {
+    return (COMIC_FORMATS as readonly string[]).includes(f ?? "");
+}
+
 /** The reader for a book in a format (as readerLink in Go). */
 export function readerUrl(uuid: string, format: BookFormat): string {
     const id = encodeURIComponent(uuid);
     if (format === "pdf") return `/read-pdf?uuid=${id}`;
     if (isConvertedFormat(format)) return `/read?uuid=${id}&format=${format}`;
+    if (isComicFormat(format)) return `/read-comic?uuid=${id}&format=${format}`;
     return `/read?uuid=${id}`;
 }
 
@@ -32,13 +42,14 @@ export function readerFormat(url: string): BookFormat | null {
         return null;
     }
     if (u.pathname === "/read-pdf") return "pdf";
-    if (u.pathname !== "/read") return null;
     const f = u.searchParams.get("format");
+    if (u.pathname === "/read-comic") return isComicFormat(f) ? f : null;
+    if (u.pathname !== "/read") return null;
     return isConvertedFormat(f) ? f : "epub";
 }
 
 /** Every format a reader opens, in the order one is picked (as readerFormats in Go). */
-const READER_FORMATS: readonly BookFormat[] = ["epub", "pdf", ...CONVERTED_FORMATS];
+const READER_FORMATS: readonly BookFormat[] = ["epub", "pdf", ...CONVERTED_FORMATS, ...COMIC_FORMATS];
 
 /**
  * A book's reader in preview mode (nothing saved, reader-preview.ts), as
@@ -53,7 +64,9 @@ export function previewUrl(id: string, formats: readonly string[], importQueue =
         if (!have.has(f)) continue;
         if (f === "pdf") return `/read-pdf?${param}&preview=1`;
         if (f === "epub") return `/read?${param}&preview=1`;
-        if (!importQueue) return `/read?${param}&format=${f}&preview=1`;
+        if (importQueue) continue;
+        if (isComicFormat(f)) return `/read-comic?${param}&format=${f}&preview=1`;
+        return `/read?${param}&format=${f}&preview=1`;
     }
     return null;
 }
