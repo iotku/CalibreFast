@@ -317,5 +317,5 @@ func addFormats(uuid string, it *pendingImport, req *mergeRequest, by string) (*
 	if req.Cover != incomingUUID {
 		req.Cover = ""
 	}
-	return mergeInto([]*mergeBook{keep, incoming}, req, by)
+	return mergeInto([]*mergeBook{keep, incoming}, req, by, "")
 }
