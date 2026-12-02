@@ -8,7 +8,7 @@
  * account already has as such, and they're cleared.
  */
 
-import type { BookFormat } from "./formats.js";
+import { FORMATS_PATTERN, type BookFormat } from "./formats.js";
 
 export interface GuestPosition {
     format: BookFormat;
@@ -24,7 +24,7 @@ export interface GuestBook {
     bookmarks: Record<string, unknown>[]; // reading-sync.ts's Bookmark
 }
 
-const PROGRESS = /^cf-progress-(.+)-(epub|pdf|azw3|azw|mobi)$/;
+const PROGRESS = new RegExp(`^cf-progress-(.+)-(${FORMATS_PATTERN})$`);
 const ANNOTATIONS = /^cf-annotations-(.+)$/;
 const BOOKMARKS = /^cf-bookmarks-(?!deleted-)(.+)$/;
 

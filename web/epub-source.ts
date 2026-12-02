@@ -182,8 +182,9 @@ function centralDirectory(cd: Uint8Array): Map<string, Entry> {
         const nameLen = v.getUint16(at + 28, true);
         const extraLen = v.getUint16(at + 30, true);
         const commentLen = v.getUint16(at + 32, true);
-        const name = utf8.decode(cd.subarray(at + 46, at + 46 + nameLen));
-        if (!name.endsWith("/")) {
+        // As read() looks names up; the first of a name given twice stands.
+        const name = clean(utf8.decode(cd.subarray(at + 46, at + 46 + nameLen)));
+        if (!name.endsWith("/") && !out.has(name)) {
             out.set(name, {
                 method: v.getUint16(at + 10, true),
                 compressed: v.getUint32(at + 20, true),

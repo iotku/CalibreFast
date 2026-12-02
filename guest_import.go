@@ -27,7 +27,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/iotku/CalibreFast/internal/hardcoversync"
 )
 
 const (
@@ -383,14 +382,9 @@ func importGuestBook(userID int64, b guestBook, usePosition bool) error {
 			return err
 		}
 		// As the readers do: reading, or finished at the end; never back.
-		status := "reading"
-		if p.Percent >= finishedPercent {
-			status = "finished"
-		}
-		if err := setStatus(userID, b.UUID, status, "auto"); err != nil {
+		if err := noteReading(userID, b.UUID, p.Format, p.Percent); err != nil {
 			return err
 		}
-		hcSync.Touch(userID, b.UUID, hardcoversync.ProgressDelay) // internal/hardcoversync/sync.go
 	}
 	return nil
 }

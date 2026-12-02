@@ -11,8 +11,11 @@
  * Kept small and with no imports but local-keys.ts: nav.ts is on every page.
  */
 
-import { COMIC_FORMATS, CONVERTED_FORMATS } from "./formats.js";
+import { FORMATS_PATTERN, READER_FORMATS } from "./formats.js";
 import { localKey, type Owner } from "./local-keys.js";
+
+/** A kept record waiting to be sent: its kind, book and (for a position) format. */
+const UNSENT_RECORD = new RegExp(`^(progress|bookmarks-deleted|bookmarks|annotations|mark)-(.+?)(?:-(?:${FORMATS_PATTERN}))?$`);
 
 export interface SyncState {
     /** Book downloads paused by the user (this device). */
@@ -105,7 +108,7 @@ export function unsentBooks(owner: string): number {
     }
     for (const key of keys) {
         const name = key.slice(prefix.length);
-        const m = /^(progress|bookmarks-deleted|bookmarks|annotations|mark)-(.+?)(?:-(?:epub|pdf))?$/.exec(name);
+        const m = UNSENT_RECORD.exec(name);
         if (!m) continue;
         let v: unknown;
         try {
@@ -144,7 +147,7 @@ export function unsentFor(owner: string, uuid: string): UnsentBook {
     const unsynced = (v: unknown): number => (Array.isArray(v) ? v.filter((x: { synced?: boolean } | null) => x && !x.synced).length : 0);
     const deleted = read(`bookmarks-deleted-${uuid}`);
     return {
-        position: ["epub", "pdf", ...CONVERTED_FORMATS, ...COMIC_FORMATS].some((f) => !!(read(`progress-${uuid}-${f}`) as { pending?: boolean } | null)?.pending),
+        position: READER_FORMATS.some((f) => !!(read(`progress-${uuid}-${f}`) as { pending?: boolean } | null)?.pending),
         bookmarks: unsynced(read(`bookmarks-${uuid}`)) + (Array.isArray(deleted) ? deleted.length : 0),
         highlights: unsynced(read(`annotations-${uuid}`)),
     };

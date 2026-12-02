@@ -4,13 +4,17 @@
  * Range (epub-source.ts).
  *
  * The pages are the zip's pictures in natural order ("2.jpg" before
- * "10.jpg"), as KOReader's MuPDF orders a CBZ, so page numbers match. Each is
+ * "10.jpg"). Each is
  * shown from a blob: URL in an <img>, typed by its first bytes: only
  * pictures, never anything the browser would run. A page wider than tall
  * (a double-page spread) stands alone even with two pages side by side.
+ * A browser without DecompressionStream downloads the whole zip and opens
+ * it with JSZip instead (openZip).
  */
 
-import { openRemote, type EpubSource } from "./epub-source.js";
+import { canInflate, openRemote } from "./epub-source.js";
+import { setVendorScriptSrc } from "./trusted.js";
+import { JSZIP_URL } from "./vendor.js";
 import { createPagedView, pairSpread, type Drawing, type Page, type PagedView, type ViewLayout } from "./paged-view.js";
 
 /** The pictures a page can be (as comicImageExts in comic.go). */
@@ -77,12 +81,58 @@ export interface Comic {
     readonly mangaInfo: boolean;
     /** The contents: a chapter per folder of pages, when there are several. */
     readonly chapters: { label: string; page: number }[];
-    readonly source: EpubSource;
+    readonly source: ZipFiles;
+}
+
+/** The files of a zip, by name. */
+interface ZipFiles {
+    names(): string[];
+    read(name: string): Promise<Uint8Array>;
+}
+
+/** JSZip (/static/vendor/), loaded only where the browser can't unzip. */
+interface JSZipLib {
+    loadAsync(data: ArrayBuffer): Promise<{ files: Record<string, { dir: boolean; async(type: "uint8array"): Promise<Uint8Array> }> }>;
+}
+
+/**
+ * The comic's zip: read a picture at a time by Range, or, in a browser
+ * without DecompressionStream, downloaded whole and opened with JSZip (as
+ * the EPUB reader does).
+ */
+async function openZip(url: string): Promise<ZipFiles> {
+    if (canInflate) return openRemote(url);
+    const w = window as unknown as { JSZip?: JSZipLib };
+    if (!w.JSZip) {
+        await new Promise<void>((resolve, reject) => {
+            const script = document.createElement("script");
+            script.onload = () => resolve();
+            script.onerror = () => reject(new Error("JSZip didn't load"));
+            setVendorScriptSrc(script, JSZIP_URL);
+            document.head.append(script);
+        });
+    }
+    const res = await fetch(url, { credentials: "same-origin" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const zip = await w.JSZip!.loadAsync(await res.arrayBuffer());
+    // Named as openRemote names them: no leading "/", the first of a name given twice.
+    const files = new Map<string, (typeof zip.files)[string]>();
+    for (const [name, f] of Object.entries(zip.files)) {
+        const clean = name.replace(/^\/+/, "");
+        if (!f.dir && !files.has(clean)) files.set(clean, f);
+    }
+    return {
+        names: () => [...files.keys()],
+        read(name) {
+            const f = files.get(name);
+            return f ? f.async("uint8array") : Promise.reject(new Error(`Not in the comic: ${name}`));
+        },
+    };
 }
 
 /** Opens the comic at url (a zip), reading its directory and ComicInfo.xml. */
 export async function openComic(url: string): Promise<Comic> {
-    const source = await openRemote(url);
+    const source = await openZip(url);
     const names = source.names();
     const pages = names.filter(isComicPage).sort(naturalCompare);
     if (!pages.length) throw new Error("no pages");
@@ -116,6 +166,8 @@ interface Picture {
     h: number;
     /** Decoded, for the magnifier. */
     img: HTMLImageElement | null;
+    /** Dropped from those kept, its URL revoked: a page made now reads it again. */
+    revoked?: boolean;
 }
 
 /** A page that couldn't be read or isn't a picture: shown as a blank page of the usual shape. */
@@ -167,13 +219,25 @@ export function createComicView(opts: ComicViewOptions): PagedView {
         }
         pictures.set(num, p);
         // The least recently used go. Their pages on screen keep showing (a
-        // picture shown stays when its URL is revoked); showing one again reads it again.
+        // picture shown stays when its URL is revoked); a page made from one
+        // since (a showing still on its way) reads it again: pictureFor.
         while (pictures.size > KEEP) {
             const [oldest, old] = pictures.entries().next().value as [number, Promise<Picture>];
             pictures.delete(oldest);
-            void old.then((pic) => pic.url && URL.revokeObjectURL(pic.url));
+            void old.then((pic) => {
+                if (!pic.url) return;
+                pic.revoked = true;
+                URL.revokeObjectURL(pic.url);
+            });
         }
         return p;
+    }
+
+    /** A page's picture to show now: read again if it was dropped meanwhile. */
+    async function pictureFor(num: number): Promise<Picture> {
+        let pic = await picture(num);
+        for (let tries = 0; pic.revoked && tries < 3; tries++) pic = await picture(num);
+        return pic;
     }
 
     const wide = (p: Picture): boolean => p.w > p.h;
@@ -228,7 +292,7 @@ export function createComicView(opts: ComicViewOptions): PagedView {
                 const pics = await Promise.all(pair.map(picture));
                 return pics.some(wide) ? [num] : pair;
             },
-            page: async (num) => page(num, await picture(num)),
+            page: async (num) => page(num, await pictureFor(num)),
             prefetch(num) {
                 // The next few, so turning doesn't wait on the server.
                 for (let n = num; n < num + 3 && n <= comic.pages.length; n++) void picture(n);
