@@ -16,6 +16,7 @@ package main
 // directly and never involves this file: web/tts.ts.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -301,17 +302,46 @@ func engineVoices(ctx context.Context, c ttsConfig, fresh bool) ([]string, error
 		return nil, errors.New("the engine didn't answer")
 	}
 	defer res.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("the engine doesn't list its voices (%d at %s/audio/voices)", res.StatusCode, c.URL)
+		return nil, fmt.Errorf("the engine doesn't list its voices (%d at %s/audio/voices)%s", res.StatusCode, c.URL, engineSays(body))
 	}
-	voices := parseEngineVoices(io.LimitReader(res.Body, 1<<20))
+	voices := parseEngineVoices(bytes.NewReader(body))
 	if len(voices) == 0 {
-		return nil, errors.New("the engine listed no voices")
+		// mlx-audio answers 200 with no voices and an error when it can't
+		// load the model (a model name that isn't a Hugging Face repo).
+		return nil, fmt.Errorf("the engine listed no voices for the model %q%s", ttsModel(c), engineSays(body))
 	}
 	ttsCache.Lock()
 	ttsCache.voices, ttsCache.asked = voices, time.Now()
 	ttsCache.Unlock()
 	return voices, nil
+}
+
+// engineSays: ": " and the error message in an engine's JSON answer
+// ({"error": "..."}, {"error": {"message": "..."}} or {"detail": "..."}),
+// cut short, for the admin; "" when there's none.
+func engineSays(body []byte) string {
+	var e struct {
+		Error  json.RawMessage `json:"error"`
+		Detail json.RawMessage `json:"detail"`
+	}
+	if json.Unmarshal(body, &e) != nil {
+		return ""
+	}
+	for _, raw := range []json.RawMessage{e.Error, e.Detail} {
+		var s string
+		var o struct {
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(raw, &s) != nil && json.Unmarshal(raw, &o) == nil {
+			s = o.Message
+		}
+		if s = strings.TrimSpace(s); s != "" {
+			return ": " + truncateRunes(s, 200)
+		}
+	}
+	return ""
 }
 
 // parseEngineVoices reads {"voices": [...]}, where each voice is a name or
@@ -425,7 +455,7 @@ func ttsSpeakHandler(w http.ResponseWriter, r *http.Request) {
 	defer res.Body.Close()
 	ct, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
 	if res.StatusCode != http.StatusOK || !strings.HasPrefix(ct, "audio/") {
-		log.Printf("read aloud: the engine answered %d (%s)", res.StatusCode, ct)
+		log.Printf("read aloud: the engine answered %d (%s)", res.StatusCode, ct) // not its message: it may quote the text
 		http.Error(w, "the voice failed", http.StatusBadGateway)
 		return
 	}

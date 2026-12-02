@@ -204,6 +204,20 @@ func TestParseEngineVoices(t *testing.T) {
 	}
 }
 
+func TestEngineSays(t *testing.T) {
+	for in, want := range map[string]string{
+		`{"object":"list","data":[],"error":"Repository Not Found"}`: ": Repository Not Found",
+		`{"error":{"message":"bad model"}}`:                          ": bad model",
+		`{"detail":"Not Found"}`:                                     ": Not Found",
+		`{"detail":[{"msg":"field required"}]}`:                      "",
+		`not json`:                                                   "",
+	} {
+		if got := engineSays([]byte(in)); got != want {
+			t.Errorf("%s: %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestKokoroLang(t *testing.T) {
 	for voice, want := range map[string]string{"af_heart": "a", "bm_george": "b", "jf_alpha": "j", "zm_yunxi": "z", "alloy": "", "af": "", "xf_x": "", "": ""} {
 		if got := kokoroLang(voice); got != want {
