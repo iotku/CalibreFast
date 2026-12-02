@@ -63,7 +63,7 @@ That creates an empty library (`metadata.db` and all) in that folder. Point `-ba
 ```bash
 git clone https://github.com/iotku/CalibreFast.git
 cd CalibreFast
-go build -tags sqlite_fts5 .
+go build -tags sqlite_fts5 -o CalibreFast ./server
 
 # Create the first admin (prompts for a password, min. 10 characters)
 ./CalibreFast -create-user yourname -admin
@@ -123,7 +123,7 @@ The browser code is TypeScript and CSS in `web/`. [tsgo](https://github.com/micr
 **After editing a `.ts` or `.css` file** (or adding a script to a template), rebuild:
 
 ```bash
-go generate
+go generate ./...
 ```
 
 This type-checks everything, then rewrites `static/dist/` and prints each file's size. If there's a type error, nothing is written. Commit the source changes together with the rebuilt `static/dist/`; `go test` fails if they're out of sync.
@@ -140,7 +140,7 @@ go tool -modfile=tools/go.mod tsgo -p tsconfig.json
 cd tools && go get -tool github.com/microsoft/typescript-go/cmd/tsgo@latest
 ```
 
-Then run `go generate` and `go test -tags sqlite_fts5 ./...` from the repository root. esbuild updates the same way: `cd tools && go get github.com/evanw/esbuild@latest`.
+Then run `go generate ./...` and `go test -tags sqlite_fts5 ./...` from the repository root. esbuild updates the same way: `cd tools && go get github.com/evanw/esbuild@latest`.
 
 Editors: VS Code's TypeScript support reads `tsconfig.json` as-is. See [ARCHITECTURE.md](docs/ARCHITECTURE.md#frontend) for how the code is organised.
 

@@ -5,8 +5,8 @@ package main
 // minifies it into static/dist/ with esbuild (see assets.go). Both are
 // pinned in their own module, tools/go.mod, so they don't raise the Go
 // version or dependencies needed to build the server.
-//go:generate go tool -modfile=tools/go.mod tsgo -p tsconfig.json
-//go:generate go -C tools run ./jsbuild
+//go:generate go tool -modfile=../tools/go.mod tsgo -p ../tsconfig.json
+//go:generate go -C ../tools run ./jsbuild
 
 import (
 	"context"
