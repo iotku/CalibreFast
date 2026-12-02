@@ -52,6 +52,8 @@ declare namespace EpubJS {
         output?: string;
         /** Matches in the loaded chapter's text. */
         find(query: string): { cfi: string; excerpt: string }[];
+        /** The CFI of a range in the loaded chapter. */
+        cfiFromRange(range: Range): string;
         unload(): void;
     }
     interface Spine {

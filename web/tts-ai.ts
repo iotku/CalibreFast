@@ -14,7 +14,7 @@
  * one <audio>, and sped up with playbackRate, which keeps the pitch.
  */
 
-import { browserEngine, type SpeakOptions, type SpeakResult, type SpeechEngine, type Voice } from "./tts.js";
+import { browserEngine, silence, type SpeakOptions, type SpeakResult, type SpeechEngine, type Voice } from "./tts.js";
 
 // ---- the user's own engine (localStorage) ---------------------------------------
 
@@ -80,32 +80,34 @@ type FetchAudio = (text: string, voice: string) => Promise<Blob>;
 /** Audio is kept for this many chunks (the one playing and those fetched ahead). */
 const CACHE = 6;
 
-/** A silent WAV, played from a click so later audio may start without one. */
-function silence(): string {
-    const b = new DataView(new ArrayBuffer(46));
-    const s = (o: number, t: string): void => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
-    s(0, "RIFF");
-    b.setUint32(4, 38, true);
-    s(8, "WAVEfmt ");
-    b.setUint32(16, 16, true); // PCM: mono, 8 kHz, 16-bit
-    b.setUint16(20, 1, true);
-    b.setUint16(22, 1, true);
-    b.setUint32(24, 8000, true);
-    b.setUint32(28, 16000, true);
-    b.setUint16(32, 2, true);
-    b.setUint16(34, 16, true);
-    s(36, "data");
-    b.setUint32(40, 2, true); // one silent sample
-    return URL.createObjectURL(new Blob([b.buffer], { type: "audio/wav" }));
-}
-
 function audioEngine(fetchAudio: FetchAudio, listVoices: () => Promise<Voice[]>): SpeechEngine {
     const audio = new Audio();
     audio.preload = "auto";
     const cache = new Map<string, Promise<Blob>>();
     let settle: ((r: SpeakResult) => void) | null = null;
-    let primed = false;
     let speaking = 0; // each speak() and cancel() moves it on
+    // While held (the narrator is playing), the element never stops: between
+    // sentences, and while one is fetched, it plays silence on a loop (see
+    // tts.ts). One element for both, as iOS may pause one for another.
+    let held = false;
+
+    const gap = (): void => {
+        if (!held) return;
+        if (audio.src !== silence()) {
+            audio.loop = true;
+            audio.src = silence(); // no "pause" event: changing the source isn't one
+            audio.playbackRate = 1;
+        }
+        audio.play().catch(() => {});
+    };
+
+    audio.addEventListener("pause", () => {
+        // The end of a sentence is a pause too (then ended), as are our own
+        // (held is off by then). Anything else is the system: a call, say.
+        if (!held || audio.ended || !audio.paused) return;
+        held = false;
+        engine.onInterrupted?.();
+    });
 
     const audioFor = (text: string, voice: string): Promise<Blob> => {
         const key = `${voice}\n${text}`;
@@ -121,9 +123,10 @@ function audioEngine(fetchAudio: FetchAudio, listVoices: () => Promise<Voice[]>)
         return p;
     };
 
-    return {
+    const engine: SpeechEngine = {
         async speak(text, opts) {
             const run = ++speaking;
+            gap();
             const blob = await audioFor(text, opts.voice);
             if (run !== speaking) return "cancelled"; // cancel() came while it was fetched
             return new Promise<SpeakResult>((resolve, reject) => {
@@ -133,6 +136,9 @@ function audioEngine(fetchAudio: FetchAudio, listVoices: () => Promise<Voice[]>)
                     settle = null;
                     audio.onended = audio.onerror = null;
                     URL.revokeObjectURL(url);
+                    // Silence at once, still in the "ended" event: a page in
+                    // the background may not be let start audio later.
+                    if (r === "done") gap();
                     if (r instanceof Error) reject(r);
                     else resolve(r);
                 };
@@ -141,17 +147,29 @@ function audioEngine(fetchAudio: FetchAudio, listVoices: () => Promise<Voice[]>)
                 settle = done;
                 audio.onended = () => finish("done");
                 audio.onerror = () => finish(new Error("the voice's audio can't be played"));
+                audio.loop = false;
                 audio.src = url;
                 audio.playbackRate = opts.rate;
                 audio.preservesPitch = true;
-                audio.play().catch((err: unknown) => finish(err instanceof Error ? err : new Error(String(err))));
+                audio.play().catch((err: unknown) => {
+                    if (err instanceof DOMException && err.name === "AbortError") return; // another source took over
+                    if (err instanceof DOMException && err.name === "NotAllowedError") {
+                        // No tap yet, or the system has the audio: stop
+                        // reading rather than call the voice broken.
+                        finish("cancelled");
+                        return;
+                    }
+                    finish(err instanceof Error ? err : new Error(String(err)));
+                });
             });
         },
         cancel() {
             speaking++;
-            audio.pause();
             const s = settle;
             settle = null;
+            audio.onended = audio.onerror = null;
+            if (held) gap();
+            else audio.pause();
             s?.("cancelled");
         },
         voices: listVoices,
@@ -159,12 +177,20 @@ function audioEngine(fetchAudio: FetchAudio, listVoices: () => Promise<Voice[]>)
             for (const t of texts) void audioFor(t, opts.voice).catch(() => {});
         },
         prime() {
-            if (primed) return;
-            primed = true;
-            audio.src = silence();
-            audio.play().catch(() => {});
+            // In the tap: audio starts now, so the voice's may play later.
+            held = true;
+            if (!settle) gap();
+        },
+        hold(on) {
+            held = on;
+            if (on) {
+                if (!settle) gap();
+            } else if (!settle || audio.loop) {
+                audio.pause();
+            }
         },
     };
+    return engine;
 }
 
 async function failure(res: Response): Promise<Error> {
@@ -262,6 +288,14 @@ export function voiceRouter(onFallback: (err: unknown) => void): SpeechEngine {
     const mine = myEngine();
     if (mine) engines.mine = userEngine(mine);
     const failedAt: Partial<Record<EngineName, number>> = {};
+    // The engine holding the audio (tts.ts): only one at a time, the one reading.
+    let held = false;
+    let holder: EngineName | null = null;
+    const holdBy = (name: EngineName | null, opts: SpeakOptions): void => {
+        if (holder && holder !== name) engines[holder]?.hold?.(false, opts);
+        holder = name;
+        if (name) engines[name]?.hold?.(true, opts);
+    };
 
     const pick = (opts: SpeakOptions): { engine: SpeechEngine; opts: SpeakOptions; name: EngineName } => {
         const { engine: name, voice } = split(opts.voice);
@@ -270,15 +304,17 @@ export function voiceRouter(onFallback: (err: unknown) => void): SpeechEngine {
         return { engine: e, opts: { ...opts, voice }, name };
     };
 
-    return {
+    const router: SpeechEngine = {
         async speak(text, opts) {
             const p = pick(opts);
+            if (held && holder !== p.name) holdBy(p.name, p.opts);
             try {
                 return await p.engine.speak(text, p.opts);
             } catch (err) {
                 if (p.name === "browser") throw err;
                 failedAt[p.name] = Date.now();
                 onFallback(err);
+                if (held) holdBy("browser", opts);
                 return browser.speak(text, { ...opts, voice: "" });
             }
         },
@@ -298,8 +334,18 @@ export function voiceRouter(onFallback: (err: unknown) => void): SpeechEngine {
             const p = pick(opts);
             p.engine.prefetch?.(texts, p.opts);
         },
-        prime() {
-            for (const e of Object.values(engines)) e.prime?.();
+        prime(opts) {
+            const p = pick(opts);
+            if (holder && holder !== p.name) engines[holder]?.hold?.(false, opts);
+            holder = p.name; // released by hold(false) if nothing is read
+            p.engine.prime?.(p.opts);
+        },
+        hold(on, opts) {
+            held = on;
+            if (on) holdBy(pick(opts).name, opts);
+            else holdBy(null, opts);
         },
     };
+    for (const e of Object.values(engines)) e.onInterrupted = () => router.onInterrupted?.();
+    return router;
 }

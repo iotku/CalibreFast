@@ -7,6 +7,14 @@
  *
  * Engines: the browser's own (speechSynthesis, here) and self-hosted AI
  * voices (tts-ai.ts), which implement SpeechEngine the same way.
+ *
+ * Reading on with the screen locked (a phone, an installed app): a page in
+ * the background keeps running only while it plays audio, and the lock
+ * screen's controls (tts-media.ts) appear only for a page playing media. So
+ * while the narrator plays, an engine "holds" the audio: an <audio> playing
+ * all the time, silence between sentences (and, for the browser's voice,
+ * under them). A pause that comes from outside (a phone call, another app's
+ * audio) stops the narrator: through onInterrupted, or as a cancelled chunk.
  */
 
 export interface Voice {
@@ -37,7 +45,74 @@ export interface SpeechEngine {
     /** The chunks likely to come next: an engine that fetches audio can start on them. */
     prefetch?(texts: string[], opts: SpeakOptions): void;
     /** Called in a click handler: lets audio start later, out of it (Safari asks for a tap). */
-    prime?(): void;
+    prime?(opts: SpeakOptions): void;
+    /**
+     * While on, keeps audio playing between chunks (silence), so a page in
+     * the background isn't suspended and the lock screen keeps its controls.
+     * opts: the voice that will read, so only its engine holds the audio.
+     */
+    hold?(on: boolean, opts: SpeakOptions): void;
+    /** Set by the narrator: the system paused the audio (a call, another app). */
+    onInterrupted?: () => void;
+}
+
+// ---- silence ----------------------------------------------------------------------
+
+let silentUrl: string | null = null;
+
+/**
+ * Five seconds of silence as a WAV (blob: URL), played on a loop to hold the
+ * audio. Android's media controls appear only for media at least that long.
+ */
+export function silence(): string {
+    if (silentUrl) return silentUrl;
+    const rate = 8000;
+    const samples = rate * 5; // 8-bit mono: one byte each, 128 is silence
+    const b = new DataView(new ArrayBuffer(44 + samples));
+    const s = (o: number, t: string): void => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+    s(0, "RIFF");
+    b.setUint32(4, 36 + samples, true);
+    s(8, "WAVEfmt ");
+    b.setUint32(16, 16, true);
+    b.setUint16(20, 1, true); // PCM
+    b.setUint16(22, 1, true); // mono
+    b.setUint32(24, rate, true);
+    b.setUint32(28, rate, true); // bytes per second
+    b.setUint16(32, 1, true); // bytes per sample
+    b.setUint16(34, 8, true); // bits per sample
+    s(36, "data");
+    b.setUint32(40, samples, true);
+    for (let i = 0; i < samples; i++) b.setUint8(44 + i, 128);
+    silentUrl = URL.createObjectURL(new Blob([b.buffer], { type: "audio/wav" }));
+    return silentUrl;
+}
+
+/**
+ * An <audio> that plays silence on a loop while held, under the browser's
+ * voice. Something else may pause it (iOS may, when speech starts): it's
+ * played again with each chunk. A call stops the speech itself, which the
+ * narrator hears as a cancelled chunk.
+ */
+function silentHold(): { set(on: boolean): void; readonly held: boolean } {
+    let audio: HTMLAudioElement | null = null;
+    let held = false;
+    return {
+        get held() {
+            return held;
+        },
+        set(on) {
+            held = on;
+            if (!on) {
+                audio?.pause();
+                return;
+            }
+            if (!audio) {
+                audio = new Audio(silence());
+                audio.loop = true;
+            }
+            if (audio.paused) audio.play().catch(() => {}); // not allowed yet: speech still plays in the foreground
+        },
+    };
 }
 
 // ---- the browser's voices ---------------------------------------------------
@@ -63,9 +138,13 @@ export function browserEngine(): SpeechEngine {
     // its end event never comes.
     let current: SpeechSynthesisUtterance | null = null;
     let settle: ((r: SpeakResult) => void) | null = null;
+    // Speech isn't media: silence plays under it, to keep the page running
+    // with the screen locked and to give the lock screen its controls.
+    const keep = silentHold();
 
     return {
         async speak(text, opts) {
+            if (keep.held) keep.set(true); // paused by something else since: again
             const voices = await browserVoices();
             return new Promise<SpeakResult>((resolve, reject) => {
                 const u = new SpeechSynthesisUtterance(text);
@@ -105,6 +184,12 @@ export function browserEngine(): SpeechEngine {
         async voices() {
             return (await browserVoices()).map((v) => ({ id: v.voiceURI, label: v.name, lang: v.lang }));
         },
+        prime() {
+            keep.set(true); // in the tap, so it may play; hold(false) stops it if nothing is read
+        },
+        hold(on) {
+            keep.set(on);
+        },
     };
 }
 
@@ -137,13 +222,25 @@ export class Narrator<C extends Chunk> {
     constructor(
         private engine: SpeechEngine,
         private hooks: NarratorHooks<C>,
-    ) {}
+    ) {
+        engine.onInterrupted = () => this.pause();
+    }
 
     /** The chunks to speak, starting at start. Keeps playing if it was. */
     load(chunks: C[], start = 0): void {
         this.chunks = chunks;
         this.index = Math.max(0, Math.min(start, chunks.length));
         if (this.playing) this.restart();
+    }
+
+    /**
+     * The same chunks again, from elsewhere (the chapter as rendered, after
+     * reading on in the background), with index at the one being read: swaps
+     * them in without starting that chunk over.
+     */
+    rebase(chunks: C[], index: number): void {
+        this.chunks = chunks;
+        this.index = Math.max(0, Math.min(index, chunks.length));
     }
 
     get current(): C | null {
@@ -153,6 +250,7 @@ export class Narrator<C extends Chunk> {
     play(): void {
         if (this.playing) return;
         this.playing = true;
+        this.engine.hold?.(true, this.hooks.options());
         this.hooks.onState(true);
         void this.loop(++this.run);
     }
@@ -161,6 +259,7 @@ export class Narrator<C extends Chunk> {
         if (!this.playing) return;
         this.playing = false;
         this.run++;
+        this.engine.hold?.(false, this.hooks.options());
         this.engine.cancel();
         this.hooks.onState(false);
     }

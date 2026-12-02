@@ -3,13 +3,20 @@
  * "reader-tts"): the top bar's speaker button opens a bar with previous and
  * next sentence, play/pause, speed and voice. The reader supplies what is
  * read (reader-tts.ts for EPUB, reader-pdf-tts.ts for PDF); this runs the
- * narrator, keeps the screen on while it reads, and saves speed and voice.
+ * narrator, keeps the screen on while it reads, puts the book on the lock
+ * screen (tts-media.ts), and saves speed and voice.
+ *
+ * With the screen locked or the app in the background, reading goes on
+ * (the engine keeps audio playing, tts.ts) but the page isn't drawn: the
+ * reader reads on without turning pages, and onVisible brings the page to
+ * the sentence being read when it's back.
  */
 
 import { byId, el, maybeId } from "./dom.js";
 import { getSettings, setSettings } from "./reader-settings.js";
-import { browserSpeechAvailable, Narrator, type Chunk } from "./tts.js";
+import { browserSpeechAvailable, Narrator, type Chunk, type SpeakOptions } from "./tts.js";
 import { voiceRouter } from "./tts-ai.js";
+import { setupMediaSession, type MediaInfo } from "./tts-media.js";
 
 export interface ReadAloudSource<C extends Chunk> {
     /** The language to read in (a BCP 47 tag), or "". */
@@ -22,6 +29,10 @@ export interface ReadAloudSource<C extends Chunk> {
     onEnd(narrator: Narrator<C>): Promise<boolean>;
     /** Read aloud was closed: take the highlight away. */
     onClose(): void;
+    /** The page is shown again after reading on hidden: bring it to the sentence being read. */
+    onVisible(narrator: Narrator<C>): void;
+    /** The book, for the lock screen. */
+    mediaInfo(): MediaInfo;
     toast(msg: string): void;
 }
 
@@ -39,9 +50,26 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
     const voiceSel = byId("tts-voice") as HTMLSelectElement;
     // The browser's voices, and the AI ones there are (tts-ai.ts), chosen by voice.
     const engine = voiceRouter(() => source.toast("The AI voice isn't answering: reading with the browser's voice for now."));
+    const options = (): SpeakOptions => ({
+        rate: Math.min(Math.max(getSettings().ttsRate, 0.5), 3),
+        voice: getSettings().ttsVoice,
+        lang: source.lang() || navigator.language,
+    });
+    /** In a tap: lets the voice's audio start later, out of it. */
+    const prime = (): void => engine.prime?.(options());
+
+    const media = setupMediaSession(() => source.mediaInfo(), {
+        play: () => {
+            prime();
+            if (narrator.current) narrator.play();
+            else void start().then((ok) => ok && narrator.play());
+        },
+        pause: () => narrator.pause(),
+        skip: (dir) => narrator.skip(dir),
+    });
 
     const narrator: Narrator<C> = new Narrator<C>(engine, {
-        options: () => ({ rate: Math.min(Math.max(getSettings().ttsRate, 0.5), 3), voice: getSettings().ttsVoice, lang: source.lang() || navigator.language }),
+        options,
         onChunk: (c) => source.onChunk(c),
         onEnd: () => source.onEnd(narrator),
         onState: (playing) => {
@@ -49,6 +77,7 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
             playBtn.title = playing ? "Pause" : "Read aloud";
             playBtn.querySelector("use")?.setAttribute("href", playing ? "#i-pause" : "#i-play");
             void wakeLock(playing);
+            if (!bar.hidden) media.state(playing);
         },
         onError: (err) => {
             console.error(err);
@@ -72,7 +101,9 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
         }
     }
     document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible" && narrator.playing) void wakeLock(true);
+        if (document.visibilityState !== "visible" || bar.hidden) return;
+        if (narrator.playing) void wakeLock(true);
+        source.onVisible(narrator);
     });
 
     // ---- open, close, play ----
@@ -80,6 +111,7 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
     async function start(): Promise<boolean> {
         if (await source.startHere(narrator)) return true;
         source.toast("There's no text to read here.");
+        if (!narrator.playing) engine.hold?.(false, options()); // primed for nothing
         return false;
     }
 
@@ -92,21 +124,27 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
 
     function close(): void {
         narrator.pause();
+        engine.hold?.(false, options());
+        media.clear();
         source.onClose();
         bar.hidden = true;
         button.setAttribute("aria-expanded", "false");
     }
 
     button.addEventListener("click", () => {
-        engine.prime?.(); // a tap, so the AI voice's audio may play later
-        if (bar.hidden) void open();
-        else close();
+        if (bar.hidden) {
+            prime();
+            void open();
+        } else close();
     });
     byId("tts-close").addEventListener("click", close);
     playBtn.addEventListener("click", () => {
-        engine.prime?.();
-        if (narrator.playing) narrator.pause();
-        else if (narrator.current) narrator.play();
+        if (narrator.playing) {
+            narrator.pause();
+            return;
+        }
+        prime();
+        if (narrator.current) narrator.play();
         else void start().then((ok) => ok && narrator.play());
     });
     byId("tts-back").addEventListener("click", () => narrator.skip(-1));
@@ -122,6 +160,7 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
     });
     voiceSel.addEventListener("change", () => {
         setSettings({ ttsVoice: voiceSel.value });
+        if (narrator.playing) prime(); // the new voice's engine takes the audio, in this tap
         narrator.refresh();
     });
 
@@ -160,6 +199,11 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
         voiceSel.value = [...list, ...all.filter((v) => v.group)].some((v) => v.id === saved) ? saved : "";
     }
 
-    addEventListener("pagehide", () => narrator.pause());
+    // Leaving the page (the browser's voice can outlive it). Not when it's
+    // hidden first: that's the screen locking or the app going to the
+    // background, where reading goes on.
+    addEventListener("pagehide", () => {
+        if (document.visibilityState === "visible") narrator.pause();
+    });
     return narrator;
 }

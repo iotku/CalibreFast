@@ -17,6 +17,7 @@ import { getSettings, onSettingsChange, type ReaderSettings } from "./reader-set
 import { noteFormatOpened } from "./last-format.js";
 import { createActivityTracker } from "./activity.js";
 import { setupReadAloud } from "./reader-tts.js";
+import { coverPath } from "./tts-media.js";
 import { createReadingSync, renderBookmarks, type Bookmark, type BookmarkHandlers } from "./reading-sync.js";
 
 const found = readerBook();
@@ -667,6 +668,8 @@ rendition.on("relocated", (loc) => {
 });
 setupReadAloud({
     rendition,
+    book,
+    mediaInfo: () => ({ title: bookTitle() || (book.packaging?.metadata?.title ?? ""), author: book.packaging?.metadata?.creator ?? "", cover: coverPath(uuid) }),
     lang: () => bookLang,
     location: () => lastLocation,
     turnForward: () => turn(1, false),
