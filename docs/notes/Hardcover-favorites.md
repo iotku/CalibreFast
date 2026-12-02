@@ -1,7 +1,7 @@
 # Syncing starred authors with Hardcover follows
 
 Phase 0 of syncing CalibreFast's favorite authors and series
-(`aggregate_favorites.go`) with Hardcover's **Follow** feature: what
+(`server/aggregate_favorites.go`) with Hardcover's **Follow** feature: what
 Hardcover's API offers. **Built since:** importing followed authors
 (`hardcover_follows.go`), and following starred authors there, with
 unfollowing when the user asks as they take a star off
@@ -82,7 +82,7 @@ ids by name:
 - authors: `hardcover_authors (name → hc_id, hc_slug, hc_name)`, filled when
   an author's profile is looked up (`internal/hardcoverauthors`);
 - series: `hardcover_series (name → hc_id, hc_slug, hc_name)`, set when a
-  series is linked to Hardcover (`hcSaveLink`, `hardcover.go`).
+  series is linked to Hardcover (`hcSaveLink`, `server/hardcover.go`).
 
 So for import, a followed id that's in those tables is an **exact match**
 (the library's author or series with that `hc_id`); otherwise the follow's

@@ -4,9 +4,9 @@ Status: proposal. Done so far: guest and per-user reading data kept apart (first
 
 Phase 9 as built: an audit of the invalidation table found one stale path: a new or reverted cover updated the catalog but not the page files, so the grid, Discover and Shuffle kept the old cover's stamp until a restart. Edits (the editor, the bulk editor, covers) now patch only the page files holding the edited books (`refreshPagesFor`: the Latest pages from `bookPages`, the Shuffle page from the book's place), byte for byte what a full write would give, instead of comparing every page (about 230 ms at 100k books, measured). Uploads and imports still write in order (`refreshLibraryPages`), since they shift the pages. No per-user caches exist (marks version): recommendations are computed per request from an index keyed by the catalog, groups and tag settings, and `/shuffle` reads `reading_status` per request. `ARCHITECTURE.md` and `FEATURES.md` describe phases 6–8 and series.
 
-Phase 8 as built (`recommend.go`): computed on each `/api/me/home` from an index of the catalog's tags (after groups, without excluded tags) and series, made once per catalog, tag-group version and tag-settings version, so a request only scores (no per-user cache: the scoring is bounded by the candidate cap, and a fresh pick gives the jitter its point). Next in series is the book after the furthest one the user is reading or finished in each series, and stays even if it's on their want-to-read list; any other marked book is never recommended. Tags with no idf (on every book) don't count. The answer's `tags` are the user's three strongest tags; the "More in" rows take those first when they have a row file, then random picks. Each card says why on hover (and always on touch screens), like its title: *Next after Dune Messiah* or *Like Dune*. The row has a how-to in its place when there's nothing to go on yet, and isn't shown signed out.
+Phase 8 as built (`server/recommend.go`): computed on each `/api/me/home` from an index of the catalog's tags (after groups, without excluded tags) and series, made once per catalog, tag-group version and tag-settings version, so a request only scores (no per-user cache: the scoring is bounded by the candidate cap, and a fresh pick gives the jitter its point). Next in series is the book after the furthest one the user is reading or finished in each series, and stays even if it's on their want-to-read list; any other marked book is never recommended. Tags with no idf (on every book) don't count. The answer's `tags` are the user's three strongest tags; the "More in" rows take those first when they have a row file, then random picks. Each card says why on hover (and always on touch screens), like its title: *Next after Dune Messiah* or *Like Dune*. The row has a how-to in its place when there's nothing to go on yet, and isn't shown signed out.
 
-Tag rows walk (added after pinned tags): each "More in" row has **Shuffle** and **Previous**, like the Shuffle row. Its books come from `GET /api/tag-strip?tag=X&start=K&n=12` (`tag_strip.go`): the tag's books in the catalog's shuffle order (an index per catalog and groups), a strip from K, wrapping, without the signed-in user's finished books; without K, a random place. The browser keeps where each tag got to (`cf-tag-shuffle`, the 60 most recent tags, reset when the page version changes), so the next load shows the next strip. Tags that fit in one strip don't show the buttons. The static `pages/discover/tag-N.json` files are gone (the index is still in the page). A pinned tag's row starts at a random place on every `/api/me/home` answer (which says where: `start`, `next`), so it differs between loads, and walks its tag 24 books at a time with its own **Shuffle** and **Previous**; the page keeps a pinned tag's row (books and where it got to) until the next load, so background refreshes don't swap them.
+Tag rows walk (added after pinned tags): each "More in" row has **Shuffle** and **Previous**, like the Shuffle row. Its books come from `GET /api/tag-strip?tag=X&start=K&n=12` (`server/tag_strip.go`): the tag's books in the catalog's shuffle order (an index per catalog and groups), a strip from K, wrapping, without the signed-in user's finished books; without K, a random place. The browser keeps where each tag got to (`cf-tag-shuffle`, the 60 most recent tags, reset when the page version changes), so the next load shows the next strip. Tags that fit in one strip don't show the buttons. The static `pages/discover/tag-N.json` files are gone (the index is still in the page). A pinned tag's row starts at a random place on every `/api/me/home` answer (which says where: `start`, `next`), so it differs between loads, and walks its tag 24 books at a time with its own **Shuffle** and **Previous**; the page keeps a pinned tag's row (books and where it got to) until the next load, so background refreshes don't swap them.
 
 Recommended, kept still (added after the tag rows walk): the row no longer changes on every load. Its jitter comes from a seed kept per user (`rec_state`, the user's id until they first ask for more), and the row is a page of the whole ranked list (next in series, then the tag candidates). **Refresh** (`POST /api/me/recommended/next`) steps to the next page, and after the last back to the first with a new seed. The row as shown is kept too (`rec_state.shown`): a book that can't stay (marked since, e.g. Want to read; Not interested; gone from the library) is replaced in its place by the next of the list not already in the row, so the others stay put even though the new mark re-ranks the list. Refresh fills a new row from the next page, books on screen last. Each card has **Not interested** (`PUT /api/me/books/{uuid}/not-interested`, table `not_interested`): the book is never recommended to that user again; the card says so with **Undo** until the row is next filled. Every row's **See all** is a button like the rest (`.row-btn`).
 
@@ -18,7 +18,7 @@ Layout (after phase 9): the introduction became a greeting (the user's name and 
 
 Phase 6 as built: the row's ⋯ menu has **Remove from home** and **Reorder shelves**; Move up/down are in the reorder mode (the same one the **Reorder shelves** button under the rows opens), not in the menu too. Empty shelves get no row. `featured.json`'s version is a hash of its contents, so it only changes when the file does; it's written again at startup, on any change to a global shelf, and after every catalog change (a title or cover on a featured shelf), and only when it differs. Its books come from the catalog only, like the signed-in rows, so a book removed since is left out rather than looked up in the library. `/api/admin/featured-shelves` answers 404 to non-admins, like the other admin routes. A shelf's page (`/shelf/N`) has **Pin to home**, and **Feature** for admins on global shelves.
 
-More shelves (added later): a section (`k:shelves`, key `shelves`, signed in only) of cards for global shelves and other users' shared shelves that aren't on the user's page: neither pinned nor featured, and not unpinned either (a shelf the user took off stays off). Up to 12, with books, most recently changed first, each with its first four covers. It comes with `/api/me/home` as `more_shelves` (`shelf_pins.go` `moreShelves`). Pinning one moves it to the pinned rows.
+More shelves (added later): a section (`k:shelves`, key `shelves`, signed in only) of cards for global shelves and other users' shared shelves that aren't on the user's page: neither pinned nor featured, and not unpinned either (a shelf the user took off stays off). Up to 12, with books, most recently changed first, each with its first four covers. It comes with `/api/me/home` as `more_shelves` (`server/shelf_pins.go` `moreShelves`). Pinning one moves it to the pinned rows.
 
 Phase 5 as built: the preview and the import take the same full records (not a summary), so the server compares and stores from one shape. "Mark finished" isn't a separate choice: a position at 97% or more makes the book finished, as the readers do. The import isn't one transaction (the app database is one connection, used by the storing helpers); every step is repeatable instead. Books the account already has are cleared from the device without being listed, so older copies of the user's own data never show up as conflicts. Directly opening `/account/import` works even after "these aren't mine": it's the user's deliberate choice.
 
@@ -115,9 +115,9 @@ Cached thumbnails already avoid the library: the stamp comes from memory (`modTi
 
 ## Server
 
-### 1. In-memory catalog (`catalog.go`, new)
+### 1. In-memory catalog (`server/catalog.go`, new)
 
-Built inside `writeLibraryPages` (main.go:993), which already reads every book once in `timestamp DESC` order. Extend that query with `b.id` and keep a compact slice:
+Built inside `writeLibraryPages` (server/main.go:993), which already reads every book once in `timestamp DESC` order. Extend that query with `b.id` and keep a compact slice:
 
 ```go
 // One book. Tags and authors are ranges into the catalog's shared arenas,
@@ -170,11 +170,11 @@ func currentCatalog() *catalog  // never nil after startup
 **External changes** (Calibre desktop or `calibre-server` writing the same `metadata.db` while CalibreFast runs): not planned. A restart picks them up, since the snapshot key no longer matches and the library is read again; an outside commit while running also ends snapshot saving for that run. The docs (`docs/SECURITY.md`) say to restart after editing elsewhere. Polling `PRAGMA data_version` and diffing `books` (the dropped phase 10) would have served a workflow the docs already advise against.
 
 **First users** (phase 1, no visible change):
-- `booksByUUIDs` (userdata.go:31) answers from the catalog: every `/me/*` list, shelves, and later `/api/me/home`. A miss falls back to the SQL it uses today (and counts in `libraryIO`, so tests show if it happens).
-- `bookExists` (userdata.go:24), on every favorite and status change: catalog first, SQL on a miss.
+- `booksByUUIDs` (server/userdata.go:31) answers from the catalog: every `/me/*` list, shelves, and later `/api/me/home`. A miss falls back to the SQL it uses today (and counts in `libraryIO`, so tests show if it happens).
+- `bookExists` (server/userdata.go:24), on every favorite and status change: catalog first, SQL on a miss.
 - `resumeURL` and the thumbnail handler, per the table in **Storage model**.
 
-**Tests** (`catalog_test.go`, on the `setupTestDB` fixture):
+**Tests** (`server/catalog_test.go`, on the `setupTestDB` fixture):
 - After `writeLibraryPages`, every book in `metadata.db` is in the catalog with its exact tags, authors and series, in `timestamp DESC` order.
 - Tag groups collapse member tags into one id.
 - `booksByUUIDs` gives the same answer from the catalog as from SQL, including order and skipped missing uuids.
@@ -217,7 +217,7 @@ The browser chooses which rows to show: the user's affinity tags from `/api/me/h
 
 #### Admin tag settings
 
-- App database (migration at the end of `migrations` in `appdb.go`):
+- App database (migration at the end of `migrations` in `server/appdb.go`):
   ```sql
   CREATE TABLE discover_tags (name TEXT PRIMARY KEY COLLATE NOCASE,
                               mode TEXT NOT NULL CHECK (mode IN ('include', 'deny')));
@@ -228,7 +228,7 @@ The browser chooses which rows to show: the user's affinity tags from `/api/me/h
 - UI: an admin-only **Discover** toggle on `/tags` (alongside Group) that marks each tag Include / Deny / Default, plus the cutoff field. A tag the cutoff excludes is shown dimmed there.
 - A change rebuilds the eligible set and rewrites the tag files (≤ a few dozen small files, from memory), then bumps `pagesVersion`.
 
-### 4. `GET /api/me/home` (`home.go`, new)
+### 4. `GET /api/me/home` (`server/home.go`, new)
 
 One handler, app database only, book details from the catalog:
 
@@ -244,14 +244,14 @@ One handler, app database only, book details from the catalog:
 }
 ```
 
-- **Reading order**: `max(reading_status.updated_at, latestProgress(u).UpdatedAt)` per book, newest first. `latestProgress` (bookprogress.go:37) already returns `UpdatedAt` in ms and is what `/api/me/reading` uses; reuse the same loop. Cap at 20; "See all" covers the rest.
+- **Reading order**: `max(reading_status.updated_at, latestProgress(u).UpdatedAt)` per book, newest first. `latestProgress` (server/bookprogress.go:37) already returns `UpdatedAt` in ms and is what `/api/me/reading` uses; reuse the same loop. Cap at 20; "See all" covers the rest.
 - **Wanted**: existing `statusList` query, cap 20.
 - **Shelves**: the user's effective pins (next section), first 24 books of each in the shelf page's own order, capped at 12 rows. One `shelf_books` query with a window function (`ROW_NUMBER() OVER (PARTITION BY shelf_id …) <= 24`).
 - Shares queries with `readingHandler`; factor the status/favorites scan into one helper both call.
 
 ### 4a. Pinned and featured shelves
 
-Both kinds of shelf (personal and global, `shelves.go`) can be pinned; only global ones can be featured.
+Both kinds of shelf (personal and global, `server/shelves.go`) can be pinned; only global ones can be featured.
 
 **Data** (app database, new migration):
 ```sql
@@ -436,10 +436,10 @@ Goal from the maintainer: a thumbnail the browser already has should cost **no r
 
 ## Privacy checks
 
-Everything this plan adds stays behind the existing deny-by-default guard (`withAuth` in `auth.go`: without `-public`, only `isPublicPath` is reachable signed out). In particular:
+Everything this plan adds stays behind the existing deny-by-default guard (`withAuth` in `server/auth.go`: without `-public`, only `isPublicPath` is reachable signed out). In particular:
 
 - **No new public paths.** `isPublicPath` is unchanged. `/pages/shuffle/*`, `/pages/discover/*` (tag rows, `featured.json`), `/shuffle`, `/latest`, `/api/books` and the Discover page itself all require sign-in on a private server, like `/pages/page1.json` today.
 - **Sign-in and registration pages** gain nothing from Discover: no stats, covers or shelf names.
 - **`/api/me`** (public path) keeps answering only about the caller. The guest-import endpoints are `requireUser`.
 - **No user counts anywhere**, public or not. `featured.json` and tag rows describe books, never who reads them; recommendations are computed per user and returned only to that user.
-- **Tests:** extend the existing guard tests (`guard_test.go`) with every new route. Signed out on a private server, each must answer 401 or redirect to `/login`, and the login page's HTML must contain no count or book title.
+- **Tests:** extend the existing guard tests (`server/guard_test.go`) with every new route. Signed out on a private server, each must answer 401 or redirect to `/login`, and the login page's HTML must contain no count or book title.
