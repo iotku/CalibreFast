@@ -1,0 +1,305 @@
+/**
+ * Self-hosted AI voices for read aloud: engines speaking the OpenAI-
+ * compatible speech API (POST {base}/audio/speech → audio), such as
+ * Kokoro-FastAPI. Two of them, side by side with the browser's voices in the
+ * reader's voice menu:
+ *
+ * - the server's: set up by an admin; the server passes each sentence on to
+ *   it (POST /api/tts, Go: tts.go), so its key stays on the server;
+ * - the user's own (on their computer, say): set in Preferences, kept on
+ *   this device only, and called by the browser directly, so it must allow
+ *   this site (CORS). See docs/TTS.md.
+ *
+ * Each chunk's audio is fetched (two ahead, as the narrator asks), played in
+ * one <audio>, and sped up with playbackRate, which keeps the pitch.
+ */
+
+import { browserEngine, type SpeakOptions, type SpeakResult, type SpeechEngine, type Voice } from "./tts.js";
+
+// ---- the user's own engine (localStorage) ---------------------------------------
+
+export const MY_ENGINE_KEY = "cf-tts-engine";
+
+export interface MyEngine {
+    /** The API's base, such as http://localhost:8880/v1. */
+    url: string;
+    model: string;
+    /** Sent as a bearer token, if set. */
+    key: string;
+    /** Empty: ask the engine (GET {base}/audio/voices). */
+    voices: string[];
+}
+
+export function myEngine(): MyEngine | null {
+    try {
+        const v = JSON.parse(localStorage.getItem(MY_ENGINE_KEY) ?? "null") as Partial<MyEngine> | null;
+        if (!v || typeof v.url !== "string" || !engineUrlOk(v.url)) return null;
+        return {
+            url: v.url,
+            model: typeof v.model === "string" ? v.model : "",
+            key: typeof v.key === "string" ? v.key : "",
+            voices: Array.isArray(v.voices) ? v.voices.filter((x): x is string => typeof x === "string") : [],
+        };
+    } catch {
+        return null;
+    }
+}
+
+export function setMyEngine(e: MyEngine | null): void {
+    if (e) localStorage.setItem(MY_ENGINE_KEY, JSON.stringify(e));
+    else localStorage.removeItem(MY_ENGINE_KEY);
+}
+
+/** An http(s) URL with a host, and nothing that would carry it elsewhere. */
+export function engineUrlOk(s: string): boolean {
+    try {
+        const u = new URL(s);
+        return (u.protocol === "http:" || u.protocol === "https:") && !!u.host && !u.username && !u.password && !u.search && !u.hash;
+    } catch {
+        return false;
+    }
+}
+
+/** Voice names out of an engine's GET /audio/voices: a list of names or {id|name}. */
+export function voiceNames(body: unknown): string[] {
+    const o = body && typeof body === "object" ? (body as { voices?: unknown; data?: unknown }) : {};
+    // {"voices": [...]} (Kokoro-FastAPI), {"data": [...]} (mlx-audio), or a bare list.
+    const list = Array.isArray(body) ? body : Array.isArray(o.voices) ? o.voices : Array.isArray(o.data) ? o.data : [];
+    const out: string[] = [];
+    for (const v of list) {
+        const name = typeof v === "string" ? v : v && typeof v === "object" ? ((v as { id?: unknown }).id ?? (v as { name?: unknown }).name) : null;
+        if (typeof name === "string" && name && name.length <= 100 && !out.includes(name)) out.push(name);
+    }
+    return out.slice(0, 200);
+}
+
+// ---- playing fetched audio ------------------------------------------------------
+
+type FetchAudio = (text: string, voice: string) => Promise<Blob>;
+
+/** Audio is kept for this many chunks (the one playing and those fetched ahead). */
+const CACHE = 6;
+
+/** A silent WAV, played from a click so later audio may start without one. */
+function silence(): string {
+    const b = new DataView(new ArrayBuffer(46));
+    const s = (o: number, t: string): void => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+    s(0, "RIFF");
+    b.setUint32(4, 38, true);
+    s(8, "WAVEfmt ");
+    b.setUint32(16, 16, true); // PCM: mono, 8 kHz, 16-bit
+    b.setUint16(20, 1, true);
+    b.setUint16(22, 1, true);
+    b.setUint32(24, 8000, true);
+    b.setUint32(28, 16000, true);
+    b.setUint16(32, 2, true);
+    b.setUint16(34, 16, true);
+    s(36, "data");
+    b.setUint32(40, 2, true); // one silent sample
+    return URL.createObjectURL(new Blob([b.buffer], { type: "audio/wav" }));
+}
+
+function audioEngine(fetchAudio: FetchAudio, listVoices: () => Promise<Voice[]>): SpeechEngine {
+    const audio = new Audio();
+    audio.preload = "auto";
+    const cache = new Map<string, Promise<Blob>>();
+    let settle: ((r: SpeakResult) => void) | null = null;
+    let primed = false;
+    let speaking = 0; // each speak() and cancel() moves it on
+
+    const audioFor = (text: string, voice: string): Promise<Blob> => {
+        const key = `${voice}\n${text}`;
+        let p = cache.get(key);
+        if (p) {
+            cache.delete(key); // to the newest end
+        } else {
+            p = fetchAudio(text, voice);
+            p.catch(() => cache.delete(key)); // a failure isn't kept
+        }
+        cache.set(key, p);
+        while (cache.size > CACHE) cache.delete(cache.keys().next().value as string);
+        return p;
+    };
+
+    return {
+        async speak(text, opts) {
+            const run = ++speaking;
+            const blob = await audioFor(text, opts.voice);
+            if (run !== speaking) return "cancelled"; // cancel() came while it was fetched
+            return new Promise<SpeakResult>((resolve, reject) => {
+                const url = URL.createObjectURL(blob);
+                const finish = (r: SpeakResult | Error): void => {
+                    if (settle !== done) return;
+                    settle = null;
+                    audio.onended = audio.onerror = null;
+                    URL.revokeObjectURL(url);
+                    if (r instanceof Error) reject(r);
+                    else resolve(r);
+                };
+                const done = (r: SpeakResult): void => finish(r);
+                settle?.("cancelled");
+                settle = done;
+                audio.onended = () => finish("done");
+                audio.onerror = () => finish(new Error("the voice's audio can't be played"));
+                audio.src = url;
+                audio.playbackRate = opts.rate;
+                audio.preservesPitch = true;
+                audio.play().catch((err: unknown) => finish(err instanceof Error ? err : new Error(String(err))));
+            });
+        },
+        cancel() {
+            speaking++;
+            audio.pause();
+            const s = settle;
+            settle = null;
+            s?.("cancelled");
+        },
+        voices: listVoices,
+        prefetch(texts, opts) {
+            for (const t of texts) void audioFor(t, opts.voice).catch(() => {});
+        },
+        prime() {
+            if (primed) return;
+            primed = true;
+            audio.src = silence();
+            audio.play().catch(() => {});
+        },
+    };
+}
+
+async function failure(res: Response): Promise<Error> {
+    const text = (await res.text().catch(() => "")).trim().slice(0, 200);
+    return new Error(text || `HTTP ${res.status}`);
+}
+
+/** The server's voice (POST /api/tts). */
+export function serverEngine(): SpeechEngine {
+    return audioEngine(
+        async (input, voice) => {
+            const res = await fetch("/api/tts", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ input, voice }),
+            });
+            if (!res.ok) throw await failure(res);
+            return res.blob();
+        },
+        async () => {
+            const res = await fetch("/api/tts/voices", { credentials: "same-origin" });
+            if (!res.ok) return [];
+            const { on, voices } = (await res.json()) as { on: boolean; voices: string[] };
+            if (!on) return [];
+            const list = voices.length ? voices : [""];
+            return list.map((v) => ({ id: v, label: v || "Default", lang: "", group: "This server's AI voice" }));
+        },
+    );
+}
+
+/** The user's own engine, called from the browser. */
+export function userEngine(e: MyEngine): SpeechEngine {
+    const base = e.url.replace(/\/+$/, "");
+    const model = e.model || "tts-1";
+    const auth: Record<string, string> = e.key ? { authorization: `Bearer ${e.key}` } : {};
+    return audioEngine(
+        async (input, voice) => {
+            const res = await fetch(`${base}/audio/speech`, {
+                method: "POST",
+                credentials: "omit",
+                headers: { "content-type": "application/json", ...auth },
+                body: JSON.stringify({ model, voice, input, response_format: "mp3", ...(kokoroLang(voice) ? { lang_code: kokoroLang(voice) } : {}) }),
+            });
+            if (!res.ok) throw await failure(res);
+            return res.blob();
+        },
+        async () => {
+            let names = e.voices;
+            if (!names.length) {
+                try {
+                    const res = await fetch(`${base}/audio/voices?model=${encodeURIComponent(model)}`, { credentials: "omit", headers: auth });
+                    if (res.ok) names = voiceNames(await res.json());
+                } catch {
+                    // not reachable now: speaking will say so
+                }
+            }
+            const list = names.length ? names : [""];
+            return list.map((v) => ({ id: v, label: v || "Default", lang: "", group: "My AI voice" }));
+        },
+    );
+}
+
+/**
+ * The language a Kokoro voice speaks, from its name ("bf_emma": "b", British
+ * English), for engines that don't work it out (mlx-audio reads every voice
+ * as American English unless told); "" for other voices. tts.go does the same.
+ */
+export function kokoroLang(voice: string): string {
+    return /^[abefhijpz][fm]_./.test(voice) ? voice[0]! : "";
+}
+
+// ---- choosing by voice ------------------------------------------------------------
+
+/** A voice id names its engine: "server:<voice>", "mine:<voice>", or a browser voice. */
+const ENGINE_PREFIXES = ["server", "mine"] as const;
+type EngineName = (typeof ENGINE_PREFIXES)[number] | "browser";
+
+function split(voice: string): { engine: EngineName; voice: string } {
+    for (const p of ENGINE_PREFIXES) if (voice.startsWith(`${p}:`)) return { engine: p, voice: voice.slice(p.length + 1) };
+    return { engine: "browser", voice };
+}
+
+/** How long an AI voice that failed is passed over before it's tried again. */
+const RETRY_MS = 60_000;
+
+/**
+ * All the voices there are, as one engine: each chunk goes to the engine its
+ * voice names. When an AI voice fails, the browser's reads on (onFallback
+ * says so, once) and the AI voice is tried again a minute later.
+ */
+export function voiceRouter(onFallback: (err: unknown) => void): SpeechEngine {
+    const browser = browserEngine();
+    const engines: Partial<Record<EngineName, SpeechEngine>> = { browser, server: serverEngine() };
+    const mine = myEngine();
+    if (mine) engines.mine = userEngine(mine);
+    const failedAt: Partial<Record<EngineName, number>> = {};
+
+    const pick = (opts: SpeakOptions): { engine: SpeechEngine; opts: SpeakOptions; name: EngineName } => {
+        const { engine: name, voice } = split(opts.voice);
+        const e = engines[name];
+        if (!e || (failedAt[name] ?? -Infinity) > Date.now() - RETRY_MS) return { engine: browser, opts: { ...opts, voice: "" }, name: "browser" };
+        return { engine: e, opts: { ...opts, voice }, name };
+    };
+
+    return {
+        async speak(text, opts) {
+            const p = pick(opts);
+            try {
+                return await p.engine.speak(text, p.opts);
+            } catch (err) {
+                if (p.name === "browser") throw err;
+                failedAt[p.name] = Date.now();
+                onFallback(err);
+                return browser.speak(text, { ...opts, voice: "" });
+            }
+        },
+        cancel() {
+            for (const e of Object.values(engines)) e.cancel();
+        },
+        async voices() {
+            const lists = await Promise.all(
+                (Object.entries(engines) as [EngineName, SpeechEngine][]).map(async ([name, e]) => {
+                    const vs = await e.voices().catch(() => [] as Voice[]);
+                    return name === "browser" ? vs : vs.map((v) => ({ ...v, id: `${name}:${v.id}` }));
+                }),
+            );
+            return lists.flat();
+        },
+        prefetch(texts, opts) {
+            const p = pick(opts);
+            p.engine.prefetch?.(texts, p.opts);
+        },
+        prime() {
+            for (const e of Object.values(engines)) e.prime?.();
+        },
+    };
+}

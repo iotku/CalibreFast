@@ -33,6 +33,8 @@ import { makeRoom, requestPersist, savedList, storageLimit } from "./retention.j
 import { onSyncChange, readSync } from "./sync-state.js";
 import { setThemePref, THEME_KEY, THEME_PREFS, themePref, type ThemePref } from "./theme-pref.js";
 import { installedApp, pushState, turnOffPush, turnOnPush, type PushState } from "./push.js";
+import { engineUrlOk, myEngine, setMyEngine, userEngine, type MyEngine } from "./tts-ai.js";
+import { presetButtons, presetUrl, rememberPresetUrl } from "./tts-presets.js";
 
 const MB = 1 << 20;
 
@@ -518,3 +520,86 @@ void meRequest()
         await render();
     })
     .catch(() => {}); // offline: what's known here stands
+
+// ---- my read-aloud voice (tts-ai.ts) ---------------------------------------------
+
+{
+    const form = byId("prefs-tts-form", HTMLFormElement);
+    const status = byId("prefs-tts-status");
+    const say = (text: string): void => void (status.textContent = text);
+    const field = (name: string): HTMLInputElement => form.elements.namedItem(name) as HTMLInputElement;
+    const BAD_URL = "The address must be an http:// or https:// URL, such as http://localhost:8880/v1.";
+    const read = (): MyEngine => ({
+        url: field("url").value.trim().replace(/\/+$/, ""),
+        model: field("model").value.trim(),
+        key: field("key").value.trim(),
+        voices: field("voices")
+            .value.split(/[\n,]/)
+            .map((v) => v.trim())
+            .filter(Boolean),
+    });
+    const show = (): void => {
+        const e = myEngine();
+        field("url").value = e?.url ?? "";
+        field("model").value = e?.model ?? "";
+        field("key").value = e?.key ?? "";
+        field("voices").value = e?.voices.join(", ") ?? "";
+    };
+    show();
+
+    form.addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        const e = read();
+        if (!e.url) {
+            setMyEngine(null);
+            say("Removed.");
+        } else if (!engineUrlOk(e.url)) {
+            say(BAD_URL);
+        } else {
+            setMyEngine(e);
+            rememberPresetUrl("mine", e.model, e.url);
+            say("Saved. The readers offer it from their next page.");
+        }
+    });
+    // One click: the engine's usual address (or where it was last saved) and model, saved at once.
+    form.prepend(
+        presetButtons((p) => {
+            field("url").value = presetUrl("mine", p, "localhost");
+            field("model").value = p.model;
+            field("voices").value = "";
+            form.requestSubmit();
+        }),
+    );
+    byId("prefs-tts-remove").addEventListener("click", () => {
+        setMyEngine(null);
+        show();
+        say("Removed.");
+    });
+
+    const test = byId("prefs-tts-test", HTMLButtonElement);
+    test.addEventListener("click", async () => {
+        const e = read();
+        if (!engineUrlOk(e.url)) {
+            say(BAD_URL);
+            return;
+        }
+        const engine = userEngine(e);
+        engine.prime?.();
+        test.disabled = true;
+        say("Asking the engine…");
+        try {
+            const voices = (await engine.voices()).map((v) => v.id).filter(Boolean);
+            await engine.speak("This is how books will sound when read aloud.", { rate: 1, voice: voices[0] ?? "", lang: "" });
+            say(voices.length ? `It works. Voices: ${voices.join(", ")}` : "It works, but the engine didn't list its voices: list them above to choose one.");
+        } catch (err) {
+            // Refused by CORS and not running look the same from here.
+            say(
+                err instanceof TypeError
+                    ? `Couldn't reach it. Is it running at that address, and does it allow ${location.origin} (CORS)?`
+                    : `It answered with an error: ${errorMessage(err)}`,
+            );
+        } finally {
+            test.disabled = false;
+        }
+    });
+}

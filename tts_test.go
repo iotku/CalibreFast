@@ -1,0 +1,227 @@
+package main
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+func resetTTSCache(t *testing.T) {
+	t.Helper()
+	clear := func() {
+		ttsCache.Lock()
+		ttsCache.cfg, ttsCache.voices, ttsCache.asked = nil, nil, time.Time{}
+		ttsCache.Unlock()
+	}
+	clear()
+	t.Cleanup(clear)
+}
+
+func TestTTSProxy(t *testing.T) {
+	setupTestAppDB(t)
+	useTestSecretKey(t)
+	resetTTSCache(t)
+	admin, err := createUser("admin1", "correct horse battery", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader, err := createUser("reader1", "correct horse battery", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A stand-in engine: Kokoro-FastAPI's shape.
+	var got struct {
+		auth  string
+		body  map[string]any
+		calls int
+	}
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got.auth = r.Header.Get("Authorization")
+		switch r.URL.Path {
+		case "/v1/audio/voices":
+			if r.URL.Query().Get("model") == "" { // mlx-audio needs it
+				http.Error(w, "model query parameter is required", http.StatusBadRequest)
+				return
+			}
+			_, _ = io.WriteString(w, `{"voices":["af_bella",{"id":"bm_george"},"af_bella"]}`)
+		case "/v1/audio/speech":
+			got.calls++
+			got.body = nil
+			_ = json.NewDecoder(r.Body).Decode(&got.body)
+			if got.body["input"] == "fail" {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"error":"nope"}`)
+				return
+			}
+			w.Header().Set("Content-Type", "audio/mpeg")
+			_, _ = io.WriteString(w, "ID3 fake mp3")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer engine.Close()
+
+	call := func(u *User, h http.HandlerFunc, method, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, "/api/x", strings.NewReader(body))
+		if u != nil {
+			req = asUser(req, u)
+		}
+		rec := httptest.NewRecorder()
+		h(rec, req)
+		return rec
+	}
+	put := func(u *User, body string) *httptest.ResponseRecorder {
+		return call(u, requireAdminUser(ttsSettingsPutHandler), http.MethodPut, body)
+	}
+	speak := func(u *User, body string) *httptest.ResponseRecorder {
+		return call(u, requireUser(ttsSpeakHandler), http.MethodPost, body)
+	}
+
+	// Off until an admin sets it up.
+	if rec := speak(reader, `{"input":"Hello."}`); rec.Code != http.StatusNotFound {
+		t.Errorf("speak with no engine: %d", rec.Code)
+	}
+	if rec := put(reader, `{"url":"`+engine.URL+`/v1"}`); rec.Code != http.StatusNotFound {
+		t.Errorf("non-admin settings: %d", rec.Code)
+	}
+	for _, bad := range []string{"ftp://x/v1", "javascript:alert(1)", "http://user:pw@host/v1", "http://host/v1?x=1", "/v1"} {
+		if rec := put(admin, `{"url":"`+bad+`"}`); rec.Code != http.StatusBadRequest {
+			t.Errorf("url %q: %d", bad, rec.Code)
+		}
+	}
+	if rec := put(admin, `{"url":"`+engine.URL+`/v1/","model":"kokoro","key":"sk-secret"}`); rec.Code != http.StatusNoContent {
+		t.Fatalf("save: %d %s", rec.Code, rec.Body)
+	}
+
+	// The key is stored sealed and never shown again.
+	var stored string
+	if err := appDB.QueryRow(`SELECT value FROM settings WHERE key = ?`, settingTTSKey).Scan(&stored); err != nil || strings.Contains(stored, "sk-secret") {
+		t.Errorf("stored key %q, %v", stored, err)
+	}
+	rec := call(admin, requireAdminUser(ttsSettingsHandler), http.MethodGet, "")
+	if strings.Contains(rec.Body.String(), "sk-secret") || !strings.Contains(rec.Body.String(), `"has_key":true`) {
+		t.Errorf("settings: %s", rec.Body)
+	}
+
+	// Voices: asked of the engine when the admin listed none.
+	rec = call(reader, requireUser(ttsVoicesHandler), http.MethodGet, "")
+	if !strings.Contains(rec.Body.String(), `"voices":["af_bella","bm_george"]`) || got.auth != "Bearer sk-secret" {
+		t.Errorf("voices: %s (auth %q)", rec.Body, got.auth)
+	}
+
+	// Speaking passes the sentence on with the model, the key and mp3.
+	rec = speak(reader, `{"input":"  It was a dark night. ","voice":"af_bella"}`)
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "audio/mpeg" || rec.Body.String() != "ID3 fake mp3" {
+		t.Fatalf("speak: %d %q %q", rec.Code, rec.Header().Get("Content-Type"), rec.Body)
+	}
+	if got.body["input"] != "It was a dark night." || got.body["model"] != "kokoro" || got.body["voice"] != "af_bella" || got.body["response_format"] != "mp3" {
+		t.Errorf("engine got %v", got.body)
+	}
+	if got.auth != "Bearer sk-secret" {
+		t.Errorf("engine auth %q", got.auth)
+	}
+
+	// Not audio back: a failure, not passed on.
+	if rec := speak(reader, `{"input":"fail"}`); rec.Code != http.StatusBadGateway || strings.Contains(rec.Body.String(), "nope") {
+		t.Errorf("non-audio answer: %d %s", rec.Code, rec.Body)
+	}
+	calls := got.calls
+	for _, bad := range []string{`{"input":""}`, `{"input":"` + strings.Repeat("a", ttsMaxInput+1) + `"}`, `not json`} {
+		if rec := speak(reader, bad); rec.Code != http.StatusBadRequest {
+			t.Errorf("bad request %.30q: %d", bad, rec.Code)
+		}
+	}
+	if got.calls != calls {
+		t.Error("a bad request reached the engine")
+	}
+	if rec := speak(nil, `{"input":"Hello."}`); rec.Code != http.StatusUnauthorized {
+		t.Errorf("anonymous speak: %d", rec.Code)
+	}
+
+	// A list of voices from the admin is the only choice.
+	if rec := put(admin, `{"url":"`+engine.URL+`/v1","voices":"bm_george, af_sky\naf_sky"}`); rec.Code != http.StatusNoContent {
+		t.Fatalf("save voices: %d", rec.Code)
+	}
+	if rec := speak(reader, `{"input":"Hi.","voice":"af_bella"}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("unlisted voice: %d", rec.Code)
+	}
+	if rec := speak(reader, `{"input":"Hi."}`); rec.Code != http.StatusOK || got.body["voice"] != "bm_george" {
+		t.Errorf("default voice: %d %v", rec.Code, got.body["voice"])
+	}
+	// The key was kept (none sent), and goes when cleared.
+	if got.auth != "Bearer sk-secret" {
+		t.Errorf("key after a save without one: %q", got.auth)
+	}
+	if rec := put(admin, `{"url":"`+engine.URL+`/v1","clear_key":true}`); rec.Code != http.StatusNoContent {
+		t.Fatal(rec.Code)
+	}
+	speak(reader, `{"input":"Hi."}`)
+	if got.auth != "" {
+		t.Errorf("key after clearing: %q", got.auth)
+	}
+
+	// Saved again with no voices listed: the engine is asked again (not a
+	// stale "already asked"), and a sentence without a voice gets its first.
+	if rec := put(admin, `{"url":"`+engine.URL+`/v1","voices":""}`); rec.Code != http.StatusNoContent {
+		t.Fatal(rec.Code)
+	}
+	if rec := call(reader, requireUser(ttsVoicesHandler), http.MethodGet, ""); !strings.Contains(rec.Body.String(), `"voices":["af_bella","bm_george"]`) {
+		t.Errorf("voices after saving with none listed: %s", rec.Body)
+	}
+	if rec := speak(reader, `{"input":"Hi."}`); rec.Code != http.StatusOK || got.body["voice"] != "af_bella" {
+		t.Errorf("default voice from the engine: %d %v", rec.Code, got.body["voice"])
+	}
+	rec = call(admin, requireAdminUser(ttsSettingsHandler), http.MethodGet, "")
+	if !strings.Contains(rec.Body.String(), `"engine_voices":["af_bella","bm_george"]`) {
+		t.Errorf("admin settings without the engine's voices: %s", rec.Body)
+	}
+
+	// Blank address: off.
+	put(admin, `{"url":""}`)
+	if rec := call(reader, requireUser(ttsVoicesHandler), http.MethodGet, ""); !strings.Contains(rec.Body.String(), `"on":false`) {
+		t.Errorf("voices when off: %s", rec.Body)
+	}
+}
+
+func TestParseEngineVoices(t *testing.T) {
+	for in, want := range map[string]string{
+		`{"voices":["a","b"]}`:               "a,b",
+		`["a",{"name":"b"},{"id":"c"},5]`:    "a,b,c",
+		`{"voices":[{"id":"x","name":"X"}]}`: "x",
+		`{"other":1}`:                        "",
+		`not json`:                           "",
+		`{"object":"list","model":"mlx-community/Kokoro-82M-bf16","data":[{"id":"af_heart","name":"af_heart"},{"id":"bm_george","name":"bm_george"}]}`: "af_heart,bm_george",
+	} {
+		if got := strings.Join(parseEngineVoices(strings.NewReader(in)), ","); got != want {
+			t.Errorf("%s: %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestEngineSays(t *testing.T) {
+	for in, want := range map[string]string{
+		`{"object":"list","data":[],"error":"Repository Not Found"}`: ": Repository Not Found",
+		`{"error":{"message":"bad model"}}`:                          ": bad model",
+		`{"detail":"Not Found"}`:                                     ": Not Found",
+		`{"detail":[{"msg":"field required"}]}`:                      "",
+		`not json`:                                                   "",
+	} {
+		if got := engineSays([]byte(in)); got != want {
+			t.Errorf("%s: %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestKokoroLang(t *testing.T) {
+	for voice, want := range map[string]string{"af_heart": "a", "bm_george": "b", "jf_alpha": "j", "zm_yunxi": "z", "alloy": "", "af": "", "xf_x": "", "": ""} {
+		if got := kokoroLang(voice); got != want {
+			t.Errorf("%q: %q, want %q", voice, got, want)
+		}
+	}
+}

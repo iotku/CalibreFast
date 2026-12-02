@@ -1,0 +1,39 @@
+# Read aloud with an AI voice
+
+The EPUB and PDF readers can read aloud (the speaker button in the top bar). By default they use the browser's own voices. They can also use a self-hosted AI voice, which usually sounds far more natural:
+
+- **The server's voice**, set up by an admin in **Server → Read-aloud voice**. Everyone signed in can choose it. The server passes each sentence on to the engine, so the engine only has to be reachable from the server.
+- **Your own voice**, set up by each user in **Preferences → My read-aloud voice**, such as an engine running on your own computer. It's saved in that browser only, and the browser calls the engine directly.
+
+Both appear under their own headings in the reader's voice menu, below the browser's voices. If an AI voice stops answering, the browser's voice reads on and the AI voice is tried again a minute later.
+
+## Engines
+
+Any engine with the OpenAI-compatible speech API works: `POST {address}/audio/speech` with `{"model", "voice", "input", "response_format": "mp3"}`, answering with the audio. CalibreFast also asks `GET {address}/audio/voices` for the list of voices, when you haven't listed them yourself.
+
+| Engine | Notes |
+| --- | --- |
+| [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI) | **Recommended.** Small (82M parameters), fast even on a CPU, natural, many voices; lists its voices. `docker run -p 8880:8880 ghcr.io/remsky/kokoro-fastapi-cpu` (or `-gpu`). Address `http://HOST:8880/v1`, model `kokoro`. |
+| [mlx-audio](https://github.com/Blaizzy/mlx-audio) | Kokoro and others on Apple Silicon (Mac). `mlx_audio.server --host 0.0.0.0 --port 8000`. Address `http://HOST:8000/v1`, model `mlx-community/Kokoro-82M-bf16` (or `-8bit`, `-4bit`). Needs `ffmpeg` installed for MP3 (`brew install ffmpeg`). The first sentence waits while it loads the model. |
+| [Orpheus-FastAPI](https://github.com/Lex-au/Orpheus-FastAPI) | Very expressive; needs a GPU. |
+| [Chatterbox-TTS-Server](https://github.com/devnen/Chatterbox-TTS-Server) | Expressive, voice cloning; GPU recommended. |
+| [openedai-speech](https://github.com/matatonic/openedai-speech) | Piper (fast, CPU) and XTTS voices. |
+| [LocalAI](https://localai.io/) | Runs many TTS models (Piper, Kokoro, …) behind one API. |
+
+The address is the API's base, the part before `/audio/speech`: usually ending in `/v1`. The model is whatever the engine expects (`tts-1` when blank, which most engines accept). An API key, if set, is sent as `Authorization: Bearer …`.
+
+The reader sends one sentence at a time (up to about 280 characters) and fetches the next two while one plays, so an engine that takes a second or two per sentence still reads without gaps. Speed is set in the reader and applied when playing, so it works with every engine.
+
+## The server's voice
+
+The engine only needs to be reachable from the CalibreFast server, such as on `127.0.0.1` or the same Docker network. Readers never see its address or key. Use **Try it** on the Server page to check it.
+
+## Your own voice
+
+Your browser calls the engine itself, so:
+
+- **It must allow this site (CORS).** Kokoro-FastAPI allows any site by default. For others, look for a CORS or "allowed origins" setting and add the address you open CalibreFast at, or put the engine behind a proxy that adds `Access-Control-Allow-Origin`, `Access-Control-Allow-Headers: authorization, content-type` and answers `OPTIONS`.
+- **HTTPS pages can't call plain `http://` addresses**, except `localhost` and `127.0.0.1`. If you open CalibreFast over HTTPS and the engine is on another machine, give the engine HTTPS too (a reverse proxy).
+- **Chrome may ask** to let the site reach devices on your local network the first time; allow it.
+
+**Try it** in Preferences says which of these it ran into, as far as the browser lets it tell.

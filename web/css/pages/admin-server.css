@@ -61,10 +61,16 @@
     flex: none;
 }
 
-.server-backup-actions {
+.server-backup-actions,
+.tts-actions /* the read-aloud voice forms: admin server, preferences */ {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
+}
+
+/* "Set up for [Kokoro-FastAPI] [mlx-audio (Mac)]" (web/tts-presets.ts). */
+.tts-presets {
+    align-items: center;
 }
 
 .server-backup-list {
