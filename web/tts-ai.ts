@@ -60,9 +60,11 @@ export function engineUrlOk(s: string): boolean {
     }
 }
 
-/** Voice names out of an engine's GET /audio/voices: {"voices": [...]} of names or {id|name}. */
+/** Voice names out of an engine's GET /audio/voices: a list of names or {id|name}. */
 export function voiceNames(body: unknown): string[] {
-    const list = Array.isArray(body) ? body : body && typeof body === "object" && Array.isArray((body as { voices?: unknown }).voices) ? (body as { voices: unknown[] }).voices : [];
+    const o = body && typeof body === "object" ? (body as { voices?: unknown; data?: unknown }) : {};
+    // {"voices": [...]} (Kokoro-FastAPI), {"data": [...]} (mlx-audio), or a bare list.
+    const list = Array.isArray(body) ? body : Array.isArray(o.voices) ? o.voices : Array.isArray(o.data) ? o.data : [];
     const out: string[] = [];
     for (const v of list) {
         const name = typeof v === "string" ? v : v && typeof v === "object" ? ((v as { id?: unknown }).id ?? (v as { name?: unknown }).name) : null;
@@ -197,6 +199,7 @@ export function serverEngine(): SpeechEngine {
 /** The user's own engine, called from the browser. */
 export function userEngine(e: MyEngine): SpeechEngine {
     const base = e.url.replace(/\/+$/, "");
+    const model = e.model || "tts-1";
     const auth: Record<string, string> = e.key ? { authorization: `Bearer ${e.key}` } : {};
     return audioEngine(
         async (input, voice) => {
@@ -204,7 +207,7 @@ export function userEngine(e: MyEngine): SpeechEngine {
                 method: "POST",
                 credentials: "omit",
                 headers: { "content-type": "application/json", ...auth },
-                body: JSON.stringify({ model: e.model || "tts-1", voice, input, response_format: "mp3" }),
+                body: JSON.stringify({ model, voice, input, response_format: "mp3", ...(kokoroLang(voice) ? { lang_code: kokoroLang(voice) } : {}) }),
             });
             if (!res.ok) throw await failure(res);
             return res.blob();
@@ -213,7 +216,7 @@ export function userEngine(e: MyEngine): SpeechEngine {
             let names = e.voices;
             if (!names.length) {
                 try {
-                    const res = await fetch(`${base}/audio/voices`, { credentials: "omit", headers: auth });
+                    const res = await fetch(`${base}/audio/voices?model=${encodeURIComponent(model)}`, { credentials: "omit", headers: auth });
                     if (res.ok) names = voiceNames(await res.json());
                 } catch {
                     // not reachable now: speaking will say so
@@ -223,6 +226,15 @@ export function userEngine(e: MyEngine): SpeechEngine {
             return list.map((v) => ({ id: v, label: v || "Default", lang: "", group: "My AI voice" }));
         },
     );
+}
+
+/**
+ * The language a Kokoro voice speaks, from its name ("bf_emma": "b", British
+ * English), for engines that don't work it out (mlx-audio reads every voice
+ * as American English unless told); "" for other voices. tts.go does the same.
+ */
+export function kokoroLang(voice: string): string {
+    return /^[abefhijpz][fm]_./.test(voice) ? voice[0]! : "";
 }
 
 // ---- choosing by voice ------------------------------------------------------------

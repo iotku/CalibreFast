@@ -44,6 +44,10 @@ func TestTTSProxy(t *testing.T) {
 		got.auth = r.Header.Get("Authorization")
 		switch r.URL.Path {
 		case "/v1/audio/voices":
+			if r.URL.Query().Get("model") == "" { // mlx-audio needs it
+				http.Error(w, "model query parameter is required", http.StatusBadRequest)
+				return
+			}
 			_, _ = io.WriteString(w, `{"voices":["af_bella",{"id":"bm_george"},"af_bella"]}`)
 		case "/v1/audio/speech":
 			got.calls++
@@ -192,9 +196,18 @@ func TestParseEngineVoices(t *testing.T) {
 		`{"voices":[{"id":"x","name":"X"}]}`: "x",
 		`{"other":1}`:                        "",
 		`not json`:                           "",
+		`{"object":"list","model":"mlx-community/Kokoro-82M-bf16","data":[{"id":"af_heart","name":"af_heart"},{"id":"bm_george","name":"bm_george"}]}`: "af_heart,bm_george",
 	} {
 		if got := strings.Join(parseEngineVoices(strings.NewReader(in)), ","); got != want {
 			t.Errorf("%s: %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestKokoroLang(t *testing.T) {
+	for voice, want := range map[string]string{"af_heart": "a", "bm_george": "b", "jf_alpha": "j", "zm_yunxi": "z", "alloy": "", "af": "", "xf_x": "", "": ""} {
+		if got := kokoroLang(voice); got != want {
+			t.Errorf("%q: %q, want %q", voice, got, want)
 		}
 	}
 }

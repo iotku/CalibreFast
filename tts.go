@@ -139,6 +139,24 @@ func checkTTSURL(s string) (string, error) {
 	return s, nil
 }
 
+func ttsModel(c ttsConfig) string {
+	if c.Model == "" {
+		return "tts-1"
+	}
+	return c.Model
+}
+
+// kokoroLang: the language a Kokoro voice speaks, from its name ("bf_emma":
+// "b", British English), for engines that don't work it out themselves
+// (mlx-audio reads every voice as American English unless told). "" for
+// any other voice; engines that don't know lang_code ignore it.
+func kokoroLang(voice string) string {
+	if len(voice) > 3 && strings.ContainsRune("abefhijpz", rune(voice[0])) && (voice[1] == 'f' || voice[1] == 'm') && voice[2] == '_' {
+		return voice[:1]
+	}
+	return ""
+}
+
 // ---- admin --------------------------------------------------------------------
 
 // GET /api/admin/tts: the settings, without the key (only whether there is one).
@@ -270,7 +288,7 @@ func engineVoices(ctx context.Context, c ttsConfig, fresh bool) ([]string, error
 
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.URL+"/audio/voices", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.URL+"/audio/voices?model="+url.QueryEscape(ttsModel(c)), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -297,7 +315,8 @@ func engineVoices(ctx context.Context, c ttsConfig, fresh bool) ([]string, error
 }
 
 // parseEngineVoices reads {"voices": [...]}, where each voice is a name or
-// an object with an id or name (engines differ), or a bare list.
+// an object with an id or name (engines differ), or {"data": [...]} of the
+// same, or a bare list.
 func parseEngineVoices(r io.Reader) []string {
 	var raw json.RawMessage
 	if json.NewDecoder(r).Decode(&raw) != nil {
@@ -305,10 +324,11 @@ func parseEngineVoices(r io.Reader) []string {
 	}
 	var wrapped struct {
 		Voices []json.RawMessage `json:"voices"`
+		Data   []json.RawMessage `json:"data"` // mlx-audio: {"data": [{"id", "name"}]}
 	}
 	var list []json.RawMessage
-	if json.Unmarshal(raw, &wrapped) == nil && wrapped.Voices != nil {
-		list = wrapped.Voices
+	if json.Unmarshal(raw, &wrapped) == nil && (wrapped.Voices != nil || wrapped.Data != nil) {
+		list = append(wrapped.Voices, wrapped.Data...)
 	} else if json.Unmarshal(raw, &list) != nil {
 		return nil
 	}
@@ -375,16 +395,16 @@ func ttsSpeakHandler(w http.ResponseWriter, r *http.Request) {
 			voice = vs[0]
 		}
 	}
-	model := c.Model
-	if model == "" {
-		model = "tts-1"
-	}
-	body, _ := json.Marshal(map[string]any{
-		"model":           model,
+	speech := map[string]any{
+		"model":           ttsModel(c),
 		"voice":           voice,
 		"input":           input,
 		"response_format": "mp3",
-	})
+	}
+	if lang := kokoroLang(voice); lang != "" {
+		speech["lang_code"] = lang
+	}
+	body, _ := json.Marshal(speech)
 	out, err := http.NewRequestWithContext(r.Context(), http.MethodPost, c.URL+"/audio/speech", strings.NewReader(string(body)))
 	if err != nil {
 		http.Error(w, "the voice is set up wrong", http.StatusBadGateway)

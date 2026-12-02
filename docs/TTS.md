@@ -14,6 +14,7 @@ Any engine with the OpenAI-compatible speech API works: `POST {address}/audio/sp
 | Engine | Notes |
 | --- | --- |
 | [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI) | **Recommended.** Small (82M parameters), fast even on a CPU, natural, many voices; lists its voices. `docker run -p 8880:8880 ghcr.io/remsky/kokoro-fastapi-cpu` (or `-gpu`). Address `http://HOST:8880/v1`, model `kokoro`. |
+| [mlx-audio](https://github.com/Blaizzy/mlx-audio) | Kokoro and others on Apple Silicon (Mac). `mlx_audio.server --host 0.0.0.0 --port 8000`. Address `http://HOST:8000/v1`, model `mlx-community/Kokoro-82M-bf16` (or `-8bit`, `-4bit`). Needs `ffmpeg` installed for MP3 (`brew install ffmpeg`). The first sentence waits while it loads the model. |
 | [Orpheus-FastAPI](https://github.com/Lex-au/Orpheus-FastAPI) | Very expressive; needs a GPU. |
 | [Chatterbox-TTS-Server](https://github.com/devnen/Chatterbox-TTS-Server) | Expressive, voice cloning; GPU recommended. |
 | [openedai-speech](https://github.com/matatonic/openedai-speech) | Piper (fast, CPU) and XTTS voices. |
