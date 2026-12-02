@@ -846,12 +846,22 @@ body[data-preview] #tab-notes {
     padding: 8px 0 0;
 }
 
-/* A PDF page's highlights: under the text layer, so text stays selectable. */
-.pdf-marks {
+/* A PDF page's highlights: under the text layer, so text stays selectable.
+   .pdf-tts: the sentence being read aloud (web/reader-pdf-tts.ts). */
+.pdf-marks,
+.pdf-tts {
     position: absolute;
     inset: 0;
     z-index: 0;
     pointer-events: none;
+}
+
+.pdf-tts div {
+    position: absolute;
+    border-radius: 2px;
+    background: var(--accent);
+    opacity: 0.3;
+    mix-blend-mode: multiply;
 }
 
 .pdf-marks div {

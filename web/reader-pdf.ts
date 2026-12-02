@@ -15,6 +15,7 @@ import { offerSignIn, setupChrome } from "./reader-chrome.js";
 import { keepsHistory, leaveReader, previewSync, readerBook, type ReaderBook } from "./reader-preview.js";
 import { getSettings, onSettingsChange, setSettings, type ReaderSettings } from "./reader-settings.js";
 import { createActivityTracker } from "./activity.js";
+import { setupPdfReadAloud } from "./reader-pdf-tts.js";
 import { createReadingSync, renderBookmarks, type Bookmark, type BookmarkHandlers } from "./reading-sync.js";
 import { loadPdfJs, openPdf } from "./vendor.js";
 
@@ -30,6 +31,7 @@ const preview = target.preview;
 
 const container = byId("pdf-container");
 let view: PdfView | null = null;
+let pdfDoc: PdfJS.Document | null = null;
 const numPages = (): number => view?.numPages ?? 1;
 
 const chrome = setupChrome({
@@ -177,6 +179,7 @@ function onShown(first: number, last: number): void {
     loupe.refresh();
     notesUI.hide();
     drawMarks();
+    readAloud.shown(first, last);
     history.replaceState({ depth: state().depth ?? 0, page: first } satisfies PdfState, "");
     if (openingPage === null) {
         openingPage = first;
@@ -195,6 +198,15 @@ function turn(dir: 1 | -1, fromPage = true): void {
 }
 /** A turn towards the right (1) or left (-1) side of the screen. */
 const turnSide = (side: 1 | -1, fromPage = true): void => turn(getSettings().pdfRtl ? (-side as 1 | -1) : side, fromPage);
+
+// Read aloud (reader-pdf-tts.ts).
+const readAloud = setupPdfReadAloud({
+    view: () => view,
+    pdf: () => pdfDoc,
+    turnForward: () => turn(1, false),
+    lang: () => "",
+    toast: chrome.toast,
+});
 
 /** Goes to a page from somewhere else in the book; Back returns. */
 function jump(page: number): void {
@@ -549,6 +561,7 @@ async function init(): Promise<void> {
         container.textContent = "Couldn't load this PDF.";
         throw err;
     }
+    pdfDoc = pdf;
     view = createPdfView({
         container,
         pdf,

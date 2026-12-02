@@ -11,6 +11,9 @@
     <button id="loupe-btn" class="r-btn r-mouse-only" type="button" title="Magnifier (M)" aria-label="Magnifier" aria-pressed="false">
         <svg class="r-icon"><use href="#i-loupe"/></svg>
     </button>
+    <button id="tts-btn" class="r-btn" type="button" title="Read aloud" aria-label="Read aloud" aria-controls="tts-bar" aria-expanded="false">
+        <svg class="r-icon"><use href="#i-speak"/></svg>
+    </button>
 {{ template "reader-top-end" . }}
 
 {{ template "reader-sidebar" . }}
@@ -39,6 +42,7 @@
 
 <main id="pdf-container"></main>
 
+{{ template "reader-tts" . }}
 {{ template "reader-bottom" . }}
 
 <script type="module" src="{{ asset "reader-pdf.js" }}"></script>

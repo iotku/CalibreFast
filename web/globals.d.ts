@@ -175,6 +175,10 @@ declare namespace PdfJS {
         str: string;
         /** The text's line ends after this item. */
         hasEOL: boolean;
+        /** [a, b, c, d, e, f]: the text's matrix in PDF units; (e, f) is the start of its baseline. */
+        transform: number[];
+        /** Its advance in PDF units. */
+        width: number;
     }
     /** A destination inside the document: a name, or [page reference, …]. */
     type Dest = string | unknown[] | null;
