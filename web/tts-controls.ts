@@ -83,7 +83,6 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
 
     async function open(): Promise<void> {
         bar.hidden = false;
-        document.body.classList.add("tts-open"); // reader.css moves the position line aside
         button.setAttribute("aria-expanded", "true");
         void fillVoices();
         if (await start()) narrator.play();
@@ -93,7 +92,6 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
         narrator.pause();
         source.onClose();
         bar.hidden = true;
-        document.body.classList.remove("tts-open");
         button.setAttribute("aria-expanded", "false");
     }
 

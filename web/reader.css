@@ -254,6 +254,11 @@ input {
         border-bottom: 0;
         border-radius: 8px 8px 0 0;
     }
+
+    /* Clear of the handle. */
+    .r-bottom .r-tts {
+        bottom: calc(100% + 22px);
+    }
 }
 
 .r-btn {
@@ -431,13 +436,13 @@ body[data-preview] #tab-notes {
 }
 
 /* ============================================
-   Read aloud (web/reader-tts.ts): its controls float over the page, just
-   above the bottom bar, and stay when the bars are put away.
+   Read aloud (web/reader-tts.ts): its controls hang above the bottom bar,
+   inside it, so they come and go with it (and with the mouse, as it does).
    ============================================ */
 .r-tts {
-    position: fixed;
+    position: absolute;
     left: 50%;
-    bottom: calc(var(--bar-bottom, 72px) + 10px);
+    bottom: calc(100% + 10px);
     z-index: 40;
     transform: translateX(-50%);
     display: flex;
@@ -451,34 +456,10 @@ body[data-preview] #tab-notes {
     border: 1px solid var(--chrome-border);
     border-radius: 999px;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
-    transition: bottom 0.2s ease-out;
 }
 
 .r-tts[hidden] {
     display: none;
-}
-
-/* With the bars put away it shrinks to its buttons in the bottom right
-   corner (speed and voice come back with the bars), and the position line
-   moves to the left, so neither covers the other. When the bottom bar comes
-   out under the mouse it goes back above the bar, whole. */
-.bars-hidden:not(:has(.r-bottom.r-peek)) .r-tts {
-    left: auto;
-    right: calc(var(--safe-right) + 8px);
-    bottom: calc(var(--safe-bottom) + 4px);
-    transform: none;
-}
-
-.bars-hidden:not(:has(.r-bottom.r-peek)) .r-tts-select {
-    display: none;
-}
-
-body.tts-open .r-mini {
-    left: calc(var(--safe-left) + 16px);
-    right: auto;
-    max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 230px);
-    transform: none;
-    text-align: left;
 }
 
 .r-tts-select {

@@ -84,7 +84,7 @@
 
 {{/* Read aloud's controls (web/reader-tts.ts), shown by the top bar's speaker button. */}}
 {{ define "reader-tts" }}
-<div id="tts-bar" class="r-tts" role="toolbar" aria-label="Read aloud" hidden>
+<div id="tts-bar" class="r-tts r-hang" role="toolbar" aria-label="Read aloud" hidden>
     <button id="tts-back" class="r-btn" type="button" title="Previous sentence" aria-label="Previous sentence">
         <svg class="r-icon"><use href="#i-sentence-back"/></svg>
     </button>
@@ -113,6 +113,7 @@
 
 {{ define "reader-bottom" }}
 <footer class="r-bar r-bottom">
+    {{ template "reader-tts" . }}
     <button id="prev-btn" class="r-btn" type="button" title="Previous page" aria-label="Previous page">
         <svg class="r-icon"><use href="#i-prev"/></svg>
     </button>
