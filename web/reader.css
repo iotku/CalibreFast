@@ -458,8 +458,26 @@ body[data-preview] #tab-notes {
     display: none;
 }
 
+/* With the bars put away it shrinks to its buttons in the bottom right
+   corner (speed and voice come back with the bars), and the position line
+   moves to the left, so neither covers the other. */
 .bars-hidden .r-tts {
-    bottom: calc(10px + var(--safe-bottom));
+    left: auto;
+    right: calc(var(--safe-right) + 8px);
+    bottom: calc(var(--safe-bottom) + 4px);
+    transform: none;
+}
+
+.bars-hidden .r-tts-select {
+    display: none;
+}
+
+body.tts-open .r-mini {
+    left: calc(var(--safe-left) + 16px);
+    right: auto;
+    max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 230px);
+    transform: none;
+    text-align: left;
 }
 
 .r-tts-select {
