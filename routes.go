@@ -30,6 +30,7 @@ func registerRoutes() {
 	registerConvertedReadRoutes() // AZW3 and MOBI as EPUB, for the reader (convert_read.go)
 	registerCategoryRoutes()      // authors, series, tags…: their pages, JSON and groups
 	registerWorkerRoutes()        // offline reading (sw.go)
+	registerOPDSRoutes()          // the OPDS catalog for reading apps (opds.go)
 
 	// Editing the library
 	registerBookEditRoutes() // uploads, covers and the metadata editor
@@ -526,4 +527,26 @@ func registerBackupRoutes() {
 	http.HandleFunc("DELETE /api/admin/system-notices/{id}", requireAdminUser(systemNoticeDeleteHandler))
 	http.HandleFunc("POST /api/admin/backups", requireAdminUser(backupNowHandler))
 	http.HandleFunc("GET /api/admin/backups/{name}", requireAdminUser(backupDownloadHandler))
+}
+
+// ---------------------------------------------------------------------------
+// The OPDS catalog for reading apps (opds.go). requireOPDS (opds_auth.go):
+// a session, the username and sync key, or anyone with -public-read. Read only.
+// ---------------------------------------------------------------------------
+
+func registerOPDSRoutes() {
+	http.HandleFunc("GET /opds", requireOPDS(opdsRoot))
+	http.HandleFunc("GET /opds/new", requireOPDS(opdsNew))
+	http.HandleFunc("GET /opds/reading", requireOPDS(opdsReading))
+	http.HandleFunc("GET /opds/shelves", requireOPDS(opdsShelves))
+	http.HandleFunc("GET /opds/shelves/{id}", requireOPDS(opdsShelf))
+	http.HandleFunc("GET /opds/authors", requireOPDS(opdsAuthors))
+	http.HandleFunc("GET /opds/authors/{id}", requireOPDS(opdsAuthor))
+	http.HandleFunc("GET /opds/series", requireOPDS(opdsSeriesList))
+	http.HandleFunc("GET /opds/series/{id}", requireOPDS(opdsSeries))
+	http.HandleFunc("GET /opds/search.xml", requireOPDS(opdsSearchDescription))
+	http.HandleFunc("GET /opds/search", requireOPDS(opdsSearch))
+	http.HandleFunc("GET /opds/download/{uuid}/{format}", requireOPDS(opdsDownload))
+	http.HandleFunc("GET /opds/cover/{uuid}", requireOPDS(opdsCover(false)))
+	http.HandleFunc("GET /opds/thumb/{uuid}", requireOPDS(opdsCover(true)))
 }

@@ -29,6 +29,7 @@
             <li><b>Login</b> with your username, and the sync key as the password.</li>
             <li>For books sent by Calibre rather than downloaded from here, set <b>Document matching method</b> to <b>Filename</b>.</li>
         </ol>
+        <p class="sync-intro">The same key signs reading apps in to the library's <b>OPDS catalog</b>, to browse, search and download books on the device. In KOReader: <b>Search → OPDS catalog → +</b>, with the catalog address below, your username, and the sync key as the password. Books downloaded this way sync their position right away.</p>
         {{ if .NewSyncKey }}
         <div class="sync-new-key" role="status">
             <p>Your sync key. Enter it as the password in KOReader:</p>
@@ -38,6 +39,7 @@
         {{ end }}
         <dl class="sync-facts">
             <dt>Server</dt><dd><code class="same-origin-url">{{ .SyncURL }}</code></dd>
+            <dt>Catalog</dt><dd><code class="same-origin-url">{{ .OPDSURL }}</code></dd>
             <dt>Username</dt><dd><code>{{ .User.Username }}</code></dd>
             <dt>Sync key</dt>
             <dd>{{ if .SyncKey }}Created {{ .SyncKey.Created }}{{ if .SyncKey.LastUsed }}, last used {{ .SyncKey.LastUsed }}{{ end }}{{ if .SyncKey.LastDevice }} (latest position from {{ .SyncKey.LastDevice }}){{ end }}{{ else }}None{{ end }}</dd>
@@ -54,7 +56,7 @@
             </form>
             {{ end }}
         </div>
-        {{ if .SyncKey }}<p class="auth-muted">Replacing or revoking the key signs out devices using it; synced positions are kept.</p>{{ end }}
+        <p class="auth-muted">The key lets a device sync your reading positions and browse and download the books you can read here. It can't sign in to CalibreFast, change anything in the library, or reach any admin page.{{ if .SyncKey }} Replacing or revoking it signs out every device using it, from sync and the catalog at once; synced positions are kept.{{ end }}</p>
     </section>
     {{ with .Hardcover }}
     </div>

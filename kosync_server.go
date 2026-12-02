@@ -375,6 +375,7 @@ func meSyncPage(w http.ResponseWriter, r *http.Request) {
 // fillSyncKeyData adds the device sync and Hardcover sections' data to /me/sync.
 func fillSyncKeyData(data *AuthPageData, r *http.Request) {
 	data.SyncURL = kosyncServerURL(r)
+	data.OPDSURL = baseURL(r) + "/opds"
 	data.Hardcover = hcView(data.User, r.URL.Query().Get("hardcover"))
 	if r.URL.Query().Get("sync") == "revoked" {
 		data.SyncNotice = "Sync key revoked. Devices using it can no longer sync."
