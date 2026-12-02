@@ -15,6 +15,8 @@
  * <audio> plays silence under it the whole time the narrator reads.
  */
 
+import { sentencesIn } from "./sentences.js";
+import { stitch } from "./tts-stitch.js";
 import { browserEngine, silence, type SpeakOptions, type SpeakResult, type SpeechEngine, type Voice } from "./tts.js";
 
 // ---- the user's own engine (localStorage) ---------------------------------------
@@ -122,13 +124,28 @@ function audioEngine(fetchAudio: FetchAudio, listVoices: () => Promise<Voice[]>)
         if (settle && !audio.ended) paused();
     });
 
-    const audioFor = (text: string, voice: string): Promise<Blob> => {
-        const key = `${voice}\n${text}`;
+    /**
+     * A chunk's audio: each sentence fetched on its own and put together
+     * with our pauses (tts-stitch.ts); as the engine reads it, where the
+     * browser can't.
+     */
+    const chunkAudio = async (text: string, voice: string, lang: string): Promise<Blob> => {
+        const parts = sentencesIn(text, lang);
+        if (parts.length < 2) {
+            const one = await fetchAudio(text, voice);
+            return (await stitch([one])) ?? one;
+        }
+        const clips = await Promise.all(parts.map((p) => fetchAudio(p, voice)));
+        return (await stitch(clips)) ?? fetchAudio(text, voice);
+    };
+
+    const audioFor = (text: string, opts: SpeakOptions): Promise<Blob> => {
+        const key = `${opts.voice}\n${opts.lang}\n${text}`;
         let p = cache.get(key);
         if (p) {
             cache.delete(key); // to the newest end
         } else {
-            p = fetchAudio(text, voice);
+            p = chunkAudio(text, opts.voice, opts.lang);
             p.catch(() => cache.delete(key)); // a failure isn't kept
         }
         cache.set(key, p);
@@ -140,7 +157,7 @@ function audioEngine(fetchAudio: FetchAudio, listVoices: () => Promise<Voice[]>)
         async speak(text, opts) {
             const run = ++speaking;
             gap();
-            const blob = await audioFor(text, opts.voice);
+            const blob = await audioFor(text, opts);
             if (run !== speaking) return "cancelled"; // cancel() came while it was fetched
             return new Promise<SpeakResult>((resolve, reject) => {
                 const url = URL.createObjectURL(blob);
@@ -186,7 +203,7 @@ function audioEngine(fetchAudio: FetchAudio, listVoices: () => Promise<Voice[]>)
         },
         voices: listVoices,
         prefetch(texts, opts) {
-            for (const t of texts) void audioFor(t, opts.voice).catch(() => {});
+            for (const t of texts) void audioFor(t, opts).catch(() => {});
         },
         prime() {
             // In the tap: audio starts now, so the voice's may play later.
