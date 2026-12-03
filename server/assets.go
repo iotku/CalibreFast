@@ -40,7 +40,7 @@ var (
 
 func init() {
 	if err := loadAssets(distDir); err != nil {
-		panic(fmt.Sprintf("%v (run `go generate` to build the browser assets)", err))
+		panic(fmt.Sprintf("%v (run CalibreFast from the repository root; if static/dist/ is missing there, run `go generate ./...`)", err))
 	}
 	if err := loadVendor(vendorDir); err != nil {
 		panic(err)
@@ -122,7 +122,7 @@ func addAsset(urlPath string, body []byte) {
 func assetURL(name string) (string, error) {
 	file, ok := assetNames[name]
 	if !ok {
-		return "", fmt.Errorf("asset %q isn't built; run `go generate`", name)
+		return "", fmt.Errorf("asset %q isn't built; run `go generate ./...` in the repository root", name)
 	}
 	return "/" + distDir + "/" + file, nil
 }

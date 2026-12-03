@@ -277,6 +277,7 @@ func TestLoginPageRevealsNothing(t *testing.T) {
 // The exceptions are the generic classes of the shared base, button and
 // input files it imports (web/css/), which say nothing about the app.
 func TestAuthCSSOnlyNamesAuthPageClasses(t *testing.T) {
+	atRoot(t)
 	generic := map[string]bool{
 		"btn": true, "btn-back": true, "btn-standard": true, "btn-primary": true, "btn-link": true, "btn-action": true,
 		"clearable": true, "clear-x": true, "input-search": true, "input-page": true,

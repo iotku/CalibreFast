@@ -15,6 +15,7 @@ import (
 // template's {{ asset }} list) without running `go generate`, or edited the
 // built files by hand.
 func TestTypeScriptUpToDate(t *testing.T) {
+	atRoot(t)
 	if testing.Short() {
 		t.Skip("builds the browser code; skipped with -short")
 	}
@@ -41,13 +42,13 @@ func TestTypeScriptUpToDate(t *testing.T) {
 	}
 	want, got := list(out), list(distDir)
 	if !slices.Equal(got, want) {
-		t.Fatalf("%s is out of date; run `go generate`\n have: %v\n want: %v", distDir, got, want)
+		t.Fatalf("%s is out of date; run `go generate ./...`\n have: %v\n want: %v", distDir, got, want)
 	}
 	for _, name := range want {
 		w, _ := os.ReadFile(filepath.Join(out, name))
 		g, _ := os.ReadFile(filepath.Join(distDir, name))
 		if !bytes.Equal(g, w) {
-			t.Errorf("%s/%s is out of date; run `go generate`", distDir, name)
+			t.Errorf("%s/%s is out of date; run `go generate ./...`", distDir, name)
 		}
 	}
 }

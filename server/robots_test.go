@@ -70,6 +70,7 @@ func TestRobots(t *testing.T) {
 
 // Every page template has the robots meta tag.
 func TestTemplatesHaveRobotsMeta(t *testing.T) {
+	atRoot(t)
 	files, _ := filepath.Glob("templates/*.html")
 	for _, f := range files {
 		b, err := os.ReadFile(f)

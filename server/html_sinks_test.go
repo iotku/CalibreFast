@@ -24,6 +24,7 @@ var htmlSinkAllowed = map[string]bool{
 // scripts in templates/) off HTML-string sinks, so Trusted Types can be
 // enforced. Vendored libraries (static/vendor/) are covered by a policy instead.
 func TestNoRawHTMLSinks(t *testing.T) {
+	atRoot(t)
 	var files []string
 	for _, glob := range []string{"web/*.ts", "templates/*.html"} {
 		m, err := filepath.Glob(glob)

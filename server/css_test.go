@@ -14,6 +14,7 @@ import (
 // (reader.css), and a book's placeholder cover is a hue from the server
 // (hsl(var(--cover-hue) …)).
 func TestNoRawColorsOutsideTokens(t *testing.T) {
+	atRoot(t)
 	files, _ := filepath.Glob("web/*.css")
 	more, _ := filepath.Glob("web/css/*.css")
 	files = append(files, more...)
@@ -45,6 +46,7 @@ func TestNoRawColorsOutsideTokens(t *testing.T) {
 // Pages take their styles from web/*.css (built into static/dist/), not
 // <style> blocks: one place to look, cached, and themed by the tokens.
 func TestNoStyleBlocksInTemplates(t *testing.T) {
+	atRoot(t)
 	files, _ := filepath.Glob("templates/*.html")
 	for _, f := range files {
 		b, err := os.ReadFile(f)

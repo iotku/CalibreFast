@@ -23,6 +23,7 @@ var shadowTableRe = regexp.MustCompile(`^CREATE TABLE '\w+_(data|idx|docsize|con
 // setupRealCalibreLibrary is a library with that schema, as calibreDB.
 func setupRealCalibreLibrary(t *testing.T) *sql.DB {
 	t.Helper()
+	atRoot(t)
 	schema, err := os.ReadFile("TestData/calibre-schema.sql")
 	if err != nil {
 		t.Fatal(err)

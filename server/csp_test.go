@@ -44,6 +44,7 @@ func TestSecurityHeadersTrustedTypes(t *testing.T) {
 // the list has nothing the code doesn't make: a name missing from the list
 // fails in the browser, and a spare one is an opening nobody needs.
 func TestTrustedTypesPolicyNames(t *testing.T) {
+	atRoot(t)
 	files, err := filepath.Glob("web/*.ts")
 	if err != nil {
 		t.Fatal(err)

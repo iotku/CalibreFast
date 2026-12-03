@@ -17,6 +17,7 @@ import (
 // literal that names the authors table and uses a.name or t.name outside
 // replace(). See "Author names with commas" in CLAUDE.md.
 func TestNoRawAuthorNameSQL(t *testing.T) {
+	atRoot(t)
 	authorsTable := regexp.MustCompile(`(?i)\b(FROM|JOIN)\s+authors\b`)
 	rawName := regexp.MustCompile(`\b[at]\.name\b`)
 	var files []string
