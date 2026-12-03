@@ -92,12 +92,14 @@
     </section>
     <section class="auth-card">
         <h2>Stop the server</h2>
-        {{ if .Systemd }}
+        {{ if eq .Manager "systemd" }}
         <p class="auth-muted">Requests in progress finish first, then the server stops. systemd starts it again if its unit restarts it (<code>Restart=always</code>, as in <code>deploy/systemd/</code>), building anything new first while it's down: <strong>Update</strong> is quicker. Expect up to a minute.</p>
+        {{ else if eq .Manager "supervisor" }}
+        <p class="auth-muted">Requests in progress finish first, then the server stops and its supervisor starts it again on the same build, usually within seconds. Connections meanwhile wait instead of failing.</p>
         {{ else }}
         <p class="auth-muted">Requests in progress finish first, then the server stops. <strong>Nothing starts it again</strong> unless a service manager watches it: it stays down until someone starts it on the server.</p>
         {{ end }}
-        <button type="button" id="server-stop" class="btn-standard btn-danger" data-restarts="{{ .Systemd }}">Stop server…</button>
+        <button type="button" id="server-stop" class="btn-standard btn-danger" data-restarts="{{ if .Manager }}true{{ else }}false{{ end }}">Stop server…</button>
         <p id="server-status" class="auth-notice" role="status" hidden></p>
     </section>
     </div>
@@ -113,7 +115,7 @@
         <dl class="sync-facts" id="server-facts" data-live>
             <dt>Version</dt><dd>{{ with .Revision }}<code>{{ . }}</code>{{ else }}unknown{{ end }}{{ with .GoVersion }} · {{ . }}{{ end }}</dd>
             <dt>Running since</dt><dd>{{ .Started }} ({{ .Uptime }})</dd>
-            <dt>Started by</dt><dd>{{ if .Systemd }}systemd{{ else }}hand, or a service manager other than systemd{{ end }}</dd>
+            <dt>Started by</dt><dd>{{ if eq .Manager "systemd" }}systemd{{ else if eq .Manager "supervisor" }}its supervisor (<code>-supervise</code>, as in the Docker image){{ else }}hand, or a service manager other than systemd{{ end }}</dd>
         </dl>
 {{ end }}
 

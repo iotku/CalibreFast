@@ -1,0 +1,13 @@
+# Only go.mod, go.sum, server/, pkg/, internal/, templates/ and static/
+# go into the image (Dockerfile).
+*
+!go.mod
+!go.sum
+!server/
+!pkg/
+!internal/
+!templates/
+!static/
+**/*_test.go
+**/testdata/
+**/.DS_Store
