@@ -26,6 +26,8 @@ The flags that run a one-off task and exit (`-create-user`, `-admin`, `-empty-re
 
 Secrets (OAuth client secrets, `CF_GOOGLE_BOOKS_KEY`) are environment variables, not options, so they don't show up in process lists. Copy `calibrefast.env.example` to `calibrefast.env` (also ignored by git) and fill in what you use. The systemd unit reads it.
 
+Options can be environment variables too: `CF_` and the option's name in capitals with `_` for `-` (`CF_BASEDIR`, `CF_ALLOW_WRITES=true`). The command line wins over the environment, and the environment over `calibrefast.conf`. So `calibrefast.env` can hold everything, as it does with Docker ([DOCKER.md](DOCKER.md)). **Put settings in `calibrefast.env` or `calibrefast.conf`, never in the unit file**: copying a newer unit from `deploy/systemd/` replaces it, and anything in it is gone.
+
 ## Setting up the systemd service
 
 The steps below install into `/opt/calibrefast`, running as a `calibrefast` user. Change the paths in the unit file if yours differ.

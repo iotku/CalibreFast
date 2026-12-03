@@ -90,6 +90,9 @@ func updateFinish(ok, restarting bool, msg string) {
 
 // updateAvailable says why the Server page can't update, or "" when it can.
 func updateAvailable() string {
+	if supervisedChild() && !underSystemd() {
+		return "This server runs under -supervise, as in the Docker image, which can't rebuild itself: build the new image and start a container from it (docker compose build && docker compose up -d; docs/DOCKER.md)."
+	}
 	if !underSystemd() {
 		return "Updating from here needs systemd to start the server again (deploy/systemd/)."
 	}

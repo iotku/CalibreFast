@@ -106,7 +106,9 @@ Then open [http://localhost:8080](http://localhost:8080) and sign in. Add more u
 | `-build-thumbnails` | Make every cover thumbnail missing from `-cachedir`, then exit. Otherwise each is made the first time its cover is shown, so on a large library this saves that wait. About 30–40 KB and 40 ms of one core per book; safe to run while the server is running. |
 | `-config FILE` | Read the options from a file, one `name = value` per line (see `calibrefast.conf.example`); options also on the command line win |
 
-To run it as a service that updates itself (systemd: pull, rebuild, restart), with the options in `calibrefast.conf`, see [DEPLOY.md](docs/DEPLOY.md).
+Every option can also be an environment variable: `CF_` and its name in capitals, `-` as `_` (`CF_BASEDIR`, `CF_ALLOW_WRITES=true`); see `calibrefast.env.example`.
+
+To run it as a service that updates itself (systemd: pull, rebuild, restart), see [DEPLOY.md](docs/DEPLOY.md). To run it in Docker, see [DOCKER.md](docs/DOCKER.md).
 
 GitHub and Google sign-in are optional: see [OAUTH.md](docs/OAUTH.md) for step-by-step setup.
 
@@ -148,6 +150,7 @@ Editors: VS Code's TypeScript support reads `tsconfig.json` as-is. See [ARCHITEC
 
 - [SECURITY.md](docs/SECURITY.md): the risks, and how to run CalibreFast safely
 - [DEPLOY.md](docs/DEPLOY.md): running it as a systemd service, the config file, stopping it from the web
+- [DOCKER.md](docs/DOCKER.md): running it in Docker, with restarts and updates that don't refuse connections
 - [OAUTH.md](docs/OAUTH.md): setting up GitHub and Google sign-in
 - [KOREADER.md](docs/KOREADER.md): syncing reading positions with KOReader
 - [FEATURES.md](docs/FEATURES.md): how everything behaves, in detail

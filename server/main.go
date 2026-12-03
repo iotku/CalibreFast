@@ -380,13 +380,18 @@ func main() {
 	createAdmin := flag.Bool("admin", false, "with -create-user: make the user an admin")
 	buildThumbs := flag.Bool("build-thumbnails", false, "make every cover thumbnail missing from the cache (-cachedir), then exit; safe while the server runs")
 	configPath := flag.String("config", "", "read options from this file, one \"name = value\" per line (see calibrefast.conf.example); options on the command line win")
+	supervise := flag.Bool("supervise", false, "hold the listening socket and run the server as a child process, starting it again whenever it stops, so restarts don't refuse connections (the Docker image's default; see supervise.go)")
+	healthcheck := flag.Bool("healthcheck", false, "ask the server running on -port whether it answers, and exit 0 if it does, 1 if not (for Docker's HEALTHCHECK)")
 	flag.Parse()
-	if *configPath != "" {
-		onCommandLine := map[string]bool{}
-		flag.Visit(func(f *flag.Flag) { onCommandLine[f.Name] = true })
-		if err := applyConfigFile(flag.CommandLine, *configPath, onCommandLine); err != nil {
-			log.Fatal("config: ", err)
-		}
+	if err := applyOptions(flag.CommandLine, *configPath); err != nil {
+		log.Fatal("config: ", err)
+	}
+
+	if *healthcheck {
+		os.Exit(runHealthcheck(hostPort))
+	}
+	if *supervise && !supervisedChild() && *createUserName == "" && *emptyRecycle == "" && !*buildThumbs {
+		os.Exit(runSupervisor(":" + hostPort))
 	}
 
 	if *emptyRecycle != "" {

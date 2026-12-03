@@ -4,6 +4,12 @@ package main
 // command line: calibrefast.conf.example shows the format. The systemd unit
 // (deploy/systemd/) starts CalibreFast with -config, so changing an option
 // is an edit to that file and a restart.
+//
+// Every option can also be an environment variable, CF_ and its name in
+// capitals with "_" for "-" (CF_BASEDIR, CF_ALLOW_WRITES=true), so one
+// env file (calibrefast.env) can hold the options and the secrets, for
+// Docker (compose.yaml), systemd (EnvironmentFile) or a shell alike. The
+// command line wins over the environment, which wins over the file.
 
 import (
 	"bufio"
@@ -15,13 +21,63 @@ import (
 )
 
 // notInConfig are the flags that run a one-off task and exit, or name the
-// config file itself: on the command line only.
+// config file itself, or say how this process runs: on the command line
+// only, neither in the file nor from the environment (a variable left in
+// an env file would run the task at every start). The file can still be
+// named by CF_CONFIG.
 var notInConfig = map[string]bool{
 	"config":            true,
 	"create-user":       true,
 	"admin":             true,
 	"empty-recycle-bin": true,
 	"build-thumbnails":  true,
+	"supervise":         true,
+	"healthcheck":       true,
+}
+
+// envName is the environment variable for the option name:
+// "allow-writes" → CF_ALLOW_WRITES.
+func envName(name string) string {
+	return "CF_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
+}
+
+// applyEnv sets fs's flags that aren't in set (given on the command line)
+// from their environment variables, and adds them to set so the config
+// file doesn't override them. An empty variable counts as not set.
+func applyEnv(fs *flag.FlagSet, set map[string]bool) error {
+	var err error
+	fs.VisitAll(func(fl *flag.Flag) {
+		if err != nil || set[fl.Name] || notInConfig[fl.Name] {
+			return
+		}
+		v := os.Getenv(envName(fl.Name))
+		if v == "" {
+			return
+		}
+		if e := fs.Set(fl.Name, v); e != nil {
+			err = fmt.Errorf("%s: %v", envName(fl.Name), e)
+			return
+		}
+		set[fl.Name] = true
+	})
+	return err
+}
+
+// applyOptions sets the options from the environment and then the config
+// file (-config, or CF_CONFIG), after fs has parsed the command line.
+func applyOptions(fs *flag.FlagSet, configPath string) error {
+	set := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	if err := applyEnv(fs, set); err != nil {
+		return err
+	}
+	if configPath == "" {
+		configPath = os.Getenv(envName("config"))
+	}
+	if configPath == "" {
+		return nil
+	}
+	return applyConfigFile(fs, configPath, set)
 }
 
 // applyConfigFile sets fs's flags from the file at path. Each line is

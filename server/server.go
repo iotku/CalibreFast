@@ -8,7 +8,8 @@ package main
 //
 // Coming back is the service manager's job: the systemd unit in
 // deploy/systemd/ restarts it (Restart=always), pulling and rebuilding
-// first (docs/DEPLOY.md). Restarting itself without one isn't done yet.
+// first (docs/DEPLOY.md). Without systemd, -supervise does the same
+// (supervise.go): the Docker image runs that way.
 //
 // Under systemd socket activation (deploy/systemd/calibrefast.socket)
 // systemd holds the listening socket and hands it over (systemdListener),
@@ -127,15 +128,16 @@ func serve(addr string, h http.Handler) {
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 
-	ln, err := systemdListener()
-	if err != nil {
+	ln, from, err := passedListener()
+	switch {
+	case err != nil:
 		log.Fatal(err)
-	}
-	if ln != nil {
-		log.Printf("Listening on %s (socket from systemd; -port is not used)", ln.Addr())
-	} else if ln, err = net.Listen("tcp", addr); err != nil {
-		log.Fatal(err) // couldn't listen (port in use, …)
-	} else {
+	case ln != nil:
+		log.Printf("Listening on %s (socket from %s)", ln.Addr(), from)
+	default:
+		if ln, err = net.Listen("tcp", addr); err != nil {
+			log.Fatal(err) // couldn't listen (port in use, …)
+		}
 		log.Println("Listening on " + addr)
 	}
 
@@ -173,6 +175,16 @@ func serve(addr string, h http.Handler) {
 	imports.stopItemWriter(time.Now().Add(shutdownTimeout)) // imports_edit_queue.go
 	closeDatabases()
 	log.Println("stopped")
+}
+
+// passedListener is the listening socket systemd or the supervisor
+// (supervise.go) passed in, and which of them, or nil when there's none.
+func passedListener() (net.Listener, string, error) {
+	if ln, err := systemdListener(); ln != nil || err != nil {
+		return ln, "systemd; -port is not used", err
+	}
+	ln, err := supervisorListener()
+	return ln, "the supervisor", err
 }
 
 // systemdListener is the listening socket systemd passed in (socket
@@ -213,6 +225,18 @@ func closeDatabases() {
 // so a stopped server will be started again (with Restart=always).
 func underSystemd() bool { return os.Getenv("INVOCATION_ID") != "" }
 
+// restartManager is what starts this server again when it stops:
+// "systemd", "supervisor" (-supervise, as in the Docker image), or "".
+func restartManager() string {
+	switch {
+	case underSystemd():
+		return "systemd"
+	case supervisedChild():
+		return "supervisor"
+	}
+	return ""
+}
+
 // buildRevision is the commit the binary was built from ("" when unknown),
 // with "+" when the checkout had uncommitted changes.
 func buildRevision() string {
@@ -249,7 +273,7 @@ type serverPageData struct {
 	Revision  string
 	Started   string
 	Uptime    string
-	Systemd   bool
+	Manager   string // what starts the server again when it stops: "systemd", "supervisor" or ""
 	GoVersion string
 	Storage   []storageMeter
 	Budgets   []apiBudget
@@ -274,7 +298,7 @@ func serverData() serverPageData {
 		Revision:  buildRevision(),
 		Started:   started.Format("2006-01-02 15:04:05"),
 		Uptime:    now.Sub(started).Round(time.Second).String(),
-		Systemd:   underSystemd(),
+		Manager:   restartManager(),
 		GoVersion: goVersion,
 		Storage:   serverStorage(),
 		Budgets:   apiBudgets(now),
@@ -309,7 +333,7 @@ func serverStopHandler(w http.ResponseWriter, r *http.Request) {
 	log.Printf("admin %q asked the server to stop", u.Username)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(w).Encode(map[string]bool{"stopping": true, "restarts": underSystemd()})
+	_ = json.NewEncoder(w).Encode(map[string]bool{"stopping": true, "restarts": restartManager() != ""})
 	// Shutdown waits for this request to finish, so the answer gets out.
 	requestStop("asked by admin " + u.Username)
 }
