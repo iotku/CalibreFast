@@ -374,9 +374,12 @@ const placeMarks = (): void => {
         for (const v of Array.isArray(views) ? views : views.all()) v.pane?.render();
     });
 };
+/** Told after each relayout: read aloud keeps the sentence being read on screen. */
+const relayoutListeners: (() => void)[] = [];
 const relayout = (): void => {
     rendition.resize();
     placeMarks();
+    for (const cb of relayoutListeners) cb();
 };
 rendition.on("relocated", placeMarks);
 
@@ -677,6 +680,7 @@ setupReadAloud({
         rendition.on("relocated", (loc) => {
             if (loc?.start?.cfi) cb(loc);
         }),
+    onRelayout: (cb) => relayoutListeners.push(cb),
     toast: chrome.toast,
 });
 
