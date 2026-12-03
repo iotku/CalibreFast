@@ -13,6 +13,11 @@
  * works in animation frames, which a hidden page doesn't get), so reading
  * goes on through the chapters' text loaded off screen, the way search reads
  * them, and the page catches up when it's shown again.
+ *
+ * A new size (split screen, rotating) makes epub.js render the chapter again,
+ * into a new document; new settings (font size, spacing) move the text inside
+ * the same one. Either way the sentence being read carries on, found again in
+ * the chapter as it is now, and the page goes to it.
  */
 
 import { sentenceSpans, speakable } from "./sentences.js";
@@ -37,6 +42,8 @@ export interface ReadAloudDeps {
     turnForward: () => void;
     /** Fires on every "relocated". */
     onRelocated: (cb: (loc: EpubJS.Location) => void) => void;
+    /** Fires after the reader lays its pages out again (new settings, a new size). */
+    onRelayout: (cb: () => void) => void;
     toast: (msg: string) => void;
 }
 
@@ -148,15 +155,45 @@ export function setupReadAloud(deps: ReadAloudDeps): void {
         return i < 0 ? sentences.length : i;
     }
 
-    /** -1: before the page on screen, 1: after it, 0: on it. */
+    /** The chapter's document on screen, if there is one. */
+    const onScreen = (): Document | null => rendition.getContents()[0]?.document ?? null;
+
+    /** The chapter on screen was rendered again (a new size): the sentences are from the old document. */
+    const stale = (): boolean => !detached && !!contents && onScreen() !== contents.document;
+
+    /**
+     * -1: before the page on screen, 1: after it, 0: on it. 0 too for a
+     * sentence from a document that is no longer on screen: there's no
+     * telling, and nothing should move for it.
+     */
     function where(s: Sentence): -1 | 0 | 1 {
         const loc = deps.location();
         if (!loc || loc.start.index !== chapter) return 1;
-        const start = rendition.getRange(loc.start.cfi);
-        const end = rendition.getRange(loc.end.cfi);
-        if (start && start.comparePoint(s.range.endContainer, s.range.endOffset) < 0) return -1;
-        if (end && end.comparePoint(s.range.startContainer, s.range.startOffset) > 0) return 1;
+        if (s.range.startContainer.ownerDocument !== onScreen()) return 0;
+        try {
+            const start = rendition.getRange(loc.start.cfi);
+            const end = rendition.getRange(loc.end.cfi);
+            if (start && start.comparePoint(s.range.endContainer, s.range.endOffset) < 0) return -1;
+            if (end && end.comparePoint(s.range.startContainer, s.range.startOffset) > 0) return 1;
+        } catch {
+            return 0; // a location from a document that has since gone
+        }
         return 0;
+    }
+
+    /**
+     * The chapter on screen split again, with the sentence being read found in
+     * it: carries on without starting that sentence over. False if there's no
+     * chapter on screen.
+     */
+    function resync(n: Narrator<Sentence>): boolean {
+        const before = sentences;
+        const at = n.current ? before.indexOf(n.current) : -1;
+        const was = chapter;
+        if (!loadChapter()) return false;
+        if (chapter !== was) n.load(sentences, firstOnPage());
+        else n.rebase(sentences, at >= 0 ? matching(before, at, sentences) : sentences.length);
+        return true;
     }
 
     // ---- following the page ----
@@ -174,7 +211,8 @@ export function setupReadAloud(deps: ReadAloudDeps): void {
         });
 
     async function bringOnScreen(s: Sentence): Promise<void> {
-        for (let i = 0; i < 5 && where(s) > 0; i++) {
+        // Not while the page is following the sentence after a relayout: it's going there.
+        for (let i = 0; i < 5 && !following && !stale() && where(s) > 0; i++) {
             const moved = waitRelocated();
             deps.turnForward();
             if (!(await moved)) return;
@@ -245,41 +283,64 @@ export function setupReadAloud(deps: ReadAloudDeps): void {
         return false;
     }
 
-    /** Shown again: the page goes to the sentence being read, which is highlighted. */
-    let catchingUp = false;
-    async function catchUp(n: Narrator<Sentence>): Promise<void> {
-        if (catchingUp) return;
-        catchingUp = true;
+    /**
+     * The page goes to the sentence being read, which is highlighted: when the
+     * page is shown again, and after a relayout. show: go to it even if the
+     * last known location says it's on screen (text moved inside the page
+     * since, and no "relocated" said so).
+     */
+    let following = false;
+    let pending: boolean | null = null; // asked again meanwhile (show or not)
+    async function follow(n: Narrator<Sentence>, show: boolean): Promise<void> {
+        if (following) {
+            pending = (pending ?? false) || show;
+            return;
+        }
+        following = true;
         try {
-            // Reading may move on to another chapter meanwhile: then again.
-            for (let tries = 0; tries < 3; tries++) {
-                const cur = n.current;
-                if (!cur) return;
-                const from = detached;
-                if (!from && where(cur) === 0) {
-                    highlight(cur);
-                    return;
-                }
-                let cfi: string;
-                try {
-                    cfi = from ? from.cfiFromRange(cur.range) : (contents?.cfiFromRange(cur.range) ?? "");
-                } catch {
-                    cfi = "";
-                }
-                if (!cfi) return;
-                const moved = waitRelocated();
-                await rendition.display(cfi);
-                await moved;
-                if (detached !== from) continue;
+            for (let next: boolean | null = show; next !== null; next = pending) {
+                pending = null;
+                await followOnce(n, next);
+            }
+        } finally {
+            following = false;
+        }
+    }
+
+    async function followOnce(n: Narrator<Sentence>, show: boolean): Promise<void> {
+        // Reading may move on to another chapter meanwhile: then again.
+        for (let tries = 0; tries < 3; tries++) {
+            if (!detached) {
+                // epub.js is rendering the chapter again: once it's there.
+                if (!onScreen() && !(await waitRelocated())) return;
+                if (stale() && !resync(n)) return;
+            }
+            const cur = n.current;
+            if (!cur) return;
+            const from = detached;
+            if (!from && !show && where(cur) === 0) {
+                highlight(cur);
+                return;
+            }
+            let cfi: string;
+            try {
+                cfi = from ? from.cfiFromRange(cur.range) : (contents?.cfiFromRange(cur.range) ?? "");
+            } catch {
+                cfi = "";
+            }
+            if (!cfi) return;
+            const moved = waitRelocated();
+            await rendition.display(cfi);
+            await moved;
+            if (detached !== from) continue;
+            if (from) {
                 const before = sentences;
                 const at = n.current ? before.indexOf(n.current) : -1;
                 if (!loadChapter()) return;
                 if (at >= 0) n.rebase(sentences, matching(before, at, sentences));
-                if (n.current) highlight(n.current);
-                return;
-            }
-        } finally {
-            catchingUp = false;
+            } else if (stale() && !resync(n)) return;
+            if (n.current) highlight(n.current);
+            return;
         }
     }
 
@@ -294,9 +355,11 @@ export function setupReadAloud(deps: ReadAloudDeps): void {
     const narrator = setupReadAloudControls<Sentence>({
         lang,
         startHere,
-        onChunk: async (s) => {
-            // Hidden, or the page is catching up: it moves when it's shown.
-            if (document.hidden || detached || catchingUp) return;
+        onChunk: async (s): Promise<void> => {
+            // Hidden, or the page is following: it moves when it's shown.
+            if (document.hidden || detached || following) return;
+            // Rendered again since (resumed after a resize): this sentence in the chapter as it is now.
+            if (stale() && narrator) return follow(narrator, false);
             highlight(s);
             await bringOnScreen(s);
         },
@@ -318,7 +381,7 @@ export function setupReadAloud(deps: ReadAloudDeps): void {
             return true;
         },
         onClose: clearHighlight,
-        onVisible: (n) => void catchUp(n),
+        onVisible: (n) => void follow(n, false),
         mediaInfo: deps.mediaInfo,
         toast: deps.toast,
     });
@@ -327,12 +390,25 @@ export function setupReadAloud(deps: ReadAloudDeps): void {
     deps.onRelocated((loc) => {
         const ours = waiters.length > 0;
         for (const w of [...waiters]) w(loc);
-        if (ours || catchingUp || !narrator.playing) return;
+        // The chapter rendered again (a new size, another flow): the same
+        // sentence, in the new document, and the page goes to it if it's off.
+        if (narrator.current && loc.start.index === chapter && stale()) {
+            if (narrator.playing && !document.hidden) void follow(narrator, false);
+            else resync(narrator);
+            return;
+        }
+        if (ours || following || !narrator.playing) return;
         // The reader moved (a page turn, a jump): carry on from there unless
         // the sentence being read is still on screen (a resize, new settings).
         const cur = narrator.current;
         if (cur && loc.start.index === chapter && where(cur) === 0) return;
         startHere(narrator);
+    });
+
+    // New settings move the text inside the page, often without a
+    // "relocated": the page goes to the sentence being read.
+    deps.onRelayout(() => {
+        if (narrator.playing && !document.hidden && !detached) void follow(narrator, true);
     });
 }
 
