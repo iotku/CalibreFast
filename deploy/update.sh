@@ -27,13 +27,19 @@ set -eu
 
 say() { echo "update: $*"; }
 
-# The home is the main checkout, also when this runs from a release's copy.
-here=$(cd "$(dirname "$0")" && pwd)
-# (--git-common-dir may be relative to $here; git before 2.31 has no
-# --path-format=absolute.)
-common=$(cd "$here" && cd "$(git rev-parse --git-common-dir)" && pwd)
-home=$(dirname "$common")
+# The home is the main checkout, also when this runs from a release's copy
+# (the Server page's Update now runs current/deploy/update.sh). Found by
+# path, not by asking git: a release's .git file holds the home's absolute
+# path, which is stale once the home has moved.
+here=$(cd "$(dirname "$0")" && pwd -P)
+checkout=$(dirname "$here")
+if [ "$(basename "$(dirname "$checkout")")" = releases ]; then
+    home=$(dirname "$(dirname "$checkout")")
+else
+    home=$checkout
+fi
 cd "$home"
+git rev-parse --git-dir >/dev/null
 branch="${CALIBREFAST_BRANCH:-master}"
 keep="${CALIBREFAST_KEEP:-3}"
 
@@ -44,6 +50,16 @@ if command -v flock >/dev/null 2>&1; then
         say "another update is still running"
         exit 1
     fi
+fi
+
+# Git records each release's worktree link as absolute paths in both
+# directions. After the home has moved (/var/lib/... to /opt/...) they
+# point at the old place and every git command in a release fails; repair
+# rewrites them (git 2.30+; older ones skip it). Nothing to do otherwise.
+if [ -d releases ]; then
+    for r in releases/*/; do
+        [ -e "$r.git" ] && git worktree repair "$r" >/dev/null 2>&1 || true
+    done
 fi
 
 git fetch --quiet origin "$branch"
