@@ -61,7 +61,7 @@ type workerError string
 
 func (e workerError) Error() string { return string(e) }
 
-const errNoWorker = workerError("sw.js isn't built; run `go generate`")
+const errNoWorker = workerError("sw.js isn't built; run `go generate ./...` in the repository root")
 
 // serveWorker: GET /sw.js. Revalidated every time (browsers check it for
 // updates), and allowed to control the whole site.

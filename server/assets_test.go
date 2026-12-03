@@ -72,6 +72,7 @@ func TestServeAsset(t *testing.T) {
 // with types browsers accept, linked by path from templates and web/, every
 // package in use, and no script loaded from another host.
 func TestVendor(t *testing.T) {
+	atRoot(t)
 	var vendored []string
 	for p, a := range assetFiles {
 		if !strings.HasPrefix(p, "/"+vendorDir+"/") {
