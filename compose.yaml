@@ -11,6 +11,8 @@
 #     PUID=1000                              # the user and group the server
 #     PGID=1000                              #   runs as (owner of the library)
 #     CALIBREFAST_SITE=books.example.com     # with the proxy: HTTPS for it
+#     CALIBREFAST_SUBNET=172.31.250.0/24     # compose's network, and the
+#     CALIBREFAST_PROXY_IP=172.31.250.10     #   proxy's fixed address in it
 #
 # With the proxy (Caddy) in front, replacing the container for an update
 # doesn't refuse connections either: docker compose --profile proxy up -d
@@ -24,6 +26,14 @@ services:
     env_file:
       - path: calibrefast.env
         required: false
+    environment:
+      # Visitors' addresses come from the proxy's X-Forwarded-For, but only
+      # on requests from the proxy's own address (fixed below), never from
+      # anything else on the network: connections to the published port
+      # come from inside it too, on Docker Desktop. Without the proxy no
+      # one has that address, and nothing changes.
+      CF_TRUSTED_PROXIES: ${CALIBREFAST_PROXY_IP:-172.31.250.10}
+    networks: [calibrefast]
     ports:
       - "${CALIBREFAST_PORT:-8080}:8080"
     volumes:
@@ -51,6 +61,9 @@ services:
     depends_on: [calibrefast]
     environment:
       CALIBREFAST_SITE: ${CALIBREFAST_SITE:-:80}
+    networks:
+      calibrefast:
+        ipv4_address: ${CALIBREFAST_PROXY_IP:-172.31.250.10}
     ports:
       - "80:80"
       - "443:443"
@@ -58,6 +71,15 @@ services:
       - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
+
+# A network of its own, so the proxy's address is known. Pick another
+# CALIBREFAST_SUBNET (and CALIBREFAST_PROXY_IP in it) if this one clashes
+# with a network of yours.
+networks:
+  calibrefast:
+    ipam:
+      config:
+        - subnet: ${CALIBREFAST_SUBNET:-172.31.250.0/24}
 
 volumes:
   data:

@@ -80,7 +80,12 @@ This starts [Caddy](https://caddyserver.com/) in front of CalibreFast (`deploy/c
 - Set `CALIBREFAST_SITE=books.example.com` in `.env` for HTTPS: Caddy gets a certificate from Let's Encrypt, so the domain must point at this machine and ports 80 and 443 must be reachable. Set `CF_PUBLIC_URL=https://books.example.com` in `calibrefast.env` to match. Without it, Caddy serves plain HTTP on port 80.
 - With the proxy, you can remove calibrefast's own `ports:` so that only Caddy is reachable.
 
-The server sees every request as coming from the proxy's address, so limits per address (sign-in attempts, KOReader and OPDS sign-ins) apply to everyone behind it together. The same goes for Docker Desktop's port forwarding, even without the proxy. On Linux without the proxy, the server sees visitors' own addresses.
+**Visitors' addresses.** The limits per address (sign-in attempts, KOReader and OPDS sign-ins) need to tell visitors apart. Behind Caddy, every request comes from Caddy's address, so the server reads the visitor's address from Caddy's `X-Forwarded-For` header (`-trusted-proxies`, README).
+- It does that only for Caddy's own address, which `compose.yaml` fixes at `172.31.250.10` on a network of its own (`172.31.250.0/24`). It sets `CF_TRUSTED_PROXIES` to match, in `compose.yaml` itself, where it wins over `calibrefast.env`.
+- If that network clashes with one of yours, set `CALIBREFAST_SUBNET` and `CALIBREFAST_PROXY_IP` (an address inside it, other than `.1`) in `.env`.
+- Don't trust the whole network: on Docker Desktop, connections to the published port come from inside it too, so anyone could fake the header that way.
+
+Without the proxy, Docker Desktop's port forwarding makes every visitor look like one address, and the limits count them together. On Linux, the server sees visitors' own addresses.
 
 ## Running without compose
 
