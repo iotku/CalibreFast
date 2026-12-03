@@ -26,6 +26,8 @@ The flags that run a one-off task and exit (`-create-user`, `-admin`, `-empty-re
 
 Secrets (OAuth client secrets, `CF_GOOGLE_BOOKS_KEY`) are environment variables, not options, so they don't show up in process lists. Copy `calibrefast.env.example` to `calibrefast.env` (also ignored by git) and fill in what you use. The systemd unit reads it.
 
+Options can be environment variables too: `CF_` and the option's name in capitals with `_` for `-` (`CF_BASEDIR`, `CF_ALLOW_WRITES=true`). The command line wins over the environment, and the environment over `calibrefast.conf`. So `calibrefast.env` can hold everything, as it does with Docker ([DOCKER.md](DOCKER.md)). **Put settings in `calibrefast.env` or `calibrefast.conf`, never in the unit file**: copying a newer unit from `deploy/systemd/` replaces it, and anything in it is gone.
+
 ## Setting up the systemd service
 
 The steps below install into `/opt/calibrefast`, running as a `calibrefast` user. Change the paths in the unit file if yours differ.
@@ -82,7 +84,7 @@ The server reads its templates and static files from disk while it runs, so the 
 ```
 
 1. It fetches `origin/$CALIBREFAST_BRANCH` (`master` unless the unit sets otherwise). If `current` is already that commit, it stops there.
-2. It checks the commit out in `releases/<commit>/` and runs `go generate .` (type-check plus bundles) and `go build -tags sqlite_fts5` there. The running server doesn't notice: its files are in another folder.
+2. It checks the commit out in `releases/<commit>/` and runs `go generate ./server` (type-check plus bundles) and `go build -tags sqlite_fts5 -o CalibreFast ./server` there. The running server doesn't notice: its files are in another folder.
 3. If the build fails, the half-built folder is removed and nothing else changes.
 4. If it built, `current` switches to it (atomically), and the home checkout fast-forwards to the same commit. The newest three releases are kept (`CALIBREFAST_KEEP`).
 
@@ -126,6 +128,15 @@ sudo systemctl restart calibrefast
 
 Merge any changes you made to the old unit (paths, user, `CALIBREFAST_BRANCH`) into the new one, and set the socket's port to yours. The old binary is kept as `CalibreFast.old`; delete it once the new one runs. Until the unit is replaced, the old one keeps working: `CalibreFast` in the checkout is now a link to `current`'s binary, and the checkout is kept at the same commit.
 
+### Once, after the Go code moved to `server/`
+
+The server's Go files used to be at the repository root, and the update script from before the move builds `.`. That build fails on newer commits: the server stays on the release it was running, and the checkout stays at the old script. Bring the checkout up to date once by hand, and from then on updates work as before:
+
+```bash
+sudo -u calibrefast git -C /opt/calibrefast pull --ff-only
+sudo -u calibrefast /opt/calibrefast/deploy/update.sh && sudo systemctl restart calibrefast
+```
+
 ## Updating and stopping from the web
 
 Admins have **Server** in the account menu (`/admin/server`). The page shows the version that's running and since when, and has **Update now** and **Stop server** buttons. Only admins can open the page or call them (`POST /api/admin/server/update`, `POST /api/admin/server/stop`): editors, users and visitors get a 404, as for any admin page.
@@ -139,7 +150,7 @@ The page says whether systemd started the server:
 
 ## Backups and restoring
 
-The server backs itself up (`backup.go`), into `-backup-dir` (default `backups` in `-datadir`; another disk is better):
+The server backs itself up (`server/backup.go`), into `-backup-dir` (default `backups` in `-datadir`; another disk is better):
 
 - **The app database** (`calibrefast.db`: accounts, reading, bookmarks, highlights, shelves, which exist nowhere else), daily, as `app-YYYYMMDD-HHMMSS.db`.
 - **Calibre's `metadata.db`**, weekly, as `library-YYYYMMDD-HHMMSS.db`, and only if it changed since the last one. Calibre's own backups still matter: this is the database, not the books.

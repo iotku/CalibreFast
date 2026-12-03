@@ -1,0 +1,13 @@
+# Caddy in front of CalibreFast (compose.yaml's proxy profile). While the
+# calibrefast container is being replaced, requests wait for it (up to
+# lb_try_duration) instead of failing.
+#
+# CALIBREFAST_SITE is the site's address: a domain (HTTPS, certificate from
+# Let's Encrypt) or ":80" (plain HTTP, the default).
+
+{$CALIBREFAST_SITE::80} {
+	reverse_proxy calibrefast:8080 {
+		lb_try_duration 60s
+		lb_try_interval 250ms
+	}
+}

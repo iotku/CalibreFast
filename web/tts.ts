@@ -11,9 +11,8 @@
  * Reading on with the screen locked (a phone, an installed app): a page in
  * the background keeps running only while it plays audio, and the lock
  * screen's controls (tts-media.ts) appear only for a page playing media. So
- * while the narrator plays, an engine "holds" the audio: an <audio> playing
- * all the time, silence between sentences (and, for the browser's voice,
- * under them). A pause that comes from outside (a phone call, another app's
+ * while the narrator plays, an engine "holds" the audio: an <audio> of its
+ * own plays silence on a loop the whole time, under the sentences. A pause that comes from outside (a phone call, another app's
  * audio) stops the narrator: through onInterrupted, or as a cancelled chunk.
  */
 
@@ -61,28 +60,33 @@ export interface SpeechEngine {
 let silentUrl: string | null = null;
 
 /**
- * Five seconds of silence as a WAV (blob: URL), played on a loop to hold the
- * audio. Android's media controls appear only for media at least that long.
+ * Ten seconds of silence as a WAV (blob: URL), played on a loop to hold the
+ * audio. Chrome on Android takes full audio focus, shows the media controls
+ * and keeps a hidden page running only for media at least five seconds
+ * long: well past that, so rounding never makes it "transient".
+ *
+ * At 48 kHz, 16-bit, like the voices: Chrome on Android may open its audio
+ * output at the rate of the first thing played, and silence at a phone's
+ * 8 kHz then had every voice after it sounding like a phone call.
  */
 export function silence(): string {
     if (silentUrl) return silentUrl;
-    const rate = 8000;
-    const samples = rate * 5; // 8-bit mono: one byte each, 128 is silence
-    const b = new DataView(new ArrayBuffer(44 + samples));
+    const rate = 48000;
+    const bytes = rate * 10 * 2; // 16-bit mono, all zero: silence
+    const b = new DataView(new ArrayBuffer(44 + bytes));
     const s = (o: number, t: string): void => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
     s(0, "RIFF");
-    b.setUint32(4, 36 + samples, true);
+    b.setUint32(4, 36 + bytes, true);
     s(8, "WAVEfmt ");
     b.setUint32(16, 16, true);
     b.setUint16(20, 1, true); // PCM
     b.setUint16(22, 1, true); // mono
     b.setUint32(24, rate, true);
-    b.setUint32(28, rate, true); // bytes per second
-    b.setUint16(32, 1, true); // bytes per sample
-    b.setUint16(34, 8, true); // bits per sample
+    b.setUint32(28, rate * 2, true); // bytes per second
+    b.setUint16(32, 2, true); // bytes per sample
+    b.setUint16(34, 16, true); // bits per sample
     s(36, "data");
-    b.setUint32(40, samples, true);
-    for (let i = 0; i < samples; i++) b.setUint8(44 + i, 128);
+    b.setUint32(40, bytes, true);
     silentUrl = URL.createObjectURL(new Blob([b.buffer], { type: "audio/wav" }));
     return silentUrl;
 }

@@ -1,6 +1,6 @@
 /**
  * Splitting text into what read aloud speaks at a time: sentences, with
- * long ones cut at punctuation. Shared by the EPUB reader (reader-tts.ts)
+ * long ones cut at punctuation and short ones side by side read together. Shared by the EPUB reader (reader-tts.ts)
  * and the PDF reader (reader-pdf-tts.ts), which map the offsets back to
  * the page to highlight them.
  */
@@ -71,8 +71,21 @@ export const speakable = (s: string): string =>
         .replace(/\s+/g, " ")
         .trim();
 
-/** [start, end) offsets of the text's sentences (pieces with no words left out). */
+/** [start, end) offsets of the text's chunks to read: sentences, short ones side by side together. */
 export function sentenceSpans(text: string, lang: string): [number, number][] {
+    return joinShort(text, singleSentences(text, lang));
+}
+
+/**
+ * The sentences in a chunk read together: an AI voice speaks each on its
+ * own and puts them together with a pause it sets (tts-ai.ts).
+ */
+export function sentencesIn(text: string, lang: string): string[] {
+    return singleSentences(text, lang).map(([from, to]) => text.slice(from, to).trim());
+}
+
+/** [start, end) offsets of the text's sentences (pieces with no words left out). */
+function singleSentences(text: string, lang: string): [number, number][] {
     if (!hasWords(text)) return [];
     const seg = segmenterFor(lang);
     const pieces: [number, number][] = seg ? joinAbbreviations(text, [...seg.segment(text)].map((s) => [s.index, s.index + s.segment.length])) : [[0, text.length]];
@@ -88,6 +101,33 @@ export function sentenceSpans(text: string, lang: string): [number, number][] {
             start = cut;
         }
         add(start, to);
+    }
+    return out;
+}
+
+/** A chunk shorter than this takes the sentence after it along. */
+const SHORT = 100;
+/** ...as long as the two together are no longer than this. */
+const JOINED_MAX = 200;
+
+/**
+ * Short sentences side by side ("Hello. I am here. Where are you?") read as
+ * one chunk. Read alone, each is its own clip, with the engine's silence
+ * around it and the switch between clips: long pauses between short ones.
+ * An AI voice still speaks the sentences of a chunk one by one, but plays
+ * them as one clip with pauses of its own (tts-ai.ts). Only within the text given
+ * (a paragraph), so a pause is kept where the book has one.
+ */
+function joinShort(text: string, spans: [number, number][]): [number, number][] {
+    const out: [number, number][] = [];
+    const len = (from: number, to: number): number => text.slice(from, to).trim().length;
+    for (const s of spans) {
+        const prev = out[out.length - 1];
+        if (prev && len(prev[0], prev[1]) < SHORT && len(prev[0], s[1]) <= JOINED_MAX) {
+            prev[1] = s[1];
+            continue;
+        }
+        out.push([s[0], s[1]]);
     }
     return out;
 }

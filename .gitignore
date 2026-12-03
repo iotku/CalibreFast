@@ -29,3 +29,6 @@ Icon\r
 /releases/
 /current
 /.update.lock
+/server/server
+# Docker Compose settings (compose.yaml)
+/.env

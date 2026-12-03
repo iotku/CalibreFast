@@ -5,7 +5,7 @@
 Building blocks for a server that speaks KOReader's progress sync protocol
 ("kosync"): the document-id hashes, sync-key helpers, a key-guessing limiter,
 and the protocol's error format. It doesn't store anything or route
-requests; CalibreFast's `kosync_server.go` shows one way to put them
+requests; CalibreFast's `server/kosync_server.go` shows one way to put them
 together.
 
 References: KOReader's `plugins/kosync.koplugin`,

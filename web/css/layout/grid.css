@@ -23,6 +23,22 @@
     border-bottom: 1px solid var(--border-subtle);
 }
 
+/* How far through the grid the screen is (app-htmx.ts sets --grid-progress,
+   0..1), drawn over the heading's bottom border: half way down the grid,
+   half way across. Pages without a grid leave it at 0. */
+.page-head::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 2px;
+    background: var(--accent);
+    transform: scaleX(var(--grid-progress, 0));
+    transform-origin: left;
+    pointer-events: none;
+}
+
 .page-head-row {
     max-width: var(--content-max); /* the grid's: lined up with its left edge */
     margin: 0 auto;

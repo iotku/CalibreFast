@@ -63,7 +63,7 @@ That creates an empty library (`metadata.db` and all) in that folder. Point `-ba
 ```bash
 git clone https://github.com/iotku/CalibreFast.git
 cd CalibreFast
-go build -tags sqlite_fts5 .
+go build -tags sqlite_fts5 -o CalibreFast ./server
 
 # Create the first admin (prompts for a password, min. 10 characters)
 ./CalibreFast -create-user yourname -admin
@@ -72,7 +72,7 @@ go build -tags sqlite_fts5 .
 ./CalibreFast -basedir /path/to/calibre/library -cachedir /path/to/cache
 ```
 
-`-tags sqlite_fts5` adds SQLite's full-text search module, which Calibre's `metadata.db` uses for annotations: without it, removing books from the library fails (the server warns at startup).
+`-tags sqlite_fts5` adds SQLite's full-text search module, which Calibre's `metadata.db` uses for annotations: without it, removing books from the library fails (the server warns at startup). The Go code is in `server/`; `-o CalibreFast` is needed because Go would otherwise name the binary `server`, which is that folder. Run it from the repository root, where it finds `templates/` and `static/`.
 
 Then open [http://localhost:8080](http://localhost:8080) and sign in. Add more users from **Account → Manage users**, or with `-create-user`. Running `-create-user` again for an existing name resets that user's password.
 
@@ -93,6 +93,7 @@ Then open [http://localhost:8080](http://localhost:8080) and sign in. Add more u
 | `-disable-passwords` | Nobody signs in with a password: only GitHub/Google or an admin's one-time sign-in link. Needs a provider set up ([OAUTH.md](docs/OAUTH.md#turning-passwords-off)). Stored passwords are kept, so turning it off restores them. |
 | `-allow-registrations` | Let anyone create an account from the sign-in page. **Bots will try to sign up:** only use on a trusted network, such as a Tailscale network shared with people you trust. |
 | `-public-url` | Your external URL, e.g. `https://books.example.com` (needed for GitHub/Google sign-in) |
+| `-trusted-proxies` | Addresses or CIDR ranges of your reverse proxies, comma-separated (e.g. `127.0.0.1`). For requests from them, the visitor's address comes from `X-Forwarded-For`, so the limits on sign-in attempts count each visitor, not the proxy. Name only your own proxies: anyone else could fake the header. |
 | `-trusted-types-report-only` | Report Trusted Types violations instead of refusing them (docs/SECURITY.md). Only as a stopgap if something in the browser breaks. |
 | `-server-timing` | Send a `Server-Timing` header with every response: the server's own time (and the session lookup's), shown in the browser's developer tools next to the network's. Off by default; for looking into speed, e.g. through a tunnel. Requests over 500 ms are logged either way. |
 | `-no-lookups` | Never look books up online: hides the metadata editor's ISBN lookup. Lookups are on by default but only happen when an admin clicks **Look up**. |
@@ -106,7 +107,9 @@ Then open [http://localhost:8080](http://localhost:8080) and sign in. Add more u
 | `-build-thumbnails` | Make every cover thumbnail missing from `-cachedir`, then exit. Otherwise each is made the first time its cover is shown, so on a large library this saves that wait. About 30–40 KB and 40 ms of one core per book; safe to run while the server is running. |
 | `-config FILE` | Read the options from a file, one `name = value` per line (see `calibrefast.conf.example`); options also on the command line win |
 
-To run it as a service that updates itself (systemd: pull, rebuild, restart), with the options in `calibrefast.conf`, see [DEPLOY.md](docs/DEPLOY.md).
+Every option can also be an environment variable: `CF_` and its name in capitals, `-` as `_` (`CF_BASEDIR`, `CF_ALLOW_WRITES=true`); see `calibrefast.env.example`.
+
+To run it as a service that updates itself (systemd: pull, rebuild, restart), see [DEPLOY.md](docs/DEPLOY.md). To run it in Docker, see [DOCKER.md](docs/DOCKER.md).
 
 GitHub and Google sign-in are optional: see [OAUTH.md](docs/OAUTH.md) for step-by-step setup.
 
@@ -123,7 +126,7 @@ The browser code is TypeScript and CSS in `web/`. [tsgo](https://github.com/micr
 **After editing a `.ts` or `.css` file** (or adding a script to a template), rebuild:
 
 ```bash
-go generate
+go generate ./...
 ```
 
 This type-checks everything, then rewrites `static/dist/` and prints each file's size. If there's a type error, nothing is written. Commit the source changes together with the rebuilt `static/dist/`; `go test` fails if they're out of sync.
@@ -140,7 +143,7 @@ go tool -modfile=tools/go.mod tsgo -p tsconfig.json
 cd tools && go get -tool github.com/microsoft/typescript-go/cmd/tsgo@latest
 ```
 
-Then run `go generate` and `go test -tags sqlite_fts5 ./...` from the repository root. esbuild updates the same way: `cd tools && go get github.com/evanw/esbuild@latest`.
+Then run `go generate ./...` and `go test -tags sqlite_fts5 ./...` from the repository root. esbuild updates the same way: `cd tools && go get github.com/evanw/esbuild@latest`.
 
 Editors: VS Code's TypeScript support reads `tsconfig.json` as-is. See [ARCHITECTURE.md](docs/ARCHITECTURE.md#frontend) for how the code is organised.
 
@@ -148,6 +151,7 @@ Editors: VS Code's TypeScript support reads `tsconfig.json` as-is. See [ARCHITEC
 
 - [SECURITY.md](docs/SECURITY.md): the risks, and how to run CalibreFast safely
 - [DEPLOY.md](docs/DEPLOY.md): running it as a systemd service, the config file, stopping it from the web
+- [DOCKER.md](docs/DOCKER.md): running it in Docker, with restarts and updates that don't refuse connections
 - [OAUTH.md](docs/OAUTH.md): setting up GitHub and Google sign-in
 - [KOREADER.md](docs/KOREADER.md): syncing reading positions with KOReader
 - [FEATURES.md](docs/FEATURES.md): how everything behaves, in detail

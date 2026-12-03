@@ -24,9 +24,9 @@ The address is the API's base, the part before `/audio/speech`: usually ending i
 
 ## With the screen locked
 
-On a phone, reading aloud goes on with the screen locked or the app in the background, through chapters and pages. The lock screen (and the system's media controls) shows the book with play/pause and previous/next sentence. When you come back, the page turns to the sentence being read. To keep the page running, the reader plays silence between sentences (and under the browser's voice), so the system treats it like any audio app. Some phones stop the browser's own voice with the screen locked anyway; an AI voice keeps going because it is ordinary audio.
+On a phone, reading aloud goes on with the screen locked or the app in the background, through chapters and pages. The lock screen (and the system's media controls) shows the book with play/pause and previous/next sentence. When you come back, the page turns to the sentence being read. To keep the page running, the reader plays silence (at 48 kHz, so the voice isn't mixed down to phone quality) the whole time it reads, under the voice, so the system treats it like any audio app (Chrome on Android keeps a hidden page running only for audio at least five seconds long, which a single sentence usually isn't). Some phones stop the browser's own voice with the screen locked anyway; an AI voice keeps going because it is ordinary audio.
 
-The reader sends one sentence at a time (up to about 280 characters) and fetches the next two while one plays, so an engine that takes a second or two per sentence still reads without gaps. Speed is set in the reader and applied when playing, so it works with every engine.
+The reader sends one sentence at a time (up to about 280 characters) and fetches the next two while one plays, so an engine that takes a second or two per sentence still reads without gaps. Short sentences side by side are read as one piece: each is still asked for on its own, then the reader trims the silence the engine leaves around it and joins them with a pause of its own (0.35 s), so the pauses are the same with every engine. Speed is set in the reader and applied when playing, so it works with every engine.
 
 ## The server's voice
 

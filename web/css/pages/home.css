@@ -475,7 +475,7 @@ body:not(.home-editing) .greeting-off:not(:has(.greeting-stats-slot:not([hidden]
 /* Arranging a list's books (web/list-edit.ts): the grid becomes a list. */
 .list-editing #books,
 .list-editing #status,
-.list-editing #scroll-badge,
+.list-editing .page-head::after,
 .list-editing .page-pager {
     display: none !important;
 }

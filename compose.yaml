@@ -1,0 +1,66 @@
+# CalibreFast with Docker Compose: docs/DOCKER.md.
+#
+#     cp calibrefast.env.example calibrefast.env   # options and secrets
+#     CALIBRE_LIBRARY=/path/to/library docker compose up -d --build
+#
+# The settings for compose itself (which folders and port) can go in a
+# file named .env next to this one, which compose reads on its own:
+#
+#     CALIBRE_LIBRARY=/srv/calibre/library   # the folder with metadata.db
+#     CALIBREFAST_PORT=8080                  # the host's port
+#     PUID=1000                              # the user and group the server
+#     PGID=1000                              #   runs as (owner of the library)
+#     CALIBREFAST_SITE=books.example.com     # with the proxy: HTTPS for it
+#
+# With the proxy (Caddy) in front, replacing the container for an update
+# doesn't refuse connections either: docker compose --profile proxy up -d
+
+services:
+  calibrefast:
+    build: .
+    image: calibrefast:local
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    env_file:
+      - path: calibrefast.env
+        required: false
+    ports:
+      - "${CALIBREFAST_PORT:-8080}:8080"
+    volumes:
+      # Read-only unless calibrefast.env has CF_ALLOW_WRITES=true: then
+      # remove ":ro" (and the library must be writable by PUID/PGID).
+      - ${CALIBRE_LIBRARY:-./library}:/library:ro
+      - data:/data
+      - cache:/cache
+      # A folder watched for new books (CF_WATCH_DIR=/watch, needs
+      # CF_ALLOW_WRITES). On Docker Desktop or a network share, changes may
+      # not be reported: add CF_WATCH_DIR_FORCE_POLLING=true.
+      # - /srv/calibre/incoming:/watch
+    # Stopping cleanly can take a while (deploy/systemd/calibrefast.service).
+    stop_grace_period: 2m
+
+  # Optional: docker compose --profile proxy up -d
+  # Holds requests while calibrefast is replaced (docker compose up -d
+  # after a build) instead of failing them. HTTPS with a certificate from
+  # Let's Encrypt when CALIBREFAST_SITE is a domain pointing here; plain
+  # HTTP on port 80 otherwise. Set CF_PUBLIC_URL to match.
+  caddy:
+    image: caddy:2
+    profiles: [proxy]
+    restart: unless-stopped
+    depends_on: [calibrefast]
+    environment:
+      CALIBREFAST_SITE: ${CALIBREFAST_SITE:-:80}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  data:
+  cache:
+  caddy-data:
+  caddy-config:

@@ -2,7 +2,7 @@ There are various potential bottlenecks for performance given faster hardware.
 
 - Disk access speeds / concurrency (e.g. SSD vs HDD)
   --> Testing is done on a USB 3.0 external HDD (slightly above average HDD speeds), with caching to a reasonably fast internal SSD.
-  ImageSym in covers.go is set to 8 but may have benefit in being increased on faster disks/flash storage, but needs investigation to see if it is worth it.
+  ImageSym in server/covers.go is set to 8 but may have benefit in being increased on faster disks/flash storage, but needs investigation to see if it is worth it.
   -- we should find good ways to profile this, it may not be anywhere near our bottleneck even on an HDD
 
 - Slow network access (e.g. 3G vs 5G)
