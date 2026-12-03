@@ -185,7 +185,7 @@ Changes made to the library outside CalibreFast (in Calibre, `calibre-server` or
 
 ## Recommendations
 
-- **Don't expose CalibreFast directly to the internet.** Put it behind a VPN or a reverse proxy with its own login, and serve it over HTTPS (set `-public-url https://…`).
+- **Don't expose CalibreFast directly to the internet.** Put it behind a VPN or a reverse proxy with its own login, and serve it over HTTPS (set `-public-url https://…`). Set `-trusted-proxies` to the proxy's address, so the limits on sign-in attempts count each visitor rather than the proxy: without it, every sign-in through the proxy shares one limit of 10 attempts per 15 minutes, so one person (or a bot) can lock everyone out. Name only your own proxies, and don't publish the server's own port where clients could reach it directly from those addresses.
 - **Leave `-allow-writes` off normally.** Turn it on while you're editing or uploading.
 - **Back up** `metadata.db` (ideally the whole library) and your `-datadir` before enabling writes.
 - **Prefer closed registration.** Create accounts as an admin and have people link GitHub/Google afterwards. If you do use `-allow-registrations`, only on a trusted network, and only for as long as you need it.
