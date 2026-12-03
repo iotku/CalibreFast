@@ -182,24 +182,29 @@ func TestFilteredSorts(t *testing.T) {
 	}
 }
 
-// Latest is always newest added first, from the page files: it names its
-// order, with no select, and whatever ?sort= holds never reaches the page.
+// Latest offers the select (its list view sorts by column, book-list.ts):
+// newest added first from the page files, another order from the catalog,
+// and whatever else ?sort= holds never reaches the page.
 func TestGridSortTemplate(t *testing.T) {
 	sortFixture(t)
 	t.Chdir(t.TempDir())
-	for _, q := range []string{"", "?sort=title", `?sort="><script>alert(1)</script>`} {
+	for q, pageURL := range map[string]string{
+		"":                                  `data-page-url="/pages/page{n}.json`,
+		"?sort=title":                       `data-page-url="/api/latest?sort=title&page={n}"`,
+		`?sort="><script>alert(1)</script>`: `data-page-url="/pages/page{n}.json`,
+	} {
 		rec := httptest.NewRecorder()
 		latestHandler(rec, httptest.NewRequest("GET", "/latest"+q, nil))
 		out := rec.Body.String()
 		if strings.Contains(out, "<script>alert") {
 			t.Errorf("%q reached the page", q)
 		}
-		if !strings.Contains(out, `Sorted by <span class="grid-sort-fixed">Recently added</span>`) || strings.Contains(out, "grid-sort-select") {
-			t.Errorf("%q: not a fixed sort", q)
+		if !strings.Contains(out, "grid-sort-select") {
+			t.Errorf("%q: no sort select", q)
 		}
-		if !strings.Contains(out, `data-page-url="/pages/page{n}.json`) {
+		if !strings.Contains(out, pageURL) {
 			i := strings.Index(out, "data-page-url")
-			t.Errorf("%q: page URL not the page files': %.120s", q, out[max(i, 0):])
+			t.Errorf("%q: page URL %.120s, want %s", q, out[max(i, 0):], pageURL)
 		}
 	}
 	// Pages with a choice still offer the select, with only allow-listed values.

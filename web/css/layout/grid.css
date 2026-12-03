@@ -1,9 +1,14 @@
 /* ============================================
    Layout - Books Grid
    ============================================ */
+/* Six across up to --grid-six-max (the old content width), then as many
+   more of that width as fit: a wide screen (or a page that lifts
+   --content-max, as Latest does beside its filter rail) shows more books
+   rather than bigger covers. The 1px keeps rounding from losing the sixth. */
 #books {
+    --grid-six-max: 1600px;
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(auto-fill, minmax(calc((min(100%, var(--grid-six-max)) - 50px) / 6 - 1px), 1fr));
     gap: 10px;
     max-width: var(--content-max);
     margin: var(--topbar-total) auto 0;

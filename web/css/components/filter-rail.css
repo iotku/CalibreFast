@@ -1,0 +1,336 @@
+/* ============================================
+   The filter rail beside Latest's grid (templates/filter-rail.html,
+   web/filter-rail.ts) and the row above the grid that holds its button
+   and the chosen filters (templates/grid-sort.html).
+   A drawer over the page by default; docked at the left from 1200px.
+   ============================================ */
+:root {
+    --filter-rail-width: 272px;
+}
+
+/* Beside the rail, Latest takes the whole width: more columns, not bigger covers. */
+body:has(.filter-rail) {
+    --content-max: none;
+}
+
+.filter-rail {
+    position: fixed;
+    top: var(--topbar-bottom);
+    left: 0;
+    bottom: 0;
+    z-index: 1000; /* over the sticky page head; under dialogs */
+    display: none;
+    flex-direction: column;
+    width: min(var(--filter-rail-width), 88vw);
+    box-sizing: border-box;
+    background: var(--bg-secondary);
+    border-right: 1px solid var(--border-medium);
+    box-shadow: 12px 0 32px var(--scrim-45);
+}
+
+.filter-rail.is-open {
+    display: flex;
+}
+
+.filter-rail-head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--gap-medium);
+    padding: 10px 10px 6px 1rem;
+}
+
+.filter-rail-head h2 {
+    flex: 1;
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.filter-rail-clear {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}
+
+.filter-rail-clear[hidden] {
+    display: none;
+}
+
+.filter-rail-close {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-small);
+    background: none;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.filter-rail-close:hover {
+    background: var(--bg-surface);
+    color: var(--text-primary);
+}
+
+.filter-rail-search {
+    flex: none;
+    padding: 0 10px 8px 1rem;
+}
+
+.filter-rail-search .input-search {
+    width: 100%;
+    height: 36px;
+    box-sizing: border-box;
+    border-radius: var(--radius-medium);
+}
+
+.filter-rail-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 6px 1rem 0.5rem;
+    border-top: 1px solid var(--border-subtle);
+}
+
+.filter-rail-note {
+    padding: 0 0.5rem;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+}
+
+/* One facet: a foldable section of values. */
+.facet {
+    border-bottom: 1px solid var(--border-subtle);
+    padding: 4px 0 8px;
+}
+
+.facet summary {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-medium);
+    padding: 6px 0.5rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--text-secondary);
+    cursor: pointer;
+    border-radius: var(--radius-small);
+}
+
+.facet summary:hover {
+    color: var(--text-primary);
+}
+
+.facet-chosen {
+    min-width: 1.4em;
+    padding: 0 0.35em;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    text-align: center;
+    color: var(--text-primary);
+    background: var(--accent-soft);
+    border-radius: var(--radius-round);
+}
+
+.facet-find {
+    display: block;
+    width: calc(100% - 1rem);
+    box-sizing: border-box;
+    margin: 2px 0.5rem 4px;
+    height: 30px;
+    padding: 0 8px;
+    font: inherit;
+    font-size: 0.85rem;
+    color: var(--text-primary);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-medium);
+    border-radius: var(--radius-small);
+}
+
+.facet-row {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-medium);
+    padding: 3px 0.5rem;
+    font-size: 0.9rem;
+    border-radius: var(--radius-small);
+    cursor: pointer;
+}
+
+.facet-row:hover {
+    background: var(--accent-soft);
+}
+
+.facet-row[hidden] {
+    display: none;
+}
+
+.facet-row input {
+    flex: none;
+    margin: 0;
+    accent-color: var(--accent);
+}
+
+.facet-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.facet-count {
+    flex: none;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.facet-row.is-empty {
+    opacity: 0.5;
+}
+
+/* Past the first few, until "Show more" (or a search). */
+.facet-values.is-clipped:not(.is-expanded, .is-finding) > .facet-row:nth-child(n + 9) {
+    display: none;
+}
+
+.facet-values.is-expanded,
+.facet-values.is-finding {
+    max-height: 22rem;
+    overflow-y: auto;
+}
+
+.facet-more {
+    margin: 4px 0.5rem 0;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}
+
+.facet-more[hidden] {
+    display: none;
+}
+
+/* Latest's tools, in its sticky heading beside the name (index.html):
+   Filters and the chosen ones at the start, the view and sort at the end,
+   so they stay at hand down the list. */
+.page-head-row:has(.grid-sort--browse) {
+    flex-wrap: wrap;
+    row-gap: 6px;
+}
+
+.page-head-row:has(.grid-sort--browse) h1 {
+    flex: none;
+}
+
+.grid-sort--browse {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: none;
+    margin: 0;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--gap-large);
+}
+
+.grid-sort-end {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-large);
+    flex: none;
+}
+
+.browse-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+}
+
+.filter-rail-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 0.75rem;
+    font-size: 0.85rem;
+}
+
+.browse-bar .grid-select-btn {
+    margin-right: 0;
+}
+
+.filter-rail-count {
+    min-width: 1.4em;
+    padding: 0 0.35em;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    text-align: center;
+    color: var(--text-primary);
+    background: var(--accent-soft);
+    border-radius: var(--radius-round);
+}
+
+.filter-rail-count[hidden] {
+    display: none;
+}
+
+.filter-chips {
+    display: contents;
+}
+
+.filter-chip {
+    gap: 2px;
+    max-width: 18rem;
+    padding: 2px 2px 2px 10px;
+    font-size: 0.85rem;
+    color: var(--text-primary);
+}
+
+.filter-chip-label {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.pill-x {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-round);
+    background: none;
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    cursor: pointer;
+}
+
+.pill-x:hover {
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+}
+
+.filter-chips-clear {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}
+
+/* Docked: beside the page, which moves over for it; open unless folded. */
+@media (min-width: 1200px) {
+    .filter-rail {
+        display: flex;
+        width: var(--filter-rail-width);
+        box-shadow: none;
+    }
+
+    .filter-rail.is-folded {
+        display: none;
+    }
+
+    body:has(.filter-rail:not(.is-folded)) {
+        padding-left: calc(var(--page-padding) + var(--filter-rail-width));
+    }
+}

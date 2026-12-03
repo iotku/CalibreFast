@@ -1,0 +1,161 @@
+/* ============================================
+   The details pane beside Latest's list (web/book-pane.ts): the book
+   popup's content in a narrow column on the right, from 1200px, in the
+   list view, while open. Its Details button shows and hides it.
+   ============================================ */
+:root {
+    --book-pane-width: min(440px, 32vw);
+}
+
+.book-pane,
+.pane-toggle {
+    display: none;
+}
+
+.book-pane {
+    position: fixed;
+    top: var(--topbar-bottom);
+    right: 0;
+    bottom: 0;
+    z-index: 999;
+    flex-direction: column;
+    width: var(--book-pane-width);
+    box-sizing: border-box;
+    background: var(--bg-secondary);
+    border-left: 1px solid var(--border-medium);
+}
+
+.book-pane-head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gap-medium);
+    padding: 6px 8px 6px 1rem;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.book-pane-expand:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.book-pane-close {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-small);
+    background: none;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.book-pane-close:hover {
+    background: var(--bg-surface);
+    color: var(--text-primary);
+}
+
+.book-pane-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1rem 1.1rem 2rem;
+    transition: opacity var(--transition-fast);
+}
+
+.book-pane.is-loading .book-pane-body {
+    opacity: 0.55;
+}
+
+.book-pane-empty {
+    margin: 2rem 0;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    line-height: 1.5;
+}
+
+.pane-toggle {
+    align-items: center;
+    height: 32px;
+    padding: 0 0.75rem;
+    font-size: 0.85rem;
+}
+
+.pane-toggle[aria-pressed="true"] {
+    border-color: var(--text-link);
+}
+
+/* The popup's own narrow layout (modal.css, 768px and below), for the
+   pane's column at any screen width: header, cover, then the details. */
+.book-pane .book-page {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.1rem;
+    padding: 0;
+}
+
+.book-pane .book-header,
+.book-pane .book-page-info,
+.book-pane .book-page > .book-admin {
+    width: 100%;
+}
+
+.book-pane .book-header {
+    order: 1;
+}
+
+.book-pane .title-row h1 {
+    font-size: 1.25rem;
+    line-height: 1.3;
+    word-break: break-word;
+}
+
+.book-pane .book-page-side {
+    width: 100%;
+    max-width: 240px;
+    order: 2;
+}
+
+.book-pane .book-page-cover,
+.book-pane .book-page-cover img,
+.book-pane .cover-link img,
+.book-pane .book-page-cover .cover-placeholder {
+    width: 100%;
+    max-width: none;
+}
+
+.book-pane .book-page-info {
+    order: 3;
+}
+
+.book-pane .book-page > .book-admin {
+    order: 4;
+    margin-top: 0;
+}
+
+.book-pane .meta-row {
+    margin-bottom: 0.75rem;
+    font-size: var(--font-size-small);
+}
+
+.book-pane .description {
+    margin-top: 1.1rem;
+    font-size: 0.92rem;
+}
+
+@media (min-width: 1200px) {
+    body.view-list .pane-toggle {
+        display: inline-flex;
+    }
+
+    body.view-list.pane-open .book-pane {
+        display: flex;
+    }
+
+    body.view-list.pane-open {
+        padding-right: calc(var(--page-padding) + var(--book-pane-width));
+    }
+}

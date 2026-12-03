@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http/httptest"
 	"net/url"
@@ -113,6 +114,20 @@ func TestAuthorNamesWithCommas(t *testing.T) {
 		t.Fatal(err)
 	} else if rows, _ := catalogTableBooks(c); !slices.ContainsFunc(rows, func(b tableBook) bool { return b.UUID == uuid && b.Authors == want }) {
 		t.Errorf("bulk editor catalog rows: %+v, want %q", rows, want)
+	}
+	// The filter rail (browse.go): the author facet lists and matches the comma form.
+	if c, err := buildCatalog(db); err != nil {
+		t.Fatal(err)
+	} else {
+		bq, err := parseBrowse(context.Background(), c, url.Values{"author": {"Battey, Nick"}}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f, _ := bq.facets(""); f.Total != 1 || !slices.ContainsFunc(f.Facets[facetAuthor].Values, func(v facetValue) bool {
+			return v.Value == "Battey, Nick" && v.Selected && v.Count == 1
+		}) {
+			t.Errorf("browse by author %q: %+v", "Battey, Nick", f)
+		}
 	}
 	pickRec := httptest.NewRecorder()
 	coverRefreshBooksHandler(pickRec, httptest.NewRequest("POST", "/api/covers/books", strings.NewReader(`{"uuids":["`+uuid+`"]}`)))

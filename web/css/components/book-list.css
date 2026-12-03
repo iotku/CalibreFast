@@ -1,0 +1,205 @@
+/* ============================================
+   Latest's list view (web/book-list.ts, templates/book-list.html): the
+   grid (#books) as one column of rows, the column heads held under the
+   page's name, and the grid/list switch above.
+   Columns drop out as the list narrows (body[data-list-width], set from
+   the list's own width: the rail and the details pane take room too).
+   ============================================ */
+body {
+    --bl-row: 48px;
+    --bl-cols: 36px minmax(0, 3fr) minmax(0, 2fr) minmax(0, 2fr) 88px 96px 84px;
+}
+
+body[data-list-width="m"] {
+    --bl-cols: 36px minmax(0, 3fr) minmax(0, 2fr) minmax(0, 2fr) 88px 0 0;
+}
+
+body[data-list-width="s"] {
+    --bl-cols: 36px minmax(0, 3fr) minmax(0, 2fr) 0 0 0 0;
+}
+
+/* The switch above the grid */
+.view-switch {
+    display: inline-flex;
+    padding: 2px;
+    gap: 2px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-medium);
+}
+
+.view-switch-btn {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-small);
+    background: none;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.view-switch-btn:hover {
+    color: var(--text-primary);
+}
+
+.view-switch-btn[aria-pressed="true"] {
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+}
+
+/* The column heads: only in the list view, lined up with the rows. */
+.book-list-head {
+    display: none;
+}
+
+body.view-list .book-list-head {
+    display: grid;
+    grid-template-columns: var(--bl-cols);
+    align-items: center;
+    column-gap: 12px;
+    padding: 0 10px;
+    margin: 6px auto 0;
+    max-width: var(--content-max);
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+.book-list-head > * {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    text-align: left;
+}
+
+.book-list-head button {
+    padding: 2px 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.book-list-head button:hover {
+    color: var(--text-primary);
+}
+
+.book-list-head button[aria-current="true"] {
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
+.book-list-head button[aria-current="true"]::after {
+    content: " ↓";
+}
+
+/* The rows */
+body.view-list #books {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+}
+
+body.view-list #books > .book {
+    aspect-ratio: auto;
+    height: var(--bl-row);
+    border-radius: 0;
+    box-shadow: none;
+    background: none;
+    contain-intrinsic-size: auto var(--bl-row);
+    container-type: normal;
+    outline: none;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+body.view-list #books > .grid-spacer {
+    mask: none;
+    background: repeating-linear-gradient(to bottom, transparent 0 calc(var(--bl-row) - 1px), var(--border-subtle) calc(var(--bl-row) - 1px) var(--bl-row));
+}
+
+.book-row {
+    display: grid;
+    grid-template-columns: var(--bl-cols);
+    align-items: center;
+    column-gap: 12px;
+    padding: 0 10px;
+    font-size: 0.9rem;
+}
+
+body.view-list #books > .book-row:hover {
+    background: var(--bg-secondary);
+}
+
+body.view-list #books > .book-row.is-current {
+    background: var(--accent-soft);
+    box-shadow: inset 3px 0 0 var(--accent);
+}
+
+body.view-list.selecting #books > .book-row.selected {
+    background: var(--accent-soft);
+}
+
+.book-row > span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.book-row .bl-title {
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.book-row .bl-author,
+.book-row .bl-series,
+.book-row .bl-added,
+.book-row .bl-formats {
+    color: var(--text-secondary);
+}
+
+.book-row .bl-added,
+.book-row .bl-formats {
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.book-row .bl-rating {
+    color: var(--accent);
+    letter-spacing: 1px;
+    font-size: 0.8rem;
+}
+
+.book-row .bl-cover {
+    position: relative;
+    display: block;
+    width: 28px;
+    height: 40px;
+    border-radius: var(--radius-small);
+    overflow: hidden;
+    background: var(--bg-surface);
+}
+
+.book-row .book-cover {
+    position: static;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0;
+    transition: opacity var(--transition-fast);
+}
+
+.book-row .book-cover.loaded {
+    opacity: 1;
+}
+
+/* The cover's hover buttons are the grid's; the popup and pane have them here. */
+.book-row .cover-actions {
+    display: none;
+}
+
+.book-row .book-progress {
+    height: 2px;
+    background: none;
+}
