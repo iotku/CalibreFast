@@ -112,7 +112,7 @@ func yearStartUnix(now time.Time) int64 {
 
 // A KOReader sync moving on faster than this, since the position before it,
 // is taken as a jump, not reading: only this many pages count.
-const devicePagesPerMinute = 3
+const devicePagesPerMinute = 10
 
 // bookPageCount is the number of pages the web readers give a book format,
 // or 0 if unknown.
