@@ -486,3 +486,67 @@ func TestMigrationAfterLoginLinks(t *testing.T) {
 	}
 
 }
+
+// KOReader's progress adds the pages read since the book's last position to
+// the reading stats.
+func TestKosyncReadingActivity(t *testing.T) {
+	u, books := setupLibraryAndUser(t, 1)
+	freshGuessLimiter(t)
+	key, _ := newSyncKey(u.ID)
+	book := books[0]
+	_, filename := libraryBook(t, book, "Scan", "pdf", minimalPDF(100))
+	mux := kosyncTestMux()
+	put := func(pct string) {
+		t.Helper()
+		if rec, _ := device(t, mux, "PUT", "/kosync/syncs/progress", "reader", key,
+			`{"document":"`+filename+`","progress":"1","percentage":`+pct+`,"device":"Kindle"}`); rec.Code != 200 {
+			t.Fatalf("PUT %s: %d", pct, rec.Code)
+		}
+	}
+	pages := func() int {
+		t.Helper()
+		var n int
+		if err := appDB.QueryRow(`SELECT COALESCE(SUM(pages), 0) FROM reading_activity WHERE user_id = ? AND book_uuid = ? AND client_id = 'koreader'`,
+			u.ID, book).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// An hour since the last position, as if read in the meantime.
+	anHourAgo := func() {
+		t.Helper()
+		if _, err := appDB.Exec(`UPDATE device_progress SET updated_at = ? WHERE user_id = ?`,
+			time.Now().Add(-time.Hour).UnixMilli(), u.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	put("0.1") // nothing before it to count from
+	if n := pages(); n != 0 {
+		t.Fatalf("first sync: %d pages", n)
+	}
+	anHourAgo()
+	put("0.3")
+	if n := pages(); n != 20 {
+		t.Fatalf("10%% to 30%% of 100 pages: %d", n)
+	}
+	put("0.3") // the same sync again
+	put("0.2") // going back
+	if n := pages(); n != 20 {
+		t.Fatalf("repeat or back: %d", n)
+	}
+	put("0.9") // a jump right after: a minute's reading at most
+	if n := pages(); n != 20+devicePagesPerMinute {
+		t.Fatalf("jump: %d", n)
+	}
+
+	// Not when the user doesn't keep stats.
+	if _, err := appDB.Exec(`INSERT OR REPLACE INTO user_prefs (user_id, prefs) VALUES (?, '{"format":"last","track_reading":false}')`, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	anHourAgo()
+	put("1")
+	if n := pages(); n != 20+devicePagesPerMinute {
+		t.Fatalf("with track_reading off: %d", n)
+	}
+}

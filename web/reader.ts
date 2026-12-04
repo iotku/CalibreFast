@@ -682,6 +682,11 @@ setupReadAloud({
         }),
     onRelayout: (cb) => relayoutListeners.push(cb),
     toast: chrome.toast,
+    onPlaying: (on) => activity?.listening(on),
+    onHeard: (cfi) => {
+        const n = pageAt(cfi)?.n;
+        if (n) activity?.listenedTo(n);
+    },
 });
 
 function onKey(e: KeyboardEvent): void {
