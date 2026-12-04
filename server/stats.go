@@ -11,8 +11,11 @@ package main
 //     the larger of what it has and what it gets.
 //   - reading_events: when books were started and finished, recorded as the
 //     status changes (setStatus, setManualStatus). KOReader's progress
-//     reaches these through setStatus, but not the activity: it says where
-//     the reader is, not what was read when.
+//     reaches these through setStatus.
+//   - KOReader's progress adds to reading_activity too (client "koreader",
+//     recordDeviceActivity): the pages between where the book was and where
+//     the device now is. It says where the reader is, not what was read
+//     when, so this is an estimate: on the server's day, with no time spent.
 //
 // Like the rest of a user's reading, these are theirs alone: no one else,
 // admins included, sees them (docs/SECURITY.md). The user can stop the
@@ -22,6 +25,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"log"
+	"math"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -104,6 +108,52 @@ func recordStatusEvents(q queryExecer, userID int64, uuid, prev, next string) er
 // readers' own isn't known here; it differs only around New Year).
 func yearStartUnix(now time.Time) int64 {
 	return time.Date(now.Year(), 1, 1, 0, 0, 0, 0, now.Location()).Unix()
+}
+
+// A KOReader sync moving on faster than this, since the position before it,
+// is taken as a jump, not reading: only this many pages count.
+const devicePagesPerMinute = 3
+
+// bookPageCount is the number of pages the web readers give a book format,
+// or 0 if unknown.
+func bookPageCount(uuid, format string) int {
+	switch {
+	case format == "epub":
+		return epubPageCount(uuid)
+	case format == "pdf":
+		return pdfPageCount(uuid)
+	case isComicFormat(format):
+		return comicPageCount(uuid, format)
+	}
+	return 0
+}
+
+// recordDeviceActivity adds the pages a KOReader device read, from position
+// before to percent (0–1) at now, to the user's reading activity, unless
+// they don't keep reading stats. Only reading on counts, at most at
+// devicePagesPerMinute since before was stored.
+func recordDeviceActivity(userID int64, b bookFile, before *progressRec, percent float64, now time.Time) error {
+	if percent <= before.Percent {
+		return nil
+	}
+	total := bookPageCount(b.UUID, b.Format)
+	pages := int(math.Round((clamp01(percent) - clamp01(before.Percent)) * float64(total)))
+	minutes := int(math.Ceil(now.Sub(time.UnixMilli(before.UpdatedAt)).Minutes()))
+	pages = min(pages, max(minutes, 1)*devicePagesPerMinute, maxActivityPages)
+	if pages <= 0 {
+		return nil
+	}
+	if p, err := prefsOf(appDB, userID); err != nil || !p.TrackReading {
+		return err
+	}
+	// Each sync adds what it read: unlike a browser's running totals, a
+	// repeated one finds the book already there and adds nothing.
+	_, err := appDB.Exec(`INSERT INTO reading_activity (user_id, day, book_uuid, client_id, pages, seconds, updated_at)
+		VALUES (?, ?, ?, 'koreader', ?, 0, ?)
+		ON CONFLICT (user_id, day, book_uuid, client_id) DO UPDATE SET
+			pages = MIN(pages + excluded.pages, ?), updated_at = excluded.updated_at`,
+		userID, now.Format(dayLayout), b.UUID, pages, now.UnixMilli(), maxActivityPages)
+	return err
 }
 
 type activityEntry struct {

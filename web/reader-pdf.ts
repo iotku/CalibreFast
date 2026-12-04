@@ -140,6 +140,8 @@ const readAloud = setupPdfReadAloud({
     lang: () => "",
     mediaInfo: () => ({ title: bookTitle() || document.title, author: pdfAuthor, cover: coverPath(uuid) }),
     toast: chrome.toast,
+    onPlaying: (on) => activity?.listening(on),
+    onHeard: (page) => activity?.listenedTo(page),
 });
 /** The PDF's own author, for the lock screen while reading aloud. */
 let pdfAuthor = "";

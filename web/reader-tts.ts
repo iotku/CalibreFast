@@ -45,6 +45,10 @@ export interface ReadAloudDeps {
     /** Fires after the reader lays its pages out again (new settings, a new size). */
     onRelayout: (cb: () => void) => void;
     toast: (msg: string) => void;
+    /** Reading aloud started or stopped (the reading stats). */
+    onPlaying?: (playing: boolean) => void;
+    /** A sentence at cfi is being read aloud, on screen or not (the reading stats). */
+    onHeard?: (cfi: string) => void;
 }
 
 const HIGHLIGHT = "cf-tts";
@@ -307,6 +311,15 @@ export function setupReadAloud(deps: ReadAloudDeps): void {
         }
     }
 
+    /** Where s is, from the chapter it was read from; "" if that's gone. */
+    function cfiOf(s: Sentence): string {
+        try {
+            return detached ? detached.cfiFromRange(s.range) : (contents?.cfiFromRange(s.range) ?? "");
+        } catch {
+            return "";
+        }
+    }
+
     async function followOnce(n: Narrator<Sentence>, show: boolean): Promise<void> {
         // Reading may move on to another chapter meanwhile: then again.
         for (let tries = 0; tries < 3; tries++) {
@@ -322,12 +335,7 @@ export function setupReadAloud(deps: ReadAloudDeps): void {
                 highlight(cur);
                 return;
             }
-            let cfi: string;
-            try {
-                cfi = from ? from.cfiFromRange(cur.range) : (contents?.cfiFromRange(cur.range) ?? "");
-            } catch {
-                cfi = "";
-            }
+            const cfi = cfiOf(cur);
             if (!cfi) return;
             const moved = waitRelocated();
             await rendition.display(cfi);
@@ -356,6 +364,10 @@ export function setupReadAloud(deps: ReadAloudDeps): void {
         lang,
         startHere,
         onChunk: async (s): Promise<void> => {
+            if (deps.onHeard && narrator?.playing) {
+                const cfi = cfiOf(s);
+                if (cfi) deps.onHeard(cfi);
+            }
             // Hidden, or the page is following: it moves when it's shown.
             if (document.hidden || detached || following) return;
             // Rendered again since (resumed after a resize): this sentence in the chapter as it is now.
@@ -384,6 +396,7 @@ export function setupReadAloud(deps: ReadAloudDeps): void {
         onVisible: (n) => void follow(n, false),
         mediaInfo: deps.mediaInfo,
         toast: deps.toast,
+        onPlaying: deps.onPlaying,
     });
     if (!narrator) return;
 

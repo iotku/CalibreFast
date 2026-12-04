@@ -283,8 +283,8 @@ func comicEntryName(name string) (string, bool) {
 // comicPageCounts caches page counts by file, while the file is unchanged.
 var comicPageCounts = struct {
 	sync.Mutex
-	m map[string]pdfCount
-}{m: map[string]pdfCount{}}
+	m map[string]pageCount
+}{m: map[string]pageCount{}}
 
 // comicPageCount is the number of pages in a book's comic, or 0 if unknown:
 // counted in a zip's directory, or a RAR's copy repacked for reading (none
@@ -320,7 +320,7 @@ func comicPageCount(uuid, format string) int {
 		return 0
 	}
 	defer zr.Close()
-	c = pdfCount{size: fi.Size(), mtime: fi.ModTime().UnixNano()}
+	c = pageCount{size: fi.Size(), mtime: fi.ModTime().UnixNano()}
 	seen := map[string]bool{}
 	for _, f := range zr.File {
 		// As the reader lists them (web/epub-source.ts): no leading "/", the

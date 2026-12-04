@@ -34,6 +34,8 @@ export interface ReadAloudSource<C extends Chunk> {
     /** The book, for the lock screen. */
     mediaInfo(): MediaInfo;
     toast(msg: string): void;
+    /** Reading aloud started (true) or stopped (the reading stats). */
+    onPlaying?(playing: boolean): void;
 }
 
 /** Wires up the controls; null when the page has none or the browser can't speak. */
@@ -73,6 +75,7 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
         onChunk: (c) => source.onChunk(c),
         onEnd: () => source.onEnd(narrator),
         onState: (playing) => {
+            source.onPlaying?.(playing);
             playBtn.setAttribute("aria-label", playing ? "Pause" : "Read aloud");
             playBtn.title = playing ? "Pause" : "Read aloud";
             playBtn.querySelector("use")?.setAttribute("href", playing ? "#i-pause" : "#i-play");

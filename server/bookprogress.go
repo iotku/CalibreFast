@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/iotku/CalibreFast/pkg/koreader"
 	pdfapi "github.com/pdfcpu/pdfcpu/pkg/api"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
 )
@@ -289,15 +290,35 @@ func timeAgo(d time.Duration, at time.Time) string {
 	return "on " + at.Format("2 Jan 2006")
 }
 
-// pdfPageCounts caches page counts by file, while the file is unchanged.
-var pdfPageCounts = struct {
+// pageCounts caches PDF and EPUB page counts by file, while the file is
+// unchanged.
+var pageCounts = struct {
 	sync.Mutex
-	m map[string]pdfCount
-}{m: map[string]pdfCount{}}
+	m map[string]pageCount
+}{m: map[string]pageCount{}}
 
-type pdfCount struct {
+type pageCount struct {
 	size, mtime int64
 	pages       int
+}
+
+// cachedPageCount is count(path), from pageCounts while the file is unchanged.
+func cachedPageCount(path string, count func(path string) int) int {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return 0
+	}
+	pageCounts.Lock()
+	c, ok := pageCounts.m[path]
+	pageCounts.Unlock()
+	if ok && c.size == fi.Size() && c.mtime == fi.ModTime().UnixNano() {
+		return c.pages
+	}
+	c = pageCount{size: fi.Size(), mtime: fi.ModTime().UnixNano(), pages: count(path)}
+	pageCounts.Lock()
+	pageCounts.m[path] = c
+	pageCounts.Unlock()
+	return c.pages
 }
 
 // pdfPageCount is the number of pages in a book's PDF, or 0 if unknown.
@@ -307,25 +328,31 @@ func pdfPageCount(uuid string) int {
 	if err != nil {
 		return 0
 	}
-	fi, err := os.Stat(path)
+	return cachedPageCount(path, func(path string) int {
+		f, err := os.Open(path)
+		if err != nil {
+			return 0
+		}
+		defer f.Close()
+		if ctx, err := pdfapi.ReadContext(context.Background(), f, model.NewDefaultConfiguration()); err == nil && ctx.EnsurePageCount() == nil {
+			return ctx.PageCount
+		}
+		return 0
+	})
+}
+
+// epubCharsPerPage: the web reader's page (CHARS_PER_PAGE, web/reader.ts).
+const epubCharsPerPage = 1600
+
+// epubPageCount is about how many pages the web reader shows a book's EPUB
+// in, or 0 if unknown. It reads the text of every chapter.
+func epubPageCount(uuid string) int {
+	path, err := bookFilePath(uuid, "epub")
 	if err != nil {
 		return 0
 	}
-	pdfPageCounts.Lock()
-	c, ok := pdfPageCounts.m[path]
-	pdfPageCounts.Unlock()
-	if ok && c.size == fi.Size() && c.mtime == fi.ModTime().UnixNano() {
-		return c.pages
-	}
-	c = pdfCount{size: fi.Size(), mtime: fi.ModTime().UnixNano()}
-	if f, err := os.Open(path); err == nil {
-		if ctx, err := pdfapi.ReadContext(context.Background(), f, model.NewDefaultConfiguration()); err == nil && ctx.EnsurePageCount() == nil {
-			c.pages = ctx.PageCount
-		}
-		f.Close()
-	}
-	pdfPageCounts.Lock()
-	pdfPageCounts.m[path] = c
-	pdfPageCounts.Unlock()
-	return c.pages
+	return cachedPageCount(path, func(path string) int {
+		n, _ := koreader.PageCount(path, epubCharsPerPage)
+		return n
+	})
 }

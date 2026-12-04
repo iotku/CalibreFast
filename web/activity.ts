@@ -9,7 +9,10 @@
  *     kept per book and format (`read-pages`, this browser only).
  *   - Time: counted a second at a time while the page is visible and the
  *     reader was used (a turn, a key, a tap) in the last few minutes, so a
- *     book left open doesn't count as read.
+ *     book left open doesn't count as read. While read aloud plays, all of
+ *     it counts, the screen locked or not.
+ *   - Listening: the pages read aloud count as they're passed (listenedTo),
+ *     whether or not the page on screen follows.
  *
  * Kept in localStorage first (`activity`, per user): running totals per
  * local day and book, which every tab adds to. The server gets the totals
@@ -29,6 +32,8 @@ const IDLE_MS = 3 * 60_000;
 const SEND_EVERY_MS = 60_000;
 /** Seconds read are saved here this often (pages at once). */
 const SAVE_EVERY_S = 15;
+/** Read aloud moving on further than this between sentences went somewhere else. */
+const MAX_HEARD_STEP = 5;
 
 interface Totals {
     p: number; // pages
@@ -194,9 +199,13 @@ export interface ActivityTracker {
     pagesRead(first: number, last: number): void;
     /** The reader was used: time counts for a few minutes more. */
     touch(): void;
+    /** Read aloud started (true) or stopped: while it plays, time counts. */
+    listening(on: boolean): void;
+    /** Read aloud reached book page n: the pages it went on past were read. */
+    listenedTo(page: number): void;
 }
 
-const noTracker: ActivityTracker = { pagesRead() {}, touch() {} };
+const noTracker: ActivityTracker = { pagesRead() {}, touch() {}, listening() {}, listenedTo() {} };
 
 /**
  * Records reading of book uuid for user. onGoal: today's pages just
@@ -259,12 +268,20 @@ export function createActivityTracker(
         }
     }
 
-    let ticks = 0;
+    let listening = false;
+    /** The page read aloud last; null: not since it started. */
+    let lastHeard: number | null = null;
+    let lastTick = Date.now();
     setInterval(() => {
+        const now = Date.now();
+        // A hidden page's timers may run late: listening counts the time that went by.
+        const elapsed = Math.min(60, Math.round((now - lastTick) / 1000));
+        lastTick = now;
         rollDay();
-        if (document.visibilityState !== "visible" || Date.now() - lastInput > IDLE_MS) return;
-        seconds++;
-        if (++ticks % SAVE_EVERY_S === 0) save();
+        if (listening) seconds += elapsed;
+        else if (document.visibilityState === "visible" && now - lastInput <= IDLE_MS) seconds++;
+        else return;
+        if (seconds >= SAVE_EVERY_S) save();
     }, 1000);
     setInterval(() => sendSoon(), SEND_EVERY_MS);
     document.addEventListener("visibilitychange", () => {
@@ -277,21 +294,40 @@ export function createActivityTracker(
         window.addEventListener(ev, () => (lastInput = Date.now()), { passive: true });
     }
 
+    function countPages(first: number, last: number): void {
+        if (!Number.isInteger(first) || !Number.isInteger(last) || first < 1 || last < first) return;
+        const n = newPages(first, last);
+        if (n <= 0) return;
+        rollDay();
+        const goal = prefs.goal_notice ? prefs.daily_pages : 0;
+        const before = goal > 0 ? todayPages(read(key)) + pages : 0;
+        pages += n;
+        save();
+        if (goal > 0 && before < goal && before + n >= goal) onGoal?.(before + n);
+    }
+
     return {
         pagesRead(first, last) {
             lastInput = Date.now();
-            if (!Number.isInteger(first) || !Number.isInteger(last) || first < 1 || last < first) return;
-            const n = newPages(first, last);
-            if (n <= 0) return;
-            rollDay();
-            const goal = prefs.goal_notice ? prefs.daily_pages : 0;
-            const before = goal > 0 ? todayPages(read(key)) + pages : 0;
-            pages += n;
-            save();
-            if (goal > 0 && before < goal && before + n >= goal) onGoal?.(before + n);
+            countPages(first, last);
         },
         touch() {
             lastInput = Date.now();
+        },
+        listening(on) {
+            if (on && !listening) lastTick = Date.now();
+            listening = on;
+            lastInput = Date.now(); // time after it stops counts as reading would
+            if (!on) {
+                lastHeard = null;
+                save();
+            }
+        },
+        listenedTo(page) {
+            if (!Number.isInteger(page) || page < 1) return;
+            // The page the voice has moved on to isn't done yet.
+            if (lastHeard !== null && page > lastHeard && page - lastHeard <= MAX_HEARD_STEP) countPages(lastHeard, page - 1);
+            lastHeard = page;
         },
     };
 }
