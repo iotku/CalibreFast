@@ -262,6 +262,12 @@ body:has(.filter-rail) {
     margin-right: 0;
 }
 
+.filter-rail-icon {
+    flex: none;
+    width: 16px;
+    height: 16px;
+}
+
 .filter-rail-count {
     min-width: 1.4em;
     padding: 0 0.35em;
@@ -316,6 +322,23 @@ body:has(.filter-rail) {
 .filter-chips-clear {
     font-size: 0.85rem;
     color: var(--text-muted);
+}
+
+/* Narrow: Filters is its icon (and count), so Latest's heading keeps to
+   two rows; its name is still read (as .sr-only). */
+@media (max-width: 640px) {
+    .filter-rail-toggle {
+        padding: 0 8px;
+    }
+
+    .filter-rail-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
 }
 
 /* Docked: beside the page, which moves over for it; open unless folded. */

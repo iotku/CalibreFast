@@ -70,3 +70,11 @@
     box-shadow: var(--shadow-medium);
     overflow-wrap: anywhere;
 }
+
+/* Narrow: no room for "Select books" above the grid; a long press on a
+   book starts selecting, and the selection bar's Done ends it. */
+@media (max-width: 640px) {
+    .grid-sort .grid-select-btn {
+        display: none;
+    }
+}
