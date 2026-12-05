@@ -947,6 +947,12 @@ var migrations = []string{
 	`
 	ALTER TABLE placeholders ADD COLUMN cover_fetched INTEGER NOT NULL DEFAULT 0;
 	`,
+	// 56: hardcover_sync.wait_reason: why a queued book is held back
+	// (Hardcover's rate limit, or it being unavailable) until due_at. Not an
+	// error: the book isn't failing, only waiting its turn.
+	`
+	ALTER TABLE hardcover_sync ADD COLUMN wait_reason TEXT NOT NULL DEFAULT '';
+	`,
 }
 
 // openAppDB opens (creating if needed) and migrates the app database.

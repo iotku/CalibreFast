@@ -77,12 +77,18 @@ type BookStatus struct {
 	All    bool `json:"all"` // every book is shared
 	// State: "off" (not shared), "no_status" (shared, but nothing to
 	// send: no want to read / reading / read), "waiting", "sent",
-	// "failing" (being retried) or "not_found".
-	State   string     `json:"state"`
-	Error   string     `json:"error,omitempty"`
-	RetryAt int64      `json:"retry_at,omitempty"` // unix ms
-	SentAt  int64      `json:"sent_at,omitempty"`  // unix ms
-	Match   *MatchView `json:"match,omitempty"`
+	// "failing" (being retried), "not_found" or "broken" (the link stopped
+	// working: changes wait for a new one; Error says why).
+	State   string `json:"state"`
+	Error   string `json:"error,omitempty"`
+	RetryAt int64  `json:"retry_at,omitempty"` // unix ms
+	// DueAt: when a waiting book is next tried (unix ms), and Wait why it
+	// isn't sooner (Hardcover's rate limit, or it being busy), if not just
+	// ProgressDelay.
+	DueAt  int64      `json:"due_at,omitempty"`
+	Wait   string     `json:"wait,omitempty"`
+	SentAt int64      `json:"sent_at,omitempty"` // unix ms
+	Match  *MatchView `json:"match,omitempty"`
 	// Query: what to search Hardcover for, to start with.
 	Query string `json:"query"`
 	// Placeholder: a book not in the library yet, sent as want to read
@@ -122,9 +128,9 @@ func (s *Service) BookState(userID int64, uuid string) BookStatus {
 	}
 	var due, sent int64
 	var attempts int
-	var msg string
-	err := s.db.QueryRow(`SELECT due_at, attempts, error, sent_at FROM hardcover_sync WHERE user_id = ? AND book_uuid = ?`,
-		userID, uuid).Scan(&due, &attempts, &msg, &sent)
+	var msg, wait string
+	err := s.db.QueryRow(`SELECT due_at, attempts, error, sent_at, wait_reason FROM hardcover_sync WHERE user_id = ? AND book_uuid = ?`,
+		userID, uuid).Scan(&due, &attempts, &msg, &sent, &wait)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		log.Println("hardcover book:", err)
 	}
@@ -133,13 +139,22 @@ func (s *Service) BookState(userID int64, uuid string) BookStatus {
 	}
 	status := s.host.ReadStatus(userID, uuid)
 	_, sendable := statusIDs[status]
+	if !s.IsLinked(userID) {
+		// Shared, so the link is there, but broken (markBroken).
+		_ = s.db.QueryRow(`SELECT broken FROM hardcover_links WHERE user_id = ?`, userID).Scan(&st.Error)
+		st.State = "broken"
+		return st
+	}
 	switch {
 	case due == 0 && isNotFound(msg):
 		st.State, st.Error = "not_found", msg
 	case due > 0 && attempts > 0:
 		st.State, st.Error, st.RetryAt = "failing", msg, due*1000
 	case due > 0 && sendable:
-		st.State = "waiting"
+		st.State, st.DueAt = "waiting", due*1000
+		if due > s.now().Unix() {
+			st.Wait = wait
+		}
 	case !sendable:
 		st.State = "no_status"
 	case sent > 0:

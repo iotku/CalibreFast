@@ -867,7 +867,7 @@ func placeholderPageData(p *placeholder, r *http.Request) PlaceholderPageData {
 		d.SignedIn = true
 		status, _ := readStatus(u.ID, p.UUID)
 		d.Saved = status == "wanted"
-		if hardcoverSyncEnabled() && hcSync.IsLinked(u.ID) {
+		if hardcoverSyncEnabled() && hcSync.HasLink(u.ID) { // broken too: its status says so
 			d.HardcoverSync = &bookHardcover{Shared: hcSync.Shared(u.ID, p.UUID), All: hcSync.LoadShare(u.ID).All}
 		}
 	}

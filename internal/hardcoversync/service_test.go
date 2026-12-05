@@ -43,7 +43,8 @@ CREATE TABLE hardcover_user_books (user_id INTEGER NOT NULL, book_uuid TEXT NOT 
 CREATE TABLE hardcover_sync (user_id INTEGER NOT NULL, book_uuid TEXT NOT NULL, due_at INTEGER NOT NULL DEFAULT 0,
 	attempts INTEGER NOT NULL DEFAULT 0, changes INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '',
 	started_on TEXT NOT NULL DEFAULT '', finished_on TEXT NOT NULL DEFAULT '', sent_status INTEGER NOT NULL DEFAULT 0,
-	sent_pages INTEGER NOT NULL DEFAULT 0, sent_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, book_uuid));
+	sent_pages INTEGER NOT NULL DEFAULT 0, sent_at INTEGER NOT NULL DEFAULT 0, wait_reason TEXT NOT NULL DEFAULT '',
+	PRIMARY KEY (user_id, book_uuid));
 CREATE TABLE hardcover_follow_queue (user_id INTEGER NOT NULL, name TEXT NOT NULL COLLATE NOCASE, op TEXT NOT NULL,
 	hc_id INTEGER NOT NULL DEFAULT 0, due_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '',
 	PRIMARY KEY (user_id, name));
@@ -101,6 +102,7 @@ type fakeAPI struct {
 	reply map[string][]string
 	vars  map[string]map[string]any
 	ops   []string
+	code  int // answer every request with this HTTP status, if set
 }
 
 func newFakeAPI(t *testing.T) *fakeAPI {
@@ -126,7 +128,11 @@ func newFakeAPI(t *testing.T) *fakeAPI {
 				f.reply[op] = q[1:]
 			}
 		}
+		code := f.code
 		f.mu.Unlock()
+		if code != 0 {
+			w.WriteHeader(code)
+		}
 		_, _ = io.WriteString(w, body)
 	}))
 	t.Cleanup(f.srv.Close)
@@ -329,5 +335,59 @@ func TestNilService(t *testing.T) {
 	}
 	if r, err := s.Unlink(1); r != RevokeNone || err != nil {
 		t.Errorf("Unlink: %v %v", r, err)
+	}
+}
+
+// A book held back shows when it's sent and why; a broken link keeps
+// queueing changes and says it's broken.
+func TestBookStateWaitingAndBroken(t *testing.T) {
+	s, h, f := newTestService(t)
+	h.status["book-1"] = "reading"
+
+	s.Touch(1, "book-1", ProgressDelay)
+	st := s.BookState(1, "book-1")
+	if st.State != "waiting" || st.DueAt <= time.Now().UnixMilli() || st.Wait != "" {
+		t.Errorf("progress delay: %+v", st)
+	}
+
+	// Hardcover busy: held back with the reason, not counted as failing.
+	_, _ = s.db.Exec(`UPDATE hardcover_sync SET due_at = 1`)
+	f.mu.Lock()
+	f.code = 503
+	f.mu.Unlock()
+	s.Step(context.Background())
+	st = s.BookState(1, "book-1")
+	if st.State != "waiting" || !strings.Contains(st.Wait, "HTTP 503") || st.DueAt <= time.Now().UnixMilli() {
+		t.Errorf("held back: %+v", st)
+	}
+	if sum := s.Summary(1); sum.Failing != 0 {
+		t.Errorf("counted as failing: %+v", sum)
+	}
+
+	// Sent: the reason goes.
+	f.mu.Lock()
+	f.code = 0
+	f.mu.Unlock()
+	f.reply["SyncEditions"] = []string{`{"data":{"editions":[{"id":11,"book_id":1,"pages":320}]}}`}
+	f.reply["UserBook"] = []string{`{"data":{"user_books":[{"id":99,"status_id":2,"edition_id":11}]}}`}
+	_, _ = s.db.Exec(`UPDATE hardcover_sync SET due_at = 1`)
+	s.Step(context.Background())
+	var wait string
+	_ = s.db.QueryRow(`SELECT wait_reason FROM hardcover_sync WHERE user_id = 1 AND book_uuid = 'book-1'`).Scan(&wait)
+	if due, _, msg, _ := syncRowOf(t, s, "book-1"); due != 0 || msg != "" || wait != "" {
+		t.Errorf("after sending: due %d, %q, wait %q", due, msg, wait)
+	}
+
+	// Broken: still a link, changes still queued, the state says so.
+	s.markBroken(1, "access revoked")
+	if s.IsLinked(1) || !s.HasLink(1) {
+		t.Fatal("broken link: IsLinked/HasLink")
+	}
+	s.Status(1, "book-1", "finished")
+	if due, _, _, _ := syncRowOf(t, s, "book-1"); due == 0 {
+		t.Error("change dropped while the link is broken")
+	}
+	if st := s.BookState(1, "book-1"); st.State != "broken" || st.Error != "access revoked" {
+		t.Errorf("broken: %+v", st)
 	}
 }
