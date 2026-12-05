@@ -10,7 +10,10 @@ and the grid/list switch (web/book-list.ts).
 <div class="grid-sort{{ if .Browse }} grid-sort--browse{{ end }}"{{ if gt (len .Options) 1 }} data-sort-kind="{{ .Kind }}" data-sort-default="{{ .Default }}" data-sort-current="{{ .Current }}"{{ end }}>
     {{- if .Browse }}
     <div class="browse-bar">
-        <button type="button" id="filter-rail-toggle" class="btn-standard filter-rail-toggle" aria-controls="filter-rail" aria-expanded="false">Filters<span class="filter-rail-count" hidden></span></button>
+        <button type="button" id="filter-rail-toggle" class="btn-standard filter-rail-toggle" aria-controls="filter-rail" aria-expanded="false" title="Filters">
+            <svg class="filter-rail-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5z"/></svg>
+            <span class="filter-rail-label">Filters</span> <span class="filter-rail-count" hidden></span>
+        </button>
         <div class="filter-chips" aria-label="Chosen filters"></div>
     </div>
     {{- end }}
