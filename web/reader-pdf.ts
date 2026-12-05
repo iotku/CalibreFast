@@ -17,7 +17,7 @@ import { getSettings } from "./reader-settings.js";
 import { createActivityTracker } from "./activity.js";
 import { setupPdfReadAloud } from "./reader-pdf-tts.js";
 import { createReadingSync, renderBookmarks, type Bookmark, type BookmarkHandlers } from "./reading-sync.js";
-import { loadPdfJs, openPdf } from "./vendor.js";
+import { loadPdfJs, openPdf, openPdfStreaming, type StreamedPdf } from "./vendor.js";
 
 const found = readerBook();
 if (!found) {
@@ -140,6 +140,8 @@ const readAloud = setupPdfReadAloud({
     lang: () => "",
     mediaInfo: () => ({ title: bookTitle() || document.title, author: pdfAuthor, cover: coverPath(uuid) }),
     toast: chrome.toast,
+    onPlaying: (on) => activity?.listening(on),
+    onHeard: (page) => activity?.listenedTo(page),
 });
 /** The PDF's own author, for the lock screen while reading aloud. */
 let pdfAuthor = "";
@@ -269,24 +271,25 @@ async function download(): Promise<{ bytes: Uint8Array; lastModified: string }> 
 // The top bar's sync button: saved offline, and synced with the server (sync-indicator.ts).
 const syncButton = preview ? null : createSyncIndicator(uuid, "pdf");
 
-/** Read from the server: once pdf.js has all of it, keep that (no second download). */
-async function keepWhenLoaded(pdf: PdfJS.Document, head: Promise<Response | null>): Promise<void> {
-    void head.then((r) => syncButton?.setSize(Number(r?.headers.get("content-length")) || 0));
+/**
+ * Read from the server: once the first page is up, the rest of the file
+ * streams in (to pdf.js too, which then needn't ask for it) and is kept,
+ * unless this device wouldn't keep it. Background downloads in other tabs
+ * wait until then (release).
+ */
+async function keepRest(opened: StreamedPdf, release: () => void): Promise<void> {
     try {
-        await keepLoaded(pdf, head);
+        syncButton?.setSize(opened.size);
+        if (!shouldKeep(uuid, opened.size)) return; // pages are read as they're shown
+        syncButton?.downloading(0);
+        const { bytes, lastModified } = await opened.rest((loaded, total) => syncButton?.downloading(Math.min(1, loaded / total)));
+        await keepCopy(opened.pdf, bytes, lastModified, null);
+    } catch (err) {
+        console.warn("keeping the PDF on this device failed:", err);
     } finally {
         syncButton?.downloading(false);
+        release();
     }
-}
-
-async function keepLoaded(pdf: PdfJS.Document, head: Promise<Response | null>): Promise<void> {
-    await pdf.getDownloadInfo();
-    const res = await head;
-    const bytes = await pdf.getData();
-    // The file changed while it was loading: the next visit keeps the new one.
-    const length = Number(res?.headers.get("content-length")) || 0;
-    if (length && length !== bytes.length) return;
-    await keepCopy(pdf, bytes, res?.ok ? (res.headers.get("last-modified") ?? "") : "", null);
 }
 
 /** The copy kept here may be out of date: check, and fetch the new one for next time. */
@@ -315,22 +318,21 @@ async function openBook(): Promise<PdfJS.Document> {
             console.warn("the copy kept here didn't open, reading it from the server:", err);
         }
     }
-    // Its Last-Modified, for checking a kept copy later (pdf.js doesn't say).
-    const head = preview ? Promise.resolve(null) : fetch(downloadUrl, { method: "HEAD", credentials: "same-origin" }).catch(() => null);
-    // The sync button's ring follows the file arriving (whole, it's kept: keepWhenLoaded).
-    const pdf = await openPdf(downloadUrl, {}, (loaded, total) => {
-        if (total) syncButton?.downloading(Math.min(1, loaded / total));
-    }).catch((err: unknown) => {
+    // The first pages by range request; the rest once they're up (afterFirstPage).
+    const opened = await openPdfStreaming(downloadUrl).catch((err: unknown) => {
         release();
         throw err;
     });
-    void pdf.getDownloadInfo().finally(release); // all of it here
-    if (!preview) {
+    if (preview) release(); // only what's shown is read
+    else {
         void sweep(undefined, uuid).catch(() => {}); // the server answered: tidy up other kept books
-        void keepWhenLoaded(pdf, head).catch((err: unknown) => console.warn("keeping the PDF on this device failed:", err));
+        afterFirstPage = () => void keepRest(opened, release);
     }
-    return pdf;
+    return opened.pdf;
 }
+
+/** Set by openBook when the file is still to be fetched whole: done once the first page is shown. */
+let afterFirstPage: (() => void) | null = null;
 
 async function init(): Promise<void> {
     let pdf: PdfJS.Document;
@@ -358,7 +360,7 @@ async function init(): Promise<void> {
     chrome.setScrubbable(pdf.numPages > 1);
     // A reload returns to where this tab was, which may be newer than what was saved.
     const start = state().page || parseInt(saved?.position || "1", 10) || 1;
-    await view.show(Math.min(pdf.numPages, start));
+    await view.show(Math.min(pdf.numPages, start)).finally(() => afterFirstPage?.());
     void renderToc(pdf);
 }
 void init();

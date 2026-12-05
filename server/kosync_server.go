@@ -202,6 +202,19 @@ func devicePositionFromWeb(b bookFile, p *progressRec) (string, bool) {
 	return "", false
 }
 
+// lastPosition is the newest position of b's format stored by a device
+// (under doc or another id of the same file) or by the web reader, or nil.
+func lastPosition(userID int64, b bookFile, doc string) *progressRec {
+	var last *progressRec
+	if d := newestDevicePosition(userID, append([]string{doc}, bookDocumentIDs(b.UUID, b.Format)...)); d != nil {
+		last = &progressRec{Format: b.Format, Percent: clamp01(d.Percentage), UpdatedAt: d.UpdatedAt}
+	}
+	if p, err := getProgress(userID, b.UUID, b.Format); err == nil && (last == nil || p.UpdatedAt > last.UpdatedAt) {
+		last = p
+	}
+	return last
+}
+
 // deviceProgressForWeb is the newest position a device stored for a book
 // format, converted for the web reader, or nil. (It also caches the file's
 // partial MD5, so devices asking about this book later are recognised.)
@@ -265,6 +278,12 @@ func kosyncPutHandler(w http.ResponseWriter, r *http.Request, u *User) {
 		kosyncError(w, http.StatusForbidden, kosync.ErrInvalidRequest, "Invalid request")
 		return
 	}
+	// Where the book was before this (the activity counts from there).
+	b, known := resolveDocument(u.ID, doc)
+	var before *progressRec
+	if known {
+		before = lastPosition(u.ID, b, doc)
+	}
 	now := time.Now().UnixMilli()
 	if _, err := appDB.Exec(`INSERT INTO device_progress (user_id, document, progress, percentage, device, device_id, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -276,8 +295,13 @@ func kosyncPutHandler(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	// Opening a book (0%) isn't reading it yet, as in the web readers.
-	if b, ok := resolveDocument(u.ID, doc); ok && percentage > 0 {
+	if known && percentage > 0 {
 		_ = noteReading(u.ID, b.UUID, b.Format, percentage)
+		if before != nil {
+			if err := recordDeviceActivity(u.ID, b, before, percentage, time.UnixMilli(now)); err != nil {
+				log.Println("kosync: save activity:", err)
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"document": doc, "timestamp": now / 1000})
 }

@@ -130,3 +130,14 @@ func TestPositionKOReaderFixture(t *testing.T) {
 		t.Errorf("back: %s, %v", back, err)
 	}
 }
+
+func TestPageCount(t *testing.T) {
+	file := writeTestEPUB(t)
+	// Body text only (not <title>), white space runs between blocks not
+	// counted, each chapter starting a page: 3, 48 and 2 characters.
+	for _, c := range []struct{ per, want int }{{1, 53}, {10, 1 + 5 + 1}, {1600, 3}} {
+		if n, err := PageCount(file, c.per); err != nil || n != c.want {
+			t.Errorf("PageCount(%d) = %d, %v; want %d", c.per, n, err, c.want)
+		}
+	}
+}

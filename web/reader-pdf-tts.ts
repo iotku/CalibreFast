@@ -35,6 +35,10 @@ export interface PdfReadAloudDeps {
     mediaInfo: () => MediaInfo;
     lang: () => string;
     toast: (msg: string) => void;
+    /** Reading aloud started or stopped (the reading stats). */
+    onPlaying?: (playing: boolean) => void;
+    /** A sentence on page n is being read aloud, on screen or not (the reading stats). */
+    onHeard?: (page: number) => void;
 }
 
 interface PageText {
@@ -288,6 +292,7 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
             return true;
         },
         onChunk: async (s) => {
+            if (narrator?.playing) deps.onHeard?.(s.page);
             // Hidden, or the page is catching up: it moves when it's shown.
             if (document.hidden || offScreen || catchingUp) return;
             const view = deps.view();
@@ -302,6 +307,7 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
         onVisible: (n) => void catchUp(n),
         mediaInfo: deps.mediaInfo,
         toast: deps.toast,
+        onPlaying: deps.onPlaying,
     });
 
     return {
