@@ -219,14 +219,11 @@ func resumeURL(uuid, format string) string {
 	if b, ok := currentCatalog().lookup(uuid); ok && len(b.Formats) > 0 {
 		return first(func(ext string) bool { return slices.Contains(b.Formats, ext) })
 	}
-	path, ok := uuidPathIndex.Load(uuid)
-	if !ok {
-		var err error
-		if path, err = resolveBookPath(uuid); err != nil {
-			return ""
-		}
+	path, err := resolveBookPath(uuid)
+	if err != nil {
+		return ""
 	}
-	files := resolveFormats(uuid, baseDir, path.(string))
+	files := resolveFormats(uuid, baseDir, path)
 	return first(func(ext string) bool {
 		for _, f := range files {
 			if strings.EqualFold(filepath.Ext(f), "."+ext) {

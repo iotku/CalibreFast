@@ -697,17 +697,13 @@ func bookEditPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	bookPath, ok := uuidPathIndex.Load(uuid)
-	if !ok {
-		var err error
-		bookPath, err = resolveBookPath(uuid)
-		if err != nil {
-			http.Error(w, "book not found", http.StatusNotFound)
-			return
-		}
+	bookPath, err := resolveBookPath(uuid)
+	if err != nil {
+		http.Error(w, "book not found", http.StatusNotFound)
+		return
 	}
 
-	opfPath := filepath.Join(baseDir, bookPath.(string), "metadata.opf")
+	opfPath := filepath.Join(baseDir, bookPath, "metadata.opf")
 	existingOPF, err := opf.Load(opfPath)
 	if err != nil {
 		http.Error(w, "Failed to load metadata.opf: "+err.Error(), http.StatusInternalServerError)
@@ -724,7 +720,7 @@ func bookEditPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	coverStat, cErr := os.Stat(filepath.Join(baseDir, bookPath.(string), "cover.jpg"))
+	coverStat, cErr := os.Stat(filepath.Join(baseDir, bookPath, "cover.jpg"))
 	var coverModTime int64
 	if cErr == nil {
 		coverModTime = coverStat.ModTime().UnixNano()
@@ -736,7 +732,7 @@ func bookEditPage(w http.ResponseWriter, r *http.Request) {
 		Date:         dateStr,
 		RawDate:      rawDate,
 		CoverModTime: coverModTime,
-		ReadLink:     previewReadLink("uuid", uuid, extractFormats(resolveFormats(uuid, baseDir, bookPath.(string)))),
+		ReadLink:     previewReadLink("uuid", uuid, extractFormats(resolveFormats(uuid, baseDir, bookPath))),
 		Lookups:      !noLookups,
 		GoogleBooks:  googleBooksEnabled(),
 		Hardcover:    hardcoverEnabled(),
@@ -974,15 +970,11 @@ func parseIdentifiersString(s string) []opfIdentifier {
 // unparseableStoredDate returns the book's current dc:date if it is set but
 // not in a format opf.ParseAnyDate understands; otherwise "".
 func unparseableStoredDate(uuid string) string {
-	bookPath, ok := uuidPathIndex.Load(uuid)
-	if !ok {
-		p, err := resolveBookPath(uuid)
-		if err != nil {
-			return ""
-		}
-		bookPath = p
+	bookPath, err := resolveBookPath(uuid)
+	if err != nil {
+		return ""
 	}
-	opfDoc, err := opf.Load(filepath.Join(baseDir, bookPath.(string), "metadata.opf"))
+	opfDoc, err := opf.Load(filepath.Join(baseDir, bookPath, "metadata.opf"))
 	if err != nil {
 		return ""
 	}
@@ -1114,13 +1106,13 @@ func viewHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	bookPath, ok := uuidPathIndex.Load(uuid)
-	if !ok {
+	bookPath, err := resolveBookPath(uuid)
+	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
 
-	files := resolveFormats(uuid, baseDir, bookPath.(string))
+	files := resolveFormats(uuid, baseDir, bookPath)
 	var target string
 	for _, f := range files {
 		if strings.TrimPrefix(filepath.Ext(f), ".") == format {
@@ -1134,7 +1126,7 @@ func viewHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	fullPath := filepath.Join(baseDir, bookPath.(string), target)
+	fullPath := filepath.Join(baseDir, bookPath, target)
 
 	w.Header().Set("Content-Type", "application/pdf")
 	w.Header().Set("Content-Disposition", `inline; filename="`+target+`"`)
@@ -1255,13 +1247,13 @@ func downloadContentType(format string) string {
 func formatsHandler(w http.ResponseWriter, r *http.Request) {
 	uuid := filepath.Base(r.URL.Path)
 
-	path, ok := uuidPathIndex.Load(uuid)
-	if !ok {
+	path, err := resolveBookPath(uuid)
+	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
 
-	files := resolveFormats(uuid, baseDir, path.(string))
+	files := resolveFormats(uuid, baseDir, path)
 
 	// convert to UI-friendly format list
 	formats := extractFormats(files)
@@ -1314,9 +1306,10 @@ func downloadHandler(w http.ResponseWriter, r *http.Request) {
 	uuid := parts[2]
 	format := parts[3] // epub, pdf, mobi
 
-	value, ok := uuidPathIndex.Load(uuid)
-	path, _ := value.(string) // TODO: Maybe we should check ok value here too
-	if !ok {
+	// The index holds the books listed since the server started; the rest
+	// (a reader's saved link, OPDS) are looked up in metadata.db.
+	path, err := resolveBookPath(uuid)
+	if err != nil {
 		if !redirectMerged(w, r, uuid) {
 			http.NotFound(w, r)
 		}
