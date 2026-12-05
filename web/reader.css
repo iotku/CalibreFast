@@ -927,6 +927,20 @@ body[data-preview] #tab-notes {
     .r-sheet.open {
         transform: none;
     }
+
+    /* The sync popup is a few lines about its button: it stays under it. */
+    .r-sheet.r-sync-pop {
+        top: calc(var(--bar-top, var(--bar-h)) + 6px);
+        right: max(8px, var(--safe-right));
+        left: auto;
+        bottom: auto;
+        width: min(320px, calc(100vw - 16px));
+        max-height: calc(100dvh - var(--bar-top, var(--bar-h)) - 20px);
+        padding-bottom: 10px;
+        border-width: 1px;
+        border-radius: 8px;
+        transform: none;
+    }
 }
 
 .r-group {
