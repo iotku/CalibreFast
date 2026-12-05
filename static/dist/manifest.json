@@ -6,14 +6,14 @@
   "admin-users.js": "admin-users-WZVPC3RH.js",
   "aggregate-fav.js": "aggregate-fav-CDOO3CXP.js",
   "aggregate.js": "aggregate-JWGLLPQJ.js",
-  "app-htmx.js": "app-htmx-BAZAGJHU.js",
+  "app-htmx.js": "app-htmx-4J4ABEAZ.js",
   "auth.css": "auth-Y4NAV7WZ.css",
   "author-profile.js": "author-profile-MJYRZP3V.js",
   "book-edit.css": "book-edit-XW3L53BO.css",
   "book-target.js": "book-target-BM2YC2LF.js",
   "cover-dialog.js": "cover-dialog-L5GBB2XM.js",
   "cover-picker.js": "cover-picker-5UYCR6H5.js",
-  "discover.js": "discover-DTGXDBF2.js",
+  "discover.js": "discover-3MAZZNPQ.js",
   "hardcover-link.js": "hardcover-link-HFBRHOLS.js",
   "hardcover.js": "hardcover-ODTK7P7V.js",
   "imports.js": "imports-XAFVSEIF.js",
@@ -29,7 +29,7 @@
   "nav.js": "nav-3PSYHSW4.js",
   "notifications.js": "notifications-2QKESJYG.js",
   "offline.js": "offline-NAWWMK4H.js",
-  "placeholder-hardcover.js": "placeholder-hardcover-BHJ7J2CY.js",
+  "placeholder-hardcover.js": "placeholder-hardcover-QKKKF6WM.js",
   "placeholder-save.js": "placeholder-save-BT4ZZIV6.js",
   "placeholder.css": "placeholder-KYX6LIE7.css",
   "placeholder.js": "placeholder-2ZIWBZTY.js",
@@ -46,5 +46,5 @@
   "sw.js": "sw-65QB67M6.js",
   "sync-run.js": "sync-run-I4Q65PG3.js",
   "upload.css": "upload-RTD2NVRV.css",
-  "user.js": "user-ZNQQWC5Z.js"
+  "user.js": "user-CROPLZRI.js"
 }

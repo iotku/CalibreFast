@@ -624,7 +624,7 @@ func bookUserActionsHandler(w http.ResponseWriter, r *http.Request) {
 		if p, ok := latestProgress(u.ID, uuid)[uuid]; ok {
 			data.Progress = progressNote(uuid, p, time.Now())
 		}
-		if hardcoverSyncEnabled() && hcSync.IsLinked(u.ID) {
+		if hardcoverSyncEnabled() && hcSync.HasLink(u.ID) { // broken too: its status says so
 			data.Hardcover = &bookHardcover{Shared: hcSync.Shared(u.ID, uuid), All: hcSync.LoadShare(u.ID).All}
 		}
 		data.Shelves = shelfMarks(u, uuid)

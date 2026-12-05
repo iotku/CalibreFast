@@ -73,6 +73,18 @@ func (s *Service) IsLinked(userID int64) bool {
 	return s.linked[userID]
 }
 
+// HasLink: userID has a link, working or broken (markBroken).
+func (s *Service) HasLink(userID int64) bool {
+	if s.IsLinked(userID) {
+		return true
+	}
+	if !s.Enabled() {
+		return false
+	}
+	var one int
+	return s.db.QueryRow(`SELECT 1 FROM hardcover_links WHERE user_id = ?`, userID).Scan(&one) == nil
+}
+
 func (s *Service) setLinked(userID int64, on bool) {
 	s.mu.Lock()
 	if on {
@@ -354,6 +366,8 @@ func (s *Service) SetBookShared(userID int64, uuid string, on bool) error {
 // Touch marks a user's book as due to be sent after delay (or
 // sooner, if it was due sooner already). Nothing for users who haven't
 // linked Hardcover, nor for books they haven't shared: not even a note.
+// A broken link's changes are queued all the same: Step holds them until
+// the user links again.
 func (s *Service) Touch(userID int64, uuid string, delay time.Duration) {
 	s.mark(userID, uuid, "", delay)
 }
@@ -365,7 +379,8 @@ func (s *Service) Status(userID int64, uuid, status string) {
 }
 
 func (s *Service) mark(userID int64, uuid, status string, delay time.Duration) {
-	if s == nil || !s.IsLinked(userID) || !s.Shared(userID, uuid) {
+	// Shared implies a hardcover_links row, working or broken.
+	if !s.Enabled() || !s.Shared(userID, uuid) {
 		return
 	}
 	now := s.now()
@@ -455,15 +470,16 @@ func (s *Service) Step(ctx context.Context) (ran bool, next time.Time) {
 		// Stopping: it stays due.
 	case err == nil:
 		// Unless it changed again while it was being sent.
-		_, err = s.db.Exec(`UPDATE hardcover_sync SET due_at = 0, attempts = 0, error = '' WHERE user_id = ? AND book_uuid = ? AND changes = ?`,
+		_, err = s.db.Exec(`UPDATE hardcover_sync SET due_at = 0, attempts = 0, error = '', wait_reason = '' WHERE user_id = ? AND book_uuid = ? AND changes = ?`,
 			userID, uuid, changes)
 	case errors.As(err, &wait):
-		// This user's plan is used up for now: everything of theirs waits.
-		_, err = s.db.Exec(`UPDATE hardcover_sync SET due_at = ? WHERE user_id = ? AND due_at > 0 AND due_at < ?`,
-			wait.Until.Unix(), userID, wait.Until.Unix())
+		// This user's plan is used up for now: everything of theirs waits,
+		// and says why (BookState).
+		_, err = s.db.Exec(`UPDATE hardcover_sync SET due_at = ?, wait_reason = ? WHERE user_id = ? AND due_at > 0 AND due_at < ?`,
+			wait.Until.Unix(), wait.Reason, userID, wait.Until.Unix())
 	case errors.As(err, &skip):
 		log.Printf("hardcover sync: user %d, book %s: not sent: %s", userID, uuid, skip.why)
-		_, err = s.db.Exec(`UPDATE hardcover_sync SET due_at = 0, attempts = 0, error = ? WHERE user_id = ? AND book_uuid = ?`,
+		_, err = s.db.Exec(`UPDATE hardcover_sync SET due_at = 0, attempts = 0, error = ?, wait_reason = '' WHERE user_id = ? AND book_uuid = ?`,
 			skip.why, userID, uuid)
 	case errors.Is(err, ErrNotLinked) || errors.Is(err, hardcover.ErrSignedOut):
 		// Marked broken; the rows wait for a new link.
@@ -472,7 +488,7 @@ func (s *Service) Step(ctx context.Context) (ran bool, next time.Time) {
 		backoff := min(time.Minute*time.Duration(math.Pow(4, float64(min(attempts, 6)))), maxBackoff)
 		msg := err.Error() // never holds a token (pkg/hardcover's errors don't)
 		log.Printf("hardcover sync: user %d, book %s: %s; trying again in %s", userID, uuid, msg, backoff)
-		_, err = s.db.Exec(`UPDATE hardcover_sync SET due_at = ?, attempts = attempts + 1, error = ? WHERE user_id = ? AND book_uuid = ?`,
+		_, err = s.db.Exec(`UPDATE hardcover_sync SET due_at = ?, attempts = attempts + 1, error = ?, wait_reason = '' WHERE user_id = ? AND book_uuid = ?`,
 			now.Add(backoff).Unix(), msg, userID, uuid)
 	}
 	if err != nil {

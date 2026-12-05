@@ -24,9 +24,12 @@ interface Match {
 interface Status {
     shared: boolean;
     all: boolean;
-    state: "off" | "no_status" | "waiting" | "sent" | "failing" | "not_found";
+    state: "off" | "no_status" | "waiting" | "sent" | "failing" | "not_found" | "broken";
     error?: string;
     retry_at?: number;
+    /** When a waiting book is next tried, and why not sooner (rate limit). */
+    due_at?: number;
+    wait?: string;
     sent_at?: number;
     match?: Match;
     query: string;
@@ -60,6 +63,13 @@ function time(ms: number): string {
     return new Date(ms).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 }
 
+/** "Waiting to be sent", with when and, if held back, why. */
+function waitingText(st: Status): string {
+    if (!st.due_at || st.due_at <= Date.now()) return "Sending now";
+    const at = time(st.due_at);
+    return st.wait ? `Waiting: ${st.wait}. Sending at ${at}` : `Progress is sent in batches: sending at ${at}`;
+}
+
 /** The toggle's look for how the sync stands. */
 function look(st: Status): SyncLook {
     const pressed = st.shared;
@@ -75,6 +85,8 @@ function look(st: Status): SyncLook {
             return { icon: SYNC_ICONS.problem, label: "Hardcover sync failing", title: off, on: true, pressed, problem: true };
         case "waiting":
             return { icon: SYNC_ICONS.sync, label: "Syncing to Hardcover", title: off, on: true, pressed };
+        case "broken":
+            return { icon: SYNC_ICONS.problem, label: "Hardcover link broken", title: off, on: true, pressed, problem: true };
         case "no_status":
             return { icon: SYNC_ICONS.sync, label: "Sharing with Hardcover", title: off, on: true, pressed };
         case "sent":
@@ -135,8 +147,31 @@ export function wireHardcoverBook(controls: HTMLElement, uuid: string): (() => v
             can_choose: true,
         };
 
+    /** Looks again once a waiting book's due time passes (watchDue). */
+    let dueTimer: number | undefined;
+    /** Looks in a row that found it due but not sent yet. */
+    let overdueLooks = 0;
+    const watchDue = (st: Status): void => {
+        clearTimeout(dueTimer);
+        dueTimer = undefined;
+        if (st.state !== "waiting" || !st.due_at) {
+            overdueLooks = 0;
+            return;
+        }
+        const left = st.due_at - Date.now();
+        if (left > 0) overdueLooks = 0;
+        else if (++overdueLooks > 3) return; // the worker is behind: stop asking
+        // A few seconds past due, for the worker to send it.
+        const wait = Math.max(left, 0) + 5000 * Math.max(overdueLooks, 1);
+        dueTimer = window.setTimeout(() => {
+            // Gone from the page, or mid-search (a repaint would clear it).
+            if (controls.isConnected && !picking) refresh();
+        }, wait);
+    };
+
     const paint = (st: Status, final = false): void => {
         current = st;
+        watchDue(st);
         let search = false;
         if (autoFind && st.placeholder && st.shared && (final || st.state !== "waiting")) {
             autoFind = false;
@@ -158,7 +193,12 @@ export function wireHardcoverBook(controls: HTMLElement, uuid: string): (() => v
                 if (st.placeholder && st.match) parts.push(...matchText());
                 break;
             case "waiting":
-                parts.push("Waiting to be sent", ...matchText());
+                parts.push(waitingText(st), ...matchText());
+                break;
+            case "broken":
+                line.classList.add("book-hardcover-problem");
+                parts.push(`Your Hardcover link stopped working${st.error ? ` (${st.error})` : ""}. Changes are kept and sent once you `,
+                    el("a", { href: "/me/sync#hardcover", className: "meta-link", textContent: "link it again" }), ".");
                 break;
             case "sent":
                 parts.push("On your Hardcover", ...matchText());

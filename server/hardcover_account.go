@@ -205,7 +205,8 @@ func hardcoverShareHandler(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !hardcoverSyncEnabled() || !hcSync.IsLinked(u.ID) {
+	// A broken link may still choose what's shared: it's sent once linked again.
+	if !hardcoverSyncEnabled() || !hcSync.HasLink(u.ID) {
 		http.Error(w, "Link Hardcover on your account page first.", http.StatusConflict)
 		return
 	}
@@ -247,12 +248,18 @@ type hcFoundBook struct {
 // hcBookFor answers for a book the user shares on a linked account; else
 // it writes the error and answers false.
 func hcBookFor(w http.ResponseWriter, r *http.Request) (*User, string, bool) {
+	return hcBookForLink(w, r, hcSync.IsLinked)
+}
+
+// hcBookForLink is hcBookFor with the link check given: the status, which
+// a broken link may read, uses hcSync.HasLink.
+func hcBookForLink(w http.ResponseWriter, r *http.Request, linked func(int64) bool) (*User, string, bool) {
 	u := currentUser(r)
 	uuid, ok := requireSyncBook(w, r)
 	if !ok {
 		return nil, "", false
 	}
-	if !hardcoverSyncEnabled() || !hcSync.IsLinked(u.ID) {
+	if !hardcoverSyncEnabled() || !linked(u.ID) {
 		http.Error(w, "Link Hardcover on your account page first.", http.StatusConflict)
 		return nil, "", false
 	}
@@ -261,7 +268,7 @@ func hcBookFor(w http.ResponseWriter, r *http.Request) (*User, string, bool) {
 
 // hardcoverBookStatusHandler: GET /api/me/books/{uuid}/hardcover.
 func hardcoverBookStatusHandler(w http.ResponseWriter, r *http.Request) {
-	u, uuid, ok := hcBookFor(w, r)
+	u, uuid, ok := hcBookForLink(w, r, hcSync.HasLink)
 	if !ok {
 		return
 	}
