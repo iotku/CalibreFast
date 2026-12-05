@@ -217,6 +217,10 @@ declare namespace PdfJS {
     interface RangeTransport {
         requestDataRange(begin: number, end: number): void;
         onDataRange(begin: number, chunk: Uint8Array): void;
+        /** The file's next bytes, after initialData and those before (streaming the rest). */
+        onDataProgressiveRead(chunk: Uint8Array): void;
+        /** All of the file has been given. */
+        onDataProgressiveDone(): void;
     }
     interface LoadOptions {
         /** Fetch only what's asked for, not the rest in the background. */
