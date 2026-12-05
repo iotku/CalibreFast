@@ -42,21 +42,17 @@ func coverHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	bookPath, ok := uuidPathIndex.Load(uuid)
-	if !ok {
-		var err error
-		bookPath, err = resolveBookPath(uuid)
-		if err != nil {
-			http.Error(w, "book not found", http.StatusNotFound)
-			return
-		}
+	bookPath, err := resolveBookPath(uuid)
+	if err != nil {
+		http.Error(w, "book not found", http.StatusNotFound)
+		return
 	}
 
 	// Build safe path
-	coverPath := filepath.Join(baseDir, bookPath.(string), "cover.jpg")
+	coverPath := filepath.Join(baseDir, bookPath, "cover.jpg")
 
 	// prevent path traversal escape (extra safety)
-	coverPath, err := filepath.Abs(coverPath)
+	coverPath, err = filepath.Abs(coverPath)
 	if err != nil {
 		http.Error(w, "invalid path", 500)
 		return
@@ -107,16 +103,12 @@ func bookCoverStamp(uuid string) (string, error) {
 	}
 
 	// Fallback: resolve the original cover's modification time.
-	path, ok := uuidPathIndex.Load(uuid)
-	if !ok {
-		var err error
-		path, err = resolveBookPath(uuid)
-		if err != nil {
-			return "", err
-		}
+	path, err := resolveBookPath(uuid)
+	if err != nil {
+		return "", err
 	}
 
-	origPath := filepath.Join(baseDir, path.(string), "cover.jpg")
+	origPath := filepath.Join(baseDir, path, "cover.jpg")
 	info, err := libraryStat(origPath)
 	if err != nil {
 		return "", err
@@ -185,13 +177,11 @@ func coverThumbHandler(w http.ResponseWriter, r *http.Request) {
 // step (reading and decoding the cover, scaling, encoding); its error stops
 // the work and is returned.
 func loadThumb(uuid string, abort func() error) (data []byte, cacheHit bool, err error) {
-	path, ok := uuidPathIndex.Load(uuid)
-	if !ok {
-		if path, err = resolveBookPath(uuid); err != nil {
-			return nil, false, err
-		}
+	path, err := resolveBookPath(uuid)
+	if err != nil {
+		return nil, false, err
 	}
-	origPath := filepath.Join(baseDir, path.(string), "cover.jpg")
+	origPath := filepath.Join(baseDir, path, "cover.jpg")
 	origStat, err := libraryStat(origPath)
 	if err != nil {
 		return nil, false, err

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -41,5 +42,40 @@ func TestDownloadAnyCalibreFormat(t *testing.T) {
 		if cd := rec.Header().Get("Content-Disposition"); cd != `attachment; filename=Book.`+f {
 			t.Errorf("%s: Content-Disposition %q", f, cd)
 		}
+	}
+}
+
+// A book the path index hasn't seen yet (not listed since the server
+// started: a reader's saved link) is found in metadata.db, not a 404.
+func TestBookFilesBeforeListing(t *testing.T) {
+	_, books := setupLibraryAndUser(t, 1)
+	uuid := books[0]
+	path, _ := resolveBookPath(uuid)
+	dir := filepath.Join(baseDir, path)
+	_ = os.MkdirAll(dir, 0o755)
+	if err := os.WriteFile(filepath.Join(dir, "Book.pdf"), []byte("%PDF-1.4"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		url     string
+		handler func(http.ResponseWriter, *http.Request)
+	}{
+		{"/download/" + uuid + "/pdf", downloadHandler},
+		{"/view/" + uuid + "/pdf", viewHandler},
+		{"/formats/" + uuid, formatsHandler},
+	} {
+		uuidPathIndex.Delete(uuid)
+		formatCache.Delete(uuid)
+		rec := httptest.NewRecorder()
+		c.handler(rec, httptest.NewRequest("GET", c.url, nil))
+		if rec.Code != http.StatusOK {
+			t.Errorf("%s: %d %s", c.url, rec.Code, rec.Body)
+		}
+	}
+	formatCache.Delete(uuid)
+	rec := httptest.NewRecorder()
+	downloadHandler(rec, httptest.NewRequest("GET", "/download/no-such-book/pdf", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("unknown book: %d", rec.Code)
 	}
 }
