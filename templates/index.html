@@ -12,14 +12,16 @@
         <script src="/static/vendor/htmx.org@4.0.1/dist/htmx.min.js"></script>
         <script src="/static/vendor/htmx.org@4.0.1/dist/ext/hx-preload.min.js"></script>
     </head>
-    <body>
+    <body{{ if .ListView }} class="view-list{{ if not .PaneClosed }} pane-open{{ end }}"{{ end }}>
 {{ $tb := topbar "Active" .Active }}
 {{ template "topbar-start" $tb }}
 {{ template "topbar-end" $tb }}
         {{/* The page's name, held under the top bar, as on the filtered pages. */}}
-        <div class="page-head"><div class="page-head-row"><h1>{{ .Heading }}</h1>{{ template "page-pager" (gt .TotalBooks booksPerPage) }}</div></div>
-        {{ template "grid-sort" .Sort }}
-        <div id="books" data-page-url="{{ with .PageURL }}{{ . }}&page={n}{{ else }}{{ .PagesDir }}page{n}.json?v={{ .Version }}{{ end }}" data-page-size="{{ booksPerPage }}" data-total-books="{{ .TotalBooks }}"{{ with .EmptyText }} data-empty-text="{{ . }}"{{ end }}></div>
+        <div class="page-head"><div class="page-head-row"><h1>{{ .Heading }}</h1>{{ if .Browse }}{{ template "grid-sort" .Sort }}{{ end }}{{ template "page-pager" (gt .TotalBooks booksPerPage) }}</div>{{ if .Browse }}{{ template "book-list-head" .Sort.Current }}{{ end }}</div>
+        {{ if not .Browse }}{{ template "grid-sort" .Sort }}{{ end }}
+        {{ if .Browse }}{{ template "filter-rail" .RailClosed }}{{ end }}
+        <div id="books" data-page-url="{{ with .PageURL }}{{ . }}&page={n}{{ else }}{{ .PagesDir }}page{n}.json?v={{ .Version }}{{ end }}" data-page-size="{{ booksPerPage }}" data-total-books="{{ .TotalBooks }}"{{ with .ListURL }} data-list-url="{{ . }}&page={n}"{{ end }}{{ with .EmptyText }} data-empty-text="{{ . }}"{{ end }}></div>
+        {{ if .Browse }}{{ template "book-pane" }}{{ end }}
         <div id="book-modal" class="modal-overlay">
             <div class="modal-content">
                 <button id="modal-close" aria-label="Close modal">✕</button>

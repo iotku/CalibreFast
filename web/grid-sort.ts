@@ -56,9 +56,11 @@ function applyRemembered(): boolean {
 
 export const sortRedirecting = applyRemembered();
 
-select?.addEventListener("change", () => {
-    const key = select.value;
+/** Go to this page in order key (one the select offers), and remember it. */
+export function sortBy(key: string): void {
     if (!offered(key)) return;
     remember(key);
     window.location.assign(urlFor(key));
-});
+}
+
+select?.addEventListener("change", () => sortBy(select.value));

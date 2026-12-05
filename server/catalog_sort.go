@@ -48,11 +48,9 @@ var sortLabels = map[string]string{
 
 // The sorts each kind of page offers, its default first.
 var (
-	// The Latest page is only ever newest added first, for now: the grid
-	// names the order, without a select (templates/grid-sort.html). The
-	// API still sorts it the other ways.
-	latestSorts    = []string{sortByAdded}
-	latestAPISorts = []string{sortByAdded, sortByTitle, sortByAuthor, sortBySeries, sortByPublished, sortByRating}
+	// Latest, filtered or not (browse.go); with search text, as search.
+	latestSorts    = []string{sortByAdded, sortByTitle, sortByAuthor, sortBySeries, sortByPublished, sortByRating}
+	latestAPISorts = latestSorts
 	filteredSorts  = []string{sortByTitle, sortByAuthor, sortBySeries, sortByAdded, sortByPublished, sortByRating}
 	seriesSorts    = []string{sortBySeries, sortByTitle, sortByAdded, sortByPublished, sortByRating}
 	// A shelf: as arranged, or added to the shelf (newest first), or by
@@ -76,6 +74,7 @@ type gridSort struct {
 	Current string
 	Default string
 	Options []sortOption
+	Browse  bool // Latest: the filter rail's button and chips go in its row
 }
 
 type sortOption struct {

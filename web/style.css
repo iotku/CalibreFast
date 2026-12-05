@@ -20,6 +20,9 @@
 @import "./css/layout/modal.css";
 @import "./css/utilities.css";
 @import "./css/components/grid-sort.css";
+@import "./css/components/filter-rail.css";
+@import "./css/components/book-list.css";
+@import "./css/components/book-pane.css";
 @import "./css/pages/search.css";
 @import "./css/pages/aggregate.css";
 @import "./css/components/cover-picker.css";

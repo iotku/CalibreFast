@@ -37,6 +37,8 @@ import { setupPageDragScroll } from "./drag-scroll.js";
 import "./offline-marks.js"; // the "on this device" badge on cards
 import "./search-links.js"; // the search page's author, series and tag links
 import { sortRedirecting } from "./grid-sort.js"; // the sort select above the grid
+import "./filter-rail.js"; // Latest's filter rail (browse.go)
+import { listMode, listRow, setupList, type ListBook } from "./book-list.js"; // Latest's list view
 
 const RENDER_AHEAD = 1; // screens of rows in the DOM past the viewport, in the scroll direction
 const RENDER_BEHIND = 0.5; // ...and the other way
@@ -91,7 +93,9 @@ const cfg = booksEl.dataset;
 const total = Math.max(0, parseInt(cfg["totalBooks"] ?? "", 10) || 0);
 const pageSize = Math.max(1, parseInt(cfg["pageSize"] ?? "", 10) || 60);
 const totalPages = Math.ceil(total / pageSize);
-const pageUrl = (n: number): string => (cfg["pageUrl"] ?? "").replace("{n}", String(n));
+// The list view (book-list.ts) asks for rows: the grid's books with more fields.
+const listView = listMode && !!cfg["listUrl"];
+const pageUrl = (n: number): string => ((listView ? cfg["listUrl"] : cfg["pageUrl"]) ?? "").replace("{n}", String(n));
 const pageOf = (index: number): number => Math.floor(index / pageSize) + 1;
 
 // Geometry, from the layout (measure).
@@ -190,6 +194,19 @@ window.addEventListener("DOMContentLoaded", () => {
 
     setupScrollTracking();
     setupReading();
+    if (listView) {
+        setupList(
+            {
+                total,
+                row: (i) => cards.get(i),
+                book: (i) => pageCache.get(pageOf(i))?.[i % pageSize] as ListBook | undefined,
+                rowTop: (i) => booksEl.getBoundingClientRect().top + window.scrollY + Math.floor(i / cols) * rowH,
+                rowHeight: () => rowH,
+                headerHeight,
+            },
+            booksEl,
+        );
+    }
     if (total > 0) setupSelection(booksEl);
 });
 
@@ -363,6 +380,7 @@ function cardFor(i: number): HTMLElement {
     if (!books) return blankCard("skeleton");
     const book = books[i % pageSize];
     if (!book) return blankCard("missing"); // a page shorter than the count said (rewritten since)
+    if (listView) return listRow(book as ListBook, i, loadedCovers.has(coverUrl(book)));
     return bookCard(book, loadedCovers.has(coverUrl(book)));
 }
 

@@ -67,6 +67,8 @@ func registerLibraryRoutes() {
 	http.HandleFunc("/", indexHandler)
 	http.HandleFunc("GET /latest", latestHandler)
 	http.HandleFunc("GET /api/latest", latestSortedHandler)
+	http.HandleFunc("GET /api/browse", browseHandler)              // browse.go: Latest, filtered
+	http.HandleFunc("GET /api/browse/facets", browseFacetsHandler) // the filter rail's counts
 	http.HandleFunc("GET /shuffle", shuffleHandler)
 
 	// The grid's pages of books, as JSON

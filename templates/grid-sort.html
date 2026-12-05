@@ -1,14 +1,30 @@
 {{/*
 The sort select above a book grid (catalog_sort.go: gridSort). Changing it
 reloads the page with ?sort= (web/grid-sort.ts), which also remembers the
-choice in this browser for pages of the same Kind. With one sort (Latest),
-just its name; nothing when the page has no sorts.
+choice in this browser for pages of the same Kind. With one sort, just its
+name; nothing when the page has no sorts. On Latest (.Browse) the row also
+holds the filter rail's button and the chosen filters (web/filter-rail.ts),
+and the grid/list switch (web/book-list.ts).
 */}}
 {{ define "grid-sort" }}{{ if .Options }}
-{{ if eq (len .Options) 1 }}
-<div class="grid-sort"><span>Sorted by <span class="grid-sort-fixed">{{ (index .Options 0).Label }}</span></span></div>
-{{ else }}
-<div class="grid-sort" data-sort-kind="{{ .Kind }}" data-sort-default="{{ .Default }}" data-sort-current="{{ .Current }}">
+<div class="grid-sort{{ if .Browse }} grid-sort--browse{{ end }}"{{ if gt (len .Options) 1 }} data-sort-kind="{{ .Kind }}" data-sort-default="{{ .Default }}" data-sort-current="{{ .Current }}"{{ end }}>
+    {{- if .Browse }}
+    <div class="browse-bar">
+        <button type="button" id="filter-rail-toggle" class="btn-standard filter-rail-toggle" aria-controls="filter-rail" aria-expanded="false">Filters<span class="filter-rail-count" hidden></span></button>
+        <div class="filter-chips" aria-label="Chosen filters"></div>
+    </div>
+    {{- end }}
+    <div class="grid-sort-end">
+    {{- if .Browse }}
+    <button type="button" class="btn-standard pane-toggle" aria-controls="book-pane" title="Show the selected book beside the list">Details</button>
+    <div class="view-switch" role="group" aria-label="View">
+        <button type="button" class="view-switch-btn" data-view="grid" aria-pressed="true" aria-label="Covers" title="Covers"></button>
+        <button type="button" class="view-switch-btn" data-view="list" aria-pressed="false" aria-label="List" title="List"></button>
+    </div>
+    {{- end }}
+    {{- if eq (len .Options) 1 }}
+    <span>Sorted by <span class="grid-sort-fixed">{{ (index .Options 0).Label }}</span></span>
+    {{- else }}
     <label>Sort by
         <select class="grid-sort-select" name="sort">
             {{- range .Options }}
@@ -16,5 +32,7 @@ just its name; nothing when the page has no sorts.
             {{- end }}
         </select>
     </label>
+    {{- end }}
+    </div>
 </div>
-{{ end }}{{ end }}{{ end }}
+{{ end }}{{ end }}

@@ -197,6 +197,11 @@ type IndexPageData struct {
 	EmptyText  string
 	PageURL    string   // instead of the page files: an API URL, before &page={n} (sorted Latest)
 	Sort       gridSort // the sort select (catalog_sort.go); none when empty
+	Browse     bool     // the filter rail (browse.go, templates/filter-rail.html)
+	RailClosed bool     // ...folded away on a wide screen (railClosedCookie)
+	ListView   bool     // rows instead of covers (listViewCookie)
+	ListURL    string   // the list's rows, before &page={n}
+	PaneClosed bool     // the list's details pane closed (paneClosedCookie)
 }
 
 var (
@@ -651,9 +656,15 @@ func indexHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 // latestHandler serves /latest: every book, newest added first, from the
-// page files; in another order (?sort=), from the catalog.
+// page files; in another order (?sort=), from the catalog; narrowed by the
+// filter rail's facets (browse.go), from /api/browse.
 func latestHandler(w http.ResponseWriter, r *http.Request) {
-	key := pickSort(r, latestSorts)
+	params := browseParams(r.URL.Query())
+	sorts := latestSorts
+	if params.Get("q") != "" {
+		sorts = searchSorts
+	}
+	key := pickSort(r, sorts)
 	data := IndexPageData{
 		Title:      "Latest — " + SiteTitle,
 		Heading:    "Latest",
@@ -661,14 +672,55 @@ func latestHandler(w http.ResponseWriter, r *http.Request) {
 		TotalBooks: int(totalBooks.Load()),
 		PagesDir:   "/pages/",
 		Version:    currentPagesVersion(),
-		Sort:       newGridSort("latest", key, latestSorts),
+		Sort:       newGridSort("latest", key, sorts),
+		Browse:     true,
+		RailClosed: railClosed(r),
 	}
-	if key != sortByAdded { // another order than the page files': from the catalog
+	data.Sort.Browse = true
+	data.ListView = listView(r)
+	data.PaneClosed = paneClosed(r)
+	{ // the list view's rows (browse.go: fields=list), whatever the filter
+		lp := browseParams(r.URL.Query())
+		lp.Set("sort", key)
+		lp.Set("fields", "list")
+		data.ListURL = "/api/browse?" + lp.Encode() // the template adds &page={n}
+	}
+	if len(params) > 0 {
+		slots, _, err := browseOrder(r.Context(), params, currentUser(r), key)
+		if err != nil {
+			return // the visitor left
+		}
+		data.TotalBooks = len(slots)
+		params.Set("sort", key)
+		data.PageURL = "/api/browse?" + params.Encode() // the template adds &page={n}
+		data.EmptyText = "No books match these filters."
+	} else if key != sortByAdded { // another order than the page files': from the catalog
 		c := currentCatalog()
 		data.TotalBooks = len(latestOrder(c, key))
 		data.PageURL = "/api/latest?sort=" + key // the template adds &page={n}, unescaped
 	}
 	logErr(templates.ExecuteTemplate(w, "index.html", data), "render latest page")
+}
+
+// railClosedCookie: set (by web/filter-rail.ts) when the user folded the
+// docked filter rail away, so the page is drawn without it from the start.
+const railClosedCookie = "cf-rail-closed"
+
+func railClosed(r *http.Request) bool { return cookieIs(r, railClosedCookie, "1") }
+
+// Latest's view (web/book-list.ts), and whether the list's details pane was
+// closed (web/book-pane.ts): cookies too, so the page is drawn that way.
+const (
+	listViewCookie   = "cf-view"
+	paneClosedCookie = "cf-pane-closed"
+)
+
+func listView(r *http.Request) bool   { return cookieIs(r, listViewCookie, "list") }
+func paneClosed(r *http.Request) bool { return cookieIs(r, paneClosedCookie, "1") }
+
+func cookieIs(r *http.Request, name, value string) bool {
+	c, err := r.Cookie(name)
+	return err == nil && c.Value == value
 }
 
 // libraryInfoHandler serves /library-info: how many books, and pages of

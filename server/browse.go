@@ -1,0 +1,737 @@
+package main
+
+// Filtered browsing: Latest narrowed by any mix of facets (authors, tags,
+// series, publishers, languages, formats, rating, when added, the user's
+// reading status and shelves), from the in-memory catalog. The filter rail
+// (web/filter-rail.ts) keeps its state in the page's URL, and the grid asks
+// /api/browse for its pages with the same query.
+//
+// Within a facet the values are alternatives (OR); facets combine (AND). A
+// value that names nothing matches nothing: it never widens the result.
+// Facet values are names, as the category pages' links use them (authors in
+// comma form, catalog.go), except shelves (by id: names aren't unique),
+// languages (their codes) and the fixed rating/added/status values.
+
+import (
+	"cmp"
+	"context"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// The facets, in the rail's order. User input is only compared against these.
+const (
+	facetAuthor    = "author"
+	facetTag       = "tag"
+	facetSeries    = "series"
+	facetPublisher = "publisher"
+	facetLang      = "lang"
+	facetFormat    = "format"
+	facetRating    = "rating"
+	facetAdded     = "added"
+	facetStatus    = "status"
+	facetShelf     = "shelf"
+)
+
+var browseFacets = []string{facetStatus, facetShelf, facetAuthor, facetSeries, facetTag, facetPublisher, facetLang, facetFormat, facetRating, facetAdded}
+
+// browseFacetPerUser: only for a signed-in user, from their own data.
+func browseFacetPerUser(f string) bool { return f == facetStatus || f == facetShelf }
+
+// statusNone: books the user gave no status.
+const statusNone = "none"
+
+// The added facet's values: how far back.
+var addedSpans = []struct {
+	Key  string
+	Span time.Duration
+}{
+	{"7d", 7 * 24 * time.Hour},
+	{"30d", 30 * 24 * time.Hour},
+	{"1y", 365 * 24 * time.Hour},
+}
+
+// addedSince: the books.timestamp of span ago (Calibre keeps UTC,
+// "2006-01-02 15:04:05.000000+00:00": as strings, they sort by time).
+func addedSince(span time.Duration) string {
+	return time.Now().UTC().Add(-span).Format("2006-01-02 15:04:05")
+}
+
+// browseMaxValues bounds the values one facet takes from a URL.
+const browseMaxValues = 50
+
+// browseFacetLimit: values listed per facet, unless all are asked for.
+const browseFacetLimit = 50
+
+// browseQuery is a parsed filter, ready to match catalog books.
+type browseQuery struct {
+	cat *catalog
+	q   string // search text (search.go syntax), "" for none
+
+	// Name facets: nil when not filtered by it; a non-nil empty set
+	// matches nothing (names that aren't in the library).
+	ids     map[string]map[int32]bool // author, tag, series, publisher, lang
+	formats map[string]bool
+	rating  uint8  // minimum, in half-stars (0: any)
+	since   string // books.timestamp lower bound, "" for any
+	added   string // the added key, as given
+	status  map[string]bool
+	shelves []int64
+
+	// The signed-in user's data, read once per query when filtered by it.
+	user      *User
+	statusOf  map[string]string // uuid → status
+	onShelves map[string]bool   // uuids on any of shelves
+	search    map[int32]bool    // slots that match q
+}
+
+// browseParams: the query's filter parameters, in a fixed order, without
+// sort and page: the grid's page URL is built from it.
+func browseParams(v url.Values) url.Values {
+	out := url.Values{}
+	if q := strings.TrimSpace(v.Get("q")); q != "" {
+		out.Set("q", q)
+	}
+	for _, f := range browseFacets {
+		var vals []string
+		for _, s := range v[f] {
+			if s = strings.TrimSpace(s); s != "" && !slices.Contains(vals, s) {
+				vals = append(vals, s)
+			}
+		}
+		if len(vals) > browseMaxValues {
+			vals = vals[:browseMaxValues]
+		}
+		if len(vals) > 0 {
+			out[f] = vals
+		}
+	}
+	return out
+}
+
+// hasBrowseFilter: whether the request narrows the books at all.
+func hasBrowseFilter(v url.Values) bool { return len(browseParams(v)) > 0 }
+
+// parseBrowse reads the filter from params (browseParams), for user (nil
+// when signed out). It fails only if ctx ends while searching.
+func parseBrowse(ctx context.Context, c *catalog, params url.Values, user *User) (*browseQuery, error) {
+	bq := &browseQuery{cat: c, user: user, ids: map[string]map[int32]bool{}}
+	names := map[string]map[int32]string{
+		facetAuthor:    c.authorNames,
+		facetTag:       c.tagNames,
+		facetSeries:    c.seriesNames,
+		facetPublisher: c.publisherNames,
+		facetLang:      c.langCodes,
+	}
+	for f, byID := range names {
+		vals := params[f]
+		if len(vals) == 0 {
+			continue
+		}
+		want := map[string]bool{}
+		for _, v := range vals {
+			want[v] = true
+		}
+		set := map[int32]bool{}
+		for id, name := range byID {
+			if want[name] {
+				set[id] = true
+			}
+		}
+		bq.ids[f] = set
+	}
+	if vals := params[facetFormat]; len(vals) > 0 {
+		bq.formats = map[string]bool{}
+		for _, v := range vals {
+			bq.formats[strings.ToLower(strings.TrimPrefix(v, "."))] = true
+		}
+	}
+	if v := params.Get(facetRating); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 1 && n <= 5 {
+			bq.rating = uint8(n * 2)
+		} else {
+			bq.rating = 255 // not a rating: nothing matches
+		}
+	}
+	if v := params.Get(facetAdded); v != "" {
+		bq.added = v
+		bq.since = "￿" // unknown span: nothing matches
+		for _, s := range addedSpans {
+			if s.Key == v {
+				bq.since = addedSince(s.Span)
+			}
+		}
+	}
+	if vals := params[facetStatus]; len(vals) > 0 {
+		bq.status = map[string]bool{}
+		for _, v := range vals {
+			if readingStatuses[v] || v == statusNone {
+				bq.status[v] = true
+			}
+		}
+	}
+	if vals := params[facetShelf]; len(vals) > 0 {
+		bq.shelves = []int64{}
+		for _, v := range vals {
+			if id, err := strconv.ParseInt(v, 10, 64); err == nil {
+				bq.shelves = append(bq.shelves, id)
+			}
+		}
+	}
+	if err := bq.loadUserData(); err != nil {
+		return nil, err
+	}
+	if q := params.Get("q"); q != "" {
+		bq.q = q
+		res, err := runSearch(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		bq.search = make(map[int32]bool, len(res.slots))
+		for _, s := range res.slots {
+			bq.search[s] = true
+		}
+	}
+	return bq, nil
+}
+
+// loadUserData reads the statuses and shelves the user needs, always (for
+// the facet counts) when signed in.
+func (bq *browseQuery) loadUserData() error {
+	if bq.user == nil {
+		return nil
+	}
+	statuses, err := statusByBook(bq.user.ID)
+	if err != nil {
+		return err
+	}
+	bq.statusOf = statuses
+	if len(bq.shelves) > 0 {
+		bq.onShelves = map[string]bool{}
+		for _, id := range bq.shelves {
+			uuids, err := browseShelfUUIDs(bq.user, id)
+			if err != nil {
+				return err
+			}
+			for _, u := range uuids {
+				bq.onShelves[u] = true
+			}
+		}
+	}
+	return nil
+}
+
+// statusByBook: every book the user gave a reading status, uuid → status.
+func statusByBook(userID int64) (map[string]string, error) {
+	rows, err := appDB.Query(`SELECT book_uuid, status FROM reading_status WHERE user_id = ?`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var uuid, status string
+		if err := rows.Scan(&uuid, &status); err != nil {
+			return nil, err
+		}
+		out[uuid] = status
+	}
+	return out, rows.Err()
+}
+
+// browseShelfSQL: the shelves the filter offers user ?1: their own and the
+// ones they help with. Global and others' shared shelves have pages of
+// their own; these are the user's working lists.
+const browseShelfSQL = `(s.owner_id = ?1 OR EXISTS (SELECT 1 FROM shelf_members m WHERE m.shelf_id = s.id AND m.user_id = ?1))`
+
+// browseShelfUUIDs: the books on shelf id, if it's one of user's (else none).
+func browseShelfUUIDs(u *User, id int64) ([]string, error) {
+	return scanStrings(appDB.Query(`SELECT b.book_uuid FROM shelf_books b JOIN shelves s ON s.id = b.shelf_id
+		WHERE s.id = ?2 AND `+browseShelfSQL, u.ID, id))
+}
+
+type browseShelf struct {
+	id    int64
+	name  string
+	books map[string]bool
+}
+
+// browseShelves: the user's shelves (browseShelfSQL) and their books, by name.
+func browseShelves(u *User) ([]browseShelf, error) {
+	rows, err := appDB.Query(`SELECT s.id, s.name, b.book_uuid FROM shelves s
+		LEFT JOIN shelf_books b ON b.shelf_id = s.id
+		WHERE `+browseShelfSQL+` ORDER BY s.name COLLATE NOCASE, s.id`, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []browseShelf
+	for rows.Next() {
+		var id int64
+		var name string
+		var uuid *string
+		if err := rows.Scan(&id, &name, &uuid); err != nil {
+			return nil, err
+		}
+		if len(out) == 0 || out[len(out)-1].id != id {
+			out = append(out, browseShelf{id: id, name: name, books: map[string]bool{}})
+		}
+		if uuid != nil {
+			out[len(out)-1].books[*uuid] = true
+		}
+	}
+	return out, rows.Err()
+}
+
+// boolFirst orders true before false.
+func boolFirst(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return -1
+	}
+	return 1
+}
+
+func anyIn(ids []int32, set map[int32]bool) bool {
+	for _, id := range ids {
+		if set[id] {
+			return true
+		}
+	}
+	return false
+}
+
+// fails: the facets (bits, by index in browseFacets) book i doesn't match;
+// bit len(browseFacets) for the search text. 0: it matches.
+func (bq *browseQuery) fails(i int32) uint32 {
+	b := &bq.cat.books[i]
+	var m uint32
+	bit := func(f string) uint32 { return 1 << slices.Index(browseFacets, f) }
+	if set, ok := bq.ids[facetAuthor]; ok && !anyIn(b.AuthorIDs, set) {
+		m |= bit(facetAuthor)
+	}
+	if set, ok := bq.ids[facetTag]; ok && !anyIn(b.TagIDs, set) {
+		m |= bit(facetTag)
+	}
+	if set, ok := bq.ids[facetSeries]; ok && !set[b.Series] {
+		m |= bit(facetSeries)
+	}
+	if set, ok := bq.ids[facetPublisher]; ok && !set[b.Publisher] {
+		m |= bit(facetPublisher)
+	}
+	if set, ok := bq.ids[facetLang]; ok && !anyIn(b.LangIDs, set) {
+		m |= bit(facetLang)
+	}
+	if bq.formats != nil && !slices.ContainsFunc(b.Formats, func(f string) bool { return bq.formats[f] }) {
+		m |= bit(facetFormat)
+	}
+	if bq.rating > 0 && b.Rating < bq.rating {
+		m |= bit(facetRating)
+	}
+	if bq.since != "" && b.Timestamp < bq.since {
+		m |= bit(facetAdded)
+	}
+	if bq.status != nil {
+		s := statusNone
+		if v, ok := bq.statusOf[b.UUID]; ok {
+			s = v
+		}
+		if !bq.status[s] || bq.user == nil {
+			m |= bit(facetStatus)
+		}
+	}
+	if bq.shelves != nil && !bq.onShelves[b.UUID] {
+		m |= bit(facetShelf)
+	}
+	if bq.search != nil && !bq.search[i] {
+		m |= 1 << len(browseFacets)
+	}
+	return m
+}
+
+// order: the matching books sorted by key (a key of latestAPISorts, or
+// best with search text).
+func (bq *browseQuery) order(ctx context.Context, key string) ([]int32, error) {
+	var base []int32
+	if bq.q != "" {
+		res, err := runSearch(ctx, bq.q)
+		if err != nil {
+			return nil, err
+		}
+		base = res.inOrder(key)
+	} else {
+		base = latestOrder(bq.cat, key)
+	}
+	out := make([]int32, 0, len(base)/4)
+	for _, s := range base {
+		if !bq.cat.books[s].Removed && bq.fails(s) == 0 {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
+// ---------------------------------------------------------------------------
+// Facet counts
+// ---------------------------------------------------------------------------
+
+// facetValue: one choice in the rail. Value is what goes in the URL; Name
+// what to show.
+type facetValue struct {
+	Value    string `json:"value"`
+	Name     string `json:"name"`
+	Count    int    `json:"count"`
+	Selected bool   `json:"selected,omitempty"`
+}
+
+type facetList struct {
+	Values []facetValue `json:"values"`
+	More   int          `json:"more,omitempty"` // values not listed (browseFacetLimit)
+}
+
+type facetsResponse struct {
+	Total  int                  `json:"total"`
+	Facets map[string]facetList `json:"facets"`
+}
+
+// facets counts, for each facet, the books that match every other facet,
+// by this facet's values: so choosing a value doesn't hide its siblings.
+// all: one facet listed in full ("" for none).
+func (bq *browseQuery) facets(all string) (facetsResponse, error) {
+	c := bq.cat
+	n := len(browseFacets)
+	counts := make([]map[string]int, n)
+	for i := range counts {
+		counts[i] = map[string]int{}
+	}
+	var shelves []browseShelf
+	if bq.user != nil {
+		var err error
+		if shelves, err = browseShelves(bq.user); err != nil {
+			return facetsResponse{}, err
+		}
+	}
+	idx := func(f string) int { return slices.Index(browseFacets, f) }
+	since := make([]string, len(addedSpans))
+	for k, s := range addedSpans {
+		since[k] = addedSince(s.Span)
+	}
+	total := 0
+	for i := range c.books {
+		b := &c.books[i]
+		if b.Removed {
+			continue
+		}
+		m := bq.fails(int32(i))
+		if m == 0 {
+			total++
+		}
+		// Counted in facet f when f is all that fails (or nothing does).
+		in := func(f string) bool { k := idx(f); return m == 0 || m == 1<<k }
+		add := func(f, v string) { counts[idx(f)][v]++ }
+		if in(facetAuthor) {
+			for _, id := range b.AuthorIDs {
+				add(facetAuthor, c.authorNames[id])
+			}
+		}
+		if in(facetTag) {
+			for _, id := range b.TagIDs {
+				add(facetTag, c.tagNames[id])
+			}
+		}
+		if in(facetSeries) && b.Series != 0 {
+			add(facetSeries, c.seriesNames[b.Series])
+		}
+		if in(facetPublisher) && b.Publisher != 0 {
+			add(facetPublisher, c.publisherNames[b.Publisher])
+		}
+		if in(facetLang) {
+			for _, id := range b.LangIDs {
+				add(facetLang, c.langCodes[id])
+			}
+		}
+		if in(facetFormat) {
+			for _, f := range b.Formats {
+				add(facetFormat, f)
+			}
+		}
+		if in(facetRating) {
+			for s := 1; s <= 5 && int(b.Rating) >= s*2; s++ {
+				add(facetRating, strconv.Itoa(s)) // at least s stars
+			}
+		}
+		if in(facetAdded) {
+			for k, s := range addedSpans {
+				if b.Timestamp >= since[k] {
+					add(facetAdded, s.Key)
+				}
+			}
+		}
+		if bq.user != nil && in(facetStatus) {
+			s := statusNone
+			if v, ok := bq.statusOf[b.UUID]; ok {
+				s = v
+			}
+			add(facetStatus, s)
+		}
+		if in(facetShelf) {
+			for _, sh := range shelves {
+				if sh.books[b.UUID] {
+					add(facetShelf, strconv.FormatInt(sh.id, 10))
+				}
+			}
+		}
+	}
+
+	out := facetsResponse{Total: total, Facets: map[string]facetList{}}
+	for k, f := range browseFacets {
+		if browseFacetPerUser(f) && bq.user == nil {
+			continue
+		}
+		out.Facets[f] = bq.facetList(f, counts[k], shelves, all == f)
+	}
+	return out, nil
+}
+
+// selected: the values of facet f in the query.
+func (bq *browseQuery) selected(f string) map[string]bool {
+	sel := map[string]bool{}
+	switch f {
+	case facetFormat:
+		for v := range bq.formats {
+			sel[v] = true
+		}
+	case facetRating:
+		if bq.rating > 0 && bq.rating <= 10 {
+			sel[strconv.Itoa(int(bq.rating/2))] = true
+		}
+	case facetAdded:
+		if bq.added != "" {
+			sel[bq.added] = true
+		}
+	case facetStatus:
+		for v := range bq.status {
+			sel[v] = true
+		}
+	case facetShelf:
+		for _, id := range bq.shelves {
+			sel[strconv.FormatInt(id, 10)] = true
+		}
+	default:
+		names := map[string]map[int32]string{facetAuthor: bq.cat.authorNames, facetTag: bq.cat.tagNames,
+			facetSeries: bq.cat.seriesNames, facetPublisher: bq.cat.publisherNames, facetLang: bq.cat.langCodes}[f]
+		for id := range bq.ids[f] {
+			sel[names[id]] = true
+		}
+	}
+	return sel
+}
+
+// facetList: facet f's values with counts. The fixed facets keep their
+// order; the rest go most books first, the chosen ones always listed.
+func (bq *browseQuery) facetList(f string, counts map[string]int, shelves []browseShelf, all bool) facetList {
+	sel := bq.selected(f)
+	vals := []facetValue{}
+	fixed := func(keys []string, label func(string) string) {
+		for _, k := range keys {
+			if counts[k] > 0 || sel[k] {
+				vals = append(vals, facetValue{Value: k, Name: label(k), Count: counts[k], Selected: sel[k]})
+			}
+		}
+	}
+	switch f {
+	case facetRating:
+		fixed([]string{"5", "4", "3", "2", "1"}, func(k string) string { return k })
+		return facetList{Values: vals}
+	case facetAdded:
+		keys := make([]string, len(addedSpans))
+		for i, s := range addedSpans {
+			keys[i] = s.Key
+		}
+		fixed(keys, func(k string) string { return k })
+		return facetList{Values: vals}
+	case facetStatus:
+		fixed([]string{"reading", "wanted", "paused", "finished", "dropped", statusNone}, func(k string) string { return k })
+		return facetList{Values: vals}
+	case facetShelf:
+		for _, sh := range shelves {
+			id := strconv.FormatInt(sh.id, 10)
+			vals = append(vals, facetValue{Value: id, Name: sh.name, Count: counts[id], Selected: sel[id]})
+		}
+		return facetList{Values: vals}
+	}
+	for v, n := range counts {
+		if v == "" {
+			continue
+		}
+		fv := facetValue{Value: v, Name: v, Count: n, Selected: sel[v]}
+		if f == facetLang {
+			fv.Name = cmp.Or(languageLabel(v), v)
+		}
+		vals = append(vals, fv)
+	}
+	for v := range sel { // chosen, but no book left with it
+		if counts[v] == 0 && v != "" {
+			vals = append(vals, facetValue{Value: v, Name: v, Selected: true})
+		}
+	}
+	slices.SortFunc(vals, func(a, b facetValue) int {
+		return cmp.Or(boolFirst(a.Selected, b.Selected), cmp.Compare(b.Count, a.Count), strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)))
+	})
+	if all || len(vals) <= browseFacetLimit {
+		return facetList{Values: vals}
+	}
+	shown := vals[:browseFacetLimit:browseFacetLimit]
+	for _, v := range vals[browseFacetLimit:] {
+		if v.Selected {
+			shown = append(shown, v)
+		}
+	}
+	return facetList{Values: shown, More: len(vals) - len(shown)}
+}
+
+// ---------------------------------------------------------------------------
+// Cache: the grid asks for one page after another of the same filter
+// ---------------------------------------------------------------------------
+
+const (
+	browseCacheSize = 32
+	browseCacheTTL  = 30 * time.Second
+)
+
+type browseCached struct {
+	cat   *catalog
+	slots []int32
+	at    time.Time
+}
+
+var browseCache struct {
+	sync.Mutex
+	m      map[string]browseCached
+	recent []string
+}
+
+// browseOrder: the books matching params for user, sorted by key, cached a
+// short while (the user's statuses and shelves can change).
+func browseOrder(ctx context.Context, params url.Values, user *User, key string) ([]int32, *catalog, error) {
+	c := currentCatalog()
+	var uid int64
+	if user != nil {
+		uid = user.ID
+	}
+	ck := strconv.FormatInt(uid, 10) + "\x1f" + key + "\x1f" + params.Encode()
+	browseCache.Lock()
+	if e, ok := browseCache.m[ck]; ok && e.cat == c && time.Since(e.at) < browseCacheTTL {
+		browseCache.Unlock()
+		return e.slots, c, nil
+	}
+	browseCache.Unlock()
+
+	bq, err := parseBrowse(ctx, c, params, user)
+	if err != nil {
+		return nil, nil, err
+	}
+	slots, err := bq.order(ctx, key)
+	if err != nil {
+		return nil, nil, err
+	}
+	browseCache.Lock()
+	defer browseCache.Unlock()
+	if browseCache.m == nil {
+		browseCache.m = map[string]browseCached{}
+	}
+	if _, ok := browseCache.m[ck]; !ok {
+		browseCache.recent = append(browseCache.recent, ck)
+	}
+	browseCache.m[ck] = browseCached{cat: c, slots: slots, at: time.Now()}
+	if len(browseCache.recent) > browseCacheSize {
+		delete(browseCache.m, browseCache.recent[0])
+		browseCache.recent = browseCache.recent[1:]
+	}
+	return slots, c, nil
+}
+
+// browseSort: the sorts filtered browsing offers; with search text, best
+// match first.
+func browseSort(r *http.Request, params url.Values) string {
+	if params.Get("q") != "" {
+		return pickSort(r, searchSorts)
+	}
+	return pickSort(r, latestAPISorts)
+}
+
+// ---------------------------------------------------------------------------
+// Handlers
+// ---------------------------------------------------------------------------
+
+// listBook: a grid entry with what the list view shows besides.
+type listBook struct {
+	Book
+	Series  string   `json:"series,omitempty"`
+	Rating  uint8    `json:"rating,omitempty"` // 0–10 half-stars
+	Added   string   `json:"added"`            // YYYY-MM-DD
+	Formats []string `json:"formats"`
+}
+
+// browseHandler: GET /api/browse?<filter>&sort=…&page=N[&fields=list], a
+// page of the filtered books: grid entries, or list rows.
+func browseHandler(w http.ResponseWriter, r *http.Request) {
+	params := browseParams(r.URL.Query())
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	page = max(page, 1)
+	slots, c, err := browseOrder(r.Context(), params, currentUser(r), browseSort(r, params))
+	if err != nil {
+		http.Error(w, "cancelled", http.StatusServiceUnavailable)
+		return
+	}
+	books := pageOfSlots(c, slots, page)
+	if r.URL.Query().Get("fields") != "list" {
+		writeJSON(w, http.StatusOK, books)
+		return
+	}
+	rows := make([]listBook, len(books))
+	from := (page - 1) * booksPerPage
+	for i, b := range books {
+		cb := &c.books[slots[from+i]]
+		rows[i] = listBook{Book: b, Rating: cb.Rating, Formats: cb.Formats}
+		if cb.Series != 0 {
+			rows[i].Series = c.seriesNames[cb.Series]
+		}
+		rows[i].Added, _, _ = strings.Cut(cb.Timestamp, " ")
+		rows[i].Added, _, _ = strings.Cut(rows[i].Added, "T")
+		if rows[i].Formats == nil {
+			rows[i].Formats = []string{}
+		}
+	}
+	writeJSON(w, http.StatusOK, rows)
+}
+
+// browseFacetsHandler: GET /api/browse/facets?<filter>[&all=<facet>], how
+// many books there are, and each facet's values with how many books each
+// would leave.
+func browseFacetsHandler(w http.ResponseWriter, r *http.Request) {
+	params := browseParams(r.URL.Query())
+	bq, err := parseBrowse(r.Context(), currentCatalog(), params, currentUser(r))
+	if err != nil {
+		http.Error(w, "cancelled", http.StatusServiceUnavailable)
+		return
+	}
+	all := r.URL.Query().Get("all")
+	if !slices.Contains(browseFacets, all) {
+		all = ""
+	}
+	res, err := bq.facets(all)
+	if err != nil {
+		http.Error(w, "could not count", http.StatusInternalServerError)
+		logErr(err, "browse facets")
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
