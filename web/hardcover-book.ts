@@ -147,8 +147,31 @@ export function wireHardcoverBook(controls: HTMLElement, uuid: string): (() => v
             can_choose: true,
         };
 
+    /** Looks again once a waiting book's due time passes (watchDue). */
+    let dueTimer: number | undefined;
+    /** Looks in a row that found it due but not sent yet. */
+    let overdueLooks = 0;
+    const watchDue = (st: Status): void => {
+        clearTimeout(dueTimer);
+        dueTimer = undefined;
+        if (st.state !== "waiting" || !st.due_at) {
+            overdueLooks = 0;
+            return;
+        }
+        const left = st.due_at - Date.now();
+        if (left > 0) overdueLooks = 0;
+        else if (++overdueLooks > 3) return; // the worker is behind: stop asking
+        // A few seconds past due, for the worker to send it.
+        const wait = Math.max(left, 0) + 5000 * Math.max(overdueLooks, 1);
+        dueTimer = window.setTimeout(() => {
+            // Gone from the page, or mid-search (a repaint would clear it).
+            if (controls.isConnected && !picking) refresh();
+        }, wait);
+    };
+
     const paint = (st: Status, final = false): void => {
         current = st;
+        watchDue(st);
         let search = false;
         if (autoFind && st.placeholder && st.shared && (final || st.state !== "waiting")) {
             autoFind = false;
