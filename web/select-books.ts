@@ -191,9 +191,9 @@ export function setupSelection(grid: HTMLElement): void {
             tools = el("div", { className: "grid-sort grid-tools" });
             grid.before(tools);
         }
-        // All books: after Filters, before the chosen filters (filter-rail.ts).
-        const filtersBtn = tools.querySelector(".browse-bar .filter-rail-toggle");
-        if (filtersBtn) filtersBtn.after(gridBtn);
+        // All books: after the heading, before the chosen filters (filter-rail.ts).
+        const browseBar = tools.querySelector(".browse-bar");
+        if (browseBar) browseBar.prepend(gridBtn);
         else tools.prepend(gridBtn);
 
         countEl = el("span", { className: "select-count", role: "status" });

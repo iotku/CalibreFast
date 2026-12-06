@@ -283,7 +283,7 @@ func TestReverseOrders(t *testing.T) {
 	rec = httptest.NewRecorder()
 	latestHandler(rec, httptest.NewRequest("GET", "/books?rev=1", nil))
 	out := rec.Body.String()
-	for _, w := range []string{`data-page-url="/api/latest?sort=added&amp;rev=1&page={n}"`, `>First added</option>`, `class="book-list-head" role="row" data-reverse`} {
+	for _, w := range []string{`data-page-url="/api/latest?sort=added&amp;rev=1&page={n}"`, `>First added</option>`, `class="book-list-head" role="row" data-reverse`, `class="sort-dir" aria-pressed="true"`} {
 		if !strings.Contains(out, w) {
 			i := strings.Index(out, "data-page-url")
 			t.Errorf("/books?rev=1 lacks %s (%.160s)", w, out[max(i, 0):])

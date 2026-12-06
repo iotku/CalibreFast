@@ -6,8 +6,9 @@
  * the remembered order: sortRedirecting is then true, and the grid doesn't
  * start, since the page is about to be replaced.
  *
- * All books' list heads also sort the other way (reverseSort: ?rev=1), for
- * that page and link only: choosing an order starts it the usual way.
+ * All books' heading arrow and list heads also sort the other way
+ * (reverseSort: ?rev=1), for that page and link only: choosing an order
+ * starts it the usual way.
  */
 
 const box = document.querySelector<HTMLElement>(".grid-sort");
@@ -78,3 +79,5 @@ export function reverseSort(): void {
     const q = params.toString();
     window.location.assign(window.location.pathname + (q ? `?${q}` : ""));
 }
+
+box?.querySelector(".sort-dir")?.addEventListener("click", reverseSort);
