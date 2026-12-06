@@ -14,7 +14,7 @@
  *
  * Columns: the cover, Title and Author always; then COLUMNS. Those the user
  * pins (Columns, kept in localStorage) always show, and the list scrolls
- * sideways (the page does, heading and all) when they don't fit; the
+ * sideways (heads and rows together, not the page) when they don't fit; the
  * default ones (`auto`) show besides as room allows. Every row carries every
  * column; body[data-list-cols] says which show, and --bl-cols lays them out.
  *
@@ -270,6 +270,7 @@ export function setupList(g: ListGrid, books: HTMLElement): void {
     // The columns that fit, again whenever the room changes (the window, the
     // rail or the details pane opening).
     new ResizeObserver(() => layout()).observe(document.body);
+    syncSideways(books);
     // The pane opened (or came back): show what's selected.
     document.addEventListener("cf:pane-ready", () => {
         if (selected >= 0) showSelected();
@@ -326,11 +327,19 @@ function layout(pins = pinned()): void {
     body.dataset["listCols"] = cols.map((c) => c.key).join(" ");
     body.style.setProperty("--bl-cols", [...FIXED_TRACKS, ...cols.map((c) => c.track)].join(" "));
     body.style.setProperty("--bl-min", `${Math.ceil(need)}px`);
-    // Wider than the room: the page scrolls sideways, and the heading's top
-    // row (the sort, Filters, the view) stays where it is (book-list.css).
+    // Wider than the room: the heads and rows scroll sideways (book-list.css).
     body.classList.toggle("list-wide", need > room);
-    body.style.setProperty("--bl-room", `${Math.floor(room)}px`);
-    body.style.setProperty("--bl-left", css.paddingLeft);
+}
+
+/** The heads and the rows scroll sideways together: a swipe on either moves both. */
+function syncSideways(books: HTMLElement): void {
+    const head = document.querySelector<HTMLElement>(".book-list-head");
+    if (!head) return;
+    const follow = (from: HTMLElement, to: HTMLElement) => () => {
+        if (to.scrollLeft !== from.scrollLeft) to.scrollLeft = from.scrollLeft;
+    };
+    head.addEventListener("scroll", follow(head, books), { passive: true });
+    books.addEventListener("scroll", follow(books, head), { passive: true });
 }
 
 /** Columns: a menu of the columns to keep showing. */
@@ -358,12 +367,20 @@ function setupColumnsMenu(): void {
             }),
         ),
     );
-    btn.after(menu);
+    document.body.append(menu); // not in the heads, which may scroll (and clip it)
     const setShown = (open: boolean): void => {
+        if (open) {
+            const r = btn.getBoundingClientRect();
+            menu.style.top = `${Math.round(r.bottom + 6)}px`;
+            menu.style.left = `${Math.round(Math.max(8, r.left))}px`;
+        }
         menu.hidden = !open;
         btn.setAttribute("aria-expanded", String(open));
         if (open) menu.querySelector<HTMLInputElement>("input:not(:disabled)")?.focus();
     };
+    // Its button moves with the heads: the menu closes rather than float apart.
+    document.querySelector(".book-list-head")?.addEventListener("scroll", () => setShown(false), { passive: true });
+    window.addEventListener("resize", () => setShown(false));
     btn.addEventListener("click", () => setShown(btn.getAttribute("aria-expanded") !== "true"));
     document.addEventListener("pointerdown", (e) => {
         if (!menu.hidden && e.target instanceof Node && !menu.contains(e.target) && !btn.contains(e.target)) setShown(false);

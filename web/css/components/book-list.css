@@ -4,7 +4,7 @@
    page's name, and the grid/list switch above.
    Which columns show, and their tracks, are the script's (book-list.ts
    layout: body[data-list-cols], --bl-cols); --bl-min is the least width
-   they need, past which the page scrolls sideways, heading and all.
+   they need, past which the list scrolls sideways (body.list-wide).
    ============================================ */
 body {
     --bl-row: 48px;
@@ -23,25 +23,32 @@ body:not([data-list-cols~="formats"]) :is(.book-list-head, .book-row) > .bl-form
     display: none;
 }
 
-/* Wider than the room: the page's content grows to it, heading (with its
-   background) and rows together, and the page scrolls sideways, past the
-   docked rail and the details pane rather than under them. */
-body.view-list {
-    min-width: var(--bl-min, 0px);
+/* Wider than the room: the list scrolls sideways within the page, never
+   the page itself (a page wider than a phone's screen widens what fixed
+   bars span, the top bar with it). The column heads, held on screen, carry
+   the scrollbar; the rows follow them (book-list.ts keeps the two at the
+   same place, a swipe on either moving both). */
+body.list-wide .book-list-head {
+    overflow-x: auto;
+    scrollbar-width: thin;
 }
 
-/* ...but the heading's top row (the sort, Filters, the view) keeps to the
-   room on screen, where it was, as the page scrolls sideways. */
-body.list-wide .page-head-row {
-    position: sticky;
-    left: var(--bl-left);
-    width: var(--bl-room);
-    margin: 0;
+body.list-wide #books {
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+body.list-wide #books::-webkit-scrollbar {
+    display: none;
+}
+
+body.list-wide #books > .book-row {
+    min-width: var(--bl-min);
+    box-sizing: border-box;
 }
 
 /* Columns: its button is in the cover column's head; which to always show. */
 .book-list-head > .list-columns {
-    position: relative;
     overflow: visible;
 }
 
@@ -60,10 +67,9 @@ body.list-wide .page-head-row {
     background: var(--bg-elevated);
 }
 
+/* Placed under its button by book-list.ts: outside the heads, which may scroll. */
 .list-columns-menu {
-    position: absolute;
-    top: calc(100% + 6px);
-    left: 0;
+    position: fixed;
     z-index: 1001;
     display: flex;
     flex-direction: column;
