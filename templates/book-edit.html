@@ -13,8 +13,8 @@
 {{ $tb := topbar "Title" (or (and .Merge .Merge.Incoming "Add files") (and .Merge "Merge books") (and .Import "Review import") "Edit metadata") "NoSearch" true }}
 {{ template "topbar-start" $tb }}
         {{ if .ReadLink }}
-        <!-- Preview mode: nothing about reading it is saved (web/reader-preview.ts) -->
-        <a href="{{ .ReadLink }}" target="_blank" id="read-preview" class="tb-btn tb-view-book" title="Open the book in the reader to look things up, in a new tab. Your place and reading status aren't changed.">Preview Book</a>
+        <!-- Preview mode, in a panel beside the form (web/editor-preview.ts): nothing about reading it is saved (web/reader-preview.ts) -->
+        <a href="{{ .ReadLink }}" target="_blank" id="read-preview" class="tb-btn tb-view-book" data-preview aria-expanded="false" title="Open the book in the reader beside the editor, to look things up. Your place and reading status aren't changed.">Preview Book</a>
         {{ end }}
         {{ if and .Merge .Merge.Incoming }}
         <a href="/book/get/{{.UUID}}" class="tb-btn tb-view-book">View book</a>
@@ -171,7 +171,7 @@
                                 {{ range .FormatList }}
                                 <span class="uuid-badge merge-file">
                                     <span class="merge-file-name">{{ . }}</span>
-                                    {{ with $b.PreviewURL . }}<a href="{{ . }}" target="_blank" title="Open {{ $b.Letter }}'s file in the reader, in a new tab. Nobody's place or reading status changes.">Preview</a>{{ end }}
+                                    {{ with $b.PreviewURL . }}<a href="{{ . }}" target="_blank" data-preview aria-expanded="false" title="Open {{ $b.Letter }}'s file in the reader, beside the editor. Nobody's place or reading status changes.">Preview</a>{{ end }}
                                     <a href="{{ $b.DownloadURL . }}" download title="Download {{ $b.Letter }}'s {{ . }}" aria-label="Download {{ $b.Letter }}'s {{ . }}">↓</a>
                                 </span>
                                 {{ else }}<span class="auth-muted">no files</span>{{ end }}
@@ -524,6 +524,7 @@
         <script type="module">
 import { mountMetadataEditor } from {{ asset "metadata.js" }};
             import { mountCoverDialog } from {{ asset "cover-dialog.js" }};
+            import { mountEditorPreview } from {{ asset "editor-preview.js" }};
             import { addFiles, libraryBook, mergeBooks, pendingImport } from {{ asset "book-target.js" }};
 
             const form = document.getElementById("metadata-form");
@@ -633,12 +634,8 @@ import { mountMetadataEditor } from {{ asset "metadata.js" }};
                 });
             }
 
-            // Read: opened by script, so the preview's Back may close it again
-            // (browsers only let a script close a tab a script opened).
-            document.getElementById("read-preview")?.addEventListener("click", (e) => {
-                if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-                if (window.open(e.currentTarget.href, "_blank")) e.preventDefault();
-            });
+            // Preview: the reader in a panel beside the form, closed by the page.
+            mountEditorPreview();
 
             // Adding files: with the metadata as it is in the form.
             document.getElementById("btn-quick-accept")?.addEventListener("click", (e) => {

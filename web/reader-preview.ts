@@ -1,7 +1,7 @@
 // Which book a reader shows, and whether it is a preview.
 //
-// A preview is the reader opened from the metadata editor (its Read button)
-// to look something up: the copyright page, an ISBN, the series. It reads the
+// A preview is the reader opened from the metadata editor (its Preview
+// button, in a panel beside the form: editor-preview.ts) to look something up: the copyright page, an ISBN, the series. It reads the
 // book like any other visit but saves nothing about it: no position (which
 // would also mark the book as being read, progress.go), no bookmarks or
 // highlights, no copy kept in this browser. Books in the import queue
@@ -9,6 +9,7 @@
 
 import { isComicFormat, isConvertedFormat, type BookFormat } from "./formats.js";
 import type { ReadingSync } from "./reading-sync.js";
+import { previewCloseMessage } from "./editor-preview.js";
 
 export interface ReaderBook {
     /** The library book's uuid, or a waiting book's id in the import queue. */
@@ -99,8 +100,10 @@ const canGoBack = (depth: number): boolean => history.length > depth + 1 && from
 /**
  * The top bar's Back: leaves the reader, skipping its `depth` in-book jumps,
  * or goes to the book's page when there is nothing to go back to.
- * A preview closes its tab (or split view, or window) instead: it was opened
- * beside the editor, which is still there. If the browser won't close it,
+ * A preview shown in the metadata editor's panel (editor-preview.ts) asks
+ * the editor to close the panel. One in a tab of its own closes the tab (or
+ * split view, or window) instead: it was opened beside the editor, which is
+ * still there. If the browser won't close it,
  * `onStuck` says so; a preview opened on its own (no page of ours led to it)
  * goes to the editor instead.
  */
@@ -108,6 +111,10 @@ export function leaveReader(book: ReaderBook, depth: number, onStuck: (text: str
     if (!book.preview) {
         if (canGoBack(depth)) history.go(-(depth + 1));
         else location.assign(book.id ? `/book/get/${encodeURIComponent(book.id)}` : "/");
+        return;
+    }
+    if (window.parent !== window) {
+        window.parent.postMessage({ type: previewCloseMessage }, location.origin);
         return;
     }
     window.close();
