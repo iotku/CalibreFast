@@ -391,3 +391,22 @@ func TestBookStateWaitingAndBroken(t *testing.T) {
 		t.Errorf("broken: %+v", st)
 	}
 }
+
+func TestProgressMoved(t *testing.T) {
+	for _, c := range []struct {
+		old, n, pages int
+		want          bool
+	}{
+		{0, 1, 320, true},      // the first update
+		{160, 160, 320, false}, // no move
+		{163, 165, 320, false}, // 51% to 51%
+		{160, 163, 320, false}, // under one percent
+		{160, 164, 320, true},  // 50% to 51%
+		{164, 160, 320, true},  // back a percent
+		{50, 51, 100, true},
+	} {
+		if got := progressMoved(c.old, c.n, c.pages); got != c.want {
+			t.Errorf("progressMoved(%d, %d, %d) = %v, want %v", c.old, c.n, c.pages, got, c.want)
+		}
+	}
+}
