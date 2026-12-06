@@ -2,13 +2,21 @@
 The sort select above a book grid (catalog_sort.go: gridSort). Changing it
 reloads the page with ?sort= (web/grid-sort.ts), which also remembers the
 choice in this browser for pages of the same Kind. With one sort, just its
-name; nothing when the page has no sorts. On Latest (.Browse) the row also
-holds the filter rail's button and the chosen filters (web/filter-rail.ts),
-and the grid/list switch (web/book-list.ts).
+name; nothing when the page has no sorts. On All books (.Browse) the select
+is the page's heading (its name, .Heading, is read before it), and the row
+also holds the filter rail's button and the chosen filters
+(web/filter-rail.ts), and the grid/list switch (web/book-list.ts).
 */}}
 {{ define "grid-sort" }}{{ if .Options }}
 <div class="grid-sort{{ if .Browse }} grid-sort--browse{{ end }}"{{ if gt (len .Options) 1 }} data-sort-kind="{{ .Kind }}" data-sort-default="{{ .Default }}" data-sort-current="{{ .Current }}"{{ end }}>
     {{- if .Browse }}
+    {{/* The order's name is the text shown; the select, transparent, lies
+         over it and opens the choice (filter-rail.css: .sort-heading). */}}
+    <h1 class="sort-heading"><span class="sr-only">{{ .Heading }}: </span><span class="sort-heading-name" aria-hidden="true">{{ range .Options }}{{ if eq .Key $.Current }}{{ .Label }}{{ end }}{{ end }}</span><select class="grid-sort-select" name="sort" aria-label="Sort by">
+        {{- range .Options }}
+        <option value="{{ .Key }}"{{ if eq .Key $.Current }} selected{{ end }}>{{ .Label }}</option>
+        {{- end }}
+    </select></h1>
     <div class="browse-bar">
         <button type="button" id="filter-rail-toggle" class="btn-standard filter-rail-toggle" aria-controls="filter-rail" aria-expanded="false" title="Filters">
             <svg class="filter-rail-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5z"/></svg>
@@ -25,7 +33,8 @@ and the grid/list switch (web/book-list.ts).
         <button type="button" class="view-switch-btn" data-view="list" aria-pressed="false" aria-label="List" title="List"></button>
     </div>
     {{- end }}
-    {{- if eq (len .Options) 1 }}
+    {{- if .Browse }}{{/* the select is the heading, at the start */}}
+    {{- else if eq (len .Options) 1 }}
     <span>Sorted by <span class="grid-sort-fixed">{{ (index .Options 0).Label }}</span></span>
     {{- else }}
     <label>Sort by

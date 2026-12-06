@@ -1,5 +1,5 @@
 /* ============================================
-   The filter rail beside Latest's grid (templates/filter-rail.html,
+   The filter rail beside All books' grid (templates/filter-rail.html,
    web/filter-rail.ts) and the row above the grid that holds its button
    and the chosen filters (templates/grid-sort.html).
    A drawer over the page by default; docked at the left from 1200px.
@@ -8,7 +8,7 @@
     --filter-rail-width: 272px;
 }
 
-/* Beside the rail, Latest takes the whole width: more columns, not bigger covers. */
+/* Beside the rail, All books takes the whole width: more columns, not bigger covers. */
 body:has(.filter-rail) {
     --content-max: none;
 }
@@ -212,16 +212,12 @@ body:has(.filter-rail) {
     display: none;
 }
 
-/* Latest's tools, in its sticky heading beside the name (index.html):
-   Filters and the chosen ones at the start, the view and sort at the end,
+/* All books' tools, in its sticky heading (index.html): the sort select as
+   the page's name, then Filters and the chosen ones, the view at the end,
    so they stay at hand down the list. */
 .page-head-row:has(.grid-sort--browse) {
     flex-wrap: wrap;
     row-gap: 6px;
-}
-
-.page-head-row:has(.grid-sort--browse) h1 {
-    flex: none;
 }
 
 .grid-sort--browse {
@@ -232,6 +228,55 @@ body:has(.filter-rail) {
     justify-content: space-between;
     align-items: center;
     gap: var(--gap-large);
+}
+
+/* The sort select as the heading: the order's name at the h1's size with a
+   chevron after it, and the select, transparent, over both to open the
+   choice. A select sized to its options would be as wide as the longest,
+   and Chromium measures those at the options' weight, cutting a bold name
+   short. */
+.page-head .sort-heading {
+    position: relative;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+    padding: 0 0.3em;
+    margin-left: -0.3em;
+    border-radius: var(--radius-small);
+    overflow: visible;
+    color: var(--text-primary); /* not the sort row's muted text */
+}
+
+.sort-heading::after {
+    content: "";
+    width: 0.35em;
+    height: 0.35em;
+    margin: 0 0.15em 0.2em 0;
+    border-right: 2px solid var(--text-muted);
+    border-bottom: 2px solid var(--text-muted);
+    transform: rotate(45deg);
+}
+
+.sort-heading .grid-sort-select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    font-size: var(--font-size-normal); /* the options' list */
+    opacity: 0;
+    cursor: pointer;
+}
+
+.sort-heading:hover,
+.sort-heading:has(.grid-sort-select:focus-visible) {
+    background: var(--tint-soft);
+}
+
+.sort-heading:has(.grid-sort-select:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
 }
 
 .grid-sort-end {
@@ -324,9 +369,19 @@ body:has(.filter-rail) {
     color: var(--text-muted);
 }
 
-/* Narrow: Filters is its icon (and count), so Latest's heading keeps to
-   two rows; its name is still read (as .sr-only). */
+/* Narrow: All books' heading is one row. Filters is its icon (and count;
+   its name is still read, as .sr-only), the heading a little smaller, and
+   no page box: the grid scrolls through every book, and the address keeps
+   the page for a reload or Back. */
 @media (max-width: 640px) {
+    .page-head .sort-heading {
+        font-size: 1.15rem;
+    }
+
+    .page-head-row:has(.grid-sort--browse) .page-pager {
+        display: none;
+    }
+
     .filter-rail-toggle {
         padding: 0 8px;
     }

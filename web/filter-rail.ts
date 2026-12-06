@@ -1,5 +1,5 @@
 /**
- * The filter rail beside Latest's grid (templates/filter-rail.html; the
+ * The filter rail beside All books' grid (templates/filter-rail.html; the
  * server's side is browse.go). Its state is the page's URL: choosing a value
  * goes to the same page with the new query, whose grid the server narrows,
  * so a filtered view is a link like any other and back/forward step through

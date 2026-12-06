@@ -65,7 +65,8 @@ func registerRoutes() {
 // and the readers.
 func registerLibraryRoutes() {
 	http.HandleFunc("/", indexHandler)
-	http.HandleFunc("GET /latest", latestHandler)
+	http.HandleFunc("GET /books", latestHandler)
+	http.HandleFunc("GET /latest", latestRedirectHandler) // its old address
 	http.HandleFunc("GET /api/latest", latestSortedHandler)
 	http.HandleFunc("GET /api/browse", browseHandler)              // browse.go: Latest, filtered
 	http.HandleFunc("GET /api/browse/facets", browseFacetsHandler) // the filter rail's counts

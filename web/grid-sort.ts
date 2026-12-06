@@ -2,7 +2,7 @@
  * The sort select above a book grid (templates/grid-sort.html, Go:
  * catalog_sort.go). Choosing an order reloads the page with ?sort= (from the
  * first page), and remembers it in this browser for pages of the same kind
- * (Latest, an author, a tag, search, …). A page opened without ?sort= takes
+ * (All books, an author, a tag, search, …). A page opened without ?sort= takes
  * the remembered order: sortRedirecting is then true, and the grid doesn't
  * start, since the page is about to be replaced.
  */

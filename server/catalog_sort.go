@@ -46,6 +46,18 @@ var sortLabels = map[string]string{
 	sortByArranged:  "Shelf order",
 }
 
+// headingSortLabels: the sorts as All books' heading (its select is the
+// page's name, so it says what the page shows).
+var headingSortLabels = map[string]string{
+	sortByBest:      "Best match",
+	sortByAdded:     "Recently added",
+	sortByTitle:     "Title A–Z",
+	sortByAuthor:    "Author A–Z",
+	sortBySeries:    "By series",
+	sortByPublished: "Recently published",
+	sortByRating:    "Top rated",
+}
+
 // The sorts each kind of page offers, its default first.
 var (
 	// Latest, filtered or not (browse.go); with search text, as search.
@@ -74,7 +86,8 @@ type gridSort struct {
 	Current string
 	Default string
 	Options []sortOption
-	Browse  bool // Latest: the filter rail's button and chips go in its row
+	Browse  bool   // All books: the filter rail's button and chips go in its row, and the select is the heading
+	Heading string // with Browse: the page's name, read before the select (the h1's)
 }
 
 type sortOption struct {

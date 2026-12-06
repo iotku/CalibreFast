@@ -182,7 +182,7 @@ func TestFilteredSorts(t *testing.T) {
 	}
 }
 
-// Latest offers the select (its list view sorts by column, book-list.ts):
+// All books offers the select (its list view sorts by column, book-list.ts):
 // newest added first from the page files, another order from the catalog,
 // and whatever else ?sort= holds never reaches the page.
 func TestGridSortTemplate(t *testing.T) {
@@ -194,7 +194,7 @@ func TestGridSortTemplate(t *testing.T) {
 		`?sort="><script>alert(1)</script>`: `data-page-url="/pages/page{n}.json`,
 	} {
 		rec := httptest.NewRecorder()
-		latestHandler(rec, httptest.NewRequest("GET", "/latest"+q, nil))
+		latestHandler(rec, httptest.NewRequest("GET", "/books"+q, nil))
 		out := rec.Body.String()
 		if strings.Contains(out, "<script>alert") {
 			t.Errorf("%q reached the page", q)
@@ -236,5 +236,14 @@ func TestSortedPageURLs(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), `?api=1&sort=title&page={n}"`) || !strings.Contains(rec.Body.String(), `data-sort-kind="series"`) {
 		i := strings.Index(rec.Body.String(), "data-page-url")
 		t.Errorf("series: %.100s", rec.Body.String()[max(i, 0):])
+	}
+}
+
+// All books' heading names every order it can show (its own and search's).
+func TestHeadingSortLabels(t *testing.T) {
+	for _, k := range append(append([]string{}, latestSorts...), searchSorts...) {
+		if headingSortLabels[k] == "" {
+			t.Errorf("no heading label for sort %q", k)
+		}
 	}
 }

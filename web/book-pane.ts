@@ -1,5 +1,5 @@
 /**
- * The details pane beside Latest's list view (templates/book-list.html):
+ * The details pane beside All books' list view (templates/book-list.html):
  * the book popup's content (/book/get/{uuid}, the same server-rendered
  * fragment, swapped in by htmx as the popup's is) in a narrow column, for
  * the row selected in the list (book-list.ts). Only in the list view and
@@ -75,7 +75,7 @@ type HtmxCtxEvent = CustomEvent<{ ctx?: { target?: Element | null; title?: strin
 
 if (pane) {
     // The fragment carries the book's <title>, which htmx would make the
-    // tab's: the page stays "Latest". And only the book last asked for goes
+    // tab's: the page stays "All books". And only the book last asked for goes
     // in, not one a quicker arrow press already passed.
     document.addEventListener("htmx:before:swap", (e) => {
         const ctx = (e as HtmxCtxEvent).detail?.ctx;

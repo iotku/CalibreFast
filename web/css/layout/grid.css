@@ -3,7 +3,7 @@
    ============================================ */
 /* Six across up to --grid-six-max (the old content width), then as many
    more of that width as fit: a wide screen (or a page that lifts
-   --content-max, as Latest does beside its filter rail) shows more books
+   --content-max, as All books does beside its filter rail) shows more books
    rather than bigger covers. The 1px keeps rounding from losing the sixth. */
 #books {
     --grid-six-max: 1600px;
@@ -14,7 +14,7 @@
     margin: var(--topbar-total) auto 0;
 }
 
-/* A page's name (Latest, Authors, an author, a series, a shelf, …),
+/* A page's name (All books, Authors, an author, a series, a shelf, …),
    above its description, held under the top bar as the page scrolls. app-htmx.ts
    counts it in the header's height. Lined up with the grid's left edge,
    as the description below it is. */

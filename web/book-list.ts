@@ -1,5 +1,5 @@
 /**
- * Latest's list view: the grid (app-htmx.ts) as one column of rows, with
+ * All books' list view: the grid (app-htmx.ts) as one column of rows, with
  * the column heads in the page's sticky heading (templates/book-list.html).
  * The grid keeps doing what it does (rows are fetched and rendered around
  * the screen); this module builds the rows and owns the selection:

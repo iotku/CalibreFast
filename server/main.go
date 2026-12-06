@@ -649,15 +649,27 @@ func indexHandler(w http.ResponseWriter, r *http.Request) {
 	// The grid used to be here: its ?page= URLs (bookmarks, history) go on
 	// to where it is now.
 	if r.URL.Query().Has("page") {
-		http.Redirect(w, r, "/latest?"+r.URL.RawQuery, http.StatusMovedPermanently)
+		http.Redirect(w, r, "/books?"+r.URL.RawQuery, http.StatusMovedPermanently)
 		return
 	}
 	discoverHandler(w, r)
 }
 
-// latestHandler serves /latest: every book, newest added first, from the
-// page files; in another order (?sort=), from the catalog; narrowed by the
-// filter rail's facets (browse.go), from /api/browse.
+// latestRedirectHandler: All books was /latest, named for its first order
+// before it had others and filters. Its links (bookmarks, history) go on to
+// /books with the same filters, order and page.
+func latestRedirectHandler(w http.ResponseWriter, r *http.Request) {
+	target := "/books"
+	if r.URL.RawQuery != "" {
+		target += "?" + r.URL.RawQuery
+	}
+	http.Redirect(w, r, target, http.StatusMovedPermanently)
+}
+
+// latestHandler serves /books (All books): every book, newest added first,
+// from the page files; in another order (?sort=), from the catalog; narrowed
+// by the filter rail's facets (browse.go), from /api/browse. Its heading is
+// the sort select (headingSortLabels).
 func latestHandler(w http.ResponseWriter, r *http.Request) {
 	params := browseParams(r.URL.Query())
 	sorts := latestSorts
@@ -666,9 +678,9 @@ func latestHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	key := pickSort(r, sorts)
 	data := IndexPageData{
-		Title:      "Latest — " + SiteTitle,
-		Heading:    "Latest",
-		Active:     "latest",
+		Title:      "All books — " + SiteTitle,
+		Heading:    "All books",
+		Active:     "books",
 		TotalBooks: int(totalBooks.Load()),
 		PagesDir:   "/pages/",
 		Version:    currentPagesVersion(),
@@ -677,6 +689,10 @@ func latestHandler(w http.ResponseWriter, r *http.Request) {
 		RailClosed: railClosed(r),
 	}
 	data.Sort.Browse = true
+	data.Sort.Heading = data.Heading
+	for i, o := range data.Sort.Options { // as the page's heading: "Title A–Z", not "Title"
+		data.Sort.Options[i].Label = headingSortLabels[o.Key]
+	}
 	data.ListView = listView(r)
 	data.PaneClosed = paneClosed(r)
 	{ // the list view's rows (browse.go: fields=list), whatever the filter
