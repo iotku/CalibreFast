@@ -671,13 +671,17 @@ func browseSort(r *http.Request, params url.Values) string {
 // Handlers
 // ---------------------------------------------------------------------------
 
-// listBook: a grid entry with what the list view shows besides.
+// listBook: a grid entry with what the list view's columns show besides
+// (web/book-list.ts COLUMNS; the published date is the grid entry's).
 type listBook struct {
 	Book
-	Series  string   `json:"series,omitempty"`
-	Rating  uint8    `json:"rating,omitempty"` // 0–10 half-stars
-	Added   string   `json:"added"`            // YYYY-MM-DD
-	Formats []string `json:"formats"`
+	Series    string   `json:"series,omitempty"`
+	Rating    uint8    `json:"rating,omitempty"` // 0–10 half-stars
+	Added     string   `json:"added"`            // YYYY-MM-DD
+	Formats   []string `json:"formats"`
+	Publisher string   `json:"publisher,omitempty"`
+	Tags      []string `json:"tags,omitempty"`
+	Languages []string `json:"languages,omitempty"` // display names (languageLabel)
 }
 
 // browseHandler: GET /api/browse?<filter>&sort=…&page=N[&fields=list], a
@@ -703,6 +707,15 @@ func browseHandler(w http.ResponseWriter, r *http.Request) {
 		rows[i] = listBook{Book: b, Rating: cb.Rating, Formats: cb.Formats}
 		if cb.Series != 0 {
 			rows[i].Series = c.seriesNames[cb.Series]
+		}
+		if cb.Publisher != 0 {
+			rows[i].Publisher = c.publisherNames[cb.Publisher]
+		}
+		for _, id := range cb.TagIDs {
+			rows[i].Tags = append(rows[i].Tags, c.tagNames[id])
+		}
+		for _, id := range cb.LangIDs {
+			rows[i].Languages = append(rows[i].Languages, languageLabel(c.langCodes[id]))
 		}
 		rows[i].Added, _, _ = strings.Cut(cb.Timestamp, " ")
 		rows[i].Added, _, _ = strings.Cut(rows[i].Added, "T")

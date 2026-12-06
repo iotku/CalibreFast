@@ -210,6 +210,11 @@ func TestBrowseHandler(t *testing.T) {
 	if len(rows) != 2 || rows[0].UUID != ids["colour"] || rows[0].Series != "Discworld" || rows[1].Formats[0] != "pdf" || rows[0].Added == "" {
 		t.Errorf("got %+v", rows)
 	}
+	// The list's other columns (book-list.ts): publisher, tags, languages by name.
+	if rows[0].Publisher != "Gollancz" || !slices.Equal(rows[0].Tags, []string{"Fantasy", "Humour"}) && !slices.Equal(rows[0].Tags, []string{"Humour", "Fantasy"}) ||
+		!slices.Equal(rows[0].Languages, []string{"English"}) {
+		t.Errorf("columns: publisher %q, tags %q, languages %q", rows[0].Publisher, rows[0].Tags, rows[0].Languages)
+	}
 	rec = httptest.NewRecorder()
 	browseHandler(rec, httptest.NewRequest("GET", "/api/browse?series=Discworld&page=2", nil))
 	if rec.Body.String() != "[]\n" {

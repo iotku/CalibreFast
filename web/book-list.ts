@@ -12,6 +12,12 @@
  * The view is a cookie (main.go listViewCookie), so the server draws the
  * page in it from the start.
  *
+ * Columns: the cover, Title and Author always; then COLUMNS. Those the user
+ * pins (Columns, kept in localStorage) always show, and the list scrolls
+ * sideways (the page does, heading and all) when they don't fit; the
+ * default ones (`auto`) show besides as room allows. Every row carries every
+ * column; body[data-list-cols] says which show, and --bl-cols lays them out.
+ *
  * Every value is book metadata: text only (el, textContent).
  */
 
@@ -27,7 +33,51 @@ export interface ListBook extends Book {
     rating?: number; // 0–10 half-stars
     added?: string; // YYYY-MM-DD
     formats?: string[];
+    publisher?: string;
+    tags?: string[];
+    languages?: string[];
 }
+
+interface Column {
+    key: string; // its class is bl-<key>, in the rows and templates/book-list.html
+    label: string;
+    track: string; // its grid track
+    min: number; // px it needs
+    auto?: number; // shown unpinned when there's room: the lower, the sooner
+    text(b: ListBook): string;
+}
+
+/** A pubdate's year; none for Calibre's "unknown" (year 101) or a blank one. */
+function year(pubdate: string | undefined): string {
+    const y = (pubdate ?? "").slice(0, 4);
+    return /^\d{4}$/.test(y) && y !== "0101" ? y : "";
+}
+
+const ratingText = (r: number): string => {
+    const stars = Math.round(r / 2);
+    return stars > 0 ? "★".repeat(stars) + "☆".repeat(5 - stars) : "";
+};
+
+/** The columns after Author, in their order (templates/book-list.html has their heads). */
+const COLUMNS: Column[] = [
+    { key: "series", label: "Series", track: "minmax(120px, 2fr)", min: 120, auto: 1, text: (b) => (b.series ? `${b.series} #${formatIndex(b.series_index)}` : "") },
+    { key: "rating", label: "Rating", track: "88px", min: 88, auto: 2, text: (b) => ratingText(b.rating ?? 0) },
+    { key: "added", label: "Added", track: "96px", min: 96, auto: 3, text: (b) => b.added ?? "" },
+    { key: "published", label: "Published", track: "80px", min: 80, text: (b) => year(b.pubdate) },
+    { key: "publisher", label: "Publisher", track: "minmax(120px, 2fr)", min: 120, text: (b) => b.publisher ?? "" },
+    { key: "tags", label: "Tags", track: "minmax(160px, 2fr)", min: 160, text: (b) => (b.tags ?? []).join(", ") },
+    { key: "lang", label: "Language", track: "minmax(90px, 1fr)", min: 90, text: (b) => (b.languages ?? []).join(", ") },
+    { key: "formats", label: "Formats", track: "84px", min: 84, auto: 4, text: (b) => (b.formats ?? []).map((f) => f.toUpperCase()).join(" ") },
+];
+
+/** The cover, Title and Author: always there. */
+const FIXED_TRACKS = ["36px", "minmax(120px, 3fr)", "minmax(80px, 2fr)"];
+const FIXED_MIN = 36 + 120 + 80;
+const GAP = 12; // book-list.css column-gap
+const PADDING = 20; // its row padding, both sides
+/** Room Title and Author keep beyond their minimum before a default column joins them. */
+const COMFORT = 100;
+const PINS_KEY = "cf-list-columns";
 
 /** What the list needs from the grid (app-htmx.ts). */
 export interface ListGrid {
@@ -51,11 +101,6 @@ let grid: ListGrid | null = null;
 let selected = -1;
 let pending = false; // the selected book's page hadn't arrived: show it when it does
 
-const ratingText = (r: number): string => {
-    const stars = Math.round(r / 2);
-    return stars > 0 ? "★".repeat(stars) + "☆".repeat(5 - stars) : "";
-};
-
 /** A book's row. i: its index in the list. */
 export function listRow(book: ListBook, i: number, coverReady: boolean): HTMLElement {
     const id = encodeURIComponent(book.uuid);
@@ -72,17 +117,16 @@ export function listRow(book: ListBook, i: number, coverReady: boolean): HTMLEle
     link.setAttribute("hx-preload", "mouseover");
     link.setAttribute("aria-label", book.title || "Untitled");
 
-    const series = book.series ? `${book.series} #${formatIndex(book.series_index)}` : "";
     const row = el(
         "div",
         { className: "book book-row", id: `bl-row-${i}` },
         link,
         el("span", { className: "bl-title", textContent: book.title || "Untitled", title: book.title }),
         el("span", { className: "bl-author", textContent: book.authors || "Unknown Author", title: book.authors }),
-        el("span", { className: "bl-series", textContent: series, title: series }),
-        el("span", { className: "bl-rating", textContent: ratingText(book.rating ?? 0) }),
-        el("span", { className: "bl-added", textContent: book.added ?? "" }),
-        el("span", { className: "bl-formats", textContent: (book.formats ?? []).map((f) => f.toUpperCase()).join(" ") }),
+        ...COLUMNS.map((c) => {
+            const text = c.text(book);
+            return el("span", { className: `bl-${c.key}`, textContent: text, title: c.key === "rating" ? "" : text });
+        }),
     );
     row.setAttribute("role", "option");
     row.dataset["uuid"] = book.uuid;
@@ -223,15 +267,118 @@ export function setupList(g: ListGrid, books: HTMLElement): void {
     books.addEventListener("dblclick", (e) => {
         if (paneActive() && e.target instanceof Element && e.target.closest(".book-row")) openSelected();
     });
-    // Columns drop out as the list narrows (book-list.css).
-    new ResizeObserver(([entry]) => {
-        const w = entry?.contentRect.width ?? 0;
-        document.body.dataset["listWidth"] = w < 520 ? "s" : w < 820 ? "m" : "l";
-    }).observe(books);
+    // The columns that fit, again whenever the room changes (the window, the
+    // rail or the details pane opening).
+    new ResizeObserver(() => layout()).observe(document.body);
     // The pane opened (or came back): show what's selected.
     document.addEventListener("cf:pane-ready", () => {
         if (selected >= 0) showSelected();
     });
+}
+
+/* ------------------------------------------------------------------ */
+/* Columns                                                            */
+/* ------------------------------------------------------------------ */
+
+function pinned(): Set<string> {
+    try {
+        const keys = JSON.parse(localStorage.getItem(PINS_KEY) ?? "[]") as unknown;
+        return new Set(Array.isArray(keys) ? keys.filter((k) => COLUMNS.some((c) => c.key === k)) : []);
+    } catch {
+        return new Set();
+    }
+}
+
+function setPinned(keys: Set<string>): void {
+    try {
+        if (keys.size) localStorage.setItem(PINS_KEY, JSON.stringify([...keys]));
+        else localStorage.removeItem(PINS_KEY);
+    } catch {
+        /* storage blocked: this page only */
+    }
+    layout(keys);
+}
+
+/**
+ * Which columns show: the pinned ones, then the default ones while Title and
+ * Author keep some room; and the grid tracks and least width for them.
+ */
+function layout(pins = pinned()): void {
+    if (!listMode) return;
+    // The room the page gives the list: the window less the body's padding
+    // (the docked rail and the pane are in it), not the body's own width,
+    // which the pinned columns stretch (book-list.css).
+    const css = getComputedStyle(document.body);
+    const content = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--content-max")) || Infinity;
+    const room = Math.min(document.documentElement.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight), content);
+    const shown = new Set(pins);
+    let need = FIXED_MIN + PADDING + GAP * (FIXED_TRACKS.length - 1);
+    for (const c of COLUMNS) if (shown.has(c.key)) need += c.min + GAP;
+    for (const c of COLUMNS.filter((c) => c.auto).sort((a, b) => (a.auto ?? 0) - (b.auto ?? 0))) {
+        if (shown.has(c.key)) continue;
+        if (need + c.min + GAP + COMFORT > room) break; // in order: Series goes last
+
+        shown.add(c.key);
+        need += c.min + GAP;
+    }
+    const cols = COLUMNS.filter((c) => shown.has(c.key));
+    const body = document.body;
+    body.dataset["listCols"] = cols.map((c) => c.key).join(" ");
+    body.style.setProperty("--bl-cols", [...FIXED_TRACKS, ...cols.map((c) => c.track)].join(" "));
+    body.style.setProperty("--bl-min", `${Math.ceil(need)}px`);
+    // Wider than the room: the page scrolls sideways, and the heading's top
+    // row (the sort, Filters, the view) stays where it is (book-list.css).
+    body.classList.toggle("list-wide", need > room);
+    body.style.setProperty("--bl-room", `${Math.floor(room)}px`);
+    body.style.setProperty("--bl-left", css.paddingLeft);
+}
+
+/** Columns: a menu of the columns to keep showing. */
+function setupColumnsMenu(): void {
+    const btn = document.querySelector<HTMLButtonElement>(".list-columns-btn");
+    if (!btn) return;
+    btn.replaceChildren(icon(lineIcon(16), "M4 5h16v14H4zM10 5v14M15 5v14"));
+    const menu = el("div", { className: "popover list-columns-menu", hidden: true, role: "group", ariaLabel: "Columns to always show" });
+    const pins = pinned();
+    const box = (text: string, checked: boolean, disabled: boolean, onChange?: (on: boolean) => void): HTMLElement => {
+        const input = el("input", { type: "checkbox", checked, disabled });
+        if (onChange) input.addEventListener("change", () => onChange(input.checked));
+        return el("label", { className: "list-columns-item" }, input, ` ${text}`);
+    };
+    menu.append(
+        el("p", { className: "list-columns-note", textContent: "Always show (the list scrolls sideways if they don't fit). Series, Rating, Added and Formats also show when there's room." }),
+        box("Title", true, true),
+        box("Author", true, true),
+        ...COLUMNS.map((c) =>
+            box(c.label, pins.has(c.key), false, (on) => {
+                const now = pinned();
+                if (on) now.add(c.key);
+                else now.delete(c.key);
+                setPinned(now);
+            }),
+        ),
+    );
+    btn.after(menu);
+    const setShown = (open: boolean): void => {
+        menu.hidden = !open;
+        btn.setAttribute("aria-expanded", String(open));
+        if (open) menu.querySelector<HTMLInputElement>("input:not(:disabled)")?.focus();
+    };
+    btn.addEventListener("click", () => setShown(btn.getAttribute("aria-expanded") !== "true"));
+    document.addEventListener("pointerdown", (e) => {
+        if (!menu.hidden && e.target instanceof Node && !menu.contains(e.target) && !btn.contains(e.target)) setShown(false);
+    });
+    menu.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        setShown(false);
+        btn.focus();
+    });
+}
+
+if (listMode) {
+    layout();
+    setupColumnsMenu();
 }
 
 /* ------------------------------------------------------------------ */
