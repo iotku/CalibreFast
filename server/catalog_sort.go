@@ -58,6 +58,16 @@ var headingSortLabels = map[string]string{
 	sortByRating:    "Top rated",
 }
 
+// headingReverseLabels: All books' heading for an order reversed (?rev=1).
+var headingReverseLabels = map[string]string{
+	sortByAdded:     "First added",
+	sortByTitle:     "Title Z–A",
+	sortByAuthor:    "Author Z–A",
+	sortBySeries:    "By series, last first",
+	sortByPublished: "Earliest published",
+	sortByRating:    "Lowest rated",
+}
+
 // The sorts each kind of page offers, its default first.
 var (
 	// Latest, filtered or not (browse.go); with search text, as search.
@@ -86,6 +96,7 @@ type gridSort struct {
 	Current string
 	Default string
 	Options []sortOption
+	Reverse bool   // the order the other way round (?rev=1; All books' list heads)
 	Browse  bool   // All books: the filter rail's button and chips go in its row, and the select is the heading
 	Heading string // with Browse: the page's name, read before the select (the h1's)
 }
@@ -203,8 +214,69 @@ func sortSlots(c *catalog, slots []int32, key string) {
 	slices.SortStableFunc(slots, less)
 }
 
-// latestOrder is every book in Latest sorted by key, cached per catalog.
+// revSuffix marks an order key as reversed (orderKey): All books' list
+// heads sort the other way on a second click (?rev=1).
+const revSuffix = ":rev"
+
+// pickReverse: ?rev=1, for any sort but relevance.
+func pickReverse(r *http.Request, key string) bool {
+	return r.URL.Query().Get("rev") == "1" && key != sortByBest
+}
+
+// orderKey: a sort key, reversed or not, as latestOrder and browseOrder take it.
+func orderKey(key string, rev bool) string {
+	if rev {
+		return key + revSuffix
+	}
+	return key
+}
+
+// reverseSlots: slots, sorted by key, the other way round; books without
+// that value (no author, series, date or rating), last in key's order,
+// stay last.
+func reverseSlots(c *catalog, slots []int32, key string) []int32 {
+	out := slices.Clone(slots)
+	k := catalogSortKeys(c)
+	empty := func(s int32) bool {
+		switch key {
+		case sortByAuthor:
+			return k.author[s] == ""
+		case sortBySeries:
+			return k.series[s] == ""
+		case sortByPublished:
+			return k.pub[s] == ""
+		case sortByRating:
+			return c.books[s].Rating == 0
+		}
+		return false
+	}
+	n := len(out)
+	for n > 0 && empty(out[n-1]) {
+		n--
+	}
+	slices.Reverse(out[:n])
+	return out
+}
+
+// latestOrder is every book in Latest sorted by key (orderKey: maybe
+// reversed), cached per catalog.
 func latestOrder(c *catalog, key string) []int32 {
+	if base, ok := strings.CutSuffix(key, revSuffix); ok {
+		catalogSortKeys(c)
+		sortKeyCache.Lock()
+		if o, ok := sortKeyCache.orders[key]; ok && sortKeyCache.keys.cat == c {
+			sortKeyCache.Unlock()
+			return o
+		}
+		sortKeyCache.Unlock()
+		o := reverseSlots(c, latestOrder(c, base), base)
+		sortKeyCache.Lock()
+		if sortKeyCache.keys != nil && sortKeyCache.keys.cat == c {
+			sortKeyCache.orders[key] = o
+		}
+		sortKeyCache.Unlock()
+		return o
+	}
 	catalogSortKeys(c) // resets the cache for a new catalog
 	sortKeyCache.Lock()
 	if o, ok := sortKeyCache.orders[key]; ok && sortKeyCache.keys.cat == c {
@@ -222,10 +294,11 @@ func latestOrder(c *catalog, key string) []int32 {
 	return o
 }
 
-// latestSortedHandler: GET /api/latest?sort=…&page=N, a page of Latest in
-// another order than the page files' (newest added first).
+// latestSortedHandler: GET /api/latest?sort=…[&rev=1]&page=N, a page of
+// Latest in another order than the page files' (newest added first).
 func latestSortedHandler(w http.ResponseWriter, r *http.Request) {
 	key := pickSort(r, latestAPISorts)
+	key = orderKey(key, pickReverse(r, key))
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 	page = max(page, 1)
 	c := currentCatalog()

@@ -5,6 +5,9 @@
  * (All books, an author, a tag, search, …). A page opened without ?sort= takes
  * the remembered order: sortRedirecting is then true, and the grid doesn't
  * start, since the page is about to be replaced.
+ *
+ * All books' list heads also sort the other way (reverseSort: ?rev=1), for
+ * that page and link only: choosing an order starts it the usual way.
  */
 
 const box = document.querySelector<HTMLElement>(".grid-sort");
@@ -35,6 +38,7 @@ function urlFor(key: string): string {
     const params = new URLSearchParams(window.location.search);
     if (key === fallback) params.delete("sort");
     else params.set("sort", key);
+    params.delete("rev");
     params.delete("page");
     const q = params.toString();
     return window.location.pathname + (q ? `?${q}` : "");
@@ -47,7 +51,7 @@ function offered(key: string): boolean {
 function applyRemembered(): boolean {
     if (!select || !kind) return false;
     const params = new URLSearchParams(window.location.search);
-    if (params.has("sort") || params.has("page")) return false; // the link says how
+    if (params.has("sort") || params.has("rev") || params.has("page")) return false; // the link says how
     const want = remembered();
     if (!want || want === fallback || want === select.value || !offered(want)) return false;
     window.location.replace(urlFor(want));
@@ -64,3 +68,13 @@ export function sortBy(key: string): void {
 }
 
 select?.addEventListener("change", () => sortBy(select.value));
+
+/** This page's order the other way round (or back), from the first page. */
+export function reverseSort(): void {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("rev") === "1") params.delete("rev");
+    else params.set("rev", "1");
+    params.delete("page");
+    const q = params.toString();
+    window.location.assign(window.location.pathname + (q ? `?${q}` : ""));
+}

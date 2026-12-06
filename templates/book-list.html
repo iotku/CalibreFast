@@ -2,19 +2,20 @@
 All books' list view (web/book-list.ts): the column heads, held under the
 page's name with it, and the details pane beside the list (web/book-pane.ts).
 A head that's a sort (catalog_sort.go) sorts by it; the current one is
-marked. The argument is the current sort key. The columns after Author are
+marked; a click on it sorts the other way (?rev=1, data-reverse). The
+argument is the page's gridSort. The columns after Author are
 web/book-list.ts COLUMNS, in its order; the script shows the ones chosen
 (Columns) and those that fit (body[data-list-cols]).
 */}}
 {{ define "book-list-head" }}
-<div class="book-list-head" role="row">
+<div class="book-list-head" role="row"{{ if .Reverse }} data-reverse{{ end }}>
     <span class="bl-cover list-columns"><button type="button" class="list-columns-btn" aria-haspopup="true" aria-expanded="false" aria-label="Columns" title="Choose the list's columns"></button></span>
-    <button type="button" class="bl-title" data-sort="title"{{ if eq . "title" }} aria-current="true"{{ end }}>Title</button>
-    <button type="button" class="bl-author" data-sort="author"{{ if eq . "author" }} aria-current="true"{{ end }}>Author</button>
-    <button type="button" class="bl-series" data-sort="series"{{ if eq . "series" }} aria-current="true"{{ end }}>Series</button>
-    <button type="button" class="bl-rating" data-sort="rating"{{ if eq . "rating" }} aria-current="true"{{ end }}>Rating</button>
-    <button type="button" class="bl-added" data-sort="added"{{ if eq . "added" }} aria-current="true"{{ end }}>Added</button>
-    <button type="button" class="bl-published" data-sort="published"{{ if eq . "published" }} aria-current="true"{{ end }}>Published</button>
+    <button type="button" class="bl-title" data-sort="title"{{ if eq $.Current "title" }} aria-current="true"{{ end }}>Title</button>
+    <button type="button" class="bl-author" data-sort="author"{{ if eq $.Current "author" }} aria-current="true"{{ end }}>Author</button>
+    <button type="button" class="bl-series" data-sort="series"{{ if eq $.Current "series" }} aria-current="true"{{ end }}>Series</button>
+    <button type="button" class="bl-rating" data-sort="rating"{{ if eq $.Current "rating" }} aria-current="true"{{ end }}>Rating</button>
+    <button type="button" class="bl-added" data-sort="added"{{ if eq $.Current "added" }} aria-current="true"{{ end }}>Added</button>
+    <button type="button" class="bl-published" data-sort="published"{{ if eq $.Current "published" }} aria-current="true"{{ end }}>Published</button>
     <span class="bl-publisher">Publisher</span>
     <span class="bl-tags">Tags</span>
     <span class="bl-lang">Language</span>

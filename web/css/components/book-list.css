@@ -171,6 +171,11 @@ body.view-list .book-list-head {
     content: " ↓";
 }
 
+/* Sorted the other way (?rev=1). */
+.book-list-head[data-reverse] button[aria-current="true"]::after {
+    content: " ↑";
+}
+
 /* The rows */
 body.view-list #books {
     grid-template-columns: minmax(0, 1fr);
