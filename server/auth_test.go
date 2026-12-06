@@ -141,7 +141,7 @@ func TestLibraryPrivateByDefault(t *testing.T) {
 		"/cover-thumb/some-uuid": http.StatusUnauthorized, "/book/get/some-uuid": http.StatusUnauthorized,
 		"/api/tags": http.StatusUnauthorized, "/shelves": http.StatusUnauthorized,
 		"/shuffle": http.StatusUnauthorized, "/pages/shuffle/page1.json": http.StatusUnauthorized,
-		"/latest": http.StatusUnauthorized, "/?page=2": http.StatusUnauthorized,
+		"/books": http.StatusUnauthorized, "/latest": http.StatusUnauthorized, "/?page=2": http.StatusUnauthorized,
 		"/api/books?uuids=x": http.StatusUnauthorized, "/pages/discover/featured.json": http.StatusUnauthorized,
 		"/api/me/pins": http.StatusUnauthorized, "/api/tag-strip?tag=x": http.StatusUnauthorized,
 		"/login": 200, "/about/privacy": 200, "/about/terms": 200, "/register": 200, "/auth/github/start": 200, "/api/me": 200, "/l/some-token": 200,

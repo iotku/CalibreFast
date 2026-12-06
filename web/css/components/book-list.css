@@ -1,5 +1,5 @@
 /* ============================================
-   Latest's list view (web/book-list.ts, templates/book-list.html): the
+   All books' list view (web/book-list.ts, templates/book-list.html): the
    grid (#books) as one column of rows, the column heads held under the
    page's name, and the grid/list switch above.
    Columns drop out as the list narrows (body[data-list-width], set from

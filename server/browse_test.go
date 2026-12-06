@@ -216,9 +216,9 @@ func TestBrowseHandler(t *testing.T) {
 		t.Errorf("page past the end: %q", rec.Body)
 	}
 
-	// /latest with a filter: its grid pages from /api/browse.
+	// /books with a filter: its grid pages from /api/browse.
 	rec = httptest.NewRecorder()
-	latestHandler(rec, httptest.NewRequest("GET", "/latest?tag=Humour", nil))
+	latestHandler(rec, httptest.NewRequest("GET", "/books?tag=Humour", nil))
 	body := rec.Body.String()
 	if !strings.Contains(body, `data-page-url="/api/browse?sort=added&amp;tag=Humour&page={n}"`) || !strings.Contains(body, `data-total-books="1"`) {
 		t.Errorf("filtered Latest page: %s", body)

@@ -191,7 +191,7 @@ export function setupSelection(grid: HTMLElement): void {
             tools = el("div", { className: "grid-sort grid-tools" });
             grid.before(tools);
         }
-        // Latest: after Filters, before the chosen filters (filter-rail.ts).
+        // All books: after Filters, before the chosen filters (filter-rail.ts).
         const filtersBtn = tools.querySelector(".browse-bar .filter-rail-toggle");
         if (filtersBtn) filtersBtn.after(gridBtn);
         else tools.prepend(gridBtn);

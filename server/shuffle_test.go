@@ -141,7 +141,7 @@ func TestShuffleListSkipsFinished(t *testing.T) {
 		t.Errorf("signed-out page: %s", body)
 	}
 	rec = httptest.NewRecorder()
-	latestHandler(rec, httptest.NewRequest(http.MethodGet, "/latest", nil))
+	latestHandler(rec, httptest.NewRequest(http.MethodGet, "/books", nil))
 	if body := rec.Body.String(); !strings.Contains(body, `data-page-url="/pages/page{n}.json?v=`) {
 		t.Errorf("latest page: %s", body)
 	}

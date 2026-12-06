@@ -26,7 +26,8 @@ func TestDiscoverPage(t *testing.T) {
 		rec := httptest.NewRecorder()
 		mux := http.NewServeMux()
 		mux.HandleFunc("/", indexHandler)
-		mux.HandleFunc("GET /latest", latestHandler)
+		mux.HandleFunc("GET /books", latestHandler)
+		mux.HandleFunc("GET /latest", latestRedirectHandler)
 		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		return rec
 	}
@@ -36,7 +37,7 @@ func TestDiscoverPage(t *testing.T) {
 	for _, want := range []string{
 		`id="greeting"`, `id="greeting-stats"`, `id="home-edit"`, `id="home-rows"`,
 		`data-total-books="3"`, `data-shuffle-total="3"`, `data-version="` + currentPagesVersion() + `"`,
-		`id="row-shuffle"`, `id="row-latest"`, `href="/latest"`, `href="/shuffle"`, `href="/me/reading"`, `href="/me/saved"`, `id="shuffle-next"`, `id="shuffle-back"`,
+		`id="row-shuffle"`, `id="row-latest"`, `href="/books?sort=added"`, `href="/shuffle"`, `href="/me/reading"`, `href="/me/saved"`, `id="shuffle-next"`, `id="shuffle-back"`,
 		"Reading books here needs one too.", // -public without -public-read
 	} {
 		if !strings.Contains(body, want) {
@@ -52,14 +53,26 @@ func TestDiscoverPage(t *testing.T) {
 		t.Error("registration open, -public-read: wrong account line")
 	}
 
-	// The grid moved to /latest; its old URLs follow it.
-	if rec := get("/?page=3"); rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/latest?page=3" {
-		t.Errorf("/?page=3: %d %q", rec.Code, rec.Header().Get("Location"))
+	// The grid moved to /latest, then to /books (All books); its old URLs
+	// follow it with their filters, order and page.
+	for path, want := range map[string]string{
+		"/?page=3":                             "/books?page=3",
+		"/latest":                              "/books",
+		"/latest?tag=Humour&sort=title&page=2": "/books?tag=Humour&sort=title&page=2",
+	} {
+		if rec := get(path); rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != want {
+			t.Errorf("%s: %d %q, want %s", path, rec.Code, rec.Header().Get("Location"), want)
+		}
 	}
-	body = get("/latest").Body.String()
+	body = get("/books").Body.String()
 	if !strings.Contains(body, `data-page-url="/pages/page{n}.json?v=`) || !strings.Contains(body, `data-total-books="3"`) ||
-		!strings.Contains(body, `href="/latest" aria-current="page"`) {
-		t.Errorf("/latest: %s", body)
+		!strings.Contains(body, `href="/books" aria-current="page">All books</a>`) {
+		t.Errorf("/books: %s", body)
+	}
+	// Its heading is the sort select, with the orders named as headings.
+	if !strings.Contains(body, `<h1 class="sort-heading"><span class="sr-only">All books: </span><span class="sort-heading-name" aria-hidden="true">Recently added</span><select class="grid-sort-select"`) ||
+		!strings.Contains(body, `>Title A–Z</option>`) || strings.Contains(body, "<label>Sort by") {
+		t.Errorf("/books heading: %s", body)
 	}
 	if rec := get("/nope"); rec.Code != http.StatusNotFound {
 		t.Errorf("unknown path: %d", rec.Code)
