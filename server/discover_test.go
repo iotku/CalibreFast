@@ -70,8 +70,9 @@ func TestDiscoverPage(t *testing.T) {
 		t.Errorf("/books: %s", body)
 	}
 	// Its heading is the sort select, with the orders named as headings.
-	if !strings.Contains(body, `<h1 class="sort-heading"><span class="sr-only">All books: </span><span class="sort-heading-name" aria-hidden="true">Recently added</span><select class="grid-sort-select"`) ||
-		!strings.Contains(body, `>Title A–Z</option>`) || strings.Contains(body, "<label>Sort by") {
+	if !strings.Contains(body, `<h1 class="sort-heading"><span class="sr-only">All books: </span><span class="sort-heading-pick"><span class="sort-heading-name" aria-hidden="true">Recently added</span><select class="grid-sort-select"`) ||
+		!strings.Contains(body, `>Title A–Z</option>`) || strings.Contains(body, "<label>Sort by") ||
+		!strings.Contains(body, `<button type="button" class="sort-dir" aria-pressed="false"`) {
 		t.Errorf("/books heading: %s", body)
 	}
 	if rec := get("/nope"); rec.Code != http.StatusNotFound {

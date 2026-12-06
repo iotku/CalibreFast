@@ -225,9 +225,9 @@ body:has(.filter-rail) {
     display: none;
 }
 
-/* All books' tools, in its sticky heading (index.html): the sort select as
-   the page's name, then Filters and the chosen ones, the view at the end,
-   so they stay at hand down the list. */
+/* All books' tools, in its sticky heading (index.html): Filters, the sort
+   select as the page's name and its direction, then the chosen filters, the
+   view at the end, so they stay at hand down the list. */
 .page-head-row:has(.grid-sort--browse) {
     flex-wrap: wrap;
     row-gap: 6px;
@@ -238,37 +238,73 @@ body:has(.filter-rail) {
     min-width: 0;
     max-width: none;
     margin: 0;
-    justify-content: space-between;
+    justify-content: flex-start;
     align-items: center;
     gap: var(--gap-large);
 }
 
-/* The sort select as the heading: the order's name at the h1's size with a
-   chevron after it, and the select, transparent, over both to open the
-   choice. A select sized to its options would be as wide as the longest,
-   and Chromium measures those at the options' weight, cutting a bold name
-   short. */
+.grid-sort--browse .grid-sort-end {
+    margin-left: auto;
+}
+
+/* Nothing chosen and nothing else in it: no box (and no gap) for it. */
+.grid-sort--browse .browse-bar:not(:has(.filter-chip, .grid-select-btn)) {
+    display: none;
+}
+
+/* The sort select as the heading: the order's name at the h1's size, and
+   the select, transparent, over it to open the choice. A select sized to
+   its options would be as wide as the longest, and Chromium measures those
+   at the options' weight, cutting a bold name short. After it, an arrow
+   that turns the order round: down as usual, up reversed. */
 .page-head .sort-heading {
-    position: relative;
     flex: none;
     display: inline-flex;
     align-items: center;
-    gap: 0.4em;
-    padding: 0 0.3em;
-    margin-left: -0.3em;
-    border-radius: var(--radius-small);
+    gap: 2px;
     overflow: visible;
     color: var(--text-primary); /* not the sort row's muted text */
 }
 
-.sort-heading::after {
-    content: "";
-    width: 0.35em;
-    height: 0.35em;
-    margin: 0 0.15em 0.2em 0;
-    border-right: 2px solid var(--text-muted);
-    border-bottom: 2px solid var(--text-muted);
-    transform: rotate(45deg);
+.sort-heading-pick {
+    position: relative;
+    padding: 0 0.3em;
+    border-radius: var(--radius-small);
+}
+
+.sort-dir {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.4em;
+    height: 1.4em;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-small);
+    background: none;
+    color: var(--text-muted);
+    font: inherit;
+    cursor: pointer;
+}
+
+.sort-dir svg {
+    width: 0.8em;
+    height: 0.8em;
+    transition: transform 0.15s;
+}
+
+.sort-dir[aria-pressed="true"] svg {
+    transform: rotate(180deg);
+}
+
+.sort-dir:hover {
+    background: var(--tint-soft);
+    color: var(--text-primary);
+}
+
+.sort-dir:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
 }
 
 .sort-heading .grid-sort-select {
@@ -282,12 +318,12 @@ body:has(.filter-rail) {
     cursor: pointer;
 }
 
-.sort-heading:hover,
-.sort-heading:has(.grid-sort-select:focus-visible) {
+.sort-heading-pick:hover,
+.sort-heading-pick:has(.grid-sort-select:focus-visible) {
     background: var(--tint-soft);
 }
 
-.sort-heading:has(.grid-sort-select:focus-visible) {
+.sort-heading-pick:has(.grid-sort-select:focus-visible) {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
 }
@@ -395,21 +431,16 @@ body:has(.filter-rail) {
         display: none;
     }
 
-    /* Filters first, at the left edge, then the heading; the view at the
-       right. Chosen filters put Filters and them on a row of their own,
-       which scrolls sideways when they don't fit. */
+    /* Filters, the heading and the view on one row; chosen filters go on a
+       row of their own below, which scrolls sideways when they don't fit. */
     .grid-sort--browse {
-        justify-content: flex-start;
         flex-wrap: wrap;
         row-gap: 6px;
-    }
-
-    .grid-sort--browse .browse-bar {
-        order: -1;
-        flex: none;
+        gap: 8px;
     }
 
     .grid-sort--browse .browse-bar:has(.filter-chip) {
+        order: 1;
         flex-basis: 100%;
         flex-wrap: nowrap;
         overflow-x: auto;
@@ -419,10 +450,6 @@ body:has(.filter-rail) {
     .grid-sort--browse .browse-bar > *,
     .grid-sort--browse .filter-chips > * {
         flex-shrink: 0;
-    }
-
-    .grid-sort--browse .grid-sort-end {
-        margin-left: auto;
     }
 
     .filter-rail-toggle {
