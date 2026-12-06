@@ -25,7 +25,7 @@ import { el, icon, lineIcon, modalOpen } from "./dom.js";
 import type { Book } from "./types.js";
 import { coverUrl } from "./utils.js";
 import { paneActive, showInPane } from "./book-pane.js";
-import { sortBy } from "./grid-sort.js";
+import { reverseSort, sortBy } from "./grid-sort.js";
 
 /** A list row's book: a grid entry and the rest (browse.go listBook). */
 export interface ListBook extends Book {
@@ -405,6 +405,9 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>(".view-switch-btn
     });
 }
 
+// A head sorts by its column; the current one, the other way round.
 for (const btn of document.querySelectorAll<HTMLButtonElement>(".book-list-head button[data-sort]")) {
-    btn.addEventListener("click", () => sortBy(btn.dataset["sort"] ?? ""));
+    const current = btn.getAttribute("aria-current") === "true";
+    btn.title = current ? "Sort the other way" : `Sort by ${btn.textContent?.trim().toLowerCase() ?? ""}`;
+    btn.addEventListener("click", () => (current ? reverseSort() : sortBy(btn.dataset["sort"] ?? "")));
 }

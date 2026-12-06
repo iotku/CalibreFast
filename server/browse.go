@@ -365,9 +365,13 @@ func (bq *browseQuery) order(ctx context.Context, key string) ([]int32, error) {
 		if err != nil {
 			return nil, err
 		}
-		base = res.inOrder(key)
+		sortKey, rev := strings.CutSuffix(key, revSuffix)
+		base = res.inOrder(sortKey)
+		if rev {
+			base = reverseSlots(bq.cat, base, sortKey)
+		}
 	} else {
-		base = latestOrder(bq.cat, key)
+		base = latestOrder(bq.cat, key) // reversed itself (orderKey)
 	}
 	out := make([]int32, 0, len(base)/4)
 	for _, s := range base {
@@ -659,12 +663,13 @@ func browseOrder(ctx context.Context, params url.Values, user *User, key string)
 }
 
 // browseSort: the sorts filtered browsing offers; with search text, best
-// match first.
+// match first. Reversed with ?rev=1 (orderKey).
 func browseSort(r *http.Request, params url.Values) string {
+	key := pickSort(r, latestAPISorts)
 	if params.Get("q") != "" {
-		return pickSort(r, searchSorts)
+		key = pickSort(r, searchSorts)
 	}
-	return pickSort(r, latestAPISorts)
+	return orderKey(key, pickReverse(r, key))
 }
 
 // ---------------------------------------------------------------------------

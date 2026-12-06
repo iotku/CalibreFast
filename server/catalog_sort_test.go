@@ -247,3 +247,46 @@ func TestHeadingSortLabels(t *testing.T) {
 		}
 	}
 }
+
+// A second click on a list head sorts the other way (?rev=1): books without
+// the value stay last.
+func TestReverseOrders(t *testing.T) {
+	ids := sortFixture(t)
+	c := currentCatalog()
+	want := map[string][]string{
+		sortByAdded:     {"zebra", "apple", "mango", "noauth", "nodate"},
+		sortByTitle:     {"zebra", "mango", "noauth", "nodate", "apple"},
+		sortByAuthor:    {"apple", "mango", "nodate", "zebra", "noauth"}, // no author still last
+		sortBySeries:    {"zebra", "apple", "mango", "nodate", "noauth"}, // none still last
+		sortByPublished: {"noauth", "apple", "zebra", "mango", "nodate"}, // oldest first; undated still last
+	}
+	for key, w := range want {
+		var uuids []string
+		for _, s := range latestOrder(c, orderKey(key, true)) {
+			uuids = append(uuids, c.books[s].UUID)
+		}
+		if got := names(ids, uuids); !slices.Equal(got, w) {
+			t.Errorf("%s reversed: %v, want %v", key, got, w)
+		}
+	}
+	// The API and the page: ?rev=1 is honoured, and not for relevance.
+	rec := httptest.NewRecorder()
+	latestSortedHandler(rec, httptest.NewRequest("GET", "/api/latest?sort=title&rev=1&page=1", nil))
+	var books []Book
+	if err := json.Unmarshal(rec.Body.Bytes(), &books); err != nil || len(books) == 0 || books[0].UUID != ids["zebra"] {
+		t.Errorf("/api/latest reversed: %s", rec.Body)
+	}
+	if pickReverse(httptest.NewRequest("GET", "/?sort=best&rev=1", nil), sortByBest) {
+		t.Error("relevance reversed")
+	}
+	t.Chdir(t.TempDir())
+	rec = httptest.NewRecorder()
+	latestHandler(rec, httptest.NewRequest("GET", "/books?rev=1", nil))
+	out := rec.Body.String()
+	for _, w := range []string{`data-page-url="/api/latest?sort=added&amp;rev=1&page={n}"`, `>First added</option>`, `class="book-list-head" role="row" data-reverse`} {
+		if !strings.Contains(out, w) {
+			i := strings.Index(out, "data-page-url")
+			t.Errorf("/books?rev=1 lacks %s (%.160s)", w, out[max(i, 0):])
+		}
+	}
+}

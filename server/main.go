@@ -677,6 +677,8 @@ func latestHandler(w http.ResponseWriter, r *http.Request) {
 		sorts = searchSorts
 	}
 	key := pickSort(r, sorts)
+	rev := pickReverse(r, key)
+	okey := orderKey(key, rev)
 	data := IndexPageData{
 		Title:      "All books — " + SiteTitle,
 		Heading:    "All books",
@@ -690,30 +692,43 @@ func latestHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	data.Sort.Browse = true
 	data.Sort.Heading = data.Heading
+	data.Sort.Reverse = rev
 	for i, o := range data.Sort.Options { // as the page's heading: "Title A–Z", not "Title"
 		data.Sort.Options[i].Label = headingSortLabels[o.Key]
+		if rev && o.Key == key {
+			data.Sort.Options[i].Label = headingReverseLabels[o.Key]
+		}
 	}
 	data.ListView = listView(r)
 	data.PaneClosed = paneClosed(r)
 	{ // the list view's rows (browse.go: fields=list), whatever the filter
 		lp := browseParams(r.URL.Query())
 		lp.Set("sort", key)
+		if rev {
+			lp.Set("rev", "1")
+		}
 		lp.Set("fields", "list")
 		data.ListURL = "/api/browse?" + lp.Encode() // the template adds &page={n}
 	}
 	if len(params) > 0 {
-		slots, _, err := browseOrder(r.Context(), params, currentUser(r), key)
+		slots, _, err := browseOrder(r.Context(), params, currentUser(r), okey)
 		if err != nil {
 			return // the visitor left
 		}
 		data.TotalBooks = len(slots)
 		params.Set("sort", key)
+		if rev {
+			params.Set("rev", "1")
+		}
 		data.PageURL = "/api/browse?" + params.Encode() // the template adds &page={n}
 		data.EmptyText = "No books match these filters."
-	} else if key != sortByAdded { // another order than the page files': from the catalog
+	} else if okey != sortByAdded { // another order than the page files': from the catalog
 		c := currentCatalog()
-		data.TotalBooks = len(latestOrder(c, key))
+		data.TotalBooks = len(latestOrder(c, okey))
 		data.PageURL = "/api/latest?sort=" + key // the template adds &page={n}, unescaped
+		if rev {
+			data.PageURL += "&rev=1"
+		}
 	}
 	logErr(templates.ExecuteTemplate(w, "index.html", data), "render latest page")
 }
