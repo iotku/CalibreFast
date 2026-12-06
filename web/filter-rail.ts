@@ -8,7 +8,11 @@
  *
  * Wide screens (1200px and up) have it docked at the left, open until the
  * user folds it (a cookie, so the server draws the page that way: no jump).
- * Narrower ones have it as a drawer over the page, opened by Filters.
+ * Narrower ones have it as a drawer over the page, opened by Filters. There
+ * a choice waits (`pending`) while the drawer stays open: its counts and
+ * chips follow at once (/api/browse/facets), values no book has any more
+ * drop out, and the place in the list is kept. Closing the drawer (✕, Esc,
+ * a tap beside it, Filters, or Show N books) goes to the page with them.
  *
  * Facet names are book metadata, so attacker-controlled: every value is put
  * in the page as text (el, textContent) and in URLs with URLSearchParams.
@@ -73,8 +77,17 @@ const toggle = maybeId("filter-rail-toggle", HTMLButtonElement);
 const chipsEl = document.querySelector<HTMLElement>(".filter-chips");
 const countEl = toggle?.querySelector<HTMLElement>(".filter-rail-count") ?? null;
 
-/** The page's filter params, without the grid's (sort, page, view). */
+/** The drawer's choices not yet applied to the page (null: none). */
+let pending: URLSearchParams | null = null;
+
+/** The filter params, the drawer's pending ones first, without the grid's (sort, page, view). */
 function filterParams(): URLSearchParams {
+    if (pending) return new URLSearchParams(pending);
+    return pageFilterParams();
+}
+
+/** The page's own filter params (its URL). */
+function pageFilterParams(): URLSearchParams {
     const p = new URLSearchParams(window.location.search);
     for (const k of ["sort", "page"]) p.delete(k);
     return p;
@@ -100,7 +113,29 @@ function go(params: URLSearchParams): void {
     window.location.assign(window.location.pathname + (q ? `?${q}` : ""));
 }
 
-function setValue(facet: Facet, value: string, on: boolean): void {
+/** The drawer is open over the page (under 1200px). */
+const drawerOpen = (): boolean => !!rail && !WIDE.matches && rail.classList.contains("is-open");
+
+/**
+ * Narrow the page to params: at once, or in the open drawer, once it closes.
+ * `anchor` is the row chosen, kept where it is on screen as the list changes.
+ */
+function change(params: URLSearchParams, anchor: Element | null = null): void {
+    if (!drawerOpen()) return go(params);
+    pending = params;
+    void refresh(anchor);
+}
+
+/** The drawer closed: go to the page with its choices, if they changed anything. */
+function applyPending(): void {
+    if (!pending) return;
+    const p = pending;
+    pending = null;
+    const norm = (q: URLSearchParams): string => [...q].map(([k, v]) => `${k}=${v}`).sort().join("&");
+    if (norm(p) !== norm(pageFilterParams())) go(p);
+}
+
+function setValue(facet: Facet, value: string, on: boolean, anchor: Element | null = null): void {
     const p = filterParams();
     const vals = p.getAll(facet).filter((v) => v !== value);
     p.delete(facet);
@@ -109,11 +144,11 @@ function setValue(facet: Facet, value: string, on: boolean): void {
         vals.push(value);
     }
     for (const v of vals) p.append(facet, v);
-    go(p);
+    change(p, anchor);
 }
 
 function clearAll(): void {
-    go(new URLSearchParams());
+    change(new URLSearchParams());
 }
 
 /* ------------------------------------------------------------------ */
@@ -139,6 +174,7 @@ function setOpen(open: boolean): void {
         else if (rail.contains(document.activeElement)) toggle?.focus();
     }
     toggle?.setAttribute("aria-expanded", String(open));
+    if (!open) applyPending();
 }
 
 function setupOpening(): void {
@@ -146,9 +182,11 @@ function setupOpening(): void {
     toggle?.addEventListener("click", () => setOpen(!isOpen()));
     rail.querySelector(".filter-rail-close")?.addEventListener("click", () => setOpen(false));
     rail.querySelector(".filter-rail-clear")?.addEventListener("click", clearAll);
+    rail.querySelector(".filter-rail-apply")?.addEventListener("click", () => setOpen(false));
     WIDE.addEventListener("change", () => {
         rail.classList.remove("is-open"); // a drawer left open doesn't become docked-open
         toggle?.setAttribute("aria-expanded", String(isOpen()));
+        applyPending();
     });
     toggle?.setAttribute("aria-expanded", String(isOpen()));
     // Esc closes the drawer (not a docked rail): not while a popup has it.
@@ -190,26 +228,39 @@ function rememberFolded(facet: Facet, folded: boolean): void {
 const labelOf = (facet: Facet, v: FacetValue): string =>
     LABELS[facet]?.[v.value] ?? (facet === "format" ? v.name.toUpperCase() : v.name);
 
+/** A value's row as it stands: chosen or not, its count, gone when no book has it. */
+function setRow(row: HTMLElement, count: number, selected: boolean): void {
+    const input = row.querySelector("input");
+    if (input) {
+        input.checked = selected;
+        input.dataset["on"] = selected ? "1" : "";
+    }
+    const n = row.querySelector(".facet-count");
+    if (n) n.textContent = count.toLocaleString();
+    row.classList.toggle("is-empty", count === 0 && !selected);
+}
+
 function valueRow(facet: Facet, v: FacetValue): HTMLElement {
-    const input = el("input", { type: SINGLE.has(facet) ? "radio" : "checkbox", checked: !!v.selected });
+    const input = el("input", { type: SINGLE.has(facet) ? "radio" : "checkbox" });
     if (SINGLE.has(facet)) input.name = `facet-${facet}`;
-    // A radio can't be unchecked by clicking it: the same click again clears it.
-    input.addEventListener("click", (e) => {
-        if (SINGLE.has(facet) && v.selected) {
-            e.preventDefault();
-            setValue(facet, v.value, false);
-        }
-    });
-    input.addEventListener("change", () => setValue(facet, v.value, input.checked));
     const row = el(
         "label",
         { className: "facet-row" },
         input,
         el("span", { className: "facet-name", textContent: labelOf(facet, v), title: labelOf(facet, v) }),
-        el("span", { className: "facet-count", textContent: v.count.toLocaleString() }),
+        el("span", { className: "facet-count" }),
     );
+    // A radio can't be unchecked by clicking it: the same click again clears it.
+    input.addEventListener("click", (e) => {
+        if (SINGLE.has(facet) && input.dataset["on"]) {
+            e.preventDefault();
+            setValue(facet, v.value, false, row);
+        }
+    });
+    input.addEventListener("change", () => setValue(facet, v.value, input.checked, row));
     row.dataset["search"] = fold(labelOf(facet, v));
-    if (v.count === 0 && !v.selected) row.classList.add("is-empty");
+    row.dataset["value"] = v.value;
+    setRow(row, v.count, !!v.selected);
     return row;
 }
 
@@ -234,23 +285,21 @@ function section(facet: Facet, list: FacetList, folded: Set<string>, total: numb
     const rows = el("div", { className: "facet-values" });
     const fill = (values: FacetValue[]): void => {
         rows.replaceChildren(...values.map((v) => valueRow(facet, v)));
-        rows.classList.toggle("is-clipped", values.length > SHOWN);
     };
     fill(list.values);
     const chosen = list.values.filter((v) => v.selected).length;
-    const summary = el("summary", {}, el("span", { textContent: TITLES[facet] }));
-    if (chosen) summary.append(el("span", { className: "facet-chosen", textContent: String(chosen) }));
+    const summary = el("summary", {}, el("span", { textContent: TITLES[facet] }), el("span", { className: "facet-chosen", textContent: String(chosen), hidden: !chosen }));
     const box = el("details", { className: "facet", open: !folded.has(facet) || chosen > 0 }, summary);
     box.dataset["facet"] = facet;
+    box.dataset["more"] = String(list.more ?? 0);
     box.addEventListener("toggle", () => rememberFolded(facet, !box.open));
 
-    const hidden = list.values.length - SHOWN + (list.more ?? 0);
     if (list.values.length > SHOWN || list.more) {
         // Find one among many: filters what's listed, all of it once asked for.
         let loadedAll = !list.more;
         const find = el("input", { type: "search", className: "facet-find", placeholder: `Find ${TITLES[facet].toLowerCase()}…` });
         find.setAttribute("aria-label", `Find ${TITLES[facet].toLowerCase()}`);
-        const more = el("button", { type: "button", className: "btn-link facet-more", textContent: `Show ${hidden.toLocaleString()} more` });
+        const more = el("button", { type: "button", className: "btn-link facet-more" });
         const showAll = async (): Promise<void> => {
             rows.classList.add("is-expanded");
             more.hidden = true;
@@ -258,7 +307,11 @@ function section(facet: Facet, list: FacetList, folded: Set<string>, total: numb
             loadedAll = true;
             const res = await fetchFacets(facet);
             const full = res?.facets[facet];
-            if (full) fill(full.values);
+            if (full) {
+                fill(full.values);
+                box.dataset["more"] = "0";
+                clip(box);
+            }
             applyFind();
         };
         const applyFind = (): void => {
@@ -277,7 +330,29 @@ function section(facet: Facet, list: FacetList, folded: Set<string>, total: numb
     } else {
         box.append(rows);
     }
+    clip(box);
     return box;
+}
+
+/**
+ * Past the first few values some book has, the rest wait for Show more (or
+ * a search), which counts them with those the server didn't list.
+ */
+function clip(box: HTMLElement): void {
+    const rows = box.querySelector<HTMLElement>(".facet-values");
+    if (!rows) return;
+    let listed = 0;
+    for (const row of rows.querySelectorAll<HTMLElement>(".facet-row")) {
+        if (!row.classList.contains("is-empty")) listed++;
+        row.classList.toggle("is-past", !row.classList.contains("is-empty") && listed > SHOWN);
+    }
+    const hidden = Math.max(0, listed - SHOWN) + Number(box.dataset["more"] ?? 0);
+    rows.classList.toggle("is-clipped", hidden > 0);
+    const more = box.querySelector<HTMLButtonElement>(".facet-more");
+    if (more && !rows.classList.contains("is-expanded")) {
+        more.hidden = hidden === 0;
+        more.textContent = `Show ${hidden.toLocaleString()} more`;
+    }
 }
 
 /** The chosen filters as chips above the grid, each with its ×. */
@@ -290,7 +365,7 @@ function renderChips(res: FacetsResponse): void {
         chips.push(chip(`“${q}”`, "Search", () => {
             const n = filterParams();
             n.delete("q");
-            go(n);
+            change(n);
         }));
     }
     for (const f of FACETS) {
@@ -311,6 +386,58 @@ function chip(label: string, kind: string, remove: () => void): HTMLElement {
     return el("span", { className: "pill filter-chip", title: `${kind}: ${label}` }, el("span", { className: "filter-chip-label", textContent: label }), x);
 }
 
+/** Show N books: the drawer's button, which closes it on the books chosen. */
+function setTotal(total: number): void {
+    const apply = rail?.querySelector(".filter-rail-apply");
+    if (apply) apply.textContent = `Show ${total.toLocaleString()} ${total === 1 ? "book" : "books"}`;
+}
+
+/** The count on Filters, and Clear all in the rail, for the filters chosen. */
+function setBadge(): void {
+    const n = activeCount();
+    if (countEl) {
+        countEl.hidden = n === 0;
+        countEl.textContent = String(n);
+    }
+    rail?.querySelector<HTMLElement>(".filter-rail-clear")?.toggleAttribute("hidden", n === 0);
+}
+
+/**
+ * The open drawer after a choice: the counts, choices and chips for the
+ * pending filters, in the rows already there, so the list stays where it was
+ * (and a list shown in full, or narrowed by its find box, stays so). A value
+ * the answer leaves out is one no book has, unless the facet has more than
+ * it lists; then it's left as it was.
+ */
+async function refresh(anchor: Element | null): Promise<void> {
+    const sent = filterParams().toString();
+    const res = await fetchFacets();
+    if (!res || !rail || filterParams().toString() !== sent) return; // a later choice answers instead
+    const body = rail.querySelector<HTMLElement>(".filter-rail-body");
+    const before = anchor?.getBoundingClientRect().top ?? 0;
+    for (const box of rail.querySelectorAll<HTMLDetailsElement>("details.facet")) {
+        const list = res.facets[box.dataset["facet"] as Facet];
+        const values = new Map((list?.values ?? []).map((v) => [v.value, v]));
+        for (const row of box.querySelectorAll<HTMLElement>(".facet-row")) {
+            const v = values.get(row.dataset["value"] ?? "");
+            if (v) setRow(row, v.count, !!v.selected);
+            else if (!list?.more) setRow(row, 0, false);
+        }
+        if (box.dataset["more"] !== "0") box.dataset["more"] = String(list?.more ?? 0); // "0" once shown in full
+        clip(box);
+        const chosen = box.querySelector<HTMLElement>(".facet-chosen");
+        const n = box.querySelectorAll(".facet-row input:checked").length;
+        if (chosen) {
+            chosen.hidden = n === 0;
+            chosen.textContent = String(n);
+        }
+    }
+    if (body && anchor?.isConnected) body.scrollTop += anchor.getBoundingClientRect().top - before;
+    renderChips(res);
+    setBadge();
+    setTotal(res.total);
+}
+
 async function render(): Promise<void> {
     if (!rail) return;
     const body = rail.querySelector<HTMLElement>(".filter-rail-body");
@@ -324,6 +451,7 @@ async function render(): Promise<void> {
     const folded = foldedSections();
     const sections = FACETS.map((f) => (res.facets[f] ? section(f, res.facets[f], folded, res.total) : null)).filter((s) => s !== null);
     body.replaceChildren(...sections);
+    setTotal(res.total);
     const saved = sessionStorage.getItem(SCROLL_KEY);
     if (saved !== null) {
         sessionStorage.removeItem(SCROLL_KEY);
@@ -343,17 +471,12 @@ function setupSearch(): void {
         const q = input.value.trim();
         if (q) p.set("q", q);
         else p.delete("q");
-        go(p);
+        change(p);
     });
 }
 
 if (rail) {
-    const n = activeCount();
-    if (countEl && n) {
-        countEl.hidden = false;
-        countEl.textContent = String(n);
-    }
-    rail.querySelector<HTMLElement>(".filter-rail-clear")?.toggleAttribute("hidden", n === 0);
+    setBadge();
     setupOpening();
     setupSearch();
     void render();

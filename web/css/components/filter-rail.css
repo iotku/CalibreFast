@@ -84,6 +84,17 @@ body:has(.filter-rail) {
     border-radius: var(--radius-medium);
 }
 
+/* The drawer's Show N books (filter-rail.ts): its choices wait until it closes. */
+.filter-rail-foot {
+    flex: none;
+    padding: 10px 1rem calc(10px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--border-subtle);
+}
+
+.filter-rail-apply {
+    width: 100%;
+}
+
 .filter-rail-body {
     flex: 1;
     min-height: 0;
@@ -187,12 +198,14 @@ body:has(.filter-rail) {
     font-variant-numeric: tabular-nums;
 }
 
-.facet-row.is-empty {
-    opacity: 0.5;
+/* A value no book has with the filters chosen: filtered away. */
+.facet-row.is-empty,
+.facet-chosen[hidden] {
+    display: none;
 }
 
-/* Past the first few, until "Show more" (or a search). */
-.facet-values.is-clipped:not(.is-expanded, .is-finding) > .facet-row:nth-child(n + 9) {
+/* Past the first few with books (filter-rail.ts: clip), until "Show more" (or a search). */
+.facet-values.is-clipped:not(.is-expanded, .is-finding) > .facet-row.is-past {
     display: none;
 }
 
@@ -382,6 +395,36 @@ body:has(.filter-rail) {
         display: none;
     }
 
+    /* Filters first, at the left edge, then the heading; the view at the
+       right. Chosen filters put Filters and them on a row of their own,
+       which scrolls sideways when they don't fit. */
+    .grid-sort--browse {
+        justify-content: flex-start;
+        flex-wrap: wrap;
+        row-gap: 6px;
+    }
+
+    .grid-sort--browse .browse-bar {
+        order: -1;
+        flex: none;
+    }
+
+    .grid-sort--browse .browse-bar:has(.filter-chip) {
+        flex-basis: 100%;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none; /* swiped, one row */
+    }
+
+    .grid-sort--browse .browse-bar > *,
+    .grid-sort--browse .filter-chips > * {
+        flex-shrink: 0;
+    }
+
+    .grid-sort--browse .grid-sort-end {
+        margin-left: auto;
+    }
+
     .filter-rail-toggle {
         padding: 0 8px;
     }
@@ -405,6 +448,11 @@ body:has(.filter-rail) {
     }
 
     .filter-rail.is-folded {
+        display: none;
+    }
+
+    /* Docked, a choice applies at once. */
+    .filter-rail-foot {
         display: none;
     }
 
