@@ -2,7 +2,8 @@
 The filter rail beside All books' grid (browse.go, web/filter-rail.ts): the
 facets and their counts are filled in by the script. Docked at the left on
 a wide screen (open unless the user folded it away: .Closed, from a
-cookie); a drawer on a narrower one, opened by the Filters button.
+cookie); a drawer on a narrower one, opened by the Filters button, whose
+choices apply when it closes (Show N books, at its foot).
 */}}
 {{ define "filter-rail" }}
 <aside id="filter-rail" class="filter-rail{{ if . }} is-folded{{ end }}" aria-label="Filters">
@@ -15,5 +16,9 @@ cookie); a drawer on a narrower one, opened by the Filters button.
         <input type="search" name="q" class="input-search" placeholder="Title, author, tag…" aria-label="Search within the library" autocomplete="off" />
     </form>
     <div class="filter-rail-body" aria-busy="true"></div>
+    <!-- The drawer's: close it on the books chosen (filter-rail.ts). -->
+    <div class="filter-rail-foot">
+        <button type="button" class="btn-standard btn-primary filter-rail-apply">Show books</button>
+    </div>
 </aside>
 {{ end }}
