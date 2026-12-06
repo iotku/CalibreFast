@@ -690,7 +690,7 @@ func (s *Service) pushBook(ctx context.Context, userID int64, uuid string) error
 				// Short of the last page: reaching it would finish the read
 				// on Hardcover, and here a book is finished by its status.
 				n := min(int(math.Round(percent*float64(pages))), pages-1)
-				if n > 0 && n != ub.ProgressPages {
+				if n > 0 && progressMoved(ub.ProgressPages, n, pages) {
 					u.ProgressPages, u.ActionAt = n, at
 					sentPages = n
 				}
@@ -713,6 +713,21 @@ func (s *Service) pushBook(ctx context.Context, userID int64, uuid string) error
 	_, err = s.db.Exec(`UPDATE hardcover_sync SET sent_status = ?, sent_pages = ?, sent_at = ? WHERE user_id = ? AND book_uuid = ?`,
 		want, sentPages, s.now().Unix(), userID, uuid)
 	return err
+}
+
+// progressMoved: whether going from page old to page n is worth an update.
+// Hardcover posts each one to the book's feed as a whole percentage, so a
+// move of less than one percent of the book (a few pages since the last
+// update) would show the same number twice. A first update always goes.
+func progressMoved(old, n, pages int) bool {
+	if old <= 0 {
+		return n > 0
+	}
+	d := n - old
+	if d < 0 {
+		d = -d
+	}
+	return d*100 >= pages
 }
 
 // readDates: when the read started and finished, as recorded while the
