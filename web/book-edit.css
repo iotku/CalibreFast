@@ -1194,6 +1194,15 @@ input[type="date"].meta-input::-webkit-calendar-picker-indicator:hover {
 
 /* Phones: room for the ISBN itself. */
 @media (max-width: 480px) {
+    /* The buttons need the room; the reader says PREVIEW itself. */
+    .edit-preview-title {
+        display: none;
+    }
+
+    .edit-preview-bar {
+        justify-content: flex-end;
+    }
+
     .lookup-result {
         flex-wrap: wrap;
     }
@@ -1892,4 +1901,123 @@ input[type="date"].meta-input::-webkit-calendar-picker-indicator:hover {
 
 #duplicate-edit {
     text-decoration: none;
+}
+
+/* ── Book preview (web/editor-preview.ts): the reader in a panel beside the
+   form. Under 900px it covers the page below the top bar. ── */
+.edit-preview {
+    position: fixed;
+    inset: var(--topbar-bottom) 0 0 auto;
+    width: 100%;
+    z-index: 900; /* over the page, under the top bar */
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-primary);
+    border-left: 1px solid var(--border-light);
+}
+
+.edit-preview-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-large);
+    padding: var(--gap-medium) var(--gap-large);
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border-light);
+}
+
+.edit-preview-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+}
+
+.edit-preview-bar > a,
+.edit-preview-bar > button {
+    flex-shrink: 0;
+}
+
+/* Under 900px: the panel behind the form (Editor), kept loaded at its page
+   until "Show preview" in the action bar. */
+body.preview-behind .edit-preview {
+    visibility: hidden;
+}
+
+.edit-preview-frame {
+    flex: 1;
+    width: 100%;
+    border: 0;
+}
+
+/* Drag handle on the panel's left edge (from 900px; web/editor-preview.ts). */
+.edit-preview-resize {
+    display: none;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -5px;
+    width: 10px;
+    z-index: 1;
+    cursor: col-resize;
+    touch-action: none;
+}
+
+.edit-preview-resize::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 3px;
+    width: 4px;
+    height: 48px;
+    margin-top: -24px;
+    border-radius: var(--radius-round);
+    background: var(--border-strong);
+}
+
+.edit-preview-resize:hover::after,
+.edit-preview-resize:focus-visible::after,
+body.edit-preview-resizing .edit-preview-resize::after {
+    background: var(--accent);
+}
+
+.edit-preview-resize:focus-visible {
+    outline: none;
+}
+
+body.edit-preview-resizing {
+    cursor: col-resize;
+    user-select: none;
+}
+
+body.edit-preview-resizing .edit-preview-frame {
+    pointer-events: none;
+}
+
+@media (min-width: 900px) {
+    .edit-preview {
+        width: var(--edit-preview-width, 50vw);
+    }
+
+    .edit-preview-resize {
+        display: block;
+    }
+
+    /* Side by side: nothing to swap. */
+    body.preview-behind .edit-preview {
+        visibility: visible;
+    }
+
+    .edit-preview-swap,
+    .edit-preview-show {
+        display: none;
+    }
+
+    /* The form keeps the rest, centred in it. */
+    body.has-preview .edit-container {
+        margin-right: var(--edit-preview-width, 50vw);
+        margin-left: max(0px, calc((100vw - var(--edit-preview-width, 50vw) - 880px) / 2));
+    }
 }
