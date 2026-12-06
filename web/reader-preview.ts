@@ -1,8 +1,9 @@
 // Which book a reader shows, and whether it is a preview.
 //
-// A preview is the reader opened from the metadata editor (its Preview
-// button, in a panel beside the form: editor-preview.ts) to look something up: the copyright page, an ISBN, the series. It reads the
-// book like any other visit but saves nothing about it: no position (which
+// A preview is the reader opened from the metadata editor (its Show Book
+// button, in a panel beside the form: editor-preview.ts) to look something
+// up: the copyright page, an ISBN, the series. It reads the book like any
+// other visit but saves nothing about it: no position (which
 // would also mark the book as being read, progress.go), no bookmarks or
 // highlights, no copy kept in this browser. Books in the import queue
 // (?import=<id>) are always previews: they aren't in the library yet.

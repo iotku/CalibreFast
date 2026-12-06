@@ -1194,15 +1194,6 @@ input[type="date"].meta-input::-webkit-calendar-picker-indicator:hover {
 
 /* Phones: room for the ISBN itself. */
 @media (max-width: 480px) {
-    /* The buttons need the room; the reader says PREVIEW itself. */
-    .edit-preview-title {
-        display: none;
-    }
-
-    .edit-preview-bar {
-        justify-content: flex-end;
-    }
-
     .lookup-result {
         flex-wrap: wrap;
     }
@@ -1916,40 +1907,21 @@ input[type="date"].meta-input::-webkit-calendar-picker-indicator:hover {
     border-left: 1px solid var(--border-light);
 }
 
-.edit-preview-bar {
-    display: flex;
-    align-items: center;
-    gap: var(--gap-large);
-    padding: var(--gap-medium) var(--gap-large);
-    background: var(--bg-secondary);
-    border-bottom: 1px solid var(--border-light);
-}
-
-.edit-preview-title {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    color: var(--text-muted);
-    font-size: var(--font-size-small);
-}
-
-.edit-preview-bar > a,
-.edit-preview-bar > button {
-    flex-shrink: 0;
-}
-
-/* Under 900px: the panel behind the form (Editor), kept loaded at its page
-   until "Show preview" in the action bar. */
-body.preview-behind .edit-preview {
-    visibility: hidden;
-}
-
 .edit-preview-frame {
     flex: 1;
     width: 100%;
     border: 0;
+}
+
+/* Hidden, not closed: the book keeps its page (Show Book). */
+body.preview-hidden .edit-preview {
+    visibility: hidden;
+}
+
+/* Show Book while the book shows. */
+.site-bar #read-preview[aria-pressed="true"] {
+    border-color: var(--accent-line);
+    background: var(--accent-soft);
 }
 
 /* Drag handle on the panel's left edge (from 900px; web/editor-preview.ts). */
@@ -2005,18 +1977,8 @@ body.edit-preview-resizing .edit-preview-frame {
         display: block;
     }
 
-    /* Side by side: nothing to swap. */
-    body.preview-behind .edit-preview {
-        visibility: visible;
-    }
-
-    .edit-preview-swap,
-    .edit-preview-show {
-        display: none;
-    }
-
     /* The form keeps the rest, centred in it. */
-    body.has-preview .edit-container {
+    body.has-preview:not(.preview-hidden) .edit-container {
         margin-right: var(--edit-preview-width, 50vw);
         margin-left: max(0px, calc((100vw - var(--edit-preview-width, 50vw) - 880px) / 2));
     }

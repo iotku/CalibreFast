@@ -14,16 +14,16 @@
 {{ template "topbar-start" $tb }}
         {{ if .ReadLink }}
         <!-- Preview mode, in a panel beside the form (web/editor-preview.ts): nothing about reading it is saved (web/reader-preview.ts) -->
-        <a href="{{ .ReadLink }}" target="_blank" id="read-preview" class="tb-btn tb-view-book" data-preview aria-expanded="false" title="Open the book in the reader beside the editor, to look things up. Your place and reading status aren't changed.">Preview Book</a>
+        <a href="{{ .ReadLink }}" target="_blank" id="read-preview" class="tb-btn tb-view-book" data-preview aria-pressed="false" title="Show the book beside the editor, to look things up. Your place and reading status aren't changed.">Show Book</a>
         {{ end }}
         {{ if and .Merge .Merge.Incoming }}
-        <a href="/book/get/{{.UUID}}" class="tb-btn tb-view-book">View book</a>
+        <a href="/book/get/{{.UUID}}" class="tb-btn tb-view-book">View Entry</a>
         {{ else if .Merge }}
         <a href="/library/edit" class="tb-btn tb-view-book">Bulk edit</a>
         {{ else if .Import }}
         <a href="/import" class="tb-btn tb-view-book">Queue{{ if gt .Import.Waiting 1 }} ({{ .Import.Waiting }}){{ end }}</a>
         {{ else }}
-        <a href="/book/get/{{.UUID}}" class="tb-btn tb-view-book">View book</a>
+        <a href="/book/get/{{.UUID}}" class="tb-btn tb-view-book">View Entry</a>
         {{ end }}
 {{ template "topbar-end" $tb }}
 
@@ -171,7 +171,7 @@
                                 {{ range .FormatList }}
                                 <span class="uuid-badge merge-file">
                                     <span class="merge-file-name">{{ . }}</span>
-                                    {{ with $b.PreviewURL . }}<a href="{{ . }}" target="_blank" data-preview aria-expanded="false" title="Open {{ $b.Letter }}'s file in the reader, beside the editor. Nobody's place or reading status changes.">Preview</a>{{ end }}
+                                    {{ with $b.PreviewURL . }}<a href="{{ . }}" target="_blank" data-preview title="Open {{ $b.Letter }}'s file in the reader, beside the editor. Nobody's place or reading status changes.">Preview</a>{{ end }}
                                     <a href="{{ $b.DownloadURL . }}" download title="Download {{ $b.Letter }}'s {{ . }}" aria-label="Download {{ $b.Letter }}'s {{ . }}">↓</a>
                                 </span>
                                 {{ else }}<span class="auth-muted">no files</span>{{ end }}
@@ -634,7 +634,7 @@ import { mountMetadataEditor } from {{ asset "metadata.js" }};
                 });
             }
 
-            // Preview: the reader in a panel beside the form, closed by the page.
+            // Show Book: the reader in a panel beside the form (web/editor-preview.ts).
             mountEditorPreview();
 
             // Adding files: with the metadata as it is in the form.

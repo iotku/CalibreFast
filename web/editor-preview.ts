@@ -3,13 +3,14 @@
 // The reader opens in preview mode (reader-preview.ts: nothing is saved) in
 // an iframe on this page, not in a new tab: closing a tab from script leaves
 // the browser to choose which tab comes next, and Firefox's split view picks
-// the one after it rather than the editor. Here the page closes the panel
-// itself: its Close button, Escape, or the reader's own Back, which posts
-// "cf-preview-close" to this page when the reader is embedded.
+// the one after it rather than the editor.
 //
-// Under 900px the panel covers the form. Its Editor button puts it behind
-// the form (hidden, not closed: the book keeps its page) and "Show preview"
-// in the form's action bar brings it back, to copy things across by hand.
+// The top bar's Show Book button shows and hides the panel. Hiding never
+// unloads the book, so it is still at its page when shown again. From 900px
+// the panel sits beside the form (Show Book stays, pressed while shown);
+// under 900px it covers the form and the button reads Show Editor while it
+// does. Escape hides it too. Only the reader's own Back closes it, by
+// posting "cf-preview-close" to this page when the reader is embedded.
 //
 // A click with a modifier (or the middle button) still opens the link in a
 // tab, as before.
@@ -112,87 +113,99 @@ const covering = window.matchMedia("(max-width: 899.98px)");
 export function mountEditorPreview(): void {
     let panel: HTMLElement | null = null;
     let frame: HTMLIFrameElement | null = null;
-    let opener: HTMLAnchorElement | null = null;
-    let showBtn: HTMLButtonElement | null = null;
     let shown = "";
+    // The top bar's toggle; a merge page whose kept book has no readable
+    // file has none, so one is added for previews of the other books' files.
+    let toggle = document.getElementById("read-preview");
+    if (!toggle) {
+        toggle = el("button", { type: "button", className: "tb-btn tb-view-book", id: "read-preview", hidden: true }, "Show Book");
+        document.querySelector(".tb-view-book")?.before(toggle);
+    }
+    const button = toggle;
 
-    /** The panel is open but behind the form (only under 900px; wider, both show). */
-    const behind = (): boolean => !!panel && covering.matches && document.body.classList.contains("preview-behind");
+    const visible = (): boolean => !!panel && !document.body.classList.contains("preview-hidden");
 
-    const showEditor = (): void => {
-        document.body.classList.add("preview-behind");
-        showBtn?.focus();
+    const update = (): void => {
+        const on = visible();
+        const covers = on && covering.matches;
+        button.textContent = covers ? "Show Editor" : "Show Book";
+        button.title = covers
+            ? "Back to the metadata editor; the book keeps its page"
+            : on
+              ? "Hide the book; it keeps its page"
+              : "Show the book beside the editor, to look things up. Your place and reading status aren't changed.";
+        button.setAttribute("aria-pressed", String(on));
+        if (panel) button.hidden = false;
     };
 
-    const showPreview = (): void => {
-        document.body.classList.remove("preview-behind");
-        frame?.focus();
+    const hide = (): void => {
+        if (!panel) return;
+        document.body.classList.add("preview-hidden");
+        if (document.activeElement === frame) button.focus();
+        update();
     };
 
+    const show = (): void => {
+        if (!panel) return;
+        document.body.classList.remove("preview-hidden");
+        update();
+    };
+
+    /** The reader's Back: unloads the book. */
     const close = (): void => {
         if (!panel) return;
         panel.remove();
-        showBtn?.remove();
-        panel = frame = showBtn = null;
+        panel = frame = null;
         shown = "";
-        document.body.classList.remove("has-preview", "preview-behind");
-        opener?.setAttribute("aria-expanded", "false");
-        opener?.focus();
-        opener = null;
+        document.body.classList.remove("has-preview", "preview-hidden");
+        if (button.tagName === "BUTTON") button.hidden = true;
+        update();
+        button.focus();
     };
 
-    const open = (link: HTMLAnchorElement, path: string): void => {
-        if (opener && opener !== link) opener.setAttribute("aria-expanded", "false");
-        opener = link;
-        link.setAttribute("aria-expanded", "true");
-        if (panel && frame) {
+    const load = (path: string): void => {
+        if (frame) {
             if (shown !== path) frame.src = path;
         } else {
             frame = el("iframe", { className: "edit-preview-frame", title: "Book preview" });
             frame.src = path;
-            const newTab = el("a", { className: "btn-link edit-preview-tab", href: path, target: "_blank", title: "Open the preview in a new tab instead" }, "Open in new tab");
-            const closeBtn = el("button", { type: "button", className: "btn-standard btn-secondary edit-preview-close", title: "Close the preview (Esc)" }, "Close preview");
-            closeBtn.addEventListener("click", close);
-            const toEditor = el("button", { type: "button", className: "btn-standard btn-secondary edit-preview-swap", title: "Show the metadata editor; the book keeps its page" }, "Editor");
-            toEditor.addEventListener("click", showEditor);
-            showBtn = el("button", { type: "button", className: "btn-standard btn-secondary edit-preview-show", title: "Back to the book, at the page you left" }, "Show preview");
-            showBtn.addEventListener("click", showPreview);
-            (document.querySelector(".edit-actions .action-buttons") ?? document.querySelector(".edit-actions") ?? document.body).append(showBtn);
-            newTab.addEventListener("click", () => close());
-            panel = el(
-                "aside",
-                { className: "edit-preview", ariaLabel: "Book preview" },
-                resizeHandle(),
-                el("div", { className: "edit-preview-bar" }, el("span", { className: "edit-preview-title" }, "Preview — nothing is saved"), toEditor, newTab, closeBtn),
-                frame,
-            );
+            panel = el("aside", { className: "edit-preview", ariaLabel: "Book preview" }, resizeHandle(), frame);
             document.body.append(panel);
             document.body.classList.add("has-preview");
         }
-        document.body.classList.remove("preview-behind");
         shown = path;
-        panel.querySelector<HTMLAnchorElement>(".edit-preview-tab")?.setAttribute("href", path);
+        show();
     };
 
     document.addEventListener("click", (e) => {
         if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-        const link = (e.target as Element | null)?.closest<HTMLAnchorElement>("a[data-preview]");
+        const target = e.target as Element | null;
+        if (target?.closest("#read-preview") && panel) {
+            e.preventDefault();
+            if (visible()) hide();
+            else show();
+            return;
+        }
+        const link = target?.closest<HTMLAnchorElement>("a[data-preview]");
         if (!link) return;
         const path = sitePath(link.href);
         if (!path) return;
         e.preventDefault();
-        if (panel && opener === link && shown === path && !behind()) close();
-        else open(link, path);
+        if (visible() && shown === path) hide();
+        else load(path);
     });
 
     document.addEventListener("keydown", (e) => {
-        if (e.key !== "Escape" || !panel || behind() || e.defaultPrevented) return;
+        if (e.key !== "Escape" || !visible() || e.defaultPrevented) return;
         if (document.querySelector("dialog[open]")) return; // Escape is the dialog's
-        close();
+        hide();
     });
 
     window.addEventListener("message", (e) => {
         if (e.origin !== location.origin || !frame || e.source !== frame.contentWindow) return;
         if ((e.data as { type?: unknown } | null)?.type === previewCloseMessage) close();
     });
+
+    covering.addEventListener("change", update);
+    update();
 }
