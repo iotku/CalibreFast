@@ -129,6 +129,7 @@ export function seriesLabel(count: number): string {
 /** A card's cover <img>: shown at once when coverReady, else waiting in data-src for the download queue. */
 function coverImg(src: string, coverReady: boolean, uuid?: string): HTMLImageElement {
     const img = el("img", { className: coverReady ? "book-cover loaded" : "book-cover" });
+    img.addEventListener("load", () => fitCover(img), { once: true });
     if (coverReady) img.src = src;
     else {
         img.dataset["src"] = src;
@@ -137,6 +138,23 @@ function coverImg(src: string, coverReady: boolean, uuid?: string): HTMLImageEle
     if (uuid !== undefined) img.dataset["id"] = uuid;
     else img.alt = "";
     return img;
+}
+
+/** A card's cover box's width / height: --card-cover-ratio in book-card.css. */
+const CARD_COVER_RATIO = 0.65;
+/** How far (as a fraction) a cover's shape may be off the box's before it's shown whole rather than cropped. */
+const COVER_CROP_TOLERANCE = 0.06;
+
+/**
+ * A loaded card cover close to the card's shape fills it (losing a sliver);
+ * one further off is shown whole, letterboxed on the cover's colour. The
+ * card's size never changes, so the grid's rows stay the same height.
+ */
+export function fitCover(img: HTMLImageElement): void {
+    const { naturalWidth: w, naturalHeight: h } = img;
+    if (!w || !h) return;
+    const off = Math.abs(w / h / CARD_COVER_RATIO - 1);
+    img.classList.toggle("fit-contain", off > COVER_CROP_TOLERANCE);
 }
 
 /** A card's cover box: --cover-hue, then the image (if any) and a banner. */
