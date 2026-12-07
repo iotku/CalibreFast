@@ -341,7 +341,21 @@
     opacity: 1;
 }
 
-/* A cover well off the card's shape: whole, on the wrapper's colour. */
+/* A cover well off the card's shape: whole, over a soft, blurred copy of
+   itself filling the bars (utils.ts fitCover). */
 .book-cover.fit-contain {
     object-fit: contain;
+}
+
+.cover-backdrop {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    z-index: 0;
+    opacity: 0.6;
+    filter: blur(12px) saturate(1.2);
+    transform: scale(1.15); /* the blur's faded edge stays outside the card */
+    pointer-events: none;
 }
