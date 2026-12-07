@@ -28,6 +28,8 @@ On a phone, reading aloud goes on with the screen locked or the app in the backg
 
 The reader sends one sentence at a time (up to about 280 characters) and fetches the next two while one plays, so an engine that takes a second or two per sentence still reads without gaps. Short sentences side by side are read as one piece: each is still asked for on its own, then the reader trims the silence the engine leaves around it and joins them with a pause of its own (0.35 s), so the pauses are the same with every engine. Speed is set in the reader and applied when playing, so it works with every engine.
 
+Volume (10–200%) and "Even out AI voices' loudness" are in the reader's settings sheet, saved on each device. Both are applied to the AI voices' audio in the browser, after it's decoded, so they work with every engine and on iOS (which ignores a web page's volume setting). Evening out measures each sentence's loudness while there's speech and brings it to about −20 dBFS (by at most +18 or −12 dB), so voices, engines and sentences that come out louder or quieter than the rest don't; peaks above that are rounded off rather than clipped. The browser's own voices follow the volume up to 100%.
+
 ## The server's voice
 
 The engine only needs to be reachable from the CalibreFast server, such as on `127.0.0.1` or the same Docker network. Readers never see its address or key. Use **Try it** on the Server page to check it.
