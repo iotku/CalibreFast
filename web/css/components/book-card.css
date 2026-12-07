@@ -7,7 +7,12 @@
     background: var(--bg-secondary);
     border-radius: var(--radius-large);
     overflow: hidden;
-    aspect-ratio: 1 / 1.4;
+    /* Card and cover share one shape (between 2:3 and 1600x2560), so the
+       cover fills the card exactly; every card is the same height, which
+       the grid's paging relies on (app-htmx.ts measure). Covers of another
+       shape are letterboxed rather than cut (utils.ts fitCover). */
+    --card-cover-ratio: 0.65;
+    aspect-ratio: var(--card-cover-ratio);
     box-shadow: var(--shadow-small);
     cursor: pointer;
     isolation: isolate;
@@ -317,7 +322,7 @@
 
 .cover-wrapper {
     position: relative;
-    aspect-ratio: 2 / 3;
+    aspect-ratio: var(--card-cover-ratio, 2 / 3);
     overflow: hidden;
     background: hsl(var(--cover-hue) 55% 35%); /* placeholder until (or instead of) the cover */
 }
@@ -334,4 +339,9 @@
 }
 .book-cover.loaded {
     opacity: 1;
+}
+
+/* A cover well off the card's shape: whole, on the wrapper's colour. */
+.book-cover.fit-contain {
+    object-fit: contain;
 }

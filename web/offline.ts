@@ -24,7 +24,7 @@ import { preferredFormat } from "./last-format.js";
 import { lastKnownUser, localKey } from "./local-keys.js";
 import { keptCover, readingSnapshot, type ListedBook } from "./offline-books.js";
 import { savedList } from "./retention.js";
-import { coverHue } from "./utils.js";
+import { coverHue, fitCover } from "./utils.js";
 
 /** How often to ask whether the server is back; more often while a book waits for it. */
 const PROBE_MS = 15_000;
@@ -98,7 +98,14 @@ function card(c: Card): HTMLElement {
     void keptCover(c.uuid).then((src) => {
         if (!src) return;
         const img = el("img", { className: "book-cover", alt: "" });
-        img.addEventListener("load", () => img.classList.add("loaded"), { once: true });
+        img.addEventListener(
+            "load",
+            () => {
+                img.classList.add("loaded");
+                fitCover(img);
+            },
+            { once: true },
+        );
         img.src = src;
         wrapper.append(img);
     });
