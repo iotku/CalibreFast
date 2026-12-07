@@ -53,10 +53,6 @@
     filter: grayscale(0.6) brightness(0.75);
 }
 
-.placeholder-card .cover-backdrop {
-    filter: blur(12px) grayscale(0.6) brightness(0.75);
-}
-
 .placeholder-card .cover-wrapper::after,
 .placeholder-stack::after {
     content: "";
