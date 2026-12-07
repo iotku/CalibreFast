@@ -147,14 +147,23 @@ const COVER_CROP_TOLERANCE = 0.06;
 
 /**
  * A loaded card cover close to the card's shape fills it (losing a sliver);
- * one further off is shown whole, letterboxed on the cover's colour. The
- * card's size never changes, so the grid's rows stay the same height.
+ * one further off is shown whole, over a blurred copy of itself that fills
+ * the bars. The card's size never changes, so the grid's rows stay the
+ * same height.
  */
 export function fitCover(img: HTMLImageElement): void {
     const { naturalWidth: w, naturalHeight: h } = img;
     if (!w || !h) return;
-    const off = Math.abs(w / h / CARD_COVER_RATIO - 1);
-    img.classList.toggle("fit-contain", off > COVER_CROP_TOLERANCE);
+    const contain = Math.abs(w / h / CARD_COVER_RATIO - 1) > COVER_CROP_TOLERANCE;
+    img.classList.toggle("fit-contain", contain);
+    const prev = img.previousElementSibling;
+    const backdrop = prev instanceof HTMLImageElement && prev.classList.contains("cover-backdrop") ? prev : null;
+    if (!contain) return backdrop?.remove();
+    // The same (already loaded) image, so no second download.
+    const copy = backdrop ?? el("img", { className: "cover-backdrop", alt: "" });
+    copy.setAttribute("aria-hidden", "true");
+    copy.src = img.currentSrc || img.src;
+    if (!backdrop) img.before(copy);
 }
 
 /** A card's cover box: --cover-hue, then the image (if any) and a banner. */
