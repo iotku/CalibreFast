@@ -4,7 +4,8 @@
  * next sentence, play/pause, speed and voice. The reader supplies what is
  * read (reader-tts.ts for EPUB, reader-pdf-tts.ts for PDF); this runs the
  * narrator, keeps the screen on while it reads, puts the book on the lock
- * screen (tts-media.ts), and saves speed and voice.
+ * screen (tts-media.ts), and saves speed and voice. Volume and evening out
+ * loudness are in the settings sheet (reader-settings.ts).
  *
  * With the screen locked or the app in the background, reading goes on
  * (the engine keeps audio playing, tts.ts) but the page isn't drawn: the
@@ -13,7 +14,7 @@
  */
 
 import { byId, el, maybeId } from "./dom.js";
-import { getSettings, setSettings } from "./reader-settings.js";
+import { getSettings, onSettingsChange, setSettings } from "./reader-settings.js";
 import { browserSpeechAvailable, Narrator, type Chunk, type SpeakOptions } from "./tts.js";
 import { voiceRouter } from "./tts-ai.js";
 import { setupMediaSession, type MediaInfo } from "./tts-media.js";
@@ -56,6 +57,8 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
         rate: Math.min(Math.max(getSettings().ttsRate, 0.5), 3),
         voice: getSettings().ttsVoice,
         lang: source.lang() || navigator.language,
+        volume: Math.min(Math.max(getSettings().ttsVolume, 0), 200) / 100,
+        evenLoudness: getSettings().ttsEvenLoudness,
     });
     /** In a tap: lets the voice's audio start later, out of it. */
     const prime = (): void => engine.prime?.(options());
@@ -165,6 +168,14 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
         setSettings({ ttsVoice: voiceSel.value });
         if (narrator.playing) prime(); // the new voice's engine takes the audio, in this tap
         narrator.refresh();
+    });
+
+    // Heard from the sentence being read, read again; once the steps stop.
+    let louder = 0;
+    onSettingsChange((_, changed) => {
+        if (!changed.includes("ttsVolume") && !changed.includes("ttsEvenLoudness")) return;
+        clearTimeout(louder);
+        louder = window.setTimeout(() => narrator.refresh(), 400);
     });
 
     let voicesFilled = false;

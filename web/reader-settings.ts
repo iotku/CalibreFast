@@ -57,6 +57,10 @@ export interface ReaderSettings {
     ttsRate: number;
     /** The voice's id (the engine's), or "" for the default for the book's language. */
     ttsVoice: string;
+    /** Percent: 100 is as the voice makes it. AI voices go up to 200, the browser's to 100. */
+    ttsVolume: number;
+    /** AI voices: every sentence brought to the same loudness. */
+    ttsEvenLoudness: boolean;
 }
 
 /** What each setting with a fixed set of choices may be (anything else stored is ignored). */
@@ -101,6 +105,8 @@ function defaults(): ReaderSettings {
         barLinger: 500,
         ttsRate: 1,
         ttsVoice: "",
+        ttsVolume: 100,
+        ttsEvenLoudness: false,
     };
 }
 

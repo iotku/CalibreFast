@@ -204,6 +204,21 @@
 </aside>
 {{ end }}
 
+{{/* Read aloud's settings (web/tts-controls.ts), in the sheets of the readers that have it. */}}
+{{ define "reader-settings-tts" }}
+    <div class="r-group r-row">
+        <h3 id="set-tts-volume">Read-aloud volume</h3>
+        <div class="r-stepper" role="group" aria-labelledby="set-tts-volume">
+            <button type="button" data-setting="ttsVolume" data-step="-10" data-min="10" data-max="200" aria-label="Quieter"><svg class="r-icon"><use href="#i-minus"/></svg></button>
+            <output data-shows="ttsVolume" data-suffix="%"></output>
+            <button type="button" data-setting="ttsVolume" data-step="10" data-min="10" data-max="200" aria-label="Louder" title="Above 100%: AI voices only"><svg class="r-icon"><use href="#i-plus"/></svg></button>
+        </div>
+    </div>
+    <div class="r-group">
+        <label class="r-check" title="Each sentence brought to the same loudness, whatever the voice or engine"><input type="checkbox" data-setting="ttsEvenLoudness"> Even out AI voices' loudness</label>
+    </div>
+{{ end }}
+
 {{/* Settings sheet. The page's own groups go between "reader-settings-start" and "-end". */}}
 {{ define "reader-settings-start" }}
 <section id="settings-sheet" class="r-sheet" role="dialog" aria-label="Reading settings">

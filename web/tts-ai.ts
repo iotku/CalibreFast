@@ -10,13 +10,14 @@
  *   this device only, and called by the browser directly, so it must allow
  *   this site (CORS). See docs/TTS.md.
  *
- * Each chunk's audio is fetched (two ahead, as the narrator asks), played in
- * an <audio>, and sped up with playbackRate, which keeps the pitch. Another
- * <audio> plays silence under it the whole time the narrator reads.
+ * Each chunk's audio is fetched (two ahead, as the narrator asks), set to the
+ * volume asked (tts-stitch.ts), played in an <audio>, and sped up with
+ * playbackRate, which keeps the pitch. Another <audio> plays silence under
+ * it the whole time the narrator reads.
  */
 
 import { sentencesIn } from "./sentences.js";
-import { stitch } from "./tts-stitch.js";
+import { decodeClips, render } from "./tts-stitch.js";
 import { browserEngine, silence, type SpeakOptions, type SpeakResult, type SpeechEngine, type Voice } from "./tts.js";
 
 // ---- the user's own engine (localStorage) ---------------------------------------
@@ -80,6 +81,9 @@ export function voiceNames(body: unknown): string[] {
 
 type FetchAudio = (text: string, voice: string) => Promise<Blob>;
 
+/** A chunk's sentences, decoded; or its audio as it came, where the browser can't decode it. */
+type ChunkAudio = { parts: Float32Array[] } | { raw: Blob };
+
 /** Audio is kept for this many chunks (the one playing and those fetched ahead). */
 const CACHE = 6;
 
@@ -93,7 +97,7 @@ function audioEngine(fetchAudio: FetchAudio, listVoices: () => Promise<Voice[]>)
     audio.preload = "auto";
     const keep = new Audio(silence());
     keep.loop = true;
-    const cache = new Map<string, Promise<Blob>>();
+    const cache = new Map<string, Promise<ChunkAudio>>();
     let settle: ((r: SpeakResult) => void) | null = null;
     let speaking = 0; // each speak() and cancel() moves it on
     let held = false;
@@ -125,21 +129,20 @@ function audioEngine(fetchAudio: FetchAudio, listVoices: () => Promise<Voice[]>)
     });
 
     /**
-     * A chunk's audio: each sentence fetched on its own and put together
-     * with our pauses (tts-stitch.ts); as the engine reads it, where the
-     * browser can't.
+     * A chunk's audio: each sentence fetched on its own, decoded and trimmed,
+     * to be put together with our pauses at the volume asked (tts-stitch.ts),
+     * as the engine reads it, where the browser can't. What's kept is the
+     * decoded sentences, so a new volume doesn't fetch them again.
      */
-    const chunkAudio = async (text: string, voice: string, lang: string): Promise<Blob> => {
-        const parts = sentencesIn(text, lang);
-        if (parts.length < 2) {
-            const one = await fetchAudio(text, voice);
-            return (await stitch([one])) ?? one;
-        }
-        const clips = await Promise.all(parts.map((p) => fetchAudio(p, voice)));
-        return (await stitch(clips)) ?? fetchAudio(text, voice);
+    const chunkAudio = async (text: string, voice: string, lang: string): Promise<ChunkAudio> => {
+        const sentences = sentencesIn(text, lang);
+        const clips = sentences.length < 2 ? [await fetchAudio(text, voice)] : await Promise.all(sentences.map((p) => fetchAudio(p, voice)));
+        const parts = await decodeClips(clips);
+        if (parts) return { parts };
+        return { raw: clips.length === 1 ? clips[0] : await fetchAudio(text, voice) };
     };
 
-    const audioFor = (text: string, opts: SpeakOptions): Promise<Blob> => {
+    const audioFor = (text: string, opts: SpeakOptions): Promise<ChunkAudio> => {
         const key = `${opts.voice}\n${opts.lang}\n${text}`;
         let p = cache.get(key);
         if (p) {
@@ -157,8 +160,10 @@ function audioEngine(fetchAudio: FetchAudio, listVoices: () => Promise<Voice[]>)
         async speak(text, opts) {
             const run = ++speaking;
             gap();
-            const blob = await audioFor(text, opts);
+            const chunk = await audioFor(text, opts);
             if (run !== speaking) return "cancelled"; // cancel() came while it was fetched
+            const volume = Math.max(0, opts.volume ?? 1);
+            const blob = "parts" in chunk ? render(chunk.parts, { volume, even: !!opts.evenLoudness }) : chunk.raw;
             return new Promise<SpeakResult>((resolve, reject) => {
                 const url = URL.createObjectURL(blob);
                 const finish = (r: SpeakResult | Error): void => {
@@ -178,6 +183,8 @@ function audioEngine(fetchAudio: FetchAudio, listVoices: () => Promise<Voice[]>)
                 audio.onended = () => finish("done");
                 audio.onerror = () => finish(new Error("the voice's audio can't be played"));
                 audio.src = url;
+                // Not decoded (no Web Audio): only quieter, and not on iOS.
+                audio.volume = "parts" in chunk ? 1 : Math.min(1, volume);
                 audio.playbackRate = opts.rate;
                 audio.preservesPitch = true;
                 audio.play().catch((err: unknown) => {

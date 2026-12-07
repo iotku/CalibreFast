@@ -5,6 +5,11 @@
  * (Kokoro-FastAPI's [pause:…] tag is read out loud by the others). So each
  * sentence is fetched on its own, its silence trimmed, and the sentences
  * joined with a fixed pause, the same with any engine.
+ *
+ * The volume is set here too, in the samples rather than with the <audio>'s
+ * volume (which iOS ignores, and which can't go above 100%), and so is
+ * evening out loudness: each sentence brought to the same level, so voices,
+ * engines and sentences that come out louder or quieter than the rest don't.
  */
 
 /** Decoded at 48 kHz, like the rest of what read aloud plays (tts.ts). */
@@ -70,16 +75,78 @@ export function wav(parts: Float32Array[], pause: number, rate = RATE): Blob {
     return new Blob([b.buffer], { type: "audio/wav" });
 }
 
+/** Loud speech, as RMS: about -20 dBFS, where engines' voices mostly sit. */
+const TARGET_RMS = 0.1;
+/** Blocks this long are measured; quieter than GATE ones (breaths, pauses) aren't counted. */
+const BLOCK_S = 0.05;
+const GATE = 0.005; // about -46 dBFS
+/** How far a sentence is turned up or down to even it out (+18 dB / -12 dB). */
+const MAX_BOOST = 8;
+const MAX_CUT = 0.25;
+/** Above this, peaks are rounded off (soft clipping) rather than clipped. */
+const KNEE = 0.8;
+
+/** How loud the clip is while there's speech: the RMS of its blocks that aren't near silence. */
+export function speechRms(s: Float32Array, rate = RATE): number {
+    const n = Math.max(1, Math.round(BLOCK_S * rate));
+    let sum = 0;
+    let count = 0;
+    for (let i = 0; i < s.length; i += n) {
+        const end = Math.min(s.length, i + n);
+        let b = 0;
+        for (let j = i; j < end; j++) b += s[j] * s[j];
+        if (Math.sqrt(b / (end - i)) < GATE) continue;
+        sum += b;
+        count += end - i;
+    }
+    return count ? Math.sqrt(sum / count) : 0;
+}
+
+/** The gain that brings a clip to the common loudness. */
+export function evenGain(s: Float32Array, rate = RATE): number {
+    const rms = speechRms(s, rate);
+    return rms ? Math.min(MAX_BOOST, Math.max(MAX_CUT, TARGET_RMS / rms)) : 1;
+}
+
+/** Turned up or down by gain, with peaks above the knee rounded off so they never clip. */
+export function applyGain(s: Float32Array, gain: number): Float32Array {
+    if (gain === 1) return s;
+    const out = new Float32Array(s.length);
+    const room = 1 - KNEE;
+    for (let i = 0; i < s.length; i++) {
+        const v = s[i] * gain;
+        const a = Math.abs(v);
+        out[i] = a <= KNEE ? v : Math.sign(v) * (KNEE + room * Math.tanh((a - KNEE) / room));
+    }
+    return out;
+}
+
+export interface Loudness {
+    /** 1 is as the engine made it; above 1 is louder. */
+    volume: number;
+    /** Each sentence brought to the same loudness first. */
+    even: boolean;
+}
+
 /**
- * The sentences' clips as one, each trimmed and followed by the pause. Null
- * where the browser can't decode them (no Web Audio): play them as they come.
+ * Each sentence's clip decoded and trimmed, ready for render(). Null where
+ * the browser can't decode them (no Web Audio): play them as they come.
  */
-export async function stitch(clips: Blob[]): Promise<Blob | null> {
+export async function decodeClips(clips: Blob[]): Promise<Float32Array[] | null> {
     if (typeof OfflineAudioContext !== "function") return null;
     try {
         const parts = (await Promise.all(clips.map(decode))).map((p) => trimSilence(p)).filter((p) => p.length);
-        return parts.length ? wav(parts, SENTENCE_PAUSE_S) : null;
+        return parts.length ? parts : null;
     } catch {
         return null;
     }
+}
+
+/** The sentences as one clip, at the volume asked, each followed by the pause. */
+export function render(parts: Float32Array[], loud: Loudness): Blob {
+    const volume = Math.max(0, loud.volume);
+    return wav(
+        parts.map((p) => applyGain(p, volume * (loud.even ? evenGain(p) : 1))),
+        SENTENCE_PAUSE_S,
+    );
 }
