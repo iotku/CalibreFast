@@ -48,6 +48,7 @@ import { api, byId, el, icon, lineIcon, maybeId, random, safeUrl, type SvgShape 
 import type { Book } from "./types.js";
 import { bookCard, coverUrl, setupCoverStates } from "./utils.js";
 import { makeReorderable, type Reorderable } from "./reorder.js";
+import { showEditing } from "./editing-tag.js";
 import { setupBookClickHandlers, loadBook, HASH_PREFIX } from "./modal.js";
 import {
     agrees,
@@ -1076,7 +1077,8 @@ function addToggle(row: HTMLElement, head = row.querySelector<HTMLElement>(":sco
 
 /**
  * Edit (the top bar's button): every row shrinks to its title, with
- * handles to move it and a switch to turn it off; Done puts the page back.
+ * the whole row to drag (reorder.ts) and a switch to turn it off; Done
+ * puts the page back.
  */
 function setEditing(on: boolean): void {
     if (on === !!editing) return;
@@ -1115,6 +1117,7 @@ function setEditing(on: boolean): void {
         void refreshHome();
     }
     document.body.classList.toggle("home-editing", on);
+    showEditing(on);
     btn.setAttribute("aria-pressed", String(on));
     const label = on ? "Done editing" : "Edit home page";
     btn.setAttribute("aria-label", label);

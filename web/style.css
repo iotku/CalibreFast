@@ -7,11 +7,13 @@
 @import "./css/components/input.css";
 @import "./css/components/dialog.css";
 @import "./css/components/popover.css";
+@import "./css/components/reorder.css";
 @import "./css/components/help.css";
 @import "./css/components/pill.css";
 @import "./css/components/card.css";
 @import "./css/layout/grid.css";
 @import "./css/pages/home.css";
+@import "./css/pages/arrange.css";
 @import "./css/components/book-card.css";
 @import "./css/layout/toolbar.css";
 @import "./css/layout/topbar.css";

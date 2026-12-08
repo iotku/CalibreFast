@@ -1,0 +1,147 @@
+/* Arranging a list's books (web/list-edit.ts): the page's grid gives way
+   to every cover at once, to drag into place (components/reorder.css). */
+.list-editing #books,
+.list-editing #status,
+.list-editing .page-head::after,
+.list-editing .page-pager {
+    display: none !important;
+}
+.arrange {
+    max-width: var(--content-max);
+    margin: var(--topbar-total) auto 0;
+    padding: var(--gap-medium);
+}
+/* Under the page's heading, as close as the grid it stands in for
+   (layout/grid.css): the heading already clears the top bar. */
+.page-head ~ .arrange {
+    margin-top: 0.75rem;
+    padding-top: 0;
+}
+/* "Changes are saved as you go." with how the last save went beside it. */
+.arrange-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--gap-medium);
+    margin: 0 0 var(--gap-medium);
+}
+.arrange-hint {
+    margin: 0;
+    color: var(--text-secondary);
+}
+/* The ⓘ with how it works, in the page's heading beside Done (it stays
+   while the page scrolls); its popover hangs under the heading, at the
+   right, over the covers. */
+.page-head-row > .arrange-help {
+    margin-left: auto;
+}
+.page-head .arrange-help .info-tip-body {
+    top: 100%;
+    left: auto;
+    right: var(--page-padding);
+}
+.arrange-status {
+    margin: 0;
+    font-size: var(--font-size-small);
+    color: var(--text-muted);
+}
+.arrange-status.error {
+    color: var(--danger-text);
+}
+.arrange-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: var(--gap-medium);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.arrange-item {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 6px;
+    border-radius: var(--radius-medium);
+}
+/* The cover, with ⋯ on its corner. */
+.arrange-art {
+    position: relative;
+    display: block;
+}
+.arrange-cover {
+    display: block;
+    width: 100%;
+    aspect-ratio: var(--card-cover-ratio, 2 / 3);
+    object-fit: cover;
+    border-radius: var(--radius-small);
+    background: var(--bg-elevated);
+    box-shadow: var(--shadow-small);
+}
+.arrange-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.arrange-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font-size: 0.85rem;
+    font-weight: 600;
+    line-height: 1.25;
+}
+.arrange-author {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+}
+/* A whole series on a shelf (shelf_series.go): a stack of covers. */
+.arrange-series {
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--accent);
+}
+.arrange-item.is-series .arrange-cover {
+    box-shadow: 4px -4px 0 -1px var(--bg-elevated), 4px -4px 0 0 var(--accent-dim);
+}
+/* The cover being dragged: on a solid tile, so the titles of the covers
+   it passes over don't show through its own. */
+.arrange-list > .reorder-ghost {
+    background: var(--bg-elevated);
+    opacity: 1;
+}
+
+/* The selected (and keyboard) outline inside the tile's padding, not
+   past it: on a phone the gap between tiles is narrower than the outline
+   and its usual offset, so neighbours' outlines would overlap. */
+.arrange-list > .reorder-selected,
+.arrange-list > .arrange-item:focus-visible {
+    outline-offset: -2px;
+}
+
+/* Removing several from a shelf: what the dialog asks about. */
+.arrange-remove-list {
+    margin: 0 0 var(--gap-small);
+    padding-left: 1.2em;
+}
+
+@media (max-width: 480px) {
+    .arrange-list {
+        grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+        gap: var(--gap-small);
+    }
+}
+/* Only where there's a pointer that hovers: on a phone the last tile
+   touched would otherwise stay highlighted. */
+@media (hover: hover) {
+    .arrange-item:hover {
+        background: var(--bg-surface);
+    }
+}

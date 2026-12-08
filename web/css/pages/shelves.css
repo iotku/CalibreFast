@@ -57,10 +57,6 @@
     justify-content: flex-start;
 }
 
-.shelf-order.reordering .shelf-actions {
-    margin-left: auto;
-}
-
 .shelf-desc {
     width: 100%;
     font-size: 0.85rem;
@@ -223,29 +219,16 @@
     font-size: 0.8rem;
 }
 
-/* Arranging your shelves: a list of names to drag or move. */
-.shelf-grid.arranging {
-    grid-template-columns: 1fr;
-    gap: 0;
-}
-
+/* Arranging your shelves: the cards stay where they are, to drag about
+   (web/reorder.ts); ⋯ on the corner instead of their buttons. */
 .shelf-grid.arranging .shelf-card {
-    flex-direction: row;
-    align-items: center;
-    border-radius: 0;
-    border-width: 0 0 1px;
-    background: none;
+    position: relative;
 }
 
-.shelf-grid.arranging .shelf-mosaic,
 .shelf-grid.arranging .shelf-desc,
-.shelf-grid.arranging .shelf-badges,
-.shelf-grid.arranging .shelf-actions {
+.shelf-grid.arranging .shelf-actions,
+.shelf-grid.arranging .reorder-grip {
     display: none;
-}
-
-.shelf-grid.arranging .shelf-card-link {
-    flex: 1;
 }
 
 /* A shelf's Edit dialog (web/shelf-edit.ts; .dialog, dialog.css). */

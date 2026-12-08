@@ -1,0 +1,109 @@
+/* Edit mode's drag and drop (web/reorder.ts): the home page's rows, the
+   lists on /shelves and a list's books (pages/arrange.css). The whole item
+   is the handle; the grip only says so. */
+.reordering > [aria-roledescription] {
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: pan-x pan-y; /* scrolls, but a held finger can't zoom it */
+}
+.reordering > [aria-roledescription]:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+/* Selected items: outlined. What can be done to them is in the selection
+   bar (select-books.css); room under the list for it. */
+.reordering > .reorder-selected {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+body:has(.reorder-bar:not([hidden])) {
+    padding-bottom: 96px;
+}
+/* The rest of the selection while one of them is dragged: gathered into
+   its place until the drop. */
+.reordering > .reorder-carried {
+    display: none !important;
+}
+.reordering img {
+    -webkit-user-drag: none;
+}
+.reorder-dragging,
+.reorder-dragging * {
+    cursor: grabbing !important;
+}
+
+.reorder-grip {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 32px;
+    color: var(--text-muted);
+}
+
+/* A finger holding an item, before it lifts. */
+.reorder-pressing {
+    scale: 0.97;
+    transition: scale 250ms ease-out;
+}
+
+/* Being dragged: the copy under the pointer, and the place it leaves open. */
+.reorder-ghost {
+    position: fixed !important;
+    z-index: 1000;
+    margin: 0 !important;
+    box-sizing: border-box;
+    scale: 1.04;
+    opacity: 0.95;
+    box-shadow: var(--shadow-medium);
+    pointer-events: none;
+    transition: scale 120ms ease-out;
+}
+/* How many items the drag carries. */
+.reorder-count {
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 26px;
+    height: 26px;
+    padding: 0 7px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--text-on-accent);
+    background: var(--accent);
+    border-radius: var(--radius-round);
+    box-shadow: var(--shadow-small);
+}
+.reordering > .reorder-placeholder {
+    background: var(--accent-faint);
+    outline: 2px dashed var(--accent-line);
+    outline-offset: -2px;
+}
+.reordering > .reorder-placeholder > * {
+    visibility: hidden;
+}
+
+/* Picked up with the keyboard. */
+.reordering > .reorder-lifted {
+    position: relative;
+    z-index: 1;
+    scale: 1.03;
+    box-shadow: var(--shadow-medium);
+    outline: 2px solid var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .reorder-pressing,
+    .reorder-ghost,
+    .reordering > .reorder-lifted {
+        scale: none;
+        transition: none;
+    }
+}

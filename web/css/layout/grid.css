@@ -98,6 +98,15 @@
     text-overflow: ellipsis;
 }
 
+/* Editing (web/editing-tag.ts): after the name, which gives up its
+   room so the tag sits beside it, not pushed to the right. */
+.page-head-row:has(> .tb-editing) h1 {
+    flex: 0 1 auto;
+}
+.page-head-row > .tb-editing {
+    margin-left: -0.5rem;
+}
+
 .page-head-sub {
     font-size: 0.65em;
     font-weight: 400;
