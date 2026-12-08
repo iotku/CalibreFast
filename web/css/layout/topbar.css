@@ -35,9 +35,13 @@
 }
 
 /* "Editing" while the page is in edit mode (web/editing-tag.ts), as the
-   reader's "Preview". */
+   reader's "Preview": in the top bar, or after a page heading's name. */
 .tb-editing {
     flex-shrink: 0;
+    display: inline-block;
+    vertical-align: middle;
+    margin-left: 8px;
+    line-height: 1.4;
     padding: 2px 8px;
     border: 1px solid currentColor;
     border-radius: var(--radius-round);
@@ -243,7 +247,8 @@
 }
 
 .site-bar .tb-icon,
-.page-pager .tb-icon {
+.page-pager .tb-icon,
+.page-head-row > .tb-icon {
     width: 36px;
     height: 36px;
     min-width: 36px;
@@ -261,6 +266,7 @@
 
 .site-bar .tb-icon:hover,
 .page-pager .tb-icon:hover:not(:disabled),
+.page-head-row > .tb-icon:hover,
 .site-bar .tb-icon[aria-current="page"],
 .site-bar .tb-icon[aria-expanded="true"] {
     color: var(--text-primary);

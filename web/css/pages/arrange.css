@@ -7,21 +7,24 @@
     display: none !important;
 }
 .arrange {
-    position: relative; /* the ⓘ's popover is placed against it (help.css) */
     max-width: var(--content-max);
     margin: var(--topbar-total) auto 0;
     padding: var(--gap-medium);
 }
-/* "Changes are saved as you go." and the ⓘ with how it works. */
-.arrange-head {
-    display: flex;
-    align-items: center;
-    gap: var(--gap-medium);
-    margin: 0 0 var(--gap-small);
-}
 .arrange-hint {
-    margin: 0;
+    margin: 0 0 var(--gap-small);
     color: var(--text-secondary);
+}
+/* The ⓘ with how it works, in the page's heading beside Done (it stays
+   while the page scrolls); its popover hangs under the heading, at the
+   right, over the covers. */
+.page-head-row > .arrange-help {
+    margin-left: auto;
+}
+.page-head .arrange-help .info-tip-body {
+    top: 100%;
+    left: auto;
+    right: var(--page-padding);
 }
 .arrange-status {
     min-height: 1.4em;

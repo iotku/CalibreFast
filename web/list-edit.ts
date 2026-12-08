@@ -163,7 +163,7 @@ function howTo(): HTMLDetailsElement {
 }
 // The ⓘ closes on a click elsewhere, or on Escape (which otherwise ends arranging).
 document.addEventListener("click", (e) => {
-    const tip = panel?.querySelector<HTMLDetailsElement>(".arrange-help[open]");
+    const tip = document.querySelector<HTMLDetailsElement>(".arrange-help[open]");
     if (tip && !(e.target instanceof Node && tip.contains(e.target))) tip.open = false;
 });
 
@@ -177,7 +177,7 @@ async function start(): Promise<void> {
         const statusEl = el("p", { className: "arrange-status" });
         statusEl.setAttribute("role", "status");
         panel.append(
-            el("div", { className: "arrange-head" }, el("p", { className: "arrange-hint" }, "Changes are saved as you go."), howTo()),
+            el("p", { className: "arrange-hint" }, "Changes are saved as you go."),
             statusEl,
             el("ol", { className: "arrange-list" }, ...list.map(tile)),
         );
@@ -219,6 +219,7 @@ async function start(): Promise<void> {
                 timer = setTimeout(() => void flush(), SAVE_DELAY_MS);
             },
         });
+        btn.before(howTo()); // beside Done, in the heading: there while scrolled
         setPressed(true);
         window.scrollTo(0, 0);
     } catch (err) {
@@ -244,6 +245,7 @@ async function stop(): Promise<void> {
     editing = null;
     panel?.remove();
     panel = null;
+    document.querySelector(".arrange-help")?.remove();
     setPressed(false);
     btn.disabled = false;
     window.dispatchEvent(new Event("resize")); // the grid measures itself again
@@ -252,7 +254,7 @@ async function stop(): Promise<void> {
 btn.addEventListener("click", () => void (editing ? stop() : start()));
 document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || !editing || document.querySelector(".modal-overlay.active")) return;
-    const tip = panel?.querySelector<HTMLDetailsElement>(".arrange-help[open]");
+    const tip = document.querySelector<HTMLDetailsElement>(".arrange-help[open]");
     if (tip) tip.open = false;
     else void stop();
 });

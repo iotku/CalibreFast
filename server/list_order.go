@@ -2,7 +2,7 @@ package main
 
 // Books arranged by hand: Favorites, Want to read, Finished and the shelves
 // a user can edit keep the order they gave them (Edit in the list page's
-// top bar, web/list-edit.ts).
+// page heading, web/list-edit.ts).
 //
 //   - PUT /api/me/lists/{list}/order {"order": [uuid, …]} (favorites,
 //     wanted, finished)
