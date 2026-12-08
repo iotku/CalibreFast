@@ -538,6 +538,21 @@ func (bq *browseQuery) selected(f string) map[string]bool {
 	return sel
 }
 
+// labelLangCodes: languages a group gathers (eng, en and en-US, all
+// "English") are still chosen one code at a time, so a name more than one
+// value shares carries its code: "English (eng)", "English (en-US)".
+func labelLangCodes(vals []facetValue) {
+	seen := map[string]int{}
+	for _, v := range vals {
+		seen[v.Name]++
+	}
+	for i, v := range vals {
+		if seen[v.Name] > 1 {
+			vals[i].Name = v.Name + " (" + v.Value + ")"
+		}
+	}
+}
+
 // facetList: facet f's values with counts. The fixed facets keep their
 // order; the rest go most books first, the chosen ones always listed.
 func (bq *browseQuery) facetList(f string, counts map[string]int, shelves []browseShelf, all bool) facetList {
@@ -583,8 +598,15 @@ func (bq *browseQuery) facetList(f string, counts map[string]int, shelves []brow
 	}
 	for v := range sel { // chosen, but no book left with it
 		if counts[v] == 0 && v != "" {
-			vals = append(vals, facetValue{Value: v, Name: v, Selected: true})
+			fv := facetValue{Value: v, Name: v, Selected: true}
+			if f == facetLang {
+				fv.Name = cmp.Or(languageLabel(v), v)
+			}
+			vals = append(vals, fv)
 		}
+	}
+	if f == facetLang {
+		labelLangCodes(vals)
 	}
 	slices.SortFunc(vals, func(a, b facetValue) int {
 		return cmp.Or(boolFirst(a.Selected, b.Selected), cmp.Compare(b.Count, a.Count), strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)))

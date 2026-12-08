@@ -16,6 +16,7 @@
  */
 
 import { maybeId } from "./dom.js";
+import { prefetchControls } from "./user.js";
 import "./htmx-security.js"; // htmx swaps under Trusted Types
 
 const PANE_COOKIE = "cf-pane-closed"; // main.go paneClosedCookie
@@ -45,9 +46,43 @@ export function showInPane(uuid: string): void {
 
 const paneUrl = (uuid: string): string => `/book/get/${encodeURIComponent(uuid)}`;
 
+/** How long a prefetched pane is used: like the popup's (modal.ts). */
+const PREFETCH_TTL_MS = 30_000;
+const prefetched = new Map<string, { res: Promise<Response>; expires: number }>();
+
+/**
+ * Fetch a book's pane ahead of time, with its controls: the row under the
+ * pointer, and the rows either side of the selection (book-list.ts), so
+ * a click or an arrow key shows it at once.
+ */
+export function prefetchPane(uuid: string): void {
+    if (!pane || uuid === shown) return;
+    const now = Date.now();
+    for (const [k, v] of prefetched) if (v.expires <= now) prefetched.delete(k);
+    if (prefetched.has(uuid)) return;
+    const res = fetch(`${paneUrl(uuid)}?view=pane`, {
+        headers: { "HX-Request": "true", "HX-Request-Type": "partial" },
+        credentials: "same-origin",
+    }).then((r) => {
+        if (!r.ok) throw new Error(`${r.status}`);
+        return r;
+    });
+    res.catch(() => prefetched.delete(uuid));
+    prefetched.set(uuid, { res, expires: now + PREFETCH_TTL_MS });
+    prefetchControls(uuid);
+}
+
+/** A fresh prefetched pane, used once. */
+function takePrefetch(uuid: string): Promise<Response> | null {
+    const hit = prefetched.get(uuid);
+    prefetched.delete(uuid);
+    return hit && hit.expires > Date.now() ? hit.res : null;
+}
+
 function load(uuid: string): void {
     if (!body || typeof htmx === "undefined" || uuid !== shown) return;
-    htmx.ajax("GET", `${paneUrl(uuid)}?view=pane`, { target: "#book-pane-body", swap: "innerHTML" })
+    const hit = takePrefetch(uuid);
+    htmx.ajax("GET", `${paneUrl(uuid)}?view=pane`, { target: "#book-pane-body", swap: "innerHTML", ...(hit ? { fetch: () => hit } : {}) })
         .then(() => {
             if (uuid !== shown) return;
             pane?.classList.remove("is-loading");

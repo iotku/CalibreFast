@@ -26,7 +26,8 @@
 import { el, icon, lineIcon, modalOpen } from "./dom.js";
 import type { Book } from "./types.js";
 import { coverUrl } from "./utils.js";
-import { paneActive, showInPane } from "./book-pane.js";
+import { paneActive, prefetchPane, showInPane } from "./book-pane.js";
+import { prefetchPopup } from "./modal.js";
 import { reverseSort, sortBy } from "./grid-sort.js";
 
 /** A list row's book: a grid entry and the rest (browse.go listBook). */
@@ -115,8 +116,7 @@ export function listRow(book: ListBook, i: number, coverReady: boolean): HTMLEle
     img.dataset["id"] = book.uuid;
     const link = el("a", { href: `#book/${id}`, className: "book-link bl-cover", tabIndex: -1 }, img);
     link.setAttribute("hx-get", `/book/get/${id}`);
-    link.setAttribute("hx-trigger", "none");
-    link.setAttribute("hx-preload", "mouseover");
+    link.setAttribute("hx-trigger", "none"); // the whole row preloads (onHover), not the link
     link.setAttribute("aria-label", book.title || "Untitled");
 
     const row = el(
@@ -158,7 +158,10 @@ function showSelected(): void {
         pending = true;
         return;
     }
-    if (paneActive()) showInPane(book.uuid);
+    if (paneActive()) {
+        showInPane(book.uuid);
+        prefetchNeighbours();
+    }
     document.getElementById("books")?.setAttribute("aria-activedescendant", `bl-row-${selected}`);
 }
 
@@ -260,6 +263,47 @@ function onClick(e: MouseEvent): void {
     if (!target?.closest(".book-link")) openSelected(); // the whole row opens it
 }
 
+/* ------------------------------------------------------------------ */
+/* Preloading: what a click or an arrow key will show, fetched ahead  */
+/* ------------------------------------------------------------------ */
+
+/** Hover this long on a row before its book is fetched: not every row the pointer crosses. */
+const HOVER_MS = 60;
+/** The selection this long in place before the rows either side are fetched (not while an arrow is held). */
+const NEIGHBOURS_MS = 250;
+
+let hoverTimer: ReturnType<typeof setTimeout> | undefined;
+let neighbourTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** What a click on row i opens: the pane, or (the selected row, or no pane) the popup. */
+function prefetchRow(i: number): void {
+    const book = grid?.book(i);
+    if (!book) return;
+    if (paneActive() && i !== selected) prefetchPane(book.uuid);
+    else prefetchPopup(book.uuid);
+}
+
+function onHover(e: PointerEvent): void {
+    if (document.body.classList.contains("selecting")) return;
+    const row = e.target instanceof Element ? e.target.closest<HTMLElement>(".book-row") : null;
+    clearTimeout(hoverTimer);
+    if (!row) return;
+    const i = Number(row.dataset["index"]);
+    if (Number.isInteger(i)) hoverTimer = setTimeout(() => prefetchRow(i), HOVER_MS);
+}
+
+/** The panes of the books either side of the selection, for ↑ and ↓. */
+function prefetchNeighbours(): void {
+    clearTimeout(neighbourTimer);
+    neighbourTimer = setTimeout(() => {
+        if (!paneActive()) return;
+        for (const i of [selected + 1, selected - 1]) {
+            const book = grid?.book(i);
+            if (book) prefetchPane(book.uuid);
+        }
+    }, NEIGHBOURS_MS);
+}
+
 /** The grid is ready in list mode: rows, keys, clicks. */
 export function setupList(g: ListGrid, books: HTMLElement): void {
     grid = g;
@@ -267,6 +311,8 @@ export function setupList(g: ListGrid, books: HTMLElement): void {
     books.setAttribute("aria-label", "Books");
     document.addEventListener("keydown", onKey);
     books.addEventListener("click", onClick);
+    books.addEventListener("pointerover", onHover);
+    books.addEventListener("pointerleave", () => clearTimeout(hoverTimer));
     // The columns that fit, again whenever the room changes (the window, the
     // rail or the details pane opening).
     new ResizeObserver(() => layout()).observe(document.body);

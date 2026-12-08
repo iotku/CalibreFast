@@ -52,9 +52,18 @@ export function prefetchControls(uuid: string): void {
     prefetched.set(uuid, { html: fetchControls(uuid), expires: now + PREFETCH_TTL_MS });
 }
 
-/** Forget a prefetch of a book's controls (its state changed elsewhere). */
+/** A prefetch this young is kept by forgetControls: nothing can have changed yet. */
+const FRESH_MS = 5_000;
+
+/**
+ * Forget a prefetch of a book's controls (its state may have changed
+ * elsewhere: back to the book after reading it). Not one just made: a
+ * click on a book link reaches the popup the way Back does (modal.ts), and
+ * the row's hover had just fetched them (book-list.ts).
+ */
 export function forgetControls(uuid: string): void {
-    prefetched.delete(uuid);
+    const hit = prefetched.get(uuid);
+    if (hit && hit.expires - PREFETCH_TTL_MS < Date.now() - FRESH_MS) prefetched.delete(uuid);
 }
 
 /** How long the server's controls are waited for before the ones built here show. */

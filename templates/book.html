@@ -44,7 +44,9 @@
         <div class="book-page-info">
             {{ template "book-rating" . }}
             {{ template "book-series-row" . }}
-            {{ template "book-info-rows" . }}
+            {{ template "book-published-row" . }}
+
+            {{ template "book-tags-row" . }}
             {{ template "book-description" . }}
         </div>
         {{ template "book-admin" . }}
@@ -71,6 +73,18 @@
         onload="this.classList.add('loaded')" onerror="this.remove()" />
     <img class="cover-full" alt=""{{ if and .CoverW .CoverH }} width="{{ .CoverW }}" height="{{ .CoverH }}"{{ end }} aria-hidden="true" decoding="async"
         src="/cover/{{ .UUID }}?t={{ .CoverStamp }}" onload="this.classList.add('loaded')" onerror="this.remove()" />
+    {{ end }}
+</span>{{ end }}
+
+{{/* The pane's small cover: the thumbnail only (the list row already
+     loaded it), over the placeholder. */}}
+{{ define "book-cover-thumb" }}<span class="cover-stack"{{ if and .CoverW .CoverH }} style="--cover-ratio: {{ .CoverW }} / {{ .CoverH }}"{{ end }}>
+    <span class="cover-placeholder" style="--cover-hue: {{ .CoverHue }}"{{ if .HasCover }} aria-hidden="true"{{ end }}>
+        <span class="cover-placeholder-title">{{ .Title }}</span>
+    </span>
+    {{ if .HasCover }}
+    <img class="thumbnail" alt="Cover"{{ if and .CoverW .CoverH }} width="{{ .CoverW }}" height="{{ .CoverH }}"{{ end }} src="/cover-thumb/{{ .UUID }}{{ if .ModTime }}?t={{ .ModTime }}{{ end }}"
+        onload="this.classList.add('loaded')" onerror="this.remove()" />
     {{ end }}
 </span>{{ end }}
 
@@ -211,7 +225,7 @@
             {{ end }}
 {{ end }}
 
-{{ define "book-info-rows" }}
+{{ define "book-published-row" }}
             {{ if and .Publisher .Date }}
             <div class="meta-row">
                 Published by <a href="/publisher/{{ .Publisher }}" class="meta-link">{{ alias "publisher" .Publisher }}</a> on {{ .Date }}
@@ -225,7 +239,9 @@
                 Published on {{ .Date }}
             </div>
             {{ end }}
+{{ end }}
 
+{{ define "book-tags-row" }}
             <div class="meta-row more-list">
                 {{ range .Languages }}<a href="/lang/{{ .Code }}" class="tag meta-link" title="{{ .Code }}">Language: {{ .Name }}</a>
                 {{ end }}
@@ -302,13 +318,14 @@
 <div class="book-page book-pane-view">
     <div class="pane-head">
         <a href="#book/{{ .UUID }}" class="pane-cover" data-pane-open title="Open the book's page" aria-label="Open the book's page">
-            {{ template "book-cover-stack" . }}
+            {{ template "book-cover-thumb" . }}
         </a>
         <div class="book-header">
             {{ template "book-title-row" . }}
             {{ template "book-authors" . }}
             {{ template "book-rating" . }}
             {{ template "book-series-row" . }}
+            {{ template "book-published-row" . }}
         </div>
     </div>
     {{ template "book-user-slot" . }}
@@ -320,7 +337,7 @@
     <h2 class="pane-section pane-section-shelves">Shelves</h2>
     <h2 class="pane-section pane-section-about">About</h2>
     <div class="book-page-info">
-        {{ template "book-info-rows" . }}
+        {{ template "book-tags-row" . }}
         {{ template "book-description" . }}
     </div>
     {{ template "book-admin" . }}

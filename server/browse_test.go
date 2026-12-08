@@ -229,3 +229,17 @@ func TestBrowseHandler(t *testing.T) {
 		t.Errorf("filtered Latest page: %s", body)
 	}
 }
+
+// A language group (eng, en, en-US, all "English") is still chosen in the
+// rail one code at a time: names more than one value shares carry the code.
+func TestLabelLangCodes(t *testing.T) {
+	vals := []facetValue{{Value: "eng", Name: "English"}, {Value: "en-US", Name: "English"}, {Value: "fr", Name: "French"}}
+	labelLangCodes(vals)
+	var got []string
+	for _, v := range vals {
+		got = append(got, v.Name)
+	}
+	if want := []string{"English (eng)", "English (en-US)", "French"}; !slices.Equal(got, want) {
+		t.Errorf("labels: %v, want %v", got, want)
+	}
+}
