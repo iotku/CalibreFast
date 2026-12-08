@@ -293,6 +293,14 @@
 {{ end }}{{ if .FavBooks }}
 <header class="row-head fav-books-head"><h2>Books</h2></header>
 </div>{{ end }}{{ end }}
+{{ with .Rail }}{{ with .Members }}
+{{/* A group's values: the page narrowed to one (aggregate.go: railMembers). */}}
+<nav class="rail-members" aria-label="{{ $.Display }}: its values">
+    {{- range . }}
+    <a class="agg-chip{{ if .Selected }} is-current{{ end }}" href="{{ .Href }}"{{ if .Selected }} aria-current="page"{{ end }}>{{ .Label }}{{ if .Value }}<span class="agg-count">{{ .Count }}</span>{{ end }}</a>
+    {{- end }}
+</nav>
+{{ end }}{{ template "filter-rail" (dict "Closed" .Closed "Scope" .Facet "Value" .Value) }}{{ end }}
 {{ template "grid-sort" .Sort }}
 <div id="books" data-page-url="{{ .PageURL }}{{ with .Sort.Options }}&sort={{ $.Sort.Current }}{{ end }}&page={n}" data-page-size="{{ booksPerPage }}" data-total-books="{{ .TotalBooks }}"{{ if .EmptyText }} data-empty-text="{{ .EmptyText }}"{{ end }}></div>
 <p id="status" class="status-message"></p>

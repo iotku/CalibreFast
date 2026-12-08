@@ -248,8 +248,22 @@ body:has(.filter-rail) {
 }
 
 /* Nothing chosen: no box (and no gap) for it. */
-.grid-sort--browse .browse-bar:not(:has(.filter-chip)) {
+.grid-sort--browse .browse-bar:not(:has(.filter-chip)),
+.grid-sort--rail .browse-bar:not(:has(.filter-chip)) {
     display: none;
+}
+
+/* A category page's row (filtered.html): Filters and the chosen filters
+   first, the sort select at the end. */
+.grid-sort--rail {
+    justify-content: flex-start;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px var(--gap-large);
+}
+
+.grid-sort--rail .grid-sort-end {
+    margin-left: auto;
 }
 
 /* The sort select as the heading: the order's name at the h1's size, and

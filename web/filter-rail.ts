@@ -14,6 +14,11 @@
  * drop out, and the place in the list is kept. Closing the drawer (✕, Esc,
  * a tap beside it, Filters, or Show N books) goes to the page with them.
  *
+ * A category page (/lang/English, /author/…) has the rail too, limited to
+ * its value (data-scope, data-scope-value: browse.go's scope), which every
+ * request for counts carries; that facet goes first, listing a group's
+ * members (English: eng, en, en-US) to narrow the page to one.
+ *
  * Facet names are book metadata, so attacker-controlled: every value is put
  * in the page as text (el, textContent) and in URLs with URLSearchParams.
  */
@@ -76,6 +81,13 @@ const rail = maybeId("filter-rail");
 const toggle = maybeId("filter-rail-toggle", HTMLButtonElement);
 const chipsEl = document.querySelector<HTMLElement>(".filter-chips");
 const countEl = toggle?.querySelector<HTMLElement>(".filter-rail-count") ?? null;
+
+/** A category page's own facet and value (browse.go: scopeParam), or none. */
+const scope = rail?.dataset["scope"] ?? "";
+const scopeValue = rail?.dataset["scopeValue"] ?? "";
+
+/** The rail's order: a category page's own facet first. */
+const ORDER: readonly Facet[] = [...FACETS].sort((a, b) => Number(b === scope) - Number(a === scope));
 
 /** The drawer's choices not yet applied to the page (null: none). */
 let pending: URLSearchParams | null = null;
@@ -267,6 +279,10 @@ function valueRow(facet: Facet, v: FacetValue): HTMLElement {
 async function fetchFacets(all?: Facet): Promise<FacetsResponse | null> {
     const p = filterParams();
     if (all) p.set("all", all);
+    if (scope && scopeValue) {
+        p.set("scope", scope);
+        p.set("scope_value", scopeValue);
+    }
     try {
         const res = await fetch(`/api/browse/facets?${p}`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -449,7 +465,7 @@ async function render(): Promise<void> {
         return;
     }
     const folded = foldedSections();
-    const sections = FACETS.map((f) => (res.facets[f] ? section(f, res.facets[f], folded, res.total) : null)).filter((s) => s !== null);
+    const sections = ORDER.map((f) => (res.facets[f] ? section(f, res.facets[f], folded, res.total) : null)).filter((s) => s !== null);
     body.replaceChildren(...sections);
     setTotal(res.total);
     const saved = sessionStorage.getItem(SCROLL_KEY);

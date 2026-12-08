@@ -1,0 +1,176 @@
+package main
+
+import (
+	"context"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// scopeFixture: searchFixture with Mort in "en", and "English" grouping
+// eng and en, as a library with both codes has it.
+func scopeFixture(t *testing.T) map[string]string {
+	t.Helper()
+	setupTestAppDB(t)
+	ids := searchFixture(t)
+	mustExec(t, calibreDB, `INSERT INTO languages (lang_code) VALUES ('en')`)
+	mustExec(t, calibreDB, `UPDATE books_languages_link SET lang_code = (SELECT id FROM languages WHERE lang_code = 'en')
+		WHERE book = (SELECT id FROM books WHERE uuid = ?)`, ids["mort"])
+	c, err := buildCatalog(calibreDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	libraryCatalog.Store(c)
+	origGroups := groups
+	groups = loadGroups(filepath.Join(t.TempDir(), groupsFileName))
+	t.Cleanup(func() { groups = origGroups; refreshAllCaches() })
+	if _, err := groups.set("language", "English", Group{Name: "English", Members: []string{"eng", "en"}}); err != nil {
+		t.Fatal(err)
+	}
+	refreshAllCaches()
+	return ids
+}
+
+func sortedNames(names []string) []string {
+	slices.Sort(names)
+	return names
+}
+
+// A category page's rail: its value (with a group's members) limits every
+// result, and the rail's filters narrow within it.
+func TestBrowseScope(t *testing.T) {
+	ids := scopeFixture(t)
+	english := []string{"colour", "fellow", "hobbit", "mort", "tolkienB", "towers"}
+	cases := []struct {
+		q    string
+		want []string
+	}{
+		{"scope=lang&scope_value=English", english},
+		{"scope=lang&scope_value=en", english}, // a member's page is its group's
+		{"scope=lang&scope_value=English&lang=en", []string{"mort"}},
+		{"scope=lang&scope_value=English&lang=eng&author=Terry+Pratchett", []string{"colour"}},
+		{"scope=lang&scope_value=English&lang=fra", []string{}}, // never wider than the page
+		{"scope=lang&scope_value=fra", []string{"emile"}},
+		{"scope=tag&scope_value=Fantasy&author=Terry+Pratchett", []string{"colour", "mort"}},
+		{"scope=author&scope_value=Terry+Pratchett&tag=Humour", []string{"colour"}},
+		{"scope=series&scope_value=Discworld&q=mort", []string{"mort"}},
+		{"scope=publisher&scope_value=Gollancz", []string{"colour"}},
+		{"scope=tag&scope_value=Nobody", []string{}},
+		{"scope=tag", nil},                  // no value: no scope
+		{"scope=rating&scope_value=5", nil}, // not a scope: ignored
+	}
+	for _, c := range cases {
+		want := c.want
+		if want == nil { // every book
+			for k := range ids {
+				want = append(want, k)
+			}
+			want = sortedNames(want)
+		}
+		if got := sortedNames(browseNames(t, ids, c.q, nil)); !slices.Equal(got, want) {
+			t.Errorf("browse %q = %v, want %v", c.q, got, want)
+		}
+	}
+}
+
+// The scope's own facet: a group lists its members first, counted within
+// the page; a single value, which every book has, isn't offered.
+func TestBrowseScopeFacets(t *testing.T) {
+	scopeFixture(t)
+	facets := func(q string) facetsResponse {
+		t.Helper()
+		params, _ := url.ParseQuery(q)
+		bq, err := parseBrowse(context.Background(), currentCatalog(), browseParams(params), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := bq.facets("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	res := facets("scope=lang&scope_value=English")
+	if res.Total != 6 {
+		t.Errorf("English: %d books, want 6", res.Total)
+	}
+	var langs []string
+	for _, v := range res.Facets[facetLang].Values {
+		langs = append(langs, v.Value+":"+strconv.Itoa(v.Count))
+	}
+	if !slices.Equal(langs, []string{"eng:5", "en:1"}) {
+		t.Errorf("English's languages = %v, want [eng:5 en:1]", langs)
+	}
+	for _, v := range res.Facets[facetAuthor].Values {
+		if v.Value == "Jean-Jacques Rousseau" {
+			t.Errorf("an author outside the scope is offered: %+v", v)
+		}
+	}
+	// Narrowed to en, eng is still offered (OR within a facet), the rest follows.
+	res = facets("scope=lang&scope_value=English&lang=en")
+	if res.Total != 1 || len(res.Facets[facetLang].Values) != 2 || !res.Facets[facetLang].Values[0].Selected {
+		t.Errorf("English, en: %+v", res)
+	}
+	// A tag's page: other tags are offered, not its own.
+	res = facets("scope=tag&scope_value=Humour")
+	if res.Total != 1 || slices.ContainsFunc(res.Facets[facetTag].Values, func(v facetValue) bool { return v.Value == "Humour" }) ||
+		!slices.ContainsFunc(res.Facets[facetTag].Values, func(v facetValue) bool { return v.Value == "Fantasy" && v.Count == 1 }) {
+		t.Errorf("Humour's tags: %+v", res.Facets[facetTag])
+	}
+	if n := scopeMemberCounts(currentCatalog(), facetLang, "English"); n["eng"] != 5 || n["en"] != 1 || len(n) != 2 {
+		t.Errorf("member counts = %v", n)
+	}
+}
+
+// The category page: the rail, scoped to it; the group's members as links;
+// with a filter chosen, its books from /api/browse.
+func TestCategoryPageRail(t *testing.T) {
+	scopeFixture(t)
+	lang := categoryByKey("language")
+	get := func(target string) string {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		filteredPageHandler(lang)(rec, httptest.NewRequest("GET", target, nil))
+		return rec.Body.String()
+	}
+	body := get("/lang/English")
+	for _, want := range []string{
+		`data-scope="lang" data-scope-value="English"`,
+		`id="filter-rail-toggle"`,
+		`href="/lang/English" aria-current="page">All</a>`,
+		`href="/lang/English?lang=eng">eng<span class="agg-count">5</span>`,
+		`href="/lang/English?lang=en">en<span class="agg-count">1</span>`,
+		`data-page-url="/lang/English?api=1&sort=title&page={n}"`,
+		`data-total-books="6"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/lang/English lacks %s", want)
+		}
+	}
+	body = get("/lang/English?lang=en&sort=author")
+	for _, want := range []string{
+		`data-page-url="/api/browse?lang=en&amp;scope=lang&amp;scope_value=English&sort=author&page={n}"`,
+		`data-total-books="1"`,
+		`href="/lang/English?lang=en&amp;sort=author" aria-current="page">en`,
+		`href="/lang/English?sort=author">All</a>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/lang/English?lang=en lacks %s", want)
+		}
+	}
+	// The page's scope is its path's, whatever the query says.
+	body = get("/lang/English?lang=en&scope=tag&scope_value=Humour")
+	if !strings.Contains(body, `data-total-books="1"`) || strings.Contains(body, "Humour") {
+		t.Errorf("a scope in the query: %s", body)
+	}
+	// Its grid's pages: /api/browse with the scope.
+	rec := httptest.NewRecorder()
+	browseHandler(rec, httptest.NewRequest("GET", "/api/browse?lang=en&scope=lang&scope_value=English&sort=title&page=1", nil))
+	if !strings.Contains(rec.Body.String(), `"Mort"`) || strings.Count(rec.Body.String(), `"uuid"`) != 1 {
+		t.Errorf("scoped /api/browse: %s", rec.Body)
+	}
+}
