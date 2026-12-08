@@ -53,6 +53,7 @@ const TOUCH_SLOP = 8; // px a finger moves during the hold: a scroll, not a drag
 const MOUSE_SLOP = 4; // px a mouse moves before a press becomes a drag
 const EDGE = 56; // px from the screen's edge (below the top bar) where it scrolls
 const SLIDE_MS = 160;
+const SETTLE = 6; // px the pointer moves after a move before the next can happen
 /** A press on these does what they do; it doesn't drag. */
 const CONTROLS = "button, input, select, textarea, label, summary, [contenteditable]";
 
@@ -339,6 +340,8 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         y: number;
         grid: boolean;
         frame: number;
+        /** Where (page coordinates) the pointer was at the last move. */
+        moved: { x: number; y: number } | null;
     }
     let press: Press | null = null;
     let drag: Drag | null = null;
@@ -369,7 +372,7 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         item.classList.add("reorder-placeholder");
         list.classList.add("reorder-dragging");
         measure();
-        drag = { ...origin(item), id: p.id, ghost, x0: p.x0, y0: p.y0, x: p.x, y: p.y, grid: isGrid(), frame: 0 };
+        drag = { ...origin(item), id: p.id, ghost, x0: p.x0, y0: p.y0, x: p.x, y: p.y, grid: isGrid(), frame: 0, moved: null };
         follow();
         drag.frame = requestAnimationFrame(autoScroll);
         if (p.touch) navigator.vibrate?.(10);
@@ -390,8 +393,27 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         const { item } = drag;
         const x = drag.x + scrollX;
         const y = drag.y + scrollY;
+        // A finger at rest still wavers a pixel or two: on the line between
+        // two places that would swap the item back and forth.
+        if (drag.moved && Math.hypot(x - drag.moved.x, y - drag.moved.y) < SETTLE) return;
+        const cur = drag;
+        const move = (change: () => void): void => {
+            cur.moved = { x, y };
+            rearrange(change);
+        };
         const own = layout.get(item);
         if (own && x >= own.l && x <= own.r && y >= own.t && y <= own.b) return;
+        // Past the last other item (right of it on its line, or below it):
+        // the end. Nearest alone would swing between the item above a gap
+        // in a grid's last row and the one beside it, as each move changes
+        // which is nearer.
+        const others = [...layout.keys()].filter((e) => e !== item);
+        const last = others.at(-1);
+        const end = last && layout.get(last);
+        if (last && end && y > end.t && (y > end.b || (drag.grid && x > end.r))) {
+            if (last.nextElementSibling !== item) move(() => last.after(item));
+            return;
+        }
         let near: HTMLElement | null = null;
         let best = Infinity;
         for (const [e, b] of layout) {
@@ -409,7 +431,7 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         const after = drag.grid ? x > (b.l + b.r) / 2 : y > (b.t + b.b) / 2;
         if (after ? near.nextElementSibling === item : near.previousElementSibling === item) return;
         const target = near;
-        rearrange(() => (after ? target.after(item) : target.before(item)));
+        move(() => (after ? target.after(item) : target.before(item)));
     }
 
     function autoScroll(): void {
