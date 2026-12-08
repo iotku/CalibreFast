@@ -39,6 +39,8 @@ export interface Reorderable {
 export interface ReorderAction {
     label: string;
     run(): void;
+    /** For several selected items at once (to ask once, say); without it, run for each. */
+    runAll?(items: HTMLElement[]): void;
     danger?: boolean;
 }
 
@@ -328,7 +330,8 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
                 ...a,
                 label: a.label + count,
                 run: () => {
-                    for (const e of moving) opts.actions?.(e).find((b) => b.label === a.label)?.run();
+                    if (n > 1 && a.runAll) a.runAll(moving);
+                    else for (const e of moving) opts.actions?.(e).find((b) => b.label === a.label)?.run();
                 },
             })),
         ];

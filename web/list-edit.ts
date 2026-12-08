@@ -69,8 +69,8 @@ function tile(b: Book): HTMLLIElement {
     return li;
 }
 
-/** Takes an entry off the shelf, and out of the list. */
-async function remove(li: HTMLElement): Promise<void> {
+/** Takes an entry off the shelf, and out of the list: whether it went. */
+async function remove(li: HTMLElement, quiet = false): Promise<boolean> {
     const id = li.dataset["id"] ?? "";
     const title = li.dataset["name"] ?? "";
     const path = id.startsWith(SERIES_KEY)
@@ -82,11 +82,49 @@ async function remove(li: HTMLElement): Promise<void> {
         const next = li.nextElementSibling ?? li.previousElementSibling;
         li.remove();
         changed = true;
-        say(`Removed “${title}”.`);
+        if (!quiet) say(`Removed “${title}”.`);
         if (next instanceof HTMLElement) next.focus();
+        return true;
     } catch (err) {
         say(`Not removed: ${errorMessage(err)}`, true);
+        return false;
     }
+}
+
+/** Asks before taking several entries off the shelf at once. */
+function confirmRemove(lis: HTMLElement[]): Promise<boolean> {
+    return new Promise((resolve) => {
+        const n = lis.length;
+        const names = lis.map((li) => li.dataset["name"] ?? "");
+        const shown = names.slice(0, 5);
+        const list = el("ul", { className: "arrange-remove-list" }, ...shown.map((t) => el("li", {}, t)));
+        if (names.length > shown.length) list.append(el("li", {}, `and ${names.length - shown.length} more`));
+        const title = el("h2", { id: "arrange-remove-title" }, `Remove ${n} from this shelf?`);
+        const note = el("p", { className: "auth-muted" }, "They stay in the library; only this shelf loses them.");
+        const cancel = el("button", { type: "button", className: "btn-action" }, "Cancel");
+        const go = el("button", { type: "submit", className: "btn-action btn-danger" }, `Remove ${n}`);
+        const form = el("form", { method: "dialog" }, title, list, note, el("div", { className: "dialog-actions" }, cancel, go));
+        const dialog = el("dialog", { className: "dialog dialog--danger" }, form);
+        dialog.setAttribute("aria-labelledby", "arrange-remove-title");
+        let yes = false;
+        cancel.addEventListener("click", () => dialog.close());
+        form.addEventListener("submit", () => (yes = true));
+        dialog.addEventListener("close", () => {
+            dialog.remove();
+            resolve(yes);
+        });
+        document.body.append(dialog);
+        dialog.showModal();
+        cancel.focus(); // the safe answer is the default one
+    });
+}
+
+async function removeMany(lis: HTMLElement[]): Promise<void> {
+    if (!(await confirmRemove(lis))) return;
+    let gone = 0;
+    for (const li of lis) if (await remove(li, true)) gone++;
+    if (gone === lis.length) say(`Removed ${gone} from the shelf.`);
+    else if (gone) say(`Removed ${gone} of ${lis.length}; the rest weren't removed.`, true);
 }
 
 function setPressed(on: boolean): void {
@@ -138,7 +176,14 @@ async function start(): Promise<void> {
             slot: (el) => el.querySelector<HTMLElement>(".arrange-art")!,
             grip: false,
             ...(removeBase && {
-                actions: (li: HTMLElement) => [{ label: "Remove from shelf", danger: true, run: () => void remove(li) }],
+                actions: (li: HTMLElement) => [
+                    {
+                        label: "Remove from shelf",
+                        danger: true,
+                        run: () => void remove(li),
+                        runAll: (lis: HTMLElement[]) => void removeMany(lis),
+                    },
+                ],
             }),
             onChange: (ids) => {
                 changed = true;
