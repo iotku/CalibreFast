@@ -338,6 +338,9 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         y0: number;
         x: number;
         y: number;
+        /** From the pointer to the middle of the item, as it was picked up. */
+        cx: number;
+        cy: number;
         grid: boolean;
         frame: number;
         /** Where (page coordinates) the pointer was at the last move. */
@@ -372,7 +375,7 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         item.classList.add("reorder-placeholder");
         list.classList.add("reorder-dragging");
         measure();
-        drag = { ...origin(item), id: p.id, ghost, x0: p.x0, y0: p.y0, x: p.x, y: p.y, grid: isGrid(), frame: 0, moved: null };
+        drag = { ...origin(item), id: p.id, ghost, x0: p.x0, y0: p.y0, x: p.x, y: p.y, cx: r.left + r.width / 2 - p.x0, cy: r.top + r.height / 2 - p.y0, grid: isGrid(), frame: 0, moved: null };
         follow();
         drag.frame = requestAnimationFrame(autoScroll);
         if (p.touch) navigator.vibrate?.(10);
@@ -383,16 +386,19 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
     }
 
     /**
-     * Opens the item's place where the pointer is: next to the nearest
-     * other item, on the side of its middle the pointer is (left or right
-     * in a grid, above or below in a column). The middle moves with the
-     * item, so a big neighbour doesn't make it jump back and forth.
+     * Opens the item's place where it is being dragged. In a grid, as
+     * soon as the middle of the dragged item is over another item, it
+     * takes that one's place and the others slide aside, so covers never
+     * sit on top of each other. In a column, it goes next to the nearest
+     * other item, on the side of its middle the pointer is.
      */
     function reposition(): void {
         if (!drag) return;
-        const { item } = drag;
-        const x = drag.x + scrollX;
-        const y = drag.y + scrollY;
+        const { item, grid } = drag;
+        // A grid goes by the middle of the dragged item, a column by the
+        // pointer (rows differ in height, so a middle can be far from it).
+        const x = drag.x + scrollX + (grid ? drag.cx : 0);
+        const y = drag.y + scrollY + (grid ? drag.cy : 0);
         // A finger at rest still wavers a pixel or two: on the line between
         // two places that would swap the item back and forth.
         if (drag.moved && Math.hypot(x - drag.moved.x, y - drag.moved.y) < SETTLE) return;
@@ -401,8 +407,9 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
             cur.moved = { x, y };
             rearrange(change);
         };
+        const inside = (b: Box): boolean => x >= b.l && x <= b.r && y >= b.t && y <= b.b;
         const own = layout.get(item);
-        if (own && x >= own.l && x <= own.r && y >= own.t && y <= own.b) return;
+        if (own && inside(own)) return;
         // Past the last other item (right of it on its line, or below it):
         // the end. Nearest alone would swing between the item above a gap
         // in a grid's last row and the one beside it, as each move changes
@@ -410,8 +417,18 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         const others = [...layout.keys()].filter((e) => e !== item);
         const last = others.at(-1);
         const end = last && layout.get(last);
-        if (last && end && y > end.t && (y > end.b || (drag.grid && x > end.r))) {
+        if (last && end && y > end.t && (y > end.b || (grid && x > end.r))) {
             if (last.nextElementSibling !== item) move(() => last.after(item));
+            return;
+        }
+        if (grid) {
+            // Take the place of the item under the middle; in the gaps
+            // between items, stay put. Items in a grid are the same size, so
+            // after the move the middle is over the item's own place again.
+            const under = others.find((e) => inside(layout.get(e)!));
+            if (!under) return;
+            const later = item.compareDocumentPosition(under) & Node.DOCUMENT_POSITION_FOLLOWING;
+            move(() => (later ? under.after(item) : under.before(item)));
             return;
         }
         let near: HTMLElement | null = null;
@@ -428,7 +445,7 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         }
         const b = near && layout.get(near);
         if (!near || !b) return;
-        const after = drag.grid ? x > (b.l + b.r) / 2 : y > (b.t + b.b) / 2;
+        const after = y > (b.t + b.b) / 2;
         if (after ? near.nextElementSibling === item : near.previousElementSibling === item) return;
         const target = near;
         move(() => (after ? target.after(item) : target.before(item)));
