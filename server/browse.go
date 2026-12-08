@@ -11,6 +11,12 @@ package main
 // Facet values are names, as the category pages' links use them (authors in
 // comma form, catalog.go), except shelves (by id: names aren't unique),
 // languages (their codes) and the fixed rating/added/status values.
+//
+// A category page (/lang/English, /author/…: aggregate.go) is the library
+// limited to its value: its scope (scopeParam, scopeValueParam), the value
+// and, for a group, its members (groups.resolve). The scope isn't a choice
+// in the rail: every book outside it is left out of the books and of every
+// count, and the rail filters within it.
 
 import (
 	"cmp"
@@ -42,6 +48,33 @@ var browseFacets = []string{facetStatus, facetShelf, facetAuthor, facetSeries, f
 
 // browseFacetPerUser: only for a signed-in user, from their own data.
 func browseFacetPerUser(f string) bool { return f == facetStatus || f == facetShelf }
+
+// The scope's parameters: a name facet (scopeCategories) and a category
+// page's value, as in its URL.
+const (
+	scopeParam      = "scope"
+	scopeValueParam = "scope_value"
+)
+
+// scopeCategories: the name facets a category page can scope the rail to,
+// and the category (aggregate.go) each is.
+var scopeCategories = map[string]string{
+	facetAuthor:    "author",
+	facetTag:       "tag",
+	facetSeries:    "series",
+	facetPublisher: "publisher",
+	facetLang:      "language",
+}
+
+// scopeFacet: the facet that scopes a category's pages ("" for none).
+func scopeFacet(categoryKey string) string {
+	for f, k := range scopeCategories {
+		if k == categoryKey {
+			return f
+		}
+	}
+	return ""
+}
 
 // statusNone: books the user gave no status.
 const statusNone = "none"
@@ -83,6 +116,13 @@ type browseQuery struct {
 	status  map[string]bool
 	shelves []int64
 
+	// The scope (a category page): facet, the ids of its value or group's
+	// members, and the members' names. scope is "" for none.
+	scope        string
+	scopeIDs     map[int32]bool
+	scopeMembers map[string]bool
+	scopeGrouped bool
+
 	// The signed-in user's data, read once per query when filtered by it.
 	user      *User
 	statusOf  map[string]string // uuid → status
@@ -94,6 +134,12 @@ type browseQuery struct {
 // sort and page: the grid's page URL is built from it.
 func browseParams(v url.Values) url.Values {
 	out := url.Values{}
+	if f := v.Get(scopeParam); scopeCategories[f] != "" {
+		if sv := v.Get(scopeValueParam); sv != "" {
+			out.Set(scopeParam, f)
+			out.Set(scopeValueParam, sv)
+		}
+	}
 	if q := strings.TrimSpace(v.Get("q")); q != "" {
 		out.Set("q", q)
 	}
@@ -114,21 +160,45 @@ func browseParams(v url.Values) url.Values {
 	return out
 }
 
-// hasBrowseFilter: whether the request narrows the books at all.
-func hasBrowseFilter(v url.Values) bool { return len(browseParams(v)) > 0 }
+// facetNames: a name facet's values by id, nil for the other facets.
+func (c *catalog) facetNames(f string) map[int32]string {
+	switch f {
+	case facetAuthor:
+		return c.authorNames
+	case facetTag:
+		return c.tagNames
+	case facetSeries:
+		return c.seriesNames
+	case facetPublisher:
+		return c.publisherNames
+	case facetLang:
+		return c.langCodes
+	}
+	return nil
+}
 
 // parseBrowse reads the filter from params (browseParams), for user (nil
 // when signed out). It fails only if ctx ends while searching.
 func parseBrowse(ctx context.Context, c *catalog, params url.Values, user *User) (*browseQuery, error) {
 	bq := &browseQuery{cat: c, user: user, ids: map[string]map[int32]bool{}}
-	names := map[string]map[int32]string{
-		facetAuthor:    c.authorNames,
-		facetTag:       c.tagNames,
-		facetSeries:    c.seriesNames,
-		facetPublisher: c.publisherNames,
-		facetLang:      c.langCodes,
+	if f := params.Get(scopeParam); scopeCategories[f] != "" {
+		// As the category page has it: the value, or its group's members,
+		// compared as metadata.db's names are (aggregate.go: IN (…)).
+		_, members, grouped := groups.resolve(scopeCategories[f], params.Get(scopeValueParam))
+		bq.scope, bq.scopeGrouped = f, grouped
+		bq.scopeMembers = map[string]bool{}
+		for _, m := range members {
+			bq.scopeMembers[m] = true
+		}
+		bq.scopeIDs = map[int32]bool{}
+		for id, name := range c.facetNames(f) {
+			if bq.scopeMembers[name] {
+				bq.scopeIDs[id] = true
+			}
+		}
 	}
-	for f, byID := range names {
+	for _, f := range []string{facetAuthor, facetTag, facetSeries, facetPublisher, facetLang} {
+		byID := c.facetNames(f)
 		vals := params[f]
 		if len(vals) == 0 {
 			continue
@@ -288,6 +358,43 @@ func browseShelves(u *User) ([]browseShelf, error) {
 	return out, rows.Err()
 }
 
+// scopeMemberCounts: how many books of the library each of a category
+// page's values has (the group's members), by name, for the page's member
+// links (aggregate.go: railMembers).
+func scopeMemberCounts(c *catalog, facet, value string) map[string]int {
+	bq, err := parseBrowse(context.Background(), c, url.Values{scopeParam: {facet}, scopeValueParam: {value}}, nil)
+	if err != nil {
+		return nil
+	}
+	names := c.facetNames(facet)
+	out := map[string]int{}
+	for i := range c.books {
+		b := &c.books[i]
+		if b.Removed || !bq.inScope(b) {
+			continue
+		}
+		var ids []int32
+		switch facet {
+		case facetAuthor:
+			ids = b.AuthorIDs
+		case facetTag:
+			ids = b.TagIDs
+		case facetLang:
+			ids = b.LangIDs
+		case facetSeries:
+			ids = []int32{b.Series}
+		case facetPublisher:
+			ids = []int32{b.Publisher}
+		}
+		for _, id := range ids {
+			if bq.scopeIDs[id] {
+				out[names[id]]++
+			}
+		}
+	}
+	return out
+}
+
 // boolFirst orders true before false.
 func boolFirst(a, b bool) int {
 	switch {
@@ -308,12 +415,36 @@ func anyIn(ids []int32, set map[int32]bool) bool {
 	return false
 }
 
+// inScope: whether book b is in the query's scope (any book without one).
+func (bq *browseQuery) inScope(b *catalogBook) bool {
+	set := bq.scopeIDs
+	switch bq.scope {
+	case "":
+		return true
+	case facetAuthor:
+		return anyIn(b.AuthorIDs, set)
+	case facetTag:
+		return anyIn(b.TagIDs, set)
+	case facetSeries:
+		return set[b.Series]
+	case facetPublisher:
+		return set[b.Publisher]
+	case facetLang:
+		return anyIn(b.LangIDs, set)
+	}
+	return false
+}
+
 // fails: the facets (bits, by index in browseFacets) book i doesn't match;
-// bit len(browseFacets) for the search text. 0: it matches.
+// bit len(browseFacets) for the search text, len(browseFacets)+1 for the
+// scope (so a book outside it counts in no facet). 0: it matches.
 func (bq *browseQuery) fails(i int32) uint32 {
 	b := &bq.cat.books[i]
 	var m uint32
 	bit := func(f string) uint32 { return 1 << slices.Index(browseFacets, f) }
+	if !bq.inScope(b) {
+		m |= 1 << (len(browseFacets) + 1)
+	}
 	if set, ok := bq.ids[facetAuthor]; ok && !anyIn(b.AuthorIDs, set) {
 		m |= bit(facetAuthor)
 	}
@@ -529,8 +660,7 @@ func (bq *browseQuery) selected(f string) map[string]bool {
 			sel[strconv.FormatInt(id, 10)] = true
 		}
 	default:
-		names := map[string]map[int32]string{facetAuthor: bq.cat.authorNames, facetTag: bq.cat.tagNames,
-			facetSeries: bq.cat.seriesNames, facetPublisher: bq.cat.publisherNames, facetLang: bq.cat.langCodes}[f]
+		names := bq.cat.facetNames(f)
 		for id := range bq.ids[f] {
 			sel[names[id]] = true
 		}
@@ -554,7 +684,9 @@ func labelLangCodes(vals []facetValue) {
 }
 
 // facetList: facet f's values with counts. The fixed facets keep their
-// order; the rest go most books first, the chosen ones always listed.
+// order; the rest go most books first, the chosen ones always listed. In
+// the scope's facet, a group's members come first; a single value, which
+// every book in scope has, isn't offered.
 func (bq *browseQuery) facetList(f string, counts map[string]int, shelves []browseShelf, all bool) facetList {
 	sel := bq.selected(f)
 	vals := []facetValue{}
@@ -587,7 +719,7 @@ func (bq *browseQuery) facetList(f string, counts map[string]int, shelves []brow
 		return facetList{Values: vals}
 	}
 	for v, n := range counts {
-		if v == "" {
+		if v == "" || (f == bq.scope && !bq.scopeGrouped && bq.scopeMembers[v] && !sel[v]) {
 			continue
 		}
 		fv := facetValue{Value: v, Name: v, Count: n, Selected: sel[v]}
@@ -609,7 +741,8 @@ func (bq *browseQuery) facetList(f string, counts map[string]int, shelves []brow
 		labelLangCodes(vals)
 	}
 	slices.SortFunc(vals, func(a, b facetValue) int {
-		return cmp.Or(boolFirst(a.Selected, b.Selected), cmp.Compare(b.Count, a.Count), strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)))
+		member := func(v facetValue) bool { return f == bq.scope && bq.scopeMembers[v.Value] }
+		return cmp.Or(boolFirst(a.Selected, b.Selected), boolFirst(member(a), member(b)), cmp.Compare(b.Count, a.Count), strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)))
 	})
 	if all || len(vals) <= browseFacetLimit {
 		return facetList{Values: vals}
@@ -642,6 +775,13 @@ var browseCache struct {
 	sync.Mutex
 	m      map[string]browseCached
 	recent []string
+}
+
+// clearBrowseCache: after a group edit, which changes what a scope covers.
+func clearBrowseCache() {
+	browseCache.Lock()
+	defer browseCache.Unlock()
+	browseCache.m, browseCache.recent = nil, nil
 }
 
 // browseOrder: the books matching params for user, sorted by key, cached a

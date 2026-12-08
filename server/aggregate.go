@@ -218,6 +218,30 @@ type FilteredPageData struct {
 	// FavKind: the category's key when the entry can be favorited (the ★
 	// after its name, web/aggregate-fav.ts); the same for everyone.
 	FavKind string
+	// Rail: the filter rail (browse.go, templates/filter-rail.html), scoped
+	// to this page's value; nil on pages without one (shelves, lists).
+	Rail *pageRail
+}
+
+// pageRail: what a category page's filter rail needs.
+type pageRail struct {
+	Facet  string // the scope's facet: "lang"
+	Value  string // the page's value, as in its URL
+	Closed bool   // folded away on a wide screen (railClosedCookie)
+	// Filtered: the rail narrows the page, whose books come from
+	// /api/browse (without placeholders).
+	Filtered bool
+	// Members: a group's values, each with its books, to narrow the page to
+	// one ("All · eng 40 · en 6"); none for a single value.
+	Members []railMember
+}
+
+type railMember struct {
+	Value    string
+	Label    string
+	Count    int
+	Href     string
+	Selected bool
 }
 
 // SearchPageData is passed to search.html.
@@ -275,6 +299,7 @@ func refreshAllCaches() {
 		refreshAggregateCache(c)
 	}
 	filteredTotalCache.Clear()
+	clearBrowseCache() // a category page's rail covers its group (browse.go)
 }
 
 // ---------------------------------------------------------------------------
@@ -654,12 +679,21 @@ func filteredPageHandler(c *category) http.HandlerFunc {
 			Writable:    canAdminLibrary(r), // groups and featured entries: admins
 		}
 		inLibrary := data.TotalBooks
-		if !hidesPlaceholders(currentUser(r)) {
-			data.Missing = len(placeholdersFor(c, members))
+		if facet := scopeFacet(c.Key); facet != "" {
+			rail, ok := categoryRail(w, r, c, facet, value, &data)
+			if !ok {
+				return // the visitor left
+			}
+			data.Rail = rail
 		}
-		data.TotalBooks += data.Missing
-		if data.Missing > 0 {
-			w.Header().Set("Cache-Control", "no-cache")
+		if data.Rail == nil || !data.Rail.Filtered {
+			if !hidesPlaceholders(currentUser(r)) {
+				data.Missing = len(placeholdersFor(c, members))
+			}
+			data.TotalBooks += data.Missing
+			if data.Missing > 0 {
+				w.Header().Set("Cache-Control", "no-cache")
+			}
 		}
 		if canEditLibrary(r) && (c.Key == "series" || c.Key == "author") {
 			q := url.Values{}
@@ -742,6 +776,72 @@ func filteredPageHandler(c *category) http.HandlerFunc {
 		}
 		logErr(templates.ExecuteTemplate(w, "filtered.html", data), "failed to execute filtered template")
 	}
+}
+
+// categoryRail: the filter rail of c's page for value, scoped to it
+// (browse.go). When the page's query chooses filters, its books are the
+// ones they leave, from /api/browse in the page's sort, and data's count
+// and grid URL say so. ok is false when the request ended.
+func categoryRail(w http.ResponseWriter, r *http.Request, c *category, facet, value string, data *FilteredPageData) (rail *pageRail, ok bool) {
+	rail = &pageRail{Facet: facet, Value: value, Closed: railClosed(r)}
+	data.Sort.Rail = true
+	params := browseParams(r.URL.Query())
+	params.Del(scopeParam) // the page's own, from its path
+	params.Del(scopeValueParam)
+	rail.Filtered = len(params) > 0
+	if data.Grouped && len(data.Members) > 1 {
+		rail.Members = railMembers(c, facet, value, data.Members, params, r.URL.Query().Get("sort"))
+	}
+	if !rail.Filtered {
+		return rail, true
+	}
+	w.Header().Set("Cache-Control", "private, no-cache") // the user's statuses and shelves
+	params.Set(scopeParam, facet)
+	params.Set(scopeValueParam, value)
+	key := pickSort(r, c.sorts())
+	slots, _, err := browseOrder(r.Context(), params, currentUser(r), key)
+	if err != nil {
+		return nil, false
+	}
+	data.TotalBooks = len(slots)
+	data.PageURL = "/api/browse?" + params.Encode() // the template adds &sort= and &page={n}
+	data.EmptyText = "No books match these filters."
+	return rail, true
+}
+
+// railMembers: a group's values with their books, as links that narrow
+// the page to each, after "All" (the page without that facet's filter).
+// The other filters chosen, and the sort, are kept.
+func railMembers(c *category, facet, value string, members []string, params url.Values, sort string) []railMember {
+	counts := scopeMemberCounts(currentCatalog(), facet, value)
+	chosen := params[facet]
+	link := func(member string) string {
+		q := url.Values{}
+		for k, v := range params {
+			q[k] = v
+		}
+		q.Del(facet)
+		if member != "" {
+			q.Set(facet, member)
+		}
+		if sort != "" {
+			q.Set("sort", sort)
+		}
+		if len(q) == 0 {
+			return c.href(value)
+		}
+		return c.href(value) + "?" + q.Encode()
+	}
+	out := []railMember{{Label: "All", Href: link(""), Selected: len(chosen) == 0}}
+	for _, m := range members {
+		n := counts[m]
+		if n == 0 {
+			continue
+		}
+		out = append(out, railMember{Value: m, Label: m, Count: n, Href: link(m),
+			Selected: len(chosen) == 1 && chosen[0] == m})
+	}
+	return out
 }
 
 // aggPageFirst: the cloud entries drawn with the page. A big library has

@@ -447,6 +447,26 @@ body:has(.manage-panel:not([hidden])) {
 }
 
 /* Skinny: the full width (series-shelf.ts centres it on its button otherwise). */
+/* A group's values above the grid, each narrowing the page to it
+   (filtered.html: .rail-members; aggregate.go: railMembers). */
+.rail-members {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    max-width: var(--content-max);
+    margin: 0.75rem auto 0;
+}
+
+.rail-members .agg-chip {
+    padding: 3px 10px;
+    font-size: 0.85rem;
+}
+
+.rail-members .agg-chip.is-current {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+}
+
 @media (max-width: 640px) {
     .site-bar .btn-group-toggle {
         width: 36px;

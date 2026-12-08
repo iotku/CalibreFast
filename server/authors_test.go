@@ -128,6 +128,14 @@ func TestAuthorNamesWithCommas(t *testing.T) {
 		}) {
 			t.Errorf("browse by author %q: %+v", "Battey, Nick", f)
 		}
+		// The author's own page scopes its rail to the comma form too.
+		bq, err = parseBrowse(context.Background(), c, url.Values{scopeParam: {facetAuthor}, scopeValueParam: {"Battey, Nick"}}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f, _ := bq.facets(""); f.Total != 1 {
+			t.Errorf("rail scoped to author %q: %d books, want 1", "Battey, Nick", f.Total)
+		}
 	}
 	pickRec := httptest.NewRecorder()
 	coverRefreshBooksHandler(pickRec, httptest.NewRequest("POST", "/api/covers/books", strings.NewReader(`{"uuids":["`+uuid+`"]}`)))

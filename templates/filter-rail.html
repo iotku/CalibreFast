@@ -1,19 +1,21 @@
 {{/*
-The filter rail beside All books' grid (browse.go, web/filter-rail.ts): the
-facets and their counts are filled in by the script. Docked at the left on
-a wide screen (open unless the user folded it away: .Closed, from a
-cookie); a drawer on a narrower one, opened by the Filters button, whose
-choices apply when it closes (Show N books, at its foot).
+The filter rail beside All books' grid, and a category page's (browse.go,
+web/filter-rail.ts): the facets and their counts are filled in by the
+script. Docked at the left on a wide screen (open unless the user folded it
+away: .Closed, from a cookie); a drawer on a narrower one, opened by the
+Filters button, whose choices apply when it closes (Show N books, at its
+foot). On a category page, .Scope and .Value (aggregate.go: pageRail) limit
+it to the page's value, and that facet goes first.
 */}}
 {{ define "filter-rail" }}
-<aside id="filter-rail" class="filter-rail{{ if . }} is-folded{{ end }}" aria-label="Filters">
+<aside id="filter-rail" class="filter-rail{{ if .Closed }} is-folded{{ end }}" aria-label="Filters"{{ with .Scope }} data-scope="{{ . }}" data-scope-value="{{ $.Value }}"{{ end }}>
     <div class="filter-rail-head">
         <h2>Filters</h2>
         <button type="button" class="btn-link filter-rail-clear" hidden>Clear all</button>
         <button type="button" class="tb-icon filter-rail-close" aria-label="Hide filters" title="Hide filters">✕</button>
     </div>
     <form class="filter-rail-search" role="search">
-        <input type="search" name="q" class="input-search" placeholder="Title, author, tag…" aria-label="Search within the library" autocomplete="off" />
+        <input type="search" name="q" class="input-search" placeholder="Title, author, tag…" aria-label="Search within {{ if .Scope }}this page{{ else }}the library{{ end }}" autocomplete="off" />
     </form>
     <div class="filter-rail-body" aria-busy="true"></div>
     <!-- The drawer's: close it on the books chosen (filter-rail.ts). -->

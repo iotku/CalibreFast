@@ -5,19 +5,24 @@ choice in this browser for pages of the same Kind. With one sort, just its
 name; nothing when the page has no sorts. On All books (.Browse) the select
 is the page's heading (its name, .Heading, is read before it), and the row
 also holds the filter rail's button and the chosen filters
-(web/filter-rail.ts), and the grid/list switch (web/book-list.ts).
+(web/filter-rail.ts), and the grid/list switch (web/book-list.ts). A
+category page's rail (.Rail) puts its button and chosen filters at the
+start of the row.
 */}}
+{{ define "filter-rail-toggle" }}
+    <button type="button" id="filter-rail-toggle" class="btn-standard filter-rail-toggle" aria-controls="filter-rail" aria-expanded="false" title="Filters">
+        <svg class="filter-rail-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5z"/></svg>
+        <span class="filter-rail-label">Filters</span> <span class="filter-rail-count" hidden></span>
+    </button>
+{{ end }}
 {{ define "grid-sort" }}{{ if .Options }}
-<div class="grid-sort{{ if .Browse }} grid-sort--browse{{ end }}"{{ if gt (len .Options) 1 }} data-sort-kind="{{ .Kind }}" data-sort-default="{{ .Default }}" data-sort-current="{{ .Current }}"{{ end }}>
+<div class="grid-sort{{ if .Browse }} grid-sort--browse{{ else if .Rail }} grid-sort--rail{{ end }}"{{ if gt (len .Options) 1 }} data-sort-kind="{{ .Kind }}" data-sort-default="{{ .Default }}" data-sort-current="{{ .Current }}"{{ end }}>
     {{- if .Browse }}
     {{/* Filters first, then the heading: the order's name is the text
          shown, and the select, transparent, lies over it and opens the
          choice; the arrow after it turns the order round (?rev=1)
          (filter-rail.css: .sort-heading, web/grid-sort.ts). */}}
-    <button type="button" id="filter-rail-toggle" class="btn-standard filter-rail-toggle" aria-controls="filter-rail" aria-expanded="false" title="Filters">
-        <svg class="filter-rail-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5z"/></svg>
-        <span class="filter-rail-label">Filters</span> <span class="filter-rail-count" hidden></span>
-    </button>
+    {{- template "filter-rail-toggle" }}
     <h1 class="sort-heading"><span class="sr-only">{{ .Heading }}: </span><span class="sort-heading-pick"><span class="sort-heading-name" aria-hidden="true">{{ range .Options }}{{ if eq .Key $.Current }}{{ .Label }}{{ end }}{{ end }}</span><select class="grid-sort-select" name="sort" aria-label="Sort by">
         {{- range .Options }}
         <option value="{{ .Key }}"{{ if eq .Key $.Current }} selected{{ end }}>{{ .Label }}</option>
@@ -25,6 +30,11 @@ also holds the filter rail's button and the chosen filters
     </select></span>
         {{- if ne .Current "best" }}<button type="button" class="sort-dir" aria-pressed="{{ if .Reverse }}true{{ else }}false{{ end }}" aria-label="Reverse the order" title="{{ if .Reverse }}Back to the usual order{{ else }}The other way round{{ end }}"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M6 14l6 6 6-6"/></svg></button>{{ end -}}
     </h1>
+    <div class="browse-bar">
+        <div class="filter-chips" aria-label="Chosen filters"></div>
+    </div>
+    {{- else if .Rail }}
+    {{- template "filter-rail-toggle" }}
     <div class="browse-bar">
         <div class="filter-chips" aria-label="Chosen filters"></div>
     </div>
