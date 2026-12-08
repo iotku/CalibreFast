@@ -1,7 +1,6 @@
 // Choosing books in a grid: to put them on a shelf (anyone signed in), or
 // to merge, edit or remove them (editors, with -allow-writes). A Ctrl+click
-// on a card, a long press on one on a touch screen or "Select books"
-// above the grid turns taps on cards into ticks; a bar at the bottom counts them and
+// on a card or a long press on one on a touch screen turns taps on cards into ticks; a bar at the bottom counts them and
 // offers Add to shelf (shelf-picker.ts) and, for editors, Merge (the
 // metadata editor's merge mode, Go: merge.go), Edit in table (the bulk
 // editor, library-edit.ts), Update covers (library-covers.ts) and Remove (the confirmation, delete-books.ts). A placeholder (a book not in the library
@@ -36,8 +35,6 @@ export const BULK_SELECTION_KEY = "cf-bulk-selection";
 const COVER_SELECTION_KEY = "cf-cover-selection";
 /** At most this many books get new covers at once (Go: coverRefreshMax). */
 const COVERS_MAX = 200;
-/** The buttons that start and stop selecting: the sidebar's and the grid's. */
-const toggleBtns: HTMLButtonElement[] = [];
 
 /** A card's id: a library book's uuid, or a placeholder's. */
 function cardId(card: HTMLElement): string | undefined {
@@ -122,10 +119,6 @@ function update(): void {
 function setSelecting(grid: HTMLElement, on: boolean): void {
     selecting = on;
     document.body.classList.toggle("selecting", on);
-    for (const b of toggleBtns) {
-        b.setAttribute("aria-pressed", String(on));
-        b.textContent = on ? "Stop selecting" : "Select books";
-    }
     if (bar) bar.hidden = !on;
     if (!on) clearChosen();
     for (const card of cardsOf(grid)) markSelected(card);
@@ -179,22 +172,6 @@ export function setupSelection(grid: HTMLElement): void {
         }
         if (root["signedIn"] !== "1" && root["canEdit"] !== "1") return;
         ready = true;
-
-        // "Select books" above the grid, for everyone signed in: by the sort
-        // select where there is one.
-        const gridBtn = el("button", { type: "button", className: "btn-standard grid-select-btn", title: "Choose books to add to a shelf (or Ctrl+click / long-press a book)" }, "Select books");
-        gridBtn.setAttribute("aria-pressed", "false");
-        gridBtn.addEventListener("click", () => setSelecting(grid, !selecting));
-        toggleBtns.push(gridBtn);
-        let tools = document.querySelector<HTMLElement>(".grid-sort");
-        if (!tools) {
-            tools = el("div", { className: "grid-sort grid-tools" });
-            grid.before(tools);
-        }
-        // All books: after the heading, before the chosen filters (filter-rail.ts).
-        const browseBar = tools.querySelector(".browse-bar");
-        if (browseBar) browseBar.prepend(gridBtn);
-        else tools.prepend(gridBtn);
 
         countEl = el("span", { className: "select-count", role: "status" });
         const clear = el("button", { type: "button", className: "btn-action" }, "Clear");

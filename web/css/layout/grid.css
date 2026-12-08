@@ -23,7 +23,7 @@
     top: var(--topbar-total);
     z-index: 900; /* under the bar's menus and the Manage sidebar */
     margin: var(--topbar-total) calc(-1 * var(--page-padding)) 0;
-    padding: 0.5rem var(--page-padding);
+    padding: 0.5rem var(--page-padding) 0.85rem; /* room above the progress line */
     background: var(--bg-primary);
     border-bottom: 1px solid var(--border-subtle);
 }
