@@ -8,10 +8,15 @@
  * among the others, which slide aside. Lists laid out in a grid move in two
  * directions. Escape mid-drag puts it back.
  *
+ * The item last dragged, tapped or focused stays selected (outlined) until
+ * another is, so a finger that lets go too soon can pick it up again: on
+ * the selected item, a finger drags at once, without the hold. Only the
+ * selected item shows its ⋯ button.
+ *
  * Keyboard and screen readers: each item takes focus; Space or Enter picks
  * it up, the arrow keys (and Home, End) move it, Space or Enter puts it
- * down, Escape puts it back. Each step is announced. The ⋯ button on each
- * item opens a menu with Move to start / end, and any actions of the
+ * down, Escape puts it back. Each step is announced. The ⋯ button
+ * opens a menu with Move to start / end, and any actions of the
  * caller's own (a shelf's Remove).
  *
  * Each item has data-id. After every move, onChange gets the whole list in
@@ -212,6 +217,16 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         item.scrollIntoView({ block: "nearest", behavior: still() ? "auto" : "smooth" });
     }
 
+    // ── The selected item ──────────────────────────────────────────────
+    let selected: HTMLElement | null = null;
+    function select(item: HTMLElement | null): void {
+        if (item === selected) return;
+        if (menu && itemOf(menu.btn) !== item) closeMenu();
+        selected?.classList.remove("reorder-selected");
+        selected = item;
+        item?.classList.add("reorder-selected");
+    }
+
     // ── The controls on each item ──────────────────────────────────────
     const added: [HTMLElement, string][] = []; // attributes we set, to take off again
     function setAttr(e: HTMLElement, name: string, value: string): void {
@@ -361,6 +376,7 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         endPress();
         closeMenu();
         const { item } = p;
+        select(item);
         const r = item.getBoundingClientRect();
         // The copy that follows the pointer. In the list, so the list's
         // styles reach it; out of its flow (fixed), so it takes no place.
@@ -514,9 +530,11 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
             press.x = e.clientX;
             press.y = e.clientY;
             const d = Math.hypot(e.clientX - press.x0, e.clientY - press.y0);
-            if (press.touch) {
-                if (d > TOUCH_SLOP) endPress(); // a swipe: the page scrolls
-            } else if (d > MOUSE_SLOP) lift(press);
+            // A finger on the selected item drags at once; on another, a
+            // swipe before the hold is over scrolls the page.
+            if (press.touch && press.item !== selected) {
+                if (d > TOUCH_SLOP) endPress();
+            } else if (d > (press.touch ? TOUCH_SLOP : MOUSE_SLOP)) lift(press);
             return;
         }
         if (drag && e.pointerId === drag.id) {
@@ -527,13 +545,18 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         }
     };
     // A cancel (the system took the touch) keeps the place it was shown in.
+    // A press let go of before it became a drag is a tap: it selects. (Not
+    // on click: iOS doesn't send one for an item without a handler of its own.)
     const onUp = (e: PointerEvent): void => {
-        if (press && e.pointerId === press.id) endPress();
+        if (press && e.pointerId === press.id) {
+            if (e.type === "pointerup") select(press.item);
+            endPress();
+        }
         else if (drag && e.pointerId === drag.id) drop(true);
     };
     // Once lifted, a finger moves the item, not the page.
     const onTouchMove = (e: TouchEvent): void => {
-        if (drag) e.preventDefault();
+        if (drag || (press && press.item === selected)) e.preventDefault();
     };
     const onContextMenu = (e: Event): void => {
         if (press || drag) e.preventDefault();
@@ -552,6 +575,7 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
     let held: Origin | null = null;
     function pick(item: HTMLElement): void {
         closeMenu();
+        select(item);
         measure();
         held = origin(item);
         item.classList.add("reorder-lifted");
@@ -623,6 +647,11 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         moveTo(item, to);
         announce(`${opts.label(item)}, ${place(item)}.`);
     };
+    // Tabbing to an item selects it, so its ⋯ is next.
+    const onFocusIn = (e: FocusEvent): void => {
+        const item = itemOf(e.target);
+        if (item) select(item);
+    };
     // Tabbing (or clicking) away puts the item down where it is.
     const onFocusOut = (e: FocusEvent): void => {
         if (held && e.target === held.item && !refocusing) put(true);
@@ -641,6 +670,7 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
     list.addEventListener("click", onClick);
     list.addEventListener("keydown", onKey);
     list.addEventListener("focusout", onFocusOut);
+    list.addEventListener("focusin", onFocusIn);
     list.addEventListener("touchmove", onTouchMove, { passive: false });
     list.addEventListener("contextmenu", onContextMenu);
     list.addEventListener("dragstart", onNativeDrag);
@@ -658,10 +688,12 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
             if (drag) drop(true);
             if (held) put(true);
             closeMenu();
+            select(null);
             list.removeEventListener("pointerdown", onDown);
             list.removeEventListener("click", onClick);
             list.removeEventListener("keydown", onKey);
             list.removeEventListener("focusout", onFocusOut);
+            list.removeEventListener("focusin", onFocusIn);
             list.removeEventListener("touchmove", onTouchMove);
             list.removeEventListener("contextmenu", onContextMenu);
             list.removeEventListener("dragstart", onNativeDrag);

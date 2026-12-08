@@ -111,8 +111,8 @@ async function start(): Promise<void> {
                 "p",
                 { className: "arrange-hint" },
                 removeBase
-                    ? "Drag the covers into place (on a touch screen, press and hold first). ⋯ moves a book to the start or end, or takes it off the shelf. Changes are saved as you go."
-                    : "Drag the covers into place (on a touch screen, press and hold first). ⋯ moves a book to the start or end. Changes are saved as you go.",
+                    ? "Drag the covers into place (on a touch screen, press and hold first). A book stays selected after you let go: drag it on from there, or use its ⋯ to move it to the start or end, or take it off the shelf. Changes are saved as you go."
+                    : "Drag the covers into place (on a touch screen, press and hold first). A book stays selected after you let go: drag it on from there, or use its ⋯ to move it to the start or end. Changes are saved as you go.",
             ),
             statusEl,
             el("ol", { className: "arrange-list" }, ...list.map(tile)),
