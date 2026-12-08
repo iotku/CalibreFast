@@ -45,7 +45,6 @@
     border-radius: var(--radius-round);
     cursor: pointer;
 }
-.reorder-more:hover,
 .reorder-more[aria-expanded="true"] {
     color: var(--text-primary);
     background: var(--bg-elevated);
@@ -71,7 +70,6 @@
     border-radius: var(--radius-small);
     cursor: pointer;
 }
-.reorder-menu-item:hover:not(:disabled),
 .reorder-menu-item:focus-visible {
     background: var(--accent-soft);
     outline: none;
@@ -135,5 +133,15 @@
     }
     .reorder-menu-item {
         min-height: var(--touch-target);
+    }
+}
+@media (hover: hover) {
+    .reorder-more:hover {
+        color: var(--text-primary);
+        background: var(--bg-elevated);
+        border-color: var(--border-medium);
+    }
+    .reorder-menu-item:hover:not(:disabled) {
+        background: var(--accent-soft);
     }
 }

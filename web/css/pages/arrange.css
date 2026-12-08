@@ -41,9 +41,6 @@
     padding: 6px;
     border-radius: var(--radius-medium);
 }
-.arrange-item:hover {
-    background: var(--bg-surface);
-}
 /* The cover, with ⋯ on its corner. */
 .arrange-art {
     position: relative;
@@ -105,5 +102,12 @@
     .arrange-list {
         grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
         gap: var(--gap-small);
+    }
+}
+/* Only where there's a pointer that hovers: on a phone the last tile
+   touched would otherwise stay highlighted. */
+@media (hover: hover) {
+    .arrange-item:hover {
+        background: var(--bg-surface);
     }
 }
