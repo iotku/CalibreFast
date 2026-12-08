@@ -1,12 +1,12 @@
 /**
  * Edit (the top bar's button) on Favorites, Saved, Finished and the
- * shelves a user can edit: the grid becomes a list of the books, to drag
- * into place or move with the buttons (reorder.ts), as on the home page.
- * Each move is saved (list_order.go); Done shows the grid in the new order.
+ * shelves a user can edit: every book's cover, in a grid, to drag into
+ * place (reorder.ts, as on the home page). Each move is saved
+ * (list_order.go); Done shows the page's own grid in the new order.
  *
  * Configured on #list-edit: data-arrange, where the order is PUT; on a
- * shelf, data-remove, the shelf's API path: each book (or whole series)
- * then has Remove, which takes it off the shelf (shelves.go, shelf_series.go).
+ * shelf, data-remove, the shelf's API path: each book's (or whole series')
+ * ⋯ menu then has Remove from shelf (shelves.go, shelf_series.go).
  */
 import { api, byId, el, errorMessage } from "./dom.js";
 import type { Book } from "./types.js";
@@ -51,34 +51,28 @@ function flush(): Promise<void> {
     return saving;
 }
 
-function row(b: Book): HTMLLIElement {
+function tile(b: Book): HTMLLIElement {
     const title = b.title || "Untitled";
     // A shelf's whole series (shelf_series.go): one entry, moved like a book.
     const series = b.series_card;
     const sub = series ? el("span", { className: "arrange-series" }, seriesLabel(series.count)) : b.authors || "Unknown Author";
-    const cover = el("img", { className: "arrange-cover", src: coverUrl(b), alt: "", loading: "lazy", decoding: "async" });
+    const cover = el("img", { className: "arrange-cover", src: coverUrl(b), alt: "", loading: "lazy", decoding: "async", draggable: false });
     cover.style.background = colorFromBook(b);
     const li = el(
         "li",
         { className: `arrange-item${series ? " is-series" : ""}` },
-        cover,
+        el("span", { className: "arrange-art" }, cover),
         el("span", { className: "arrange-text" }, el("span", { className: "arrange-title" }, title), el("span", { className: "arrange-author" }, sub)),
-        el("span", { className: "arrange-controls" }),
     );
     li.dataset["id"] = b.uuid;
     li.dataset["name"] = title;
-    if (removeBase) {
-        const rm = el("button", { type: "button", className: "arrange-remove", title: `Remove “${title}” from this shelf` }, "Remove");
-        rm.setAttribute("aria-label", `Remove ${title} from this shelf`);
-        rm.addEventListener("click", () => void remove(li, b.uuid, title, rm));
-        li.append(rm);
-    }
     return li;
 }
 
 /** Takes an entry off the shelf, and out of the list. */
-async function remove(li: HTMLElement, id: string, title: string, rm: HTMLButtonElement): Promise<void> {
-    rm.disabled = true;
+async function remove(li: HTMLElement): Promise<void> {
+    const id = li.dataset["id"] ?? "";
+    const title = li.dataset["name"] ?? "";
     const path = id.startsWith(SERIES_KEY)
         ? `${removeBase}/series/${encodeURIComponent(id.slice(SERIES_KEY.length))}`
         : `${removeBase}/books/${encodeURIComponent(id)}`;
@@ -89,9 +83,8 @@ async function remove(li: HTMLElement, id: string, title: string, rm: HTMLButton
         li.remove();
         changed = true;
         say(`Removed “${title}”.`);
-        next?.querySelector<HTMLButtonElement>(".arrange-remove")?.focus();
+        if (next instanceof HTMLElement) next.focus();
     } catch (err) {
-        rm.disabled = false;
         say(`Not removed: ${errorMessage(err)}`, true);
     }
 }
@@ -118,11 +111,11 @@ async function start(): Promise<void> {
                 "p",
                 { className: "arrange-hint" },
                 removeBase
-                    ? "Drag the books into place, move them with the arrows, or remove them from the shelf. Changes are saved as you go."
-                    : "Drag the books into place, or move them with the arrows. Changes are saved as you go.",
+                    ? "Drag the covers into place (on a touch screen, press and hold first). ⋯ moves a book to the start or end, or takes it off the shelf. Changes are saved as you go."
+                    : "Drag the covers into place (on a touch screen, press and hold first). ⋯ moves a book to the start or end. Changes are saved as you go.",
             ),
             statusEl,
-            el("ol", { className: "arrange-list" }, ...list.map(row)),
+            el("ol", { className: "arrange-list" }, ...list.map(tile)),
         );
         // No cover: the book's colour, as on the grid.
         panel.addEventListener(
@@ -142,7 +135,11 @@ async function start(): Promise<void> {
             list: ol,
             items: ".arrange-item",
             label: (el) => el.dataset["name"] ?? "",
-            slot: (el) => el.querySelector<HTMLElement>(".arrange-controls")!,
+            slot: (el) => el.querySelector<HTMLElement>(".arrange-art")!,
+            grip: false,
+            ...(removeBase && {
+                actions: (li: HTMLElement) => [{ label: "Remove from shelf", danger: true, run: () => void remove(li) }],
+            }),
             onChange: (ids) => {
                 changed = true;
                 pending = ids;

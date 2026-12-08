@@ -1,0 +1,139 @@
+/* Edit mode's drag and drop (web/reorder.ts): the home page's rows, the
+   lists on /shelves and a list's books (pages/arrange.css). The whole item
+   is the handle; the grip only says so. */
+.reordering > [aria-roledescription] {
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: pan-x pan-y; /* scrolls, but a held finger can't zoom it */
+}
+.reordering > [aria-roledescription]:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.reordering img {
+    -webkit-user-drag: none;
+}
+.reorder-dragging,
+.reorder-dragging * {
+    cursor: grabbing !important;
+}
+
+.reorder-grip {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 32px;
+    color: var(--text-muted);
+}
+
+/* ⋯: the item's menu (Move to start / end, and the caller's own). */
+.reorder-more {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    color: var(--text-secondary);
+    background: none;
+    border: 1px solid transparent;
+    border-radius: var(--radius-round);
+    cursor: pointer;
+}
+.reorder-more:hover,
+.reorder-more[aria-expanded="true"] {
+    color: var(--text-primary);
+    background: var(--bg-elevated);
+    border-color: var(--border-medium);
+}
+
+/* The menu (on the .popover surface: popover.css). */
+.reorder-menu {
+    position: fixed;
+    z-index: 1100;
+    display: flex;
+    flex-direction: column;
+    min-width: 170px;
+}
+.reorder-menu-item {
+    padding: 8px 10px;
+    font: inherit;
+    font-size: 0.9rem;
+    text-align: left;
+    color: var(--text-primary);
+    background: none;
+    border: none;
+    border-radius: var(--radius-small);
+    cursor: pointer;
+}
+.reorder-menu-item:hover:not(:disabled),
+.reorder-menu-item:focus-visible {
+    background: var(--accent-soft);
+    outline: none;
+}
+.reorder-menu-item:disabled {
+    color: var(--text-muted);
+    cursor: default;
+}
+.reorder-menu-item.danger {
+    color: var(--danger-text);
+}
+
+/* A finger holding an item, before it lifts. */
+.reorder-pressing {
+    scale: 0.97;
+    transition: scale 250ms ease-out;
+}
+
+/* Being dragged: the copy under the pointer, and the place it leaves open. */
+.reorder-ghost {
+    position: fixed !important;
+    z-index: 1000;
+    margin: 0 !important;
+    box-sizing: border-box;
+    scale: 1.04;
+    opacity: 0.95;
+    box-shadow: var(--shadow-medium);
+    pointer-events: none;
+    transition: scale 120ms ease-out;
+}
+.reordering > .reorder-placeholder {
+    background: var(--accent-faint);
+    outline: 2px dashed var(--accent-line);
+    outline-offset: -2px;
+}
+.reordering > .reorder-placeholder > * {
+    visibility: hidden;
+}
+
+/* Picked up with the keyboard. */
+.reordering > .reorder-lifted {
+    position: relative;
+    z-index: 1;
+    scale: 1.03;
+    box-shadow: var(--shadow-medium);
+    outline: 2px solid var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .reorder-pressing,
+    .reorder-ghost,
+    .reordering > .reorder-lifted {
+        scale: none;
+        transition: none;
+    }
+}
+@media (pointer: coarse) {
+    .reorder-more {
+        width: var(--touch-target);
+        height: var(--touch-target);
+    }
+    .reorder-menu-item {
+        min-height: var(--touch-target);
+    }
+}

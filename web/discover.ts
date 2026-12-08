@@ -1076,7 +1076,8 @@ function addToggle(row: HTMLElement, head = row.querySelector<HTMLElement>(":sco
 
 /**
  * Edit (the top bar's button): every row shrinks to its title, with
- * handles to move it and a switch to turn it off; Done puts the page back.
+ * the whole row to drag (reorder.ts) and a switch to turn it off; Done
+ * puts the page back.
  */
 function setEditing(on: boolean): void {
     if (on === !!editing) return;

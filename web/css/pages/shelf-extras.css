@@ -12,32 +12,6 @@
     margin-top: 0.5rem;
 }
 
-/* Remove, on a shelf's Arrange list (web/list-edit.ts). */
-.arrange-remove {
-    order: 2;
-    flex: none;
-    height: 32px;
-    padding: 0 0.6rem;
-    font: inherit;
-    font-size: 0.8rem;
-    color: var(--text-secondary);
-    background: none;
-    border: 1px solid var(--border-medium);
-    border-radius: var(--radius-small);
-    cursor: pointer;
-}
-
-.arrange-remove:hover:not(:disabled) {
-    color: var(--danger-text);
-    border-color: var(--danger);
-}
-
-@media (pointer: coarse) {
-    .arrange-remove {
-        height: var(--touch-target);
-    }
-}
-
 .select-flash {
     position: fixed;
     left: 50%;

@@ -94,7 +94,7 @@ function reorderable(list: HTMLElement, items: string): Reorderable | null {
 const featuredList = maybeId("featured-list");
 if (featuredList) reorderable(featuredList, ".shelf-row");
 
-// Your shelves: Arrange turns the cards into a list to drag or move.
+// Your shelves: Arrange lets the cards be dragged into place (reorder.ts).
 const arrange = maybeId("arrange-mine", HTMLButtonElement);
 const mine = maybeId("mine-list");
 if (arrange && mine) {

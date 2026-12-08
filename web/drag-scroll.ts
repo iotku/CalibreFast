@@ -186,8 +186,8 @@ function swallowClick(): void {
 function draggable(e: PointerEvent): boolean {
     if (e.pointerType !== "mouse" || e.button !== 0 || e.shiftKey) return false;
     // A button on a card (favorite, save) stays a button; a
-    // reorder handle (web/reorder.ts) moves its row instead.
-    return !(e.target instanceof Element && e.target.closest("button, input, select, textarea, summary, label, .reorder-grip"));
+    // list being arranged (web/reorder.ts) drags its items instead.
+    return !(e.target instanceof Element && e.target.closest("button, input, select, textarea, summary, label, .reordering"));
 }
 
 /**
