@@ -104,6 +104,14 @@
     opacity: 1;
 }
 
+/* The selected (and keyboard) outline inside the tile's padding, not
+   past it: on a phone the gap between tiles is narrower than the outline
+   and its usual offset, so neighbours' outlines would overlap. */
+.arrange-list > .reorder-selected,
+.arrange-list > .arrange-item:focus-visible {
+    outline-offset: -2px;
+}
+
 /* Removing several from a shelf: what the dialog asks about. */
 .arrange-remove-list {
     margin: 0 0 var(--gap-small);
