@@ -8,10 +8,14 @@
  * among the others, which slide aside. Lists laid out in a grid move in two
  * directions. Escape mid-drag puts it back.
  *
- * The item last dragged, tapped or focused stays selected (outlined) until
- * another is, so a finger that lets go too soon can pick it up again: on
- * the selected item, a finger drags at once, without the hold. Only the
- * selected item shows its ⋯ button.
+ * Several items can be moved at once. A finger's tap selects or unselects
+ * an item; a mouse click selects just that one, Ctrl (⌘) + click adds or
+ * takes one away, Shift + click selects a run. Dragging a selected item
+ * takes the whole selection along, gathered in its order where it's put
+ * down. The selection stays after a drop, and a finger on a selected item
+ * drags at once, without the hold, so letting go too soon costs nothing.
+ * Only selected items (or the one the keyboard is on) show ⋯, whose moves
+ * and actions apply to the whole selection.
  *
  * Keyboard and screen readers: each item takes focus; Space or Enter picks
  * it up, the arrow keys (and Home, End) move it, Space or Enter puts it
@@ -148,6 +152,7 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         layout = new Map();
         for (const e of items()) {
             const r = e.getBoundingClientRect();
+            if (!r.width && !r.height) continue; // carried along in a drag: out of the flow
             layout.set(e, { l: r.left + scrollX, t: r.top + scrollY, r: r.right + scrollX, b: r.bottom + scrollY });
         }
     }
@@ -197,6 +202,14 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
             else if (o.prev?.parentElement === list) o.prev.after(o.item);
         });
     }
+    /** Puts the items back in the order given (the others stay after them). */
+    function restore(order: HTMLElement[]): void {
+        const live = order.filter((e) => e.parentElement === list);
+        const first = items()[0];
+        if (!first || !live[0]) return;
+        first.before(live[0]);
+        for (let i = 1; i < live.length; i++) live[i - 1]!.after(live[i]!);
+    }
     /**
      * Moves item to index among the others, keeping the keyboard on it.
      * Moving a focused element blurs it: while refocusing, that isn't the
@@ -217,15 +230,42 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         item.scrollIntoView({ block: "nearest", behavior: still() ? "auto" : "smooth" });
     }
 
-    // ── The selected item ──────────────────────────────────────────────
-    let selected: HTMLElement | null = null;
-    function select(item: HTMLElement | null): void {
-        if (item === selected) return;
-        if (menu && itemOf(menu.btn) !== item) closeMenu();
-        selected?.classList.remove("reorder-selected");
-        selected = item;
-        item?.classList.add("reorder-selected");
+    // ── The selection ──────────────────────────────────────────────────
+    const selection = new Set<HTMLElement>();
+    let anchor: HTMLElement | null = null; // where a Shift + click run starts
+    function setSelection(next: Iterable<HTMLElement>): void {
+        const want = new Set(next);
+        for (const e of selection) if (!want.has(e)) e.classList.remove("reorder-selected");
+        for (const e of want) e.classList.add("reorder-selected");
+        selection.clear();
+        for (const e of want) selection.add(e);
+        const owner = menu && itemOf(menu.btn);
+        if (owner && !selection.has(owner)) closeMenu();
     }
+    /** The selected items still in the list, in its order. */
+    const selected = (): HTMLElement[] => items().filter((e) => selection.has(e));
+    function selectOnly(item: HTMLElement): void {
+        setSelection([item]);
+        anchor = item;
+    }
+    function toggle(item: HTMLElement): void {
+        const next = new Set(selected());
+        if (next.has(item)) next.delete(item);
+        else next.add(item);
+        setSelection(next);
+        anchor = item;
+        const n = next.size;
+        announce(`${opts.label(item)} ${next.has(item) ? "selected" : "unselected"}. ${n} selected.`);
+    }
+    function selectRun(item: HTMLElement): void {
+        const all = items();
+        const a = anchor && all.includes(anchor) ? all.indexOf(anchor) : all.indexOf(item);
+        const b = all.indexOf(item);
+        setSelection(all.slice(Math.min(a, b), Math.max(a, b) + 1));
+        announce(`${selection.size} selected.`);
+    }
+    /** What a move of item takes along: the selection, if item is in it. */
+    const group = (item: HTMLElement): HTMLElement[] => (selection.has(item) ? selected() : [item]);
 
     // ── The controls on each item ──────────────────────────────────────
     const added: [HTMLElement, string][] = []; // attributes we set, to take off again
@@ -267,20 +307,30 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
     function openMenu(btn: HTMLButtonElement, item: HTMLElement): void {
         closeMenu();
         const all = items();
-        const i = all.indexOf(item);
-        const name = opts.label(item);
+        const moving = group(item);
+        const n = moving.length;
+        const at = moving.map((e) => all.indexOf(e));
+        const name = n > 1 ? `${n} selected` : opts.label(item);
+        const count = n > 1 ? ` (${n})` : "";
         const entries: (ReorderAction & { disabled?: boolean })[] = [
             {
-                label: "Move to start",
-                disabled: i === 0,
-                run: () => moveFromMenu(item, 0),
+                label: n > 1 ? `Move ${n} to start` : "Move to start",
+                disabled: at.every((p, k) => p === k),
+                run: () => moveFromMenu(btn, moving, false),
             },
             {
-                label: "Move to end",
-                disabled: i === all.length - 1,
-                run: () => moveFromMenu(item, all.length - 1),
+                label: n > 1 ? `Move ${n} to end` : "Move to end",
+                disabled: at.every((p, k) => p === all.length - n + k),
+                run: () => moveFromMenu(btn, moving, true),
             },
-            ...(opts.actions?.(item) ?? []),
+            // The caller's own, for each item moving (by label).
+            ...(opts.actions?.(item) ?? []).map((a) => ({
+                ...a,
+                label: a.label + count,
+                run: () => {
+                    for (const e of moving) opts.actions?.(e).find((b) => b.label === a.label)?.run();
+                },
+            })),
         ];
         const m = el("div", { className: "reorder-menu" });
         m.setAttribute("role", "menu");
@@ -322,12 +372,21 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         btn.setAttribute("aria-expanded", "true");
         m.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
     }
-    function moveFromMenu(item: HTMLElement, index: number): void {
+    function moveFromMenu(btn: HTMLButtonElement, moving: HTMLElement[], toEnd: boolean): void {
+        const item = itemOf(btn);
+        if (!item || !moving[0]) return;
         const o = origin(item);
-        const btn = item.querySelector<HTMLButtonElement>(".reorder-more");
-        moveTo(item, index, btn ?? item);
-        btn?.focus({ preventScroll: true });
-        announce(`${opts.label(item)} moved to ${place(item)}.`);
+        refocusing = true;
+        rearrange(() => {
+            const others = items().filter((e) => !moving.includes(e));
+            if (toEnd) others.at(-1)?.after(...moving);
+            else others[0]?.before(...moving);
+        });
+        btn.focus({ preventScroll: true });
+        refocusing = false;
+        item.scrollIntoView({ block: "nearest", behavior: still() ? "auto" : "smooth" });
+        const where = toEnd ? "the end" : "the start";
+        announce(moving.length > 1 ? `${moving.length} moved to ${where}.` : `${opts.label(item)} moved to ${place(item)}.`);
         changed(o);
     }
     const onMenuOutside = (e: PointerEvent): void => {
@@ -344,6 +403,9 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         y0: number;
         x: number;
         y: number;
+        /** Ctrl or ⌘, and Shift, held at the press. */
+        add: boolean;
+        run: boolean;
         timer: ReturnType<typeof setTimeout> | undefined;
     }
     interface Drag extends Origin {
@@ -360,6 +422,10 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         frame: number;
         /** Where (page coordinates) the pointer was at the last move. */
         moved: { x: number; y: number } | null;
+        /** The other selected items, out of the flow until the drop. */
+        carried: HTMLElement[];
+        /** Every item's order at the lift, to put back on Escape. */
+        all: HTMLElement[];
     }
     let press: Press | null = null;
     let drag: Drag | null = null;
@@ -376,7 +442,13 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         endPress();
         closeMenu();
         const { item } = p;
-        select(item);
+        if (!selection.has(item)) {
+            if (p.add) setSelection([...selected(), item]);
+            else selectOnly(item);
+        }
+        const moving = selected();
+        const carried = moving.filter((e) => e !== item);
+        const all = items();
         const r = item.getBoundingClientRect();
         // The copy that follows the pointer. In the list, so the list's
         // styles reach it; out of its flow (fixed), so it takes no place.
@@ -386,12 +458,35 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         ghost.setAttribute("aria-hidden", "true");
         ghost.inert = true;
         ghost.classList.add("reorder-ghost");
+        if (moving.length > 1) {
+            const badge = el("span", { className: "reorder-count" }, String(moving.length));
+            ghost.append(badge);
+        }
         Object.assign(ghost.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
         list.append(ghost);
+        const o = origin(item);
         item.classList.add("reorder-placeholder");
         list.classList.add("reorder-dragging");
+        // The rest of the selection gathers into the one place being moved.
+        if (carried.length) rearrange(() => carried.forEach((e) => e.classList.add("reorder-carried")));
         measure();
-        drag = { ...origin(item), id: p.id, ghost, x0: p.x0, y0: p.y0, x: p.x, y: p.y, cx: r.left + r.width / 2 - p.x0, cy: r.top + r.height / 2 - p.y0, grid: isGrid(), frame: 0, moved: null };
+        drag = {
+            ...o,
+            id: p.id,
+            ghost,
+            x0: p.x0,
+            y0: p.y0,
+            x: p.x,
+            y: p.y,
+            cx: r.left + r.width / 2 - p.x0,
+            cy: r.top + r.height / 2 - p.y0,
+            grid: isGrid(),
+            frame: 0,
+            moved: null,
+            carried,
+            all,
+        };
+        if (moving.length > 1) announce(`Moving ${moving.length} items.`);
         follow();
         drag.frame = requestAnimationFrame(autoScroll);
         if (p.touch) navigator.vibrate?.(10);
@@ -487,7 +582,17 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         const d = drag;
         drag = null;
         cancelAnimationFrame(d.frame);
-        if (!keep) putBack(d);
+        rearrange(() => {
+            for (const e of d.carried) e.classList.remove("reorder-carried");
+            if (!keep) restore(d.all);
+            else {
+                // The selection, in its order, around the item put down.
+                const moving = d.all.filter((e) => e === d.item || d.carried.includes(e));
+                const i = moving.indexOf(d.item);
+                d.item.before(...moving.slice(0, i));
+                d.item.after(...moving.slice(i + 1));
+            }
+        });
         const done = (): void => {
             d.ghost.remove();
             d.item.classList.remove("reorder-placeholder");
@@ -518,7 +623,18 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         const control = e.target instanceof Element ? e.target.closest(CONTROLS) : null;
         if (!item || (control && item.contains(control))) return;
         const touch = e.pointerType !== "mouse" && e.pointerType !== "pen";
-        press = { item, id: e.pointerId, touch, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, timer: undefined };
+        press = {
+            item,
+            id: e.pointerId,
+            touch,
+            x0: e.clientX,
+            y0: e.clientY,
+            x: e.clientX,
+            y: e.clientY,
+            add: e.ctrlKey || e.metaKey,
+            run: e.shiftKey,
+            timer: undefined,
+        };
         if (touch) {
             item.classList.add("reorder-pressing");
             const p = press;
@@ -530,9 +646,9 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
             press.x = e.clientX;
             press.y = e.clientY;
             const d = Math.hypot(e.clientX - press.x0, e.clientY - press.y0);
-            // A finger on the selected item drags at once; on another, a
+            // A finger on a selected item drags at once; on another, a
             // swipe before the hold is over scrolls the page.
-            if (press.touch && press.item !== selected) {
+            if (press.touch && !selection.has(press.item)) {
                 if (d > TOUCH_SLOP) endPress();
             } else if (d > (press.touch ? TOUCH_SLOP : MOUSE_SLOP)) lift(press);
             return;
@@ -545,18 +661,24 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         }
     };
     // A cancel (the system took the touch) keeps the place it was shown in.
-    // A press let go of before it became a drag is a tap: it selects. (Not
-    // on click: iOS doesn't send one for an item without a handler of its own.)
+    // A press let go of before it became a drag is a tap. (Not on click:
+    // iOS doesn't send one for an item without a handler of its own.)
+    function tap(p: Press): void {
+        if (p.touch || p.add) toggle(p.item);
+        else if (p.run) selectRun(p.item);
+        else selectOnly(p.item);
+    }
     const onUp = (e: PointerEvent): void => {
         if (press && e.pointerId === press.id) {
-            if (e.type === "pointerup") select(press.item);
+            const p = press;
             endPress();
+            if (e.type === "pointerup") tap(p);
         }
         else if (drag && e.pointerId === drag.id) drop(true);
     };
     // Once lifted, a finger moves the item, not the page.
     const onTouchMove = (e: TouchEvent): void => {
-        if (drag || (press && press.item === selected)) e.preventDefault();
+        if (drag || (press && selection.has(press.item))) e.preventDefault();
     };
     const onContextMenu = (e: Event): void => {
         if (press || drag) e.preventDefault();
@@ -575,7 +697,6 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
     let held: Origin | null = null;
     function pick(item: HTMLElement): void {
         closeMenu();
-        select(item);
         measure();
         held = origin(item);
         item.classList.add("reorder-lifted");
@@ -647,11 +768,6 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         moveTo(item, to);
         announce(`${opts.label(item)}, ${place(item)}.`);
     };
-    // Tabbing to an item selects it, so its ⋯ is next.
-    const onFocusIn = (e: FocusEvent): void => {
-        const item = itemOf(e.target);
-        if (item) select(item);
-    };
     // Tabbing (or clicking) away puts the item down where it is.
     const onFocusOut = (e: FocusEvent): void => {
         if (held && e.target === held.item && !refocusing) put(true);
@@ -670,7 +786,6 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
     list.addEventListener("click", onClick);
     list.addEventListener("keydown", onKey);
     list.addEventListener("focusout", onFocusOut);
-    list.addEventListener("focusin", onFocusIn);
     list.addEventListener("touchmove", onTouchMove, { passive: false });
     list.addEventListener("contextmenu", onContextMenu);
     list.addEventListener("dragstart", onNativeDrag);
@@ -688,12 +803,11 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
             if (drag) drop(true);
             if (held) put(true);
             closeMenu();
-            select(null);
+            setSelection([]);
             list.removeEventListener("pointerdown", onDown);
             list.removeEventListener("click", onClick);
             list.removeEventListener("keydown", onKey);
             list.removeEventListener("focusout", onFocusOut);
-            list.removeEventListener("focusin", onFocusIn);
             list.removeEventListener("touchmove", onTouchMove);
             list.removeEventListener("contextmenu", onContextMenu);
             list.removeEventListener("dragstart", onNativeDrag);
