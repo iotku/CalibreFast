@@ -12,13 +12,11 @@
     outline: 2px solid var(--accent);
     outline-offset: 2px;
 }
-/* Selected items: outlined, a finger on one drags at once (no scrolling
-   from it), and only they (or the item the keyboard is on, or whose menu
-   is open) show ⋯. */
+/* Selected items: outlined, and only they (or the item the keyboard is
+   on, or whose menu is open) show ⋯. */
 .reordering > .reorder-selected {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
-    touch-action: none;
 }
 .reordering
     > :not(.reorder-selected):not(:focus-visible):not(:has(:focus-visible)):not(:has(.reorder-more[aria-expanded="true"]))

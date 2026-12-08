@@ -12,8 +12,8 @@
  * an item; a mouse click selects just that one, Ctrl (⌘) + click adds or
  * takes one away, Shift + click selects a run. Dragging a selected item
  * takes the whole selection along, gathered in its order where it's put
- * down. The selection stays after a drop, and a finger on a selected item
- * drags at once, without the hold, so letting go too soon costs nothing.
+ * down. The selection stays after a drop. A finger always holds first,
+ * selected item or not, so a swipe anywhere still scrolls the page.
  * Only selected items (or the one the keyboard is on) show ⋯, whose moves
  * and actions apply to the whole selection.
  *
@@ -649,11 +649,10 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
             press.x = e.clientX;
             press.y = e.clientY;
             const d = Math.hypot(e.clientX - press.x0, e.clientY - press.y0);
-            // A finger on a selected item drags at once; on another, a
-            // swipe before the hold is over scrolls the page.
-            if (press.touch && !selection.has(press.item)) {
+            // A finger's swipe before the hold is over scrolls the page.
+            if (press.touch) {
                 if (d > TOUCH_SLOP) endPress();
-            } else if (d > (press.touch ? TOUCH_SLOP : MOUSE_SLOP)) lift(press);
+            } else if (d > MOUSE_SLOP) lift(press);
             return;
         }
         if (drag && e.pointerId === drag.id) {
@@ -681,7 +680,7 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
     };
     // Once lifted, a finger moves the item, not the page.
     const onTouchMove = (e: TouchEvent): void => {
-        if (drag || (press && selection.has(press.item))) e.preventDefault();
+        if (drag) e.preventDefault();
     };
     const onContextMenu = (e: Event): void => {
         if (press || drag) e.preventDefault();
