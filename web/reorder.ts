@@ -173,9 +173,11 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         return isGrid() ? Math.max(1, boxes.filter((b) => Math.abs(b.t - top) < 2).length) : 1;
     }
 
-    // Moving one item slides the others from where they were (FLIP).
+    // Moving one item slides the others from where they were (FLIP). An
+    // item that was hidden (carried in a drag) comes from `from` instead:
+    // the stack being put down, not the screen's corner.
     const sliding = new Map<HTMLElement, Animation>();
-    function rearrange(change: () => void): void {
+    function rearrange(change: () => void, from?: DOMRect): void {
         const all = items();
         const was = new Map(all.map((e) => [e, e.getBoundingClientRect()]));
         for (const a of sliding.values()) a.cancel();
@@ -184,11 +186,15 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         measure();
         if (still()) return;
         for (const e of all) {
-            const from = was.get(e);
-            if (!from || !e.isConnected) continue;
+            let start = was.get(e);
+            if (!start || !e.isConnected) continue;
+            if (!start.width && !start.height) {
+                if (!from) continue;
+                start = from;
+            }
             const to = e.getBoundingClientRect();
-            const dx = from.left - to.left;
-            const dy = from.top - to.top;
+            const dx = start.left - to.left;
+            const dy = start.top - to.top;
             if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
             const a = e.animate([{ translate: `${dx}px ${dy}px` }, { translate: "0 0" }], {
                 duration: SLIDE_MS,
@@ -543,6 +549,7 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         const d = drag;
         drag = null;
         cancelAnimationFrame(d.frame);
+        const stack = d.ghost.getBoundingClientRect();
         rearrange(() => {
             for (const e of d.carried) e.classList.remove("reorder-carried");
             if (!keep) restore(d.all);
@@ -553,7 +560,7 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
                 d.item.before(...moving.slice(0, i));
                 d.item.after(...moving.slice(i + 1));
             }
-        });
+        }, stack);
         const done = (): void => {
             d.ghost.remove();
             d.item.classList.remove("reorder-placeholder");
