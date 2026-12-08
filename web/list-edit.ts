@@ -177,8 +177,7 @@ async function start(): Promise<void> {
         const statusEl = el("p", { className: "arrange-status" });
         statusEl.setAttribute("role", "status");
         panel.append(
-            el("p", { className: "arrange-hint" }, "Changes are saved as you go."),
-            statusEl,
+            el("div", { className: "arrange-head" }, el("p", { className: "arrange-hint" }, "Changes are saved as you go."), statusEl),
             el("ol", { className: "arrange-list" }, ...list.map(tile)),
         );
         // No cover: the book's colour, as on the grid.

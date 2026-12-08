@@ -446,7 +446,9 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         closeMenu();
         const { item } = p;
         if (!selection.has(item)) {
-            if (p.add) setSelection([...selected(), item]);
+            // A finger adds to the selection, as its taps do; a mouse starts
+            // a new one unless Ctrl or ⌘ is held.
+            if (p.add || p.touch) setSelection([...selected(), item]);
             else selectOnly(item);
         }
         const moving = selected();
