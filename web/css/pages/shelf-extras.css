@@ -38,24 +38,6 @@
     }
 }
 
-/* "Select books" above a grid (web/select-books.ts), left of the sort. */
-.grid-sort .grid-select-btn {
-    margin-right: auto;
-    height: 32px;
-    padding: 0 0.75rem;
-    font-size: 0.85rem;
-}
-
-.grid-sort .grid-select-btn[aria-pressed="true"] {
-    border-color: var(--text-link);
-    color: var(--text-primary);
-}
-
-.grid-sort:has(.grid-select-btn) {
-    align-items: center;
-    gap: 0.75rem;
-}
-
 .select-flash {
     position: fixed;
     left: 50%;
@@ -69,12 +51,4 @@
     border-radius: var(--radius-medium);
     box-shadow: var(--shadow-medium);
     overflow-wrap: anywhere;
-}
-
-/* Narrow: no room for "Select books" above the grid; a long press on a
-   book starts selecting, and the selection bar's Done ends it. */
-@media (max-width: 640px) {
-    .grid-sort .grid-select-btn {
-        display: none;
-    }
 }

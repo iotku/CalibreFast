@@ -247,8 +247,8 @@ body:has(.filter-rail) {
     margin-left: auto;
 }
 
-/* Nothing chosen and nothing else in it: no box (and no gap) for it. */
-.grid-sort--browse .browse-bar:not(:has(.filter-chip, .grid-select-btn)) {
+/* Nothing chosen: no box (and no gap) for it. */
+.grid-sort--browse .browse-bar:not(:has(.filter-chip)) {
     display: none;
 }
 
@@ -350,10 +350,6 @@ body:has(.filter-rail) {
     height: 32px;
     padding: 0 0.75rem;
     font-size: 0.85rem;
-}
-
-.browse-bar .grid-select-btn {
-    margin-right: 0;
 }
 
 .filter-rail-icon {

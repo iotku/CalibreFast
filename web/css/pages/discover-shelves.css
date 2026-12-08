@@ -39,7 +39,3 @@
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-
-body.list-editing .grid-select-btn {
-    visibility: hidden;
-}
