@@ -6,6 +6,8 @@ package main
 //   - PUT / DELETE /api/me/favorites/{kind}/{name}: favorite or not. Only
 //     values in the library can be favorited. A row whose value later
 //     leaves the library (or is grouped away) is kept but not listed.
+//   - PUT /api/me/favorites/order {"section": …, "order": [{kind, name}, …]}:
+//     the order of one of /me/favorites' sections (aggFavOrderHandler).
 //   - GET /api/me/favorites: the user's favorites with their links,
 //     counts and pictures (image_url, initial), and aggregateGen as gen. Pages stay the same for everyone: the browser keeps this
 //     list (web/favorites.ts) and asks again only when /api/me's `favs`
@@ -48,6 +50,8 @@ type aggFavorite struct {
 	// shown in its place (favInitial). Filled by withFavPictures only.
 	ImageURL string `json:"image_url,omitempty"`
 	Initial  string `json:"initial,omitempty"`
+	// arranged: given a place on /me/favorites (position not NULL).
+	arranged bool
 }
 
 // aggValue: the library's value of category c browsed as raw (after
@@ -84,11 +88,12 @@ func aggFavNames(u *User, kind, name string) ([]string, error) {
 	return out, nil
 }
 
-// userAggFavorites: u's favorites that are in the library, newest first,
-// each value once.
+// userAggFavorites: u's favorites that are in the library, each value
+// once: those not arranged first, newest first (as favorite books are),
+// then the arranged ones in their places.
 func userAggFavorites(u *User) ([]aggFavorite, error) {
-	rows, err := appDB.Query(`SELECT kind, name FROM aggregate_favorites
-		WHERE user_id = ? AND removed_at IS NULL ORDER BY created_at DESC, name`, u.ID)
+	rows, err := appDB.Query(`SELECT kind, name, position IS NOT NULL FROM aggregate_favorites
+		WHERE user_id = ? AND removed_at IS NULL ORDER BY position IS NOT NULL, position, created_at DESC, name`, u.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +102,8 @@ func userAggFavorites(u *User) ([]aggFavorite, error) {
 	seen := map[string]bool{}
 	for rows.Next() {
 		var kind, name string
-		if err := rows.Scan(&kind, &name); err != nil {
+		var arranged bool
+		if err := rows.Scan(&kind, &name, &arranged); err != nil {
 			return nil, err
 		}
 		c := categoryByKey(kind)
@@ -110,7 +116,7 @@ func userAggFavorites(u *User) ([]aggFavorite, error) {
 			continue
 		}
 		seen[key] = true
-		out = append(out, aggFavorite{Kind: kind, Name: v.Name, Label: v.Display, Href: c.href(v.Name), Count: v.Count})
+		out = append(out, aggFavorite{Kind: kind, Name: v.Name, Label: v.Display, Href: c.href(v.Name), Count: v.Count, arranged: arranged})
 	}
 	return out, rows.Err()
 }
@@ -152,7 +158,9 @@ type favCard struct {
 	KindLabel string // "Author"
 }
 
-// userFavCards: u's favorites as cards, by kind (authors first), newest first.
+// userFavCards: u's favorites as cards: authors, then series, then the
+// rest (the page's sections), each in userAggFavorites' order, except that
+// the rest not arranged yet go by kind (tags, then publishers, …).
 func userFavCards(u *User) ([]favCard, error) {
 	favs, err := userAggFavorites(u)
 	if err != nil {
@@ -164,10 +172,109 @@ func userFavCards(u *User) ([]favCard, error) {
 		c := categoryByKey(f.Kind)
 		out = append(out, favCard{aggFavorite: f, KindLabel: strings.ToUpper(c.Label[:1]) + c.Label[1:]})
 	}
-	// Authors first, then by the categories' order; newest first in each.
 	kindAt := func(k string) int { return slices.IndexFunc(categories, func(c *category) bool { return c.Key == k }) }
-	slices.SortStableFunc(out, func(a, b favCard) int { return kindAt(a.Kind) - kindAt(b.Kind) })
+	rank := func(c favCard) (section, within int) {
+		switch {
+		case c.Kind == "author":
+			return 0, 0
+		case c.Kind == "series":
+			return 1, 0
+		case c.arranged:
+			return 2, len(categories)
+		}
+		return 2, kindAt(c.Kind)
+	}
+	slices.SortStableFunc(out, func(a, b favCard) int {
+		as, aw := rank(a)
+		bs, bw := rank(b)
+		return cmp.Or(as-bs, aw-bw)
+	})
 	return out, nil
+}
+
+// favSection: the kinds of a section of /me/favorites: "author", "series",
+// or "other" (the chips: every other kind).
+func favSection(section string) []string {
+	switch section {
+	case "author", "series":
+		return []string{section}
+	case "other":
+		var kinds []string
+		for _, c := range categories {
+			if c.Key != "author" && c.Key != "series" {
+				kinds = append(kinds, c.Key)
+			}
+		}
+		return kinds
+	}
+	return nil
+}
+
+// PUT /api/me/favorites/order {"section": "author", "order": [{"kind":
+// "author", "name": …}, …]}: one section of /me/favorites in the order the
+// user gave it (Edit, web/list-edit.ts). Favorites of the section left out
+// (starred since the page loaded) lose their place and go first, as a new
+// one does. Names are as browsed: every row browsed as one (groups) takes
+// its place.
+func aggFavOrderHandler(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Section string `json:"section"`
+		Order   []struct {
+			Kind string `json:"kind"`
+			Name string `json:"name"`
+		} `json:"order"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil || len(req.Order) > maxAggFavorites {
+		http.Error(w, "invalid order", http.StatusBadRequest)
+		return
+	}
+	kinds := favSection(req.Section)
+	if kinds == nil {
+		http.Error(w, "no such section", http.StatusBadRequest)
+		return
+	}
+	u := currentUser(r)
+	// The rows each entry stands for, read before the transaction: the app
+	// database has one connection, which the transaction holds.
+	rows := make([][]string, len(req.Order))
+	for i, f := range req.Order {
+		if !slices.Contains(kinds, f.Kind) || f.Name == "" || len(f.Name) > maxDiscoverTagNameLen {
+			http.Error(w, "invalid order", http.StatusBadRequest)
+			return
+		}
+		names, err := aggFavNames(u, f.Kind, f.Name)
+		if err != nil {
+			http.Error(w, "could not save", http.StatusInternalServerError)
+			return
+		}
+		rows[i] = names
+	}
+	tx, err := appDB.Begin()
+	if err != nil {
+		http.Error(w, "could not save", http.StatusInternalServerError)
+		return
+	}
+	defer tx.Rollback()
+	for _, k := range kinds {
+		if _, err := tx.Exec(`UPDATE aggregate_favorites SET position = NULL WHERE user_id = ? AND kind = ?`, u.ID, k); err != nil {
+			http.Error(w, "could not save", http.StatusInternalServerError)
+			return
+		}
+	}
+	for i, f := range req.Order {
+		for _, n := range rows[i] {
+			if _, err := tx.Exec(`UPDATE aggregate_favorites SET position = ? WHERE user_id = ? AND kind = ? AND name = ?`, i, u.ID, f.Kind, n); err != nil {
+				http.Error(w, "could not save", http.StatusInternalServerError)
+				return
+			}
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		http.Error(w, "could not save", http.StatusInternalServerError)
+		return
+	}
+	bumpFavs(u.ID) // browsers' kept lists are in the old order
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // favRow is a carousel of favorite cards on /me/favorites: authors, or series.
@@ -240,6 +347,12 @@ func addFavSections(u *User, extra map[string]any) error {
 		extra["FavChipsTitle"] = strings.Join(chipKinds[:n-1], ", ") + " & " + chipKinds[n-1]
 	}
 	extra["FavBooks"] = len(cards) > 0
+	// Edit arranges a section with two or more (web/list-edit.ts).
+	arrange := len(chips) > 1
+	for _, r := range rows {
+		arrange = arrange || len(r.Cards) > 1
+	}
+	extra["FavArrange"] = arrange
 	return nil
 }
 

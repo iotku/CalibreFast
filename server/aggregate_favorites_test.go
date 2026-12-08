@@ -286,7 +286,7 @@ func TestFavoritesPageCarousel(t *testing.T) {
 		t.Fatalf("PUT tag: %d", rec.Code)
 	}
 	body = call(t, mux, alice, "GET", "/me/favorites", "").Body.String()
-	if strings.Contains(body[:at(`class="fav-chips"`)], ">Fiction") || !strings.Contains(body, `<a class="agg-chip" href="/tag/Fiction" title="Tag">Fiction`) ||
+	if strings.Contains(body[:at(`class="fav-chips"`)], ">Fiction") || !strings.Contains(body, `<a class="agg-chip" href="/tag/Fiction" title="Tag" data-kind="tag" data-name="Fiction">Fiction`) ||
 		!(at(`id="fav-series-list"`) < at(`id="fav-chips-h">Tags</h2>`) && at(`id="fav-chips-h">Tags</h2>`) < at(`<h2>Books</h2>`)) {
 		t.Fatal("tag not a chip between the carousels and the books")
 	}
@@ -331,5 +331,80 @@ func TestFollowedBooks(t *testing.T) {
 	}
 	if books, _, _ := followedBooks(alice, marks, 1); len(books) != 1 || books[0].UUID != newest {
 		t.Fatalf("limit: %+v", books)
+	}
+}
+
+// Favorites arranged on /me/favorites: each section in its own order, new
+// ones first (PUT /api/me/favorites/order, userFavCards).
+func TestAggregateFavoritesOrder(t *testing.T) {
+	db := catalogFixture(t)
+	setupTestAppDB(t)
+	t.Chdir(t.TempDir())
+	addTestBook(t, db, "One", []string{"Ann Able"}, []string{"Alpha"}, "", "epub")
+	addTestBook(t, db, "Two", []string{"Ben Baker"}, []string{"Beta"}, "", "epub")
+	addTestBook(t, db, "Three", []string{"Cat Cole"}, []string{"Gamma"}, "", "epub")
+	if err := writeLibraryPages(); err != nil {
+		t.Fatal(err)
+	}
+	refreshAllCaches()
+	alice, _ := createUser("alice", "a long enough password", false)
+	mux := favMux()
+	mux.HandleFunc("PUT /api/me/favorites/order", requireUser(aggFavOrderHandler))
+	put := func(u *User, path, body string, want int) {
+		t.Helper()
+		if rec := call(t, mux, u, "PUT", path, body); rec.Code != want {
+			t.Fatalf("PUT %s %s: %d %s (want %d)", path, body, rec.Code, rec.Body, want)
+		}
+	}
+	// Favorited a moment apart, so "newest first" is certain.
+	star := func(kind, name string, at int) {
+		t.Helper()
+		put(alice, "/api/me/favorites/"+kind+"/"+strings.ReplaceAll(name, " ", "%20"), "", 204)
+		if _, err := appDB.Exec(`UPDATE aggregate_favorites SET created_at = ? WHERE user_id = ? AND name = ?`, at, alice.ID, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	names := func(kind string) []string {
+		t.Helper()
+		cards, err := userFavCards(alice)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, c := range cards {
+			if kind == "" || c.Kind == kind {
+				out = append(out, c.Name)
+			}
+		}
+		return out
+	}
+	star("author", "Ann Able", 1)
+	star("author", "Ben Baker", 2)
+	star("tag", "Alpha", 3)
+	star("tag", "Beta", 4)
+	if got := names("author"); !slices.Equal(got, []string{"Ben Baker", "Ann Able"}) {
+		t.Fatalf("authors before arranging: %v", got)
+	}
+
+	put(nil, "/api/me/favorites/order", `{"section":"author","order":[]}`, 401)
+	put(alice, "/api/me/favorites/order", `{"section":"nope","order":[]}`, 400)
+	put(alice, "/api/me/favorites/order", `{"section":"author","order":[{"kind":"tag","name":"Alpha"}]}`, 400)
+	put(alice, "/api/me/favorites/order", `not json`, 400)
+
+	put(alice, "/api/me/favorites/order", `{"section":"author","order":[{"kind":"author","name":"ann able"},{"kind":"author","name":"Ben Baker"}]}`, 204)
+	put(alice, "/api/me/favorites/order", `{"section":"other","order":[{"kind":"tag","name":"Alpha"},{"kind":"tag","name":"Beta"}]}`, 204)
+	if got := names(""); !slices.Equal(got, []string{"Ann Able", "Ben Baker", "Alpha", "Beta"}) {
+		t.Fatalf("arranged: %v", got)
+	}
+	// A new favorite goes first in its section; the others keep their places.
+	star("author", "Cat Cole", 5)
+	star("tag", "Gamma", 6)
+	if got := names(""); !slices.Equal(got, []string{"Cat Cole", "Ann Able", "Ben Baker", "Gamma", "Alpha", "Beta"}) {
+		t.Fatalf("after starring more: %v", got)
+	}
+	// Arranging one section leaves the other's order alone.
+	put(alice, "/api/me/favorites/order", `{"section":"author","order":[{"kind":"author","name":"Ben Baker"},{"kind":"author","name":"Cat Cole"},{"kind":"author","name":"Ann Able"}]}`, 204)
+	if got := names(""); !slices.Equal(got, []string{"Ben Baker", "Cat Cole", "Ann Able", "Gamma", "Alpha", "Beta"}) {
+		t.Fatalf("after arranging authors again: %v", got)
 	}
 }
