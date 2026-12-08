@@ -97,6 +97,12 @@
 .arrange-item.is-series .arrange-cover {
     box-shadow: 4px -4px 0 -1px var(--bg-elevated), 4px -4px 0 0 var(--accent-dim);
 }
+/* The cover being dragged: on a solid tile, so the titles of the covers
+   it passes over don't show through its own. */
+.arrange-list > .reorder-ghost {
+    background: var(--bg-elevated);
+    opacity: 1;
+}
 
 @media (max-width: 480px) {
     .arrange-list {
