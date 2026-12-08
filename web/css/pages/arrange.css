@@ -7,13 +7,20 @@
     display: none !important;
 }
 .arrange {
+    position: relative; /* the ⓘ's popover is placed against it (help.css) */
     max-width: var(--content-max);
     margin: var(--topbar-total) auto 0;
     padding: var(--gap-medium);
 }
-.arrange-hint {
-    max-width: 70ch;
+/* "Changes are saved as you go." and the ⓘ with how it works. */
+.arrange-head {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-medium);
     margin: 0 0 var(--gap-small);
+}
+.arrange-hint {
+    margin: 0;
     color: var(--text-secondary);
 }
 .arrange-status {

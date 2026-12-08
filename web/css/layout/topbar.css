@@ -34,6 +34,20 @@
     white-space: nowrap;
 }
 
+/* "Editing" while the page is in edit mode (web/editing-tag.ts), as the
+   reader's "Preview". */
+.tb-editing {
+    flex-shrink: 0;
+    padding: 2px 8px;
+    border: 1px solid currentColor;
+    border-radius: var(--radius-round);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--accent);
+}
+
 .tb-nav {
     display: flex;
     align-items: center;

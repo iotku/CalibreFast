@@ -8,7 +8,8 @@
  * shelf, data-remove, the shelf's API path: each book's (or whole series')
  * ⋯ menu then has Remove from shelf (shelves.go, shelf_series.go).
  */
-import { api, byId, el, errorMessage } from "./dom.js";
+import { api, byId, el, errorMessage, icon, lineIcon } from "./dom.js";
+import { showEditing } from "./editing-tag.js";
 import type { Book } from "./types.js";
 import { colorFromBook, coverUrl, seriesLabel } from "./utils.js";
 import { makeReorderable, type Reorderable } from "./reorder.js";
@@ -133,7 +134,38 @@ function setPressed(on: boolean): void {
     btn.setAttribute("aria-label", label);
     btn.title = label;
     document.body.classList.toggle("list-editing", on);
+    showEditing(on);
 }
+
+/** How arranging works, behind an ⓘ (the info-tip of help.css). */
+function howTo(): HTMLDetailsElement {
+    const remove = removeBase ? ", or takes it off the shelf" : "";
+    const i = icon(lineIcon(18, 1.8), ["circle", { cx: 12, cy: 12, r: 10 }], "M12 11v6", ["circle", { cx: 12, cy: 7.5, r: 0.6, fill: "currentColor" }]);
+    i.classList.add("info-tip-i");
+    const summary = el("summary", { className: "info-tip-btn", title: "How arranging works" }, i, el("span", { className: "sr-only" }, "How arranging works"));
+    return el(
+        "details",
+        { className: "info-tip arrange-help" },
+        summary,
+        el(
+            "div",
+            { className: "info-tip-body" },
+            el("p", {}, "Drag the covers into place. On a touch screen, press and hold a cover a moment first, so a swipe still scrolls."),
+            el(
+                "p",
+                {},
+                "To move several at once, select them (tap them on a touch screen; with a mouse, Ctrl or ⌘ + click, or Shift + click for a run) and drag any one of them.",
+            ),
+            el("p", {}, `⋯ on a selected book moves the selection to the start or end${remove}.`),
+            el("p", {}, "From the keyboard: Space picks a book up, the arrow keys move it, Space puts it down."),
+        ),
+    );
+}
+// The ⓘ closes on a click elsewhere, or on Escape (which otherwise ends arranging).
+document.addEventListener("click", (e) => {
+    const tip = panel?.querySelector<HTMLDetailsElement>(".arrange-help[open]");
+    if (tip && !(e.target instanceof Node && tip.contains(e.target))) tip.open = false;
+});
 
 async function start(): Promise<void> {
     btn.disabled = true;
@@ -145,13 +177,7 @@ async function start(): Promise<void> {
         const statusEl = el("p", { className: "arrange-status" });
         statusEl.setAttribute("role", "status");
         panel.append(
-            el(
-                "p",
-                { className: "arrange-hint" },
-                removeBase
-                    ? "Drag the covers into place (on a touch screen, press and hold first). To move several at once, select them (tap them on a touch screen; Ctrl or ⌘ + click, or Shift + click for a run, with a mouse) and drag any one of them. ⋯ on a selected book moves the selection to the start or end, or takes it off the shelf. Changes are saved as you go."
-                    : "Drag the covers into place (on a touch screen, press and hold first). To move several at once, select them (tap them on a touch screen; Ctrl or ⌘ + click, or Shift + click for a run, with a mouse) and drag any one of them. ⋯ on a selected book moves the selection to the start or end. Changes are saved as you go.",
-            ),
+            el("div", { className: "arrange-head" }, el("p", { className: "arrange-hint" }, "Changes are saved as you go."), howTo()),
             statusEl,
             el("ol", { className: "arrange-list" }, ...list.map(tile)),
         );
@@ -225,7 +251,10 @@ async function stop(): Promise<void> {
 
 btn.addEventListener("click", () => void (editing ? stop() : start()));
 document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && editing && !document.querySelector(".modal-overlay.active")) void stop();
+    if (e.key !== "Escape" || !editing || document.querySelector(".modal-overlay.active")) return;
+    const tip = panel?.querySelector<HTMLDetailsElement>(".arrange-help[open]");
+    if (tip) tip.open = false;
+    else void stop();
 });
 // Leaving with a save still waiting: send it.
 window.addEventListener("pagehide", () => {
