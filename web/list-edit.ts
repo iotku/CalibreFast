@@ -203,6 +203,7 @@ function setPressed(on: boolean): void {
     btn.setAttribute("aria-label", label);
     btn.title = label;
     document.body.classList.toggle("list-editing", on);
+    if (on) document.dispatchEvent(new Event("cf:arranging")); // the library's selection ends (select-books.ts)
     showEditing(on);
 }
 

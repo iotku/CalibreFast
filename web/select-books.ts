@@ -196,6 +196,12 @@ export function setupSelection(grid: HTMLElement): void {
 
         });
         addEditorActions(actions);
+        // Arranging (list-edit.ts) has a selection bar of its own: this one
+        // goes, with its selection, and none starts until it's over.
+        document.addEventListener("cf:arranging", () => {
+            if (selecting) setSelecting(grid, false);
+        });
+        const arranging = (): boolean => document.body.classList.contains("list-editing");
 
         const cardAt = (target: EventTarget | null): HTMLElement | null =>
             target instanceof Element ? target.closest<HTMLElement>(CARD) : null;
@@ -233,7 +239,7 @@ export function setupSelection(grid: HTMLElement): void {
             cancelPress();
             if (e.pointerType === "mouse" || !e.isPrimary) return;
             const card = cardAt(e.target);
-            if (!card) return;
+            if (!card || arranging()) return;
             press = {
                 x: e.clientX,
                 y: e.clientY,
@@ -261,6 +267,7 @@ export function setupSelection(grid: HTMLElement): void {
         // On a Mac, Ctrl+click is a right click: it comes as contextmenu,
         // and no click follows.
         const ctrlPick = (card: HTMLElement): void => {
+            if (arranging()) return;
             if (!selecting) setSelecting(grid, true);
             toggle(card);
         };
