@@ -415,6 +415,17 @@ function prefetchBook(uuid: string, card: HTMLElement): void {
         .catch(() => prefetched.delete(uuid));
 }
 
+/**
+ * Get a book's popup (and its controls) ready ahead of a click on its card:
+ * the list view's rows (book-list.ts), whose click opens it.
+ */
+export function prefetchPopup(uuid: string): void {
+    const card = cardFor(uuid);
+    if (!card) return;
+    prefetchBook(uuid, card);
+    if (hasControls(card)) prefetchControls(uuid);
+}
+
 /** The prefetched answer for a book, if fresh (each use gets its own copy). */
 function takePrefetch(uuid: string): Promise<Response> | null {
     const hit = prefetched.get(uuid);
