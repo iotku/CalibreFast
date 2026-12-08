@@ -366,10 +366,6 @@ button.row-icon:hover {
 .home-rows.reordering .row-head h2 {
     flex: 1;
 }
-/* ⋯ last, after the Show switch. */
-.home-rows.reordering .row-head .reorder-more {
-    order: 1;
-}
 .home-rows.reordering .hidden-tags {
     padding: var(--gap-small) 0 var(--gap-small) var(--gap-medium);
 }

@@ -8,20 +8,19 @@
  * among the others, which slide aside. Lists laid out in a grid move in two
  * directions. Escape mid-drag puts it back.
  *
- * Several items can be moved at once. A finger's tap selects or unselects
- * an item; a mouse click selects just that one, Ctrl (⌘) + click adds or
- * takes one away, Shift + click selects a run. Dragging a selected item
- * takes the whole selection along, gathered in its order where it's put
- * down. The selection stays after a drop. A finger always holds first,
- * selected item or not, so a swipe anywhere still scrolls the page.
- * Only selected items (or the one the keyboard is on) show ⋯, whose moves
- * and actions apply to the whole selection.
+ * Several items can be moved at once. A tap or click selects or unselects
+ * an item (Shift + click selects a run). Dragging an item takes the whole
+ * selection along, the dragged item joining it if it wasn't in it,
+ * gathered in its order where it's put down. The selection stays after a
+ * drop. A finger always holds first, selected item or not, so a swipe
+ * anywhere still scrolls the page. While anything is selected, a bar at
+ * the bottom of the screen (the library's selection bar) says how many and
+ * has Clear, Move to start / end, and any actions of the caller's own (a
+ * shelf's Remove), for the whole selection.
  *
- * Keyboard and screen readers: each item takes focus; Space or Enter picks
- * it up, the arrow keys (and Home, End) move it, Space or Enter puts it
- * down, Escape puts it back. Each step is announced. The ⋯ button
- * opens a menu with Move to start / end, and any actions of the
- * caller's own (a shelf's Remove).
+ * Keyboard and screen readers: each item takes focus; Enter selects or
+ * unselects it; Space picks it up, the arrow keys (and Home, End) move it,
+ * Space or Enter puts it down, Escape puts it back. Each step is announced.
  *
  * Each item has data-id. After every move, onChange gets the whole list in
  * its new order: the server stores it as given, so two tabs end with the
@@ -35,7 +34,7 @@ export interface Reorderable {
     stop(): void;
 }
 
-/** An entry of an item's ⋯ menu besides the moves. */
+/** A button of the selection bar besides the moves. */
 export interface ReorderAction {
     label: string;
     run(): void;
@@ -51,11 +50,11 @@ export interface ReorderOptions {
     /** The item's name, for labels and announcements. */
     label(item: HTMLElement): string;
     onChange(ids: string[]): void;
-    /** Where in the item the grip and ⋯ go (default: the item itself). */
+    /** Where in the item the grip goes (default: the item itself). */
     slot?(item: HTMLElement): HTMLElement;
     /** A grip (⠿) to show the item can be dragged (default true). */
     grip?: boolean;
-    /** More entries for an item's ⋯ menu. */
+    /** More buttons for the selection bar. */
     actions?(item: HTMLElement): ReorderAction[];
 }
 
@@ -76,8 +75,6 @@ const GRIP = (): SVGSVGElement =>
             ["circle", { cx: 15, cy, r: 1.6 }],
         ]),
     );
-const MORE = (): SVGSVGElement =>
-    icon({ width: 18, height: 18, fill: "currentColor" }, ...[5, 12, 19].map((cx): SvgShape => ["circle", { cx, cy: 12, r: 1.8 }]));
 
 const still = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -100,7 +97,7 @@ function hint(): string {
             el(
                 "p",
                 { className: "sr-only", id: HINT_ID },
-                "Press Space to pick up, the arrow keys to move, Space to put down, Escape to put back.",
+                "Press Enter to select, Space to pick up, the arrow keys to move, Space to put down, Escape to put back.",
             ),
         );
     }
@@ -241,15 +238,10 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         for (const e of want) e.classList.add("reorder-selected");
         selection.clear();
         for (const e of want) selection.add(e);
-        const owner = menu && itemOf(menu.btn);
-        if (owner && !selection.has(owner)) closeMenu();
+        updateBar();
     }
     /** The selected items still in the list, in its order. */
     const selected = (): HTMLElement[] => items().filter((e) => selection.has(e));
-    function selectOnly(item: HTMLElement): void {
-        setSelection([item]);
-        anchor = item;
-    }
     function toggle(item: HTMLElement): void {
         const next = new Set(selected());
         if (next.has(item)) next.delete(item);
@@ -266,10 +258,8 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         setSelection(all.slice(Math.min(a, b), Math.max(a, b) + 1));
         announce(`${selection.size} selected.`);
     }
-    /** What a move of item takes along: the selection, if item is in it. */
-    const group = (item: HTMLElement): HTMLElement[] => (selection.has(item) ? selected() : [item]);
 
-    // ── The controls on each item ──────────────────────────────────────
+    // ── The grip and attributes on each item ──────────────────────────────────────
     const added: [HTMLElement, string][] = []; // attributes we set, to take off again
     function setAttr(e: HTMLElement, name: string, value: string): void {
         if (e.hasAttribute(name)) return;
@@ -277,18 +267,12 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         added.push([e, name]);
     }
     function controls(item: HTMLElement): void {
-        const name = opts.label(item);
         const slot = opts.slot?.(item) ?? item;
         if (opts.grip !== false) {
             const g = el("span", { className: "reorder-grip" }, GRIP());
             g.setAttribute("aria-hidden", "true");
             slot.prepend(g);
         }
-        const more = el("button", { type: "button", className: "reorder-more", title: "Move…" }, MORE());
-        more.setAttribute("aria-label", opts.actions ? `Move or remove ${name}` : `Move ${name}`);
-        more.setAttribute("aria-haspopup", "menu");
-        more.setAttribute("aria-expanded", "false");
-        slot.append(more);
         setAttr(item, "tabindex", "0");
         setAttr(item, "aria-roledescription", "movable item");
         setAttr(item, "aria-describedby", hint());
@@ -296,106 +280,75 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
     for (const item of items()) controls(item);
     list.classList.add("reordering");
 
-    // ── The ⋯ menu ─────────────────────────────────────────────────────
-    let menu: { el: HTMLElement; btn: HTMLButtonElement } | null = null;
-    function closeMenu(focusBtn = false): void {
-        if (!menu) return;
-        const { el: m, btn } = menu;
-        menu = null;
-        m.remove();
-        btn.setAttribute("aria-expanded", "false");
-        if (focusBtn) btn.focus();
-    }
-    function openMenu(btn: HTMLButtonElement, item: HTMLElement): void {
-        closeMenu();
-        const all = items();
-        const moving = group(item);
+    // ── The selection bar ──────────────────────────────────────────────
+    // The library's (select-books.ts): how many, Clear, and what can be
+    // done to them all.
+    const action = (label: string, run: () => void, danger = false): HTMLButtonElement => {
+        const b = el("button", { type: "button", className: `btn-action${danger ? " btn-danger" : ""}` }, label);
+        b.addEventListener("click", run);
+        return b;
+    };
+    const countEl = el("span", { className: "select-count", role: "status" });
+    const toStart = action("Move to start", () => moveSelection(false));
+    const toEnd = action("Move to end", () => moveSelection(true));
+    // The caller's own, run for each selected item (by label), or once for
+    // them all.
+    const sample = items()[0];
+    const own = (sample ? (opts.actions?.(sample) ?? []) : []).map((a) =>
+        action(
+            a.label,
+            () => {
+                const moving = selected();
+                if (moving.length > 1 && a.runAll) a.runAll(moving);
+                else for (const e of moving) opts.actions?.(e).find((b) => b.label === a.label)?.run();
+            },
+            a.danger,
+        ),
+    );
+    const bar = el(
+        "div",
+        { className: "select-bar reorder-bar", hidden: true },
+        countEl,
+        el("span", { className: "select-bar-actions" }, action("Clear", () => {
+            setSelection([]);
+            announce("Selection cleared.");
+        }), toStart, toEnd, ...own),
+    );
+    bar.setAttribute("aria-label", "Selected");
+    document.body.append(bar);
+    function updateBar(): void {
+        const moving = selected();
         const n = moving.length;
+        bar.hidden = n === 0;
+        if (!n) return;
+        countEl.textContent = `${n} selected`;
+        const all = items();
         const at = moving.map((e) => all.indexOf(e));
-        const name = n > 1 ? `${n} selected` : opts.label(item);
-        const count = n > 1 ? ` (${n})` : "";
-        const entries: (ReorderAction & { disabled?: boolean })[] = [
-            {
-                label: n > 1 ? `Move ${n} to start` : "Move to start",
-                disabled: at.every((p, k) => p === k),
-                run: () => moveFromMenu(btn, moving, false),
-            },
-            {
-                label: n > 1 ? `Move ${n} to end` : "Move to end",
-                disabled: at.every((p, k) => p === all.length - n + k),
-                run: () => moveFromMenu(btn, moving, true),
-            },
-            // The caller's own, for each item moving (by label).
-            ...(opts.actions?.(item) ?? []).map((a) => ({
-                ...a,
-                label: a.label + count,
-                run: () => {
-                    if (n > 1 && a.runAll) a.runAll(moving);
-                    else for (const e of moving) opts.actions?.(e).find((b) => b.label === a.label)?.run();
-                },
-            })),
-        ];
-        const m = el("div", { className: "reorder-menu" });
-        m.setAttribute("role", "menu");
-        m.setAttribute("aria-label", name);
-        for (const entry of entries) {
-            const b = el("button", { type: "button", className: `reorder-menu-item${entry.danger ? " danger" : ""}` }, entry.label);
-            b.setAttribute("role", "menuitem");
-            b.disabled = !!entry.disabled;
-            b.addEventListener("click", () => {
-                closeMenu();
-                entry.run();
-            });
-            m.append(b);
-        }
-        m.addEventListener("keydown", (e) => {
-            const choices = [...m.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
-            const at = choices.indexOf(document.activeElement as HTMLButtonElement);
-            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                e.preventDefault();
-                const n = choices.length;
-                choices[(at + (e.key === "ArrowDown" ? 1 : n - 1)) % n]?.focus();
-            } else if (e.key === "Home" || e.key === "End") {
-                e.preventDefault();
-                (e.key === "Home" ? choices[0] : choices.at(-1))?.focus();
-            } else if (e.key === "Escape") {
-                e.preventDefault();
-                e.stopPropagation();
-                closeMenu(true);
-            } else if (e.key === "Tab") closeMenu();
-        });
-        document.body.append(m);
-        // Under the button, its right edge on the button's, inside the screen.
-        const r = btn.getBoundingClientRect();
-        const w = m.offsetWidth;
-        const h = m.offsetHeight;
-        m.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
-        m.style.top = `${r.bottom + 4 + h > innerHeight - 8 ? Math.max(8, r.top - 4 - h) : r.bottom + 4}px`;
-        menu = { el: m, btn };
-        btn.setAttribute("aria-expanded", "true");
-        m.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+        toStart.disabled = at.every((p, k) => p === k);
+        toEnd.disabled = at.every((p, k) => p === all.length - n + k);
     }
-    function moveFromMenu(btn: HTMLButtonElement, moving: HTMLElement[], toEnd: boolean): void {
-        const item = itemOf(btn);
-        if (!item || !moving[0]) return;
-        const o = origin(item);
-        refocusing = true;
+    // Items moved or taken away (a shelf's Remove): what's left selected.
+    const watch = new MutationObserver(() => {
+        for (const e of selection) if (e.parentElement !== list) selection.delete(e);
+        updateBar();
+    });
+    watch.observe(list, { childList: true });
+    function moveSelection(toEnd: boolean): void {
+        const moving = selected();
+        const first = moving[0];
+        if (!first) return;
+        const o = origin(first);
         rearrange(() => {
             const others = items().filter((e) => !moving.includes(e));
             if (toEnd) others.at(-1)?.after(...moving);
             else others[0]?.before(...moving);
         });
-        btn.focus({ preventScroll: true });
-        refocusing = false;
-        item.scrollIntoView({ block: "nearest", behavior: still() ? "auto" : "smooth" });
+        first.scrollIntoView({ block: "nearest", behavior: still() ? "auto" : "smooth" });
         const where = toEnd ? "the end" : "the start";
-        announce(moving.length > 1 ? `${moving.length} moved to ${where}.` : `${opts.label(item)} moved to ${place(item)}.`);
+        announce(moving.length > 1 ? `${moving.length} moved to ${where}.` : `${opts.label(first)} moved to ${place(first)}.`);
         changed(o);
+        updateBar();
     }
-    const onMenuOutside = (e: PointerEvent): void => {
-        if (menu && !(e.target instanceof Node && (menu.el.contains(e.target) || menu.btn.contains(e.target)))) closeMenu();
-    };
-    const onViewport = (): void => closeMenu();
 
     // ── Dragging with a pointer ────────────────────────────────────────
     interface Press {
@@ -406,8 +359,7 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         y0: number;
         x: number;
         y: number;
-        /** Ctrl or ⌘, and Shift, held at the press. */
-        add: boolean;
+        /** Shift held at the press. */
         run: boolean;
         timer: ReturnType<typeof setTimeout> | undefined;
     }
@@ -443,13 +395,11 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
 
     function lift(p: Press): void {
         endPress();
-        closeMenu();
         const { item } = p;
+        // It joins the selection, as a tap on it would.
         if (!selection.has(item)) {
-            // A finger adds to the selection, as its taps do; a mouse starts
-            // a new one unless Ctrl or ⌘ is held.
-            if (p.add || p.touch) setSelection([...selected(), item]);
-            else selectOnly(item);
+            setSelection([...selected(), item]);
+            anchor = item;
         }
         const moving = selected();
         const carried = moving.filter((e) => e !== item);
@@ -636,7 +586,6 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
             y0: e.clientY,
             x: e.clientX,
             y: e.clientY,
-            add: e.ctrlKey || e.metaKey,
             run: e.shiftKey,
             timer: undefined,
         };
@@ -668,9 +617,8 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
     // A press let go of before it became a drag is a tap. (Not on click:
     // iOS doesn't send one for an item without a handler of its own.)
     function tap(p: Press): void {
-        if (p.touch || p.add) toggle(p.item);
-        else if (p.run) selectRun(p.item);
-        else selectOnly(p.item);
+        if (p.run) selectRun(p.item);
+        else toggle(p.item);
     }
     const onUp = (e: PointerEvent): void => {
         if (press && e.pointerId === press.id) {
@@ -700,7 +648,6 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
     // ── The keyboard ───────────────────────────────────────────────────
     let held: Origin | null = null;
     function pick(item: HTMLElement): void {
-        closeMenu();
         measure();
         held = origin(item);
         item.classList.add("reorder-lifted");
@@ -723,7 +670,10 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         const item = itemOf(e.target);
         if (!item || e.target !== item || e.altKey || e.ctrlKey || e.metaKey) return;
         if (!held) {
-            if (e.key === " " || e.key === "Enter") {
+            if (e.key === "Enter") {
+                e.preventDefault();
+                toggle(item);
+            } else if (e.key === " ") {
                 e.preventDefault();
                 pick(item);
             }
@@ -777,17 +727,7 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         if (held && e.target === held.item && !refocusing) put(true);
     };
 
-    const onClick = (e: MouseEvent): void => {
-        const btn = e.target instanceof Element ? e.target.closest<HTMLButtonElement>(".reorder-more") : null;
-        const item = itemOf(btn);
-        if (!btn || !item) return;
-        e.preventDefault();
-        if (menu?.btn === btn) closeMenu();
-        else openMenu(btn, item);
-    };
-
     list.addEventListener("pointerdown", onDown);
-    list.addEventListener("click", onClick);
     list.addEventListener("keydown", onKey);
     list.addEventListener("focusout", onFocusOut);
     list.addEventListener("touchmove", onTouchMove, { passive: false });
@@ -797,19 +737,16 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
     window.addEventListener("keydown", onEscape, true);
-    window.addEventListener("pointerdown", onMenuOutside, true);
-    window.addEventListener("scroll", onViewport, { passive: true });
-    window.addEventListener("resize", onViewport);
 
     return {
         stop(): void {
             endPress();
             if (drag) drop(true);
             if (held) put(true);
-            closeMenu();
             setSelection([]);
+            watch.disconnect();
+            bar.remove();
             list.removeEventListener("pointerdown", onDown);
-            list.removeEventListener("click", onClick);
             list.removeEventListener("keydown", onKey);
             list.removeEventListener("focusout", onFocusOut);
             list.removeEventListener("touchmove", onTouchMove);
@@ -819,11 +756,8 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
             window.removeEventListener("pointerup", onUp);
             window.removeEventListener("pointercancel", onUp);
             window.removeEventListener("keydown", onEscape, true);
-            window.removeEventListener("pointerdown", onMenuOutside, true);
-            window.removeEventListener("scroll", onViewport);
-            window.removeEventListener("resize", onViewport);
             list.classList.remove("reordering");
-            for (const c of list.querySelectorAll(".reorder-grip, .reorder-more")) c.remove();
+            for (const c of list.querySelectorAll(".reorder-grip")) c.remove();
             for (const [e, name] of added) e.removeAttribute(name);
             added.length = 0;
         },

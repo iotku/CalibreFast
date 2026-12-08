@@ -6,7 +6,7 @@
  *
  * Configured on #list-edit: data-arrange, where the order is PUT; on a
  * shelf, data-remove, the shelf's API path: each book's (or whole series')
- * ⋯ menu then has Remove from shelf (shelves.go, shelf_series.go).
+ * the selection bar then has Remove from shelf (shelves.go, shelf_series.go).
  */
 import { api, byId, el, errorMessage, icon, lineIcon } from "./dom.js";
 import { showEditing } from "./editing-tag.js";
@@ -154,10 +154,10 @@ function howTo(): HTMLDetailsElement {
             el(
                 "p",
                 {},
-                "To move several at once, select them (tap them on a touch screen; with a mouse, Ctrl or ⌘ + click, or Shift + click for a run) and drag any one of them.",
+                "To move several at once, tap or click them to select them (Shift + click for a run) and drag any one of them. A cover you drag joins the selection.",
             ),
-            el("p", {}, `⋯ on a selected book moves the selection to the start or end${remove}.`),
-            el("p", {}, "From the keyboard: Space picks a book up, the arrow keys move it, Space puts it down."),
+            el("p", {}, `The bar at the bottom moves the selection to the start or end${remove}, or clears it.`),
+            el("p", {}, "From the keyboard: Enter selects a book; Space picks it up, the arrow keys move it, Space puts it down."),
         ),
     );
 }

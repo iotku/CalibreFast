@@ -57,10 +57,6 @@
     justify-content: flex-start;
 }
 
-.shelf-order.reordering .reorder-more {
-    margin-left: auto;
-}
-
 .shelf-desc {
     width: 100%;
     font-size: 0.85rem;
@@ -233,16 +229,6 @@
 .shelf-grid.arranging .shelf-actions,
 .shelf-grid.arranging .reorder-grip {
     display: none;
-}
-
-.shelf-grid.arranging .reorder-more {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-    color: var(--text-primary);
-    background: var(--bg-elevated);
-    border-color: var(--border-medium);
-    box-shadow: var(--shadow-small);
 }
 
 /* A shelf's Edit dialog (web/shelf-edit.ts; .dialog, dialog.css). */

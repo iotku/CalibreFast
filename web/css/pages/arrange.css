@@ -78,15 +78,6 @@
     background: var(--bg-elevated);
     box-shadow: var(--shadow-small);
 }
-.arrange-art .reorder-more {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    color: var(--text-primary);
-    background: var(--bg-elevated);
-    border-color: var(--border-medium);
-    box-shadow: var(--shadow-small);
-}
 .arrange-text {
     display: flex;
     flex-direction: column;
