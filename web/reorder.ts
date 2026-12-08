@@ -11,8 +11,8 @@
  * Several items can be moved at once. A tap or click selects or unselects
  * an item (Shift + click selects a run). Dragging an item takes the whole
  * selection along, the dragged item joining it if it wasn't in it,
- * gathered in its order where it's put down. The selection stays after a
- * drop. A finger always holds first, selected item or not, so a swipe
+ * gathered in its order where it's put down. Several stay selected after
+ * a move; a single item is unselected once it has moved. A finger always holds first, selected item or not, so a swipe
  * anywhere still scrolls the page. While anything is selected, a bar at
  * the bottom of the screen (the library's selection bar) says how many and
  * has Clear, Move to start / end, and any actions of the caller's own (a
@@ -139,9 +139,12 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         const i = all.indexOf(item);
         return { item, before: ids(), next: all[i + 1] ?? null, prev: all[i - 1] ?? null };
     }
-    function changed(o: Origin): void {
+    /** Saves the order if it changed; says whether it did. */
+    function changed(o: Origin): boolean {
         const after = ids();
-        if (after.join() !== o.before.join()) opts.onChange(after);
+        if (after.join() === o.before.join()) return false;
+        opts.onChange(after);
+        return true;
     }
 
     // Where each item is laid out, measured after every move (never while
@@ -346,7 +349,10 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         first.scrollIntoView({ block: "nearest", behavior: still() ? "auto" : "smooth" });
         const where = toEnd ? "the end" : "the start";
         announce(moving.length > 1 ? `${moving.length} moved to ${where}.` : `${opts.label(first)} moved to ${place(first)}.`);
-        changed(o);
+        if (changed(o) && moving.length === 1) {
+            setSelection([]); // the bar goes: focus to the item that moved
+            first.focus({ preventScroll: true });
+        }
         updateBar();
     }
 
@@ -569,7 +575,9 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         };
         window.addEventListener("click", swallow, { capture: true, once: true });
         setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
-        if (keep) changed(d);
+        // One item moved is done with; several stay selected, to move on
+        // together. Put down where it was, it stays selected too.
+        if (keep && changed(d) && !d.carried.length) setSelection([]);
     }
 
     const onDown = (e: PointerEvent): void => {
