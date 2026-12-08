@@ -953,6 +953,12 @@ var migrations = []string{
 	`
 	ALTER TABLE hardcover_sync ADD COLUMN wait_reason TEXT NOT NULL DEFAULT '';
 	`,
+	// 57: aggregate_favorites.position: the place the user gave a favorite
+	// author, series, tag, … on /me/favorites (aggregate_favorites.go,
+	// aggFavOrderHandler); NULL until arranged.
+	`
+	ALTER TABLE aggregate_favorites ADD COLUMN position INTEGER;
+	`,
 }
 
 // openAppDB opens (creating if needed) and migrates the app database.

@@ -132,6 +132,17 @@
     padding-left: 1.2em;
 }
 
+/* Favorites with fewer than two books: only their favorite authors,
+   series, … to arrange. */
+.arrange-list:empty {
+    display: none;
+}
+/* Favorites' sections while arranged (list-edit.ts): laid out whole, so
+   no Show all. */
+.fav-arranging .fav-aggs-all {
+    display: none;
+}
+
 @media (max-width: 480px) {
     .arrange-list {
         grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));

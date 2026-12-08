@@ -104,6 +104,10 @@ function hint(): string {
     return HINT_ID;
 }
 
+// The lists being arranged on the page: one holds a selection (and shows
+// the selection bar) at a time.
+const arranged = new Set<{ unselect(): void }>();
+
 /** A rectangle in page coordinates: scrolling doesn't change it. */
 interface Box {
     l: number;
@@ -243,6 +247,7 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
     let anchor: HTMLElement | null = null; // where a Shift + click run starts
     function setSelection(next: Iterable<HTMLElement>): void {
         const want = new Set(next);
+        if (want.size) for (const other of arranged) if (other !== self) other.unselect();
         for (const e of selection) if (!want.has(e)) e.classList.remove("reorder-selected");
         for (const e of want) e.classList.add("reorder-selected");
         selection.clear();
@@ -287,6 +292,8 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         setAttr(item, "aria-describedby", hint());
     }
     for (const item of items()) controls(item);
+    const self = { unselect: (): void => setSelection([]) };
+    arranged.add(self);
     list.classList.add("reordering");
 
     // ── The selection bar ──────────────────────────────────────────────
@@ -651,6 +658,10 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         if (press || drag) e.preventDefault();
     };
     const onNativeDrag = (e: DragEvent): void => e.preventDefault();
+    // An item may be (or hold) a link: a click selects it, it doesn't go there.
+    const onClick = (e: MouseEvent): void => {
+        if (itemOf(e.target) && e.target instanceof Element && e.target.closest("a")) e.preventDefault();
+    };
     const onEscape = (e: KeyboardEvent): void => {
         if (e.key !== "Escape") return;
         if (drag) {
@@ -747,6 +758,7 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
     list.addEventListener("focusout", onFocusOut);
     list.addEventListener("touchmove", onTouchMove, { passive: false });
     list.addEventListener("contextmenu", onContextMenu);
+    list.addEventListener("click", onClick);
     list.addEventListener("dragstart", onNativeDrag);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -766,6 +778,8 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
             list.removeEventListener("focusout", onFocusOut);
             list.removeEventListener("touchmove", onTouchMove);
             list.removeEventListener("contextmenu", onContextMenu);
+            list.removeEventListener("click", onClick);
+            arranged.delete(self);
             list.removeEventListener("dragstart", onNativeDrag);
             window.removeEventListener("pointermove", onMove);
             window.removeEventListener("pointerup", onUp);
