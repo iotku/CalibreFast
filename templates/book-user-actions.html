@@ -26,12 +26,18 @@
     {{/* where you are in the book, or who set the status: under the cover */}}
     <span class="book-status-note" data-progress="{{ .Progress }}">{{ if .Progress }}{{ .Progress }}{{ else if and .Status (eq .StatusSource "auto") }}set by the reader{{ end }}</span>
     {{ with .Hardcover }}{{ template "book-hardcover" . }}{{ end }}
-    <details class="book-shelves">
-        <summary>Shelves<span class="book-shelves-count">{{ if .OnShelves }} ({{ .OnShelves }}){{ end }}</span></summary>
-        <div class="book-shelves-list">
+    {{/* Shelves: the ones the book is on, as links, and Add to shelf to
+         show the checklist under them (user.ts keeps the links in step). */}}
+    <div class="book-shelves">
+        <div class="book-shelves-on">
+            {{ range .Shelves }}{{ if .Has }}<a href="/shelf/{{ .ID }}" class="pill book-shelf-pill" data-shelf-pill="{{ .ID }}">{{ .Name }}</a>{{ end }}{{ end }}
+            <span class="book-shelves-none"{{ if .OnShelves }} hidden{{ end }}>Not on a shelf</span>
+        </div>
+        <button type="button" class="btn-link book-shelves-edit" aria-expanded="false">Add to shelf…</button>
+        <div class="book-shelves-list" hidden>
             {{ range .Shelves }}
             <label class="book-shelf">
-                <input type="checkbox" data-shelf="{{ .ID }}" {{ if .Has }}checked{{ end }} {{ if not .CanEdit }}disabled{{ end }}>
+                <input type="checkbox" data-shelf="{{ .ID }}" data-name="{{ .Name }}" {{ if .Has }}checked{{ end }} {{ if not .CanEdit }}disabled{{ end }}>
                 {{ .Name }}{{ if .Global }}<span class="book-shelf-global">global</span>{{ end }}{{ with .Owner }}<span class="book-shelf-global">{{ . }}'s</span>{{ end }}
             </label>
             {{ end }}
@@ -40,15 +46,7 @@
                 <button type="button" class="btn-action book-shelf-add">Add</button>
             </div>
         </div>
-    </details>
-    {{ if .Series }}
-    {{/* The whole series, as one entry on a shelf (series-shelf.ts). */}}
-    <details class="book-shelves book-series-shelves" data-series="{{ .Series }}">
-        <summary>Add series to shelf<span class="book-shelves-count">{{ with .SeriesOnShelves }} ({{ . }}){{ end }}</span></summary>
-        <p class="series-shelf-hint">All of <strong>{{ .Series }}</strong>, as one entry.</p>
-        {{ template "series-shelf-list" .SeriesShelves }}
-    </details>
-    {{ end }}
+    </div>
 {{ end }}
 </div>
 {{ end }}

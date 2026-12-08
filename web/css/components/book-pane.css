@@ -1,7 +1,8 @@
 /* ============================================
-   The details pane beside All books' list (web/book-pane.ts): the book
-   popup's content in a narrow column on the right, from 1200px, in the
-   list view, while open. Its Details button shows and hides it.
+   The details pane beside All books' list (web/book-pane.ts): the book's
+   details and actions in a narrow column on the right, from 1200px, in
+   the list view, while open. A chevron beside the view switch shows and
+   hides it, pointing the way the pane goes.
    ============================================ */
 :root {
     --book-pane-width: min(440px, 32vw);
@@ -25,37 +26,6 @@
     border-left: 1px solid var(--border-medium);
 }
 
-.book-pane-head {
-    flex: none;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--gap-medium);
-    padding: 6px 8px 6px 1rem;
-    border-bottom: 1px solid var(--border-subtle);
-}
-
-.book-pane-expand:disabled {
-    opacity: 0.4;
-    cursor: default;
-}
-
-.book-pane-close {
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-small);
-    background: none;
-    color: var(--text-muted);
-    cursor: pointer;
-}
-
-.book-pane-close:hover {
-    background: var(--bg-surface);
-    color: var(--text-primary);
-}
-
 .book-pane-body {
     flex: 1;
     min-height: 0;
@@ -70,85 +40,180 @@
 }
 
 .book-pane-empty {
-    margin: 2rem 0;
+    margin: 1rem 0;
     color: var(--text-muted);
     font-size: 0.9rem;
     line-height: 1.5;
 }
 
+/* The chevron: as tall as the view switch beside it. ‹ while closed (the
+   pane comes in from the right), › while open (back out). */
 .pane-toggle {
-    align-items: center;
+    place-items: center;
+    width: 32px;
     height: 32px;
-    padding: 0 0.75rem;
-    font-size: 0.85rem;
+    padding: 0;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-medium);
+    color: var(--text-muted);
+    cursor: pointer;
 }
 
-.pane-toggle[aria-pressed="true"] {
-    border-color: var(--text-link);
+.pane-toggle:hover {
+    color: var(--text-primary);
 }
 
-/* The popup's own narrow layout (modal.css, 768px and below), for the
-   pane's column at any screen width: header, cover, then the details. */
-.book-pane .book-page {
+.pane-toggle svg {
+    transition: transform var(--transition-fast);
+}
+
+.pane-toggle[aria-pressed="true"] svg {
+    transform: rotate(180deg);
+}
+
+/* The pane's layout (book.html book-pane-view): one column, in sections.
+   The per-user controls arrive as one fragment whose wrappers are
+   display: contents (user-controls.css), so each piece is placed here. */
+.book-pane-view {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: 1.1rem;
+    gap: 0.6rem;
     padding: 0;
 }
 
-.book-pane .book-header,
-.book-pane .book-page-info,
-.book-pane .book-page > .book-admin {
+.book-pane-view > .pane-head { order: 1; }
+.book-pane-view .book-user-row,
+.book-pane-view .book-user-actions > .throbber,
+.book-pane-view .user-signin-hint { order: 2; }
+.book-pane-view .book-status-note { order: 3; }
+.book-pane-view > .pane-section-read { order: 4; }
+.book-pane-view > .book-actions { order: 5; }
+.book-pane-view > .book-offline { order: 6; }
+.book-pane-view .book-hardcover { order: 7; }
+.book-pane-view > .pane-section-shelves { order: 8; }
+.book-pane-view .book-shelves { order: 9; }
+.book-pane-view > .pane-section-about { order: 10; }
+.book-pane-view > .book-page-info { order: 11; }
+.book-pane-view > .book-admin { order: 12; }
+
+/* Header: a small cover (it opens the popup) beside the title, authors,
+   rating and series. */
+.pane-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.9rem;
+    margin-bottom: 0.2rem;
+}
+
+.pane-cover {
+    flex: none;
+    width: 72px;
+    border-radius: var(--radius-small);
+}
+
+.pane-cover .cover-stack {
+    display: grid;
     width: 100%;
 }
 
-.book-pane .book-header {
-    order: 1;
+.pane-cover .cover-stack > img,
+.pane-cover .cover-stack > .cover-placeholder {
+    display: block;
+    width: 100%;
+    max-width: none;
+    height: auto;
+    object-fit: cover;
+    border-radius: var(--radius-small);
 }
 
-.book-pane .title-row h1 {
-    font-size: 1.25rem;
+.pane-cover .cover-stack > .cover-placeholder {
+    padding: 6px;
+}
+
+.pane-cover .cover-placeholder-title {
+    -webkit-line-clamp: 3;
+    margin-bottom: 2px;
+    font-size: 0.6rem;
+}
+
+.pane-cover .cover-placeholder-author {
+    display: none;
+}
+
+.pane-cover:hover .cover-stack {
+    outline: 2px solid var(--text-link);
+    outline-offset: 2px;
+    border-radius: var(--radius-small);
+}
+
+.book-pane-view .book-header {
+    flex: 1;
+    min-width: 0;
+}
+
+.book-pane-view .title-row h1 {
+    font-size: 1.2rem;
     line-height: 1.3;
     word-break: break-word;
 }
 
-.book-pane .book-page-side {
-    width: 100%;
-    max-width: 240px;
-    order: 2;
-}
-
-.book-pane .book-page-cover,
-.book-pane .book-page-cover img,
-.book-pane .cover-link img,
-.book-pane .book-page-cover .cover-placeholder {
-    width: 100%;
-    max-width: none;
-}
-
-.book-pane .book-page-info {
-    order: 3;
-}
-
-.book-pane .book-page > .book-admin {
-    order: 4;
-    margin-top: 0;
-}
-
-.book-pane .meta-row {
-    margin-bottom: 0.75rem;
+.book-pane-view .book-header .meta-row {
+    margin: 0.35rem 0 0;
     font-size: var(--font-size-small);
 }
 
-.book-pane .description {
-    margin-top: 1.1rem;
+/* Section heads: small, quiet, a rule above. */
+.pane-section {
+    margin: 0.6rem 0 0;
+    padding-top: 0.8rem;
+    border-top: 1px solid var(--border-subtle);
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+/* Signed out: no shelves to show. */
+.book-pane-view:has(.book-user-actions[data-expect~="out"], .book-user-controls > .user-signin-hint) > .pane-section-shelves {
+    display: none;
+}
+
+.book-pane-view .book-user-row,
+.book-pane-view .book-user-actions > .throbber,
+.book-pane-view .user-signin-hint {
+    margin-bottom: 0;
+}
+
+.book-pane-view .book-status-note {
+    margin-top: -0.3rem;
+    text-align: left;
+}
+
+.book-pane-view .book-offline,
+.book-pane-view .book-hardcover,
+.book-pane-view .book-shelves {
+    margin-top: 0;
+}
+
+.book-pane-view .book-page-info .meta-row {
+    margin-bottom: 0.6rem;
+    font-size: var(--font-size-small);
+}
+
+.book-pane-view .description {
+    margin-top: 0.9rem;
     font-size: 0.92rem;
+}
+
+.book-pane-view > .book-admin {
+    margin-top: 0.6rem;
 }
 
 @media (min-width: 1200px) {
     body.view-list .pane-toggle {
-        display: inline-flex;
+        display: inline-grid;
     }
 
     body.view-list.pane-open .book-pane {

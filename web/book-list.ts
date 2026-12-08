@@ -8,6 +8,8 @@
  *   Enter                     opens the selected book's popup
  *   a click                   selects (and shows the book in the details
  *                             pane, book-pane.ts); with no pane, opens it
+ *   a click on the selected   opens its popup (so a double click does too)
+ *   Ctrl+click, long press    selecting several (select-books.ts)
  *
  * The view is a cookie (main.go listViewCookie), so the server draws the
  * page in it from the start.
@@ -156,7 +158,7 @@ function showSelected(): void {
         pending = true;
         return;
     }
-    if (paneActive()) showInPane(book.uuid, book.title);
+    if (paneActive()) showInPane(book.uuid);
     document.getElementById("books")?.setAttribute("aria-activedescendant", `bl-row-${selected}`);
 }
 
@@ -250,7 +252,8 @@ function onClick(e: MouseEvent): void {
     if (!Number.isInteger(i)) return;
     if (paneActive()) {
         e.preventDefault(); // the pane, not the popup
-        select(i, false);
+        if (i === selected) openSelected(); // a second click: the whole book
+        else select(i, false);
         return;
     }
     select(i, false);
@@ -264,9 +267,6 @@ export function setupList(g: ListGrid, books: HTMLElement): void {
     books.setAttribute("aria-label", "Books");
     document.addEventListener("keydown", onKey);
     books.addEventListener("click", onClick);
-    books.addEventListener("dblclick", (e) => {
-        if (paneActive() && e.target instanceof Element && e.target.closest(".book-row")) openSelected();
-    });
     // The columns that fit, again whenever the room changes (the window, the
     // rail or the details pane opening).
     new ResizeObserver(() => layout()).observe(document.body);

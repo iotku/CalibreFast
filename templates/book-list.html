@@ -25,12 +25,8 @@ web/book-list.ts COLUMNS, in its order; the script shows the ones chosen
 
 {{ define "book-pane" }}
 <aside id="book-pane" class="book-pane" aria-label="Book details">
-    <div class="book-pane-head">
-        <button type="button" class="btn-link book-pane-expand" disabled>Open</button>
-        <button type="button" class="tb-icon book-pane-close" aria-label="Close details" title="Close details">✕</button>
-    </div>
     <div id="book-pane-body" class="book-pane-body">
-        <p class="book-pane-empty">Choose a book to see its details here. ↑ and ↓ move through the list; Enter opens it.</p>
+        <p class="book-pane-empty">Choose a book to see its details here. ↑ and ↓ move through the list; click the book again, or press Enter, to open it.</p>
     </div>
 </aside>
 {{ end }}

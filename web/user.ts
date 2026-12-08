@@ -25,7 +25,7 @@ import { serverHtml } from "./trusted.js";
 import { deleteBooks } from "./delete-books.js";
 import { wireHardcoverBook } from "./hardcover-book.js";
 import "./book-files.js"; // the book page's Files row (admins)
-import "./series-shelf.js"; // "Add series to shelf" (also the series page's, via app-htmx.ts)
+import "./series-shelf.js"; // a series on shelves: the series popup's and the series page's (via app-htmx.ts)
 import "./offline-control.js"; // "On this device" and keeping the book (book.html)
 import "./read-link.js"; // the cover opens the format last read (book.html)
 import "./placeholder-save.js"; // Save in a placeholder's popup (placeholder.html)
@@ -103,10 +103,9 @@ function showLocal(container: HTMLElement, uuid: string): void {
     const note = el("span", { className: "book-status-note", textContent: progress });
     note.dataset["progress"] = progress;
     const shelves = el(
-        "details",
+        "div",
         { className: "book-shelves" },
-        el("summary", { textContent: "Shelves" }),
-        el("div", { className: "book-shelves-list" }, el("p", { className: "book-shelves-wait", textContent: "Shelves show once the server answers." })),
+        el("p", { className: "book-shelves-wait", textContent: "Shelves show once the server answers." }),
     );
     const controls = el(
         "div",
@@ -279,11 +278,30 @@ function bind(controls: HTMLElement): void {
     // only once they tick it; how it stands, and choosing the right book.
     hcRefresh = wireHardcoverBook(controls, uuid);
 
-    const count = controls.querySelector<HTMLElement>(".book-shelves-count");
-    const paintCount = (): void => {
-        const n = controls.querySelectorAll("input[data-shelf]:checked").length;
-        if (count) count.textContent = n ? ` (${n})` : "";
+    // Shelves: the ones it's on, as links (shelf names are data: text
+    // only), and Add to shelf showing the checklist under them.
+    const on = controls.querySelector<HTMLElement>(".book-shelves-on");
+    const paintPills = (): void => {
+        if (!on) return;
+        const boxes = [...controls.querySelectorAll<HTMLInputElement>("input[data-shelf]:checked")];
+        const pills = boxes.map((b) => {
+            const id = b.dataset["shelf"] ?? "";
+            const a = el("a", { href: `/shelf/${encodeURIComponent(id)}`, className: "pill book-shelf-pill", textContent: b.dataset["name"] ?? "" });
+            a.dataset["shelfPill"] = id;
+            return a;
+        });
+        const none = el("span", { className: "book-shelves-none", textContent: "Not on a shelf", hidden: pills.length > 0 });
+        on.replaceChildren(...pills, none);
     };
+    const edit = controls.querySelector<HTMLButtonElement>(".book-shelves-edit");
+    const list = controls.querySelector<HTMLElement>(".book-shelves-list");
+    edit?.addEventListener("click", () => {
+        if (!list) return;
+        list.hidden = !list.hidden;
+        edit.setAttribute("aria-expanded", String(!list.hidden));
+        edit.textContent = list.hidden ? "Add to shelf…" : "Done";
+        if (!list.hidden) list.querySelector<HTMLInputElement>("input:not(:disabled)")?.focus();
+    });
     controls.querySelectorAll<HTMLInputElement>("input[data-shelf]").forEach((box) =>
         box.addEventListener("change", async () => {
             try {
@@ -291,7 +309,7 @@ function bind(controls: HTMLElement): void {
             } catch {
                 box.checked = !box.checked;
             }
-            paintCount();
+            paintPills();
         }),
     );
 
@@ -305,7 +323,7 @@ function bind(controls: HTMLElement): void {
             const shelf = await api<{ id: number }>("POST", "/api/shelves", { name });
             await api("PUT", `/api/shelves/${shelf.id}/books/${uuid}`);
             await loadControls(container, true);
-            container.querySelector(".book-shelves")?.setAttribute("open", "");
+            container.querySelector<HTMLButtonElement>(".book-shelves-edit")?.click(); // the list again, with the new shelf
         } catch (err) {
             input.setCustomValidity(errorMessage(err));
             input.reportValidity();
