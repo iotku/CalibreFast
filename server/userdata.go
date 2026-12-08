@@ -594,11 +594,6 @@ type BookUserActionsData struct {
 	Progress     string // where the user is, e.g. "Page 5 of 25 · synced 2 minutes ago" (bookprogress.go)
 	Shelves      []shelfMark
 	OnShelves    int
-	// The book's series (as browsed), and the shelves its whole series can
-	// go on (shelf_series.go).
-	Series          string
-	SeriesShelves   []shelfMark
-	SeriesOnShelves int
 	// Hardcover: whether the book is sent to the user's Hardcover account
 	// (internal/hardcoversync/sync.go); nil when they haven't linked one.
 	Hardcover *bookHardcover
@@ -631,15 +626,6 @@ func bookUserActionsHandler(w http.ResponseWriter, r *http.Request) {
 		for _, s := range data.Shelves {
 			if s.Has {
 				data.OnShelves++
-			}
-		}
-		if name, _, ok := librarySeries(uuid); ok {
-			data.Series, _, _ = groups.resolve("series", name)
-			data.SeriesShelves = seriesShelfMarks(u, data.Series)
-			for _, s := range data.SeriesShelves {
-				if s.Has {
-					data.SeriesOnShelves++
-				}
 			}
 		}
 	}

@@ -168,17 +168,15 @@ func TestFeaturedShelfSeries(t *testing.T) {
 	}
 }
 
-// The book popup offers the book's series; the series page its panel.
+// A series goes on a shelf from the series page (its panel), not from each
+// of its books: the book popup's controls offer only the book's shelves.
 func TestSeriesShelfEntryPoints(t *testing.T) {
-	alice, saga, single := seriesShelfFixture(t)
+	alice, saga, _ := seriesShelfFixture(t)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /book/me/{uuid}", bookUserActionsHandler)
 	mux.HandleFunc("GET /series/", filteredPageHandler(categoryByKey("series")))
-	if body := call(t, mux, alice, "GET", "/book/me/"+saga[0], "").Body.String(); !strings.Contains(body, `data-series="Saga"`) || !strings.Contains(body, "Add series to shelf") {
-		t.Fatalf("popup without the series: %s", body)
-	}
-	if body := call(t, mux, alice, "GET", "/book/me/"+single, "").Body.String(); strings.Contains(body, "Add series to shelf") {
-		t.Fatal("popup offers a series for a book without one")
+	if body := call(t, mux, alice, "GET", "/book/me/"+saga[0], "").Body.String(); strings.Contains(body, "data-series-shelf") || !strings.Contains(body, "book-shelves-edit") {
+		t.Fatalf("book controls: want the book's shelves and not the series': %s", body)
 	}
 	body := call(t, mux, alice, "GET", "/series/Saga", "").Body.String()
 	if !strings.Contains(body, `id="series-shelf-panel"`) || !strings.Contains(body, "series-shelf-toggle") {

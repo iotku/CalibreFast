@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -62,6 +63,59 @@ type BookPageData struct {
 	// cover's shape before any image loads, so nothing moves when it does.
 	CoverW, CoverH int
 	CoverHue       int // placeholder colour, as on the book's library card
+}
+
+func (d BookPageData) hasFormat(f string) bool { return slices.Contains(d.Formats, f) }
+
+// OfflineLink is the reader link for a book kept on the device for reading
+// offline: its EPUB, else its PDF ("" with neither).
+func (d BookPageData) OfflineLink() string {
+	if d.hasFormat("epub") {
+		return "/read?uuid=" + d.UUID
+	}
+	if d.hasFormat("pdf") {
+		return "/read-pdf?uuid=" + d.UUID
+	}
+	return ""
+}
+
+// Kindle is the Kindle format read converted to EPUB (convert_read.go)
+// when the book has no EPUB of its own: AZW3, else AZW, else MOBI.
+func (d BookPageData) Kindle() string {
+	if d.hasFormat("epub") {
+		return ""
+	}
+	for _, f := range []string{"azw3", "azw", "mobi"} {
+		if d.hasFormat(f) {
+			return f
+		}
+	}
+	return ""
+}
+
+// Comic is the format the comic reader opens (comic.go): CBZ, else CBR.
+func (d BookPageData) Comic() string {
+	for _, f := range []string{"cbz", "cbr"} {
+		if d.hasFormat(f) {
+			return f
+		}
+	}
+	return ""
+}
+
+// ReadLink is where the cover's Read goes: EPUB, PDF, a Kindle format,
+// then a comic ("" when no reader opens the book).
+func (d BookPageData) ReadLink() string {
+	if l := d.OfflineLink(); l != "" {
+		return l
+	}
+	if k := d.Kindle(); k != "" {
+		return "/read?uuid=" + d.UUID + "&format=" + k
+	}
+	if c := d.Comic(); c != "" {
+		return "/read-comic?uuid=" + d.UUID + "&format=" + c
+	}
+	return ""
 }
 
 // The book page shows this many tags and authors; a "+N more" button
@@ -141,8 +195,11 @@ func bookHandler(w http.ResponseWriter, r *http.Request) {
 	// the page links to the new one.
 	// The modal (an htmx request) gets the bare fragment; a direct visit gets
 	// the full page with the top bar.
+	// The list view's details pane (web/book-pane.ts) asks for its own
+	// layout of the same fragment: ?view=pane.
 	standalone := r.Header.Get("HX-Request") == ""
-	etag := fmt.Sprintf(`"%x-%x-%t-%x-%t-%x"`, opfStat.ModTime().UnixNano(), groups.currentVersion(), canEditLibrary(r), serverStarted, standalone, coverTime)
+	pane := !standalone && r.URL.Query().Get("view") == "pane"
+	etag := fmt.Sprintf(`"%x-%x-%t-%x-%t-%x-%t"`, opfStat.ModTime().UnixNano(), groups.currentVersion(), canEditLibrary(r), serverStarted, standalone, coverTime, pane)
 	w.Header().Set("ETag", etag)
 	w.Header().Set("Vary", "HX-Request")
 	// Revalidated every time (a cheap 304), so a cover or metadata change
@@ -212,7 +269,11 @@ func bookHandler(w http.ResponseWriter, r *http.Request) {
 	// render into buffer first
 	var buf bytes.Buffer
 
-	err = templates.ExecuteTemplate(&buf, "book.html", data)
+	page := "book.html"
+	if pane {
+		page = "book-pane-view"
+	}
+	err = templates.ExecuteTemplate(&buf, page, data)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

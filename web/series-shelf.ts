@@ -1,7 +1,7 @@
 /**
  * A whole series on a shelf (shelf_series.go): the shelf checkboxes for a
  * series, on the series page (its top bar's "Add to shelf" panel) and in
- * the book popup ("Add series to shelf", templates/book-user-actions.html).
+ * the series popup ("Series on shelves", templates/series-popup.html).
  *
  * The checkboxes (input[data-series-shelf]) and the New shelf field live in
  * an element with data-series, the series as browsed. Handled by delegation,
@@ -16,7 +16,7 @@ function seriesOf(el: Element): string | null {
     return el.closest<HTMLElement>("[data-series]")?.dataset["series"] ?? null;
 }
 
-/** "(N)" on the popup's summary: the shelves the series is on. */
+/** "(N)" on the series popup's summary: the shelves the series is on. */
 function paintCount(el: Element): void {
     const box = el.closest<HTMLElement>("[data-series]");
     const count = box?.querySelector<HTMLElement>(".book-shelves-count");

@@ -12,38 +12,72 @@
 
 <body{{ if .Standalone }} class="book-standalone"{{ end }}>
     {{ if .Standalone }}{{ $tb := topbar }}{{ template "topbar-start" $tb }}{{ template "topbar-end" $tb }}{{ end }}
-    {{ $readLink := "" }}
-    {{ range .Formats }}
-    {{ if eq . "pdf" }}
-    {{ if not $readLink }}
-    {{ $readLink = printf "/read-pdf?uuid=%s" $.UUID }}
-    {{ end }}
-    {{ end }}
-    {{ if eq . "epub" }}
-    {{ $readLink = printf "/read?uuid=%s" $.UUID }}
-    {{ end }}
-    {{ end }}
-    {{/* A Kindle format is read converted to EPUB (convert_read.go), when
-         the book has no EPUB of its own: AZW3, else AZW, else MOBI. */}}
-    {{ $offline := $readLink }}
-    {{ $kindle := "" }}
-    {{ if ne $readLink (printf "/read?uuid=%s" $.UUID) }}
-    {{ range $.Formats }}{{ if eq . "azw3" }}{{ $kindle = . }}{{ end }}{{ end }}
-    {{ if not $kindle }}{{ range $.Formats }}{{ if eq . "azw" }}{{ $kindle = . }}{{ end }}{{ end }}{{ end }}
-    {{ if not $kindle }}{{ range $.Formats }}{{ if eq . "mobi" }}{{ $kindle = . }}{{ end }}{{ end }}{{ end }}
-    {{ end }}
-    {{ if and $kindle (not $readLink) }}
-    {{ $readLink = printf "/read?uuid=%s&format=%s" $.UUID $kindle }}
-    {{ end }}
-    {{/* A comic is read in the comic reader (comic.go): CBZ, else CBR. */}}
-    {{ $comic := "" }}
-    {{ range $.Formats }}{{ if eq . "cbz" }}{{ $comic = . }}{{ end }}{{ end }}
-    {{ if not $comic }}{{ range $.Formats }}{{ if eq . "cbr" }}{{ $comic = . }}{{ end }}{{ end }}{{ end }}
-    {{ if and $comic (not $readLink) }}
-    {{ $readLink = printf "/read-comic?uuid=%s&format=%s" $.UUID $comic }}
-    {{ end }}
     <div class="book-page">
         <div class="book-header">
+            {{ template "book-title-row" . }}
+            {{ template "book-authors" . }}
+        </div>
+        <div class="book-page-side">
+            <div class="book-page-cover">
+                {{ with .ReadLink }}
+                <!-- web/read-link.ts points it at the format last read, for a book with both. -->
+                <a href="{{ . }}" class="cover-link" title="Read book" aria-label="Read book"
+                    data-uuid="{{ $.UUID }}" data-formats="{{ range $i, $f := $.Formats }}{{ if $i }} {{ end }}{{ $f }}{{ end }}">
+                    {{ template "book-cover-stack" $ }}
+                    <span class="cover-read-hint">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
+                            stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+                            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+                        </svg>
+                        <span>Read</span>
+                    </span>
+                </a>
+                {{ else }}
+                {{ template "book-cover-stack" . }}
+                {{ end }}
+            </div>
+            {{ template "book-read-actions" . }}
+            {{ template "book-offline" . }}
+            {{ template "book-user-slot" . }}
+        </div>
+        <div class="book-page-info">
+            {{ template "book-rating" . }}
+            {{ template "book-series-row" . }}
+            {{ template "book-info-rows" . }}
+            {{ template "book-description" . }}
+        </div>
+        {{ template "book-admin" . }}
+    </div>
+{{/* In the modal, app-htmx.js already has user.ts bundled in. */}}
+{{ if .Standalone }}<script type="module" src="{{ asset "user.js" }}"></script>{{ end }}
+</body>
+
+</html>
+
+{{/* Cached thumbnail first; the full cover fades in over it once loaded (#16). */}}
+{{/* The placeholder (the book's library-card colour, title and author)
+     shows when there's no cover, and stands in until a cover image loads;
+     an image that fails is removed. */}}
+{{/* With the cover's size known, the images and placeholder take its shape
+     from the start, so the cover doesn't change height when an image loads. */}}
+{{ define "book-cover-stack" }}<span class="cover-stack"{{ if and .CoverW .CoverH }} style="--cover-ratio: {{ .CoverW }} / {{ .CoverH }}"{{ end }}>
+    <span class="cover-placeholder" style="--cover-hue: {{ .CoverHue }}"{{ if .HasCover }} aria-hidden="true"{{ end }}>
+        <span class="cover-placeholder-title">{{ .Title }}</span>
+        {{ if .Authors }}<span class="cover-placeholder-author">{{ range $i, $a := .Authors }}{{ if $i }}, {{ end }}{{ $a }}{{ end }}</span>{{ end }}
+    </span>
+    {{ if .HasCover }}
+    <img class="thumbnail" alt="Cover"{{ if and .CoverW .CoverH }} width="{{ .CoverW }}" height="{{ .CoverH }}"{{ end }} src="/cover-thumb/{{ .UUID }}{{ if .ModTime }}?t={{ .ModTime }}{{ end }}"
+        onload="this.classList.add('loaded')" onerror="this.remove()" />
+    <img class="cover-full" alt=""{{ if and .CoverW .CoverH }} width="{{ .CoverW }}" height="{{ .CoverH }}"{{ end }} aria-hidden="true" decoding="async"
+        src="/cover/{{ .UUID }}?t={{ .CoverStamp }}" onload="this.classList.add('loaded')" onerror="this.remove()" />
+    {{ end }}
+</span>{{ end }}
+
+{{/* The book page's pieces, shared by the popup (above) and the list
+     view's details pane (book-pane-view, below). Each takes the page's
+     BookPageData. */}}
+{{ define "book-title-row" }}
             <div class="title-row">
                 <h1>{{ .Title }} <a href="/book/get/{{ .UUID }}" class="icon-link" title="Permalink"
                         aria-label="Permalink">
@@ -69,6 +103,9 @@
                         </svg>
                     </a>{{ end }}</h1>
             </div>
+{{ end }}
+
+{{ define "book-authors" }}
             {{ if .Authors }}
             <div class="book-authors more-list">
                 by {{ range $i, $author := .Authors }}<span{{ if ge $i $.AuthorLimit }} class="more-extra"{{ end }}>{{ if $i }}, {{ end }}<a href="/author/{{ $author }}"
@@ -76,27 +113,10 @@
                 {{ if .MoreAuthors }}<button type="button" class="more-toggle more-toggle-text" aria-expanded="false">and {{ .MoreAuthors }} more</button>{{ end }}
             </div>
             {{ end }}
-        </div>
-        <div class="book-page-side">
-            <div class="book-page-cover">
-                {{ if $readLink }}
-                <!-- web/read-link.ts points it at the format last read, for a book with both. -->
-                <a href="{{ $readLink }}" class="cover-link" title="Read book" aria-label="Read book"
-                    data-uuid="{{ .UUID }}" data-formats="{{ range $i, $f := .Formats }}{{ if $i }} {{ end }}{{ $f }}{{ end }}">
-                    {{ template "book-cover-stack" . }}
-                    <span class="cover-read-hint">
-                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
-                            stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-                            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
-                        </svg>
-                        <span>Read</span>
-                    </span>
-                </a>
-                {{ else }}
-                {{ template "book-cover-stack" . }}
-                {{ end }}
-            </div>
+{{ end }}
+
+{{ define "book-read-actions" }}
+{{ $kindle := .Kindle }}{{ $comic := .Comic }}
             <!-- A row per format: those with a reader first, each Read with a
                  small Download button beside it; then the others, Download
                  across the row. -->
@@ -132,7 +152,10 @@
                 </a>
                 {{ end }}{{ end }}
             </div>
-            {{ if $offline }}
+{{ end }}
+
+{{ define "book-offline" }}
+            {{ if .OfflineLink }}
             <!-- Kept on this device for reading offline, and whether to keep it
                  (web/offline-control.ts fills it in; it stays hidden where the
                  browser can't keep books: not HTTPS or localhost). The
@@ -153,6 +176,9 @@
                 <span class="book-offline-state sync-note" role="status"></span>
             </div>
             {{ end }}
+{{ end }}
+
+{{ define "book-user-slot" }}
             <!-- Per-user controls (/book/me/<uuid>), loaded by user.ts. The
                  column's CSS puts Favorite and the reading status above the
                  cover (the throbber holds their place, so nothing moves when
@@ -167,18 +193,25 @@
                 <span class="book-status-note user-ph" aria-hidden="true">&nbsp;</span>
                 <div class="book-shelves user-ph" aria-hidden="true"><div class="book-shelves-ph">&nbsp;</div></div>
             </div>
-        </div>
-        <div class="book-page-info">
+{{ end }}
+
+{{ define "book-rating" }}
             {{ with .Rating }}
             <div class="meta-row book-rating" role="img" aria-label="{{ .Text }}" title="{{ .Text }}">
                 {{- range .Stars }}<span class="star star-{{ . }}" aria-hidden="true">★</span>{{ end -}}
             </div>
             {{ end }}
+{{ end }}
+
+{{ define "book-series-row" }}
             {{ if .Series }}
             <div class="meta-row">
                 Book {{ .SeriesIndex }} in <a href="/series/{{ .Series }}" class="meta-link">{{ alias "series" .Series }}</a>
             </div>
             {{ end }}
+{{ end }}
+
+{{ define "book-info-rows" }}
             {{ if and .Publisher .Date }}
             <div class="meta-row">
                 Published by <a href="/publisher/{{ .Publisher }}" class="meta-link">{{ alias "publisher" .Publisher }}</a> on {{ .Date }}
@@ -201,10 +234,15 @@
                 {{ end }}
                 {{ if .MoreTags }}<button type="button" class="tag more-toggle" aria-expanded="false">+{{ .MoreTags }} more</button>{{ end }}
             </div>
+{{ end }}
+
+{{ define "book-description" }}
             {{ if .Description }}
             <div class="description">{{ .Description }}</div>
             {{ end }}
-        </div>
+{{ end }}
+
+{{ define "book-admin" }}
         {{ if .Writable }}
         <!-- Admin controls: left column under the shelves on wide screens,
              last on narrow ones. Closed until asked for. -->
@@ -253,28 +291,38 @@
             </div>
         </details>
         {{ end }}
+{{ end }}
+
+{{/* The list view's details pane (/book/get/<uuid>?view=pane, swapped in
+     by web/book-pane.ts): the book's details and what can be done with it,
+     with a small cover (the row already shows it). One column, in
+     sections; book-pane.css puts the per-user controls, which arrive as
+     one fragment (/book/me), into their sections. */}}
+{{ define "book-pane-view" }}
+<div class="book-page book-pane-view">
+    <div class="pane-head">
+        <a href="#book/{{ .UUID }}" class="pane-cover" data-pane-open title="Open the book's page" aria-label="Open the book's page">
+            {{ template "book-cover-stack" . }}
+        </a>
+        <div class="book-header">
+            {{ template "book-title-row" . }}
+            {{ template "book-authors" . }}
+            {{ template "book-rating" . }}
+            {{ template "book-series-row" . }}
+        </div>
     </div>
-{{/* In the modal, app-htmx.js already has user.ts bundled in. */}}
-{{ if .Standalone }}<script type="module" src="{{ asset "user.js" }}"></script>{{ end }}
-</body>
-
-</html>
-
-{{/* Cached thumbnail first; the full cover fades in over it once loaded (#16). */}}
-{{/* The placeholder (the book's library-card colour, title and author)
-     shows when there's no cover, and stands in until a cover image loads;
-     an image that fails is removed. */}}
-{{/* With the cover's size known, the images and placeholder take its shape
-     from the start, so the cover doesn't change height when an image loads. */}}
-{{ define "book-cover-stack" }}<span class="cover-stack"{{ if and .CoverW .CoverH }} style="--cover-ratio: {{ .CoverW }} / {{ .CoverH }}"{{ end }}>
-    <span class="cover-placeholder" style="--cover-hue: {{ .CoverHue }}"{{ if .HasCover }} aria-hidden="true"{{ end }}>
-        <span class="cover-placeholder-title">{{ .Title }}</span>
-        {{ if .Authors }}<span class="cover-placeholder-author">{{ range $i, $a := .Authors }}{{ if $i }}, {{ end }}{{ $a }}{{ end }}</span>{{ end }}
-    </span>
-    {{ if .HasCover }}
-    <img class="thumbnail" alt="Cover"{{ if and .CoverW .CoverH }} width="{{ .CoverW }}" height="{{ .CoverH }}"{{ end }} src="/cover-thumb/{{ .UUID }}{{ if .ModTime }}?t={{ .ModTime }}{{ end }}"
-        onload="this.classList.add('loaded')" onerror="this.remove()" />
-    <img class="cover-full" alt=""{{ if and .CoverW .CoverH }} width="{{ .CoverW }}" height="{{ .CoverH }}"{{ end }} aria-hidden="true" decoding="async"
-        src="/cover/{{ .UUID }}?t={{ .CoverStamp }}" onload="this.classList.add('loaded')" onerror="this.remove()" />
+    {{ template "book-user-slot" . }}
+    {{ if .Formats }}
+    <h2 class="pane-section pane-section-read">Read &amp; sync</h2>
+    {{ template "book-read-actions" . }}
+    {{ template "book-offline" . }}
     {{ end }}
-</span>{{ end }}
+    <h2 class="pane-section pane-section-shelves">Shelves</h2>
+    <h2 class="pane-section pane-section-about">About</h2>
+    <div class="book-page-info">
+        {{ template "book-info-rows" . }}
+        {{ template "book-description" . }}
+    </div>
+    {{ template "book-admin" . }}
+</div>
+{{ end }}

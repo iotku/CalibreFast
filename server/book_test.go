@@ -88,3 +88,31 @@ func TestBookPagePreviewButton(t *testing.T) {
 		t.Error("txt only: should have no preview button")
 	}
 }
+
+// The list view's details pane (?view=pane) has its own layout: a small
+// cover that opens the popup, sections, and no cover column; "Read & sync"
+// only for a book with files.
+func TestBookPaneView(t *testing.T) {
+	render := func(formats ...string) string {
+		t.Helper()
+		data := BookPageData{UUID: "u-1", Title: "T", Authors: []string{"A"}, Formats: formats, Series: "S", SeriesIndex: "2"}
+		var buf bytes.Buffer
+		if err := templates.ExecuteTemplate(&buf, "book-pane-view", data); err != nil {
+			t.Fatal(err)
+		}
+		return buf.String()
+	}
+	html := render("epub", "mobi")
+	for _, want := range []string{`class="book-page book-pane-view"`, `data-pane-open`, `class="book-user-actions" data-uuid="u-1"`,
+		`pane-section-read`, `href="/read?uuid=u-1"`, `href="/download/u-1/mobi"`, `class="book-offline"`, `pane-section-shelves`, `Book 2 in`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("pane: missing %s", want)
+		}
+	}
+	if strings.Contains(html, "book-page-side") || strings.Contains(html, "cover-link") {
+		t.Error("pane: has the popup's cover column")
+	}
+	if html := render(); strings.Contains(html, "pane-section-read") {
+		t.Error("pane: Read & sync for a book without files")
+	}
+}
