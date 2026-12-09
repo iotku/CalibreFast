@@ -472,6 +472,9 @@
             "cover admin";
         column-gap: 0;
         row-gap: 0;
+        /* The text side is solid, for reading; the cover side keeps the
+           popup's see-through glass. */
+        background: linear-gradient(to right, transparent 316px, var(--bg-secondary) 316px);
     }
 
     .modal-content .book-page-side {
@@ -479,7 +482,6 @@
         align-self: stretch;
         box-sizing: border-box;
         padding: 1.75rem;
-        background: var(--bg-surface);
         border-right: 1px solid var(--border-subtle);
     }
 
