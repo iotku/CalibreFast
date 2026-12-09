@@ -75,7 +75,9 @@ function queue(key: string, url: string, body: unknown): void {
 /**
  * Favorites' sections (filtered.html): the authors' and series' carousels,
  * laid out whole while arranging, and the chips. Each item is named by
- * "kind/name" (data-id).
+ * "kind/name" (data-id). Favorites not in this library (.fav-missing,
+ * aggregate-fav.ts and filtered.html) are items too, named by the same
+ * data-kind and data-name, so arranging keeps their places.
  */
 const FAV_SECTIONS: { list: string; items: string; section: string }[] = [
     { list: "#fav-author-list", items: ".fav-agg", section: "author" },

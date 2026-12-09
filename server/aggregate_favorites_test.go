@@ -408,3 +408,143 @@ func TestAggregateFavoritesOrder(t *testing.T) {
 		t.Fatalf("after arranging authors again: %v", got)
 	}
 }
+
+// Favorites not in this library (an account import from a library that
+// had them): /me/favorites shows them "Not in this library", in their
+// places, and they can be taken off; everything else passes them by.
+func TestFavoritesNotInLibrary(t *testing.T) {
+	db := catalogFixture(t)
+	setupTestAppDB(t)
+	t.Chdir(t.TempDir())
+	addTestBook(t, db, "Dune", []string{"Frank Herbert"}, []string{"Fiction"}, "Dune", "epub")
+	if err := writeLibraryPages(); err != nil {
+		t.Fatal(err)
+	}
+	refreshAllCaches()
+	alice, _ := createUser("alice", "a long enough password", false)
+	mux := favMux()
+	mux.HandleFunc("GET /me/{list}", requireUser(meListHandler))
+	mux.HandleFunc("PUT /api/me/favorites/order", requireUser(aggFavOrderHandler))
+	for _, p := range []string{"/api/me/favorites/series/Dune", "/api/me/favorites/author/Frank%20Herbert", "/api/me/favorites/tag/Fiction"} {
+		if rec := call(t, mux, alice, "PUT", p, ""); rec.Code != 204 {
+			t.Fatalf("PUT %s: %d", p, rec.Code)
+		}
+	}
+	// As an import leaves them: rows for values this library doesn't have.
+	for i, f := range [][2]string{{"series", "foundation "}, {"series", "Foundation"}, {"author", "Isaac Asimov"}, {"tag", "Robots"}} {
+		if _, err := appDB.Exec(`INSERT OR IGNORE INTO aggregate_favorites (user_id, kind, name, created_at) VALUES (?, ?, ?, ?)`,
+			alice.ID, f[0], f[1], 10+i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	missing := func() map[string]bool {
+		t.Helper()
+		cards, err := userFavCards(alice)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]bool{}
+		for _, c := range cards {
+			if c.Missing {
+				if c.Href != "" || c.Count != 0 {
+					t.Fatalf("missing card with a link or count: %+v", c)
+				}
+				out[c.Kind+"/"+c.Name] = true
+			}
+		}
+		return out
+	}
+	if got := missing(); len(got) != 3 || !got["series/Foundation"] || !got["author/Isaac Asimov"] || !got["tag/Robots"] {
+		t.Fatalf("missing: %v", got)
+	}
+	// Elsewhere: not listed, not recommended from.
+	if favs, _ := userAggFavorites(alice); len(favs) != 3 {
+		t.Fatalf("library favorites: %+v", favs)
+	}
+	if raw := call(t, mux, alice, "GET", "/api/me/favorites", "").Body.String(); strings.Contains(raw, "Asimov") || strings.Contains(raw, "Foundation") {
+		t.Fatalf("API lists favorites not in the library: %s", raw)
+	}
+	rf, err := userRecFavs(alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	only := recFavs{"author": rf["author"], "series": rf["series"]}
+	delete(only["author"], "frank herbert")
+	delete(only["series"], "dune")
+	none := readingMarks{Reading: map[string]*float64{}}
+	if l, _ := rankRecs(none, only, nil, rand.New(rand.NewPCG(1, 2))); l.len() != 0 {
+		t.Fatalf("recommended from favorites not in the library: %+v", l.page(0))
+	}
+
+	// The page: the author and tag without a link, the series in its row's entries.
+	body := call(t, mux, alice, "GET", "/me/favorites", "").Body.String()
+	for _, want := range []string{
+		`<div class="fav-agg fav-missing" data-kind="author" data-name="Isaac Asimov">`,
+		`<span class="fav-agg-meta">Not in this library</span>`,
+		`<span class="agg-chip fav-missing" title="Tag: not in this library" data-kind="tag" data-name="Robots">Robots`,
+		`{&#34;missing_series&#34;:&#34;Foundation&#34;}`,
+		`aggregate-fav`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/me/favorites without %s", want)
+		}
+	}
+	if strings.Contains(body, `href="/author/Isaac`) || strings.Contains(body, `href="/tag/Robots`) {
+		t.Error("a favorite not in the library links to its page")
+	}
+
+	// Arranging keeps their places.
+	put := func(body string) {
+		t.Helper()
+		if rec := call(t, mux, alice, "PUT", "/api/me/favorites/order", body); rec.Code != 204 {
+			t.Fatalf("order %s: %d %s", body, rec.Code, rec.Body)
+		}
+	}
+	put(`{"section":"series","order":[{"kind":"series","name":"Foundation"},{"kind":"series","name":"Dune"}]}`)
+	put(`{"section":"author","order":[{"kind":"author","name":"Frank Herbert"},{"kind":"author","name":"Isaac Asimov"}]}`)
+	cards, _ := userFavCards(alice)
+	var order []string
+	for _, c := range cards {
+		if c.Kind != "tag" {
+			order = append(order, c.Name)
+		}
+	}
+	if !slices.Equal(order, []string{"Frank Herbert", "Isaac Asimov", "Foundation", "Dune"}) {
+		t.Fatalf("arranged: %v", order)
+	}
+	body = call(t, mux, alice, "GET", "/me/favorites", "").Body.String()
+	if i, j := strings.Index(body, "missing_series&#34;:&#34;Foundation"), strings.Index(body, "series:Dune"); i < 0 || j < i {
+		t.Error("series row's entries not in their arranged order")
+	}
+
+	// DELETE takes one off (both rows browsed as it).
+	if rec := call(t, mux, alice, "DELETE", "/api/me/favorites/author/Isaac%20Asimov", ""); rec.Code != 204 {
+		t.Fatalf("DELETE: %d", rec.Code)
+	}
+	if got := missing(); got["author/Isaac Asimov"] || len(got) != 2 {
+		t.Fatalf("after DELETE: %v", got)
+	}
+
+	// The series comes to the library: shown as any other, in its place.
+	addTestBook(t, db, "Foundation", []string{"Isaac Asimov"}, nil, "Foundation", "epub")
+	if err := writeLibraryPages(); err != nil {
+		t.Fatal(err)
+	}
+	refreshAllCaches()
+	if got := missing(); got["series/Foundation"] || len(got) != 1 {
+		t.Fatalf("after the series came: %v", got)
+	}
+	cards, _ = userFavCards(alice)
+	var series []favCard
+	for _, c := range cards {
+		if c.Kind == "series" {
+			series = append(series, c)
+		}
+	}
+	if len(series) != 2 || series[0].Name != "Foundation" || series[0].Href == "" || series[0].Count != 1 {
+		t.Fatalf("series now in the library: %+v", series)
+	}
+	if body := call(t, mux, alice, "GET", "/me/favorites", "").Body.String(); !strings.Contains(body, "series:Foundation") || strings.Contains(body, "missing_series") {
+		t.Error("series row still draws Foundation as missing")
+	}
+}

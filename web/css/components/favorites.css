@@ -89,6 +89,89 @@
     grid-template-columns: repeat(6, 1fr);
 }
 
+/* /me/favorites: a favorite not in this library (brought by an account
+   import): no link, a "Not in this library" note and its own ✕ to take it
+   off (filtered.html; series: web/aggregate-fav.ts). */
+.fav-missing {
+    position: relative;
+}
+
+.fav-missing .fav-agg-img,
+.fav-missing-cover {
+    opacity: 0.6;
+}
+
+.fav-missing-cover {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: var(--card-cover-ratio, 2 / 3);
+    padding: 8px;
+    overflow: hidden;
+    border-radius: var(--radius-small);
+    background: var(--bg-elevated);
+    border: 1px dashed var(--border-medium);
+    color: var(--text-muted);
+    font-weight: 600;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+.fav-missing-series {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.fav-missing-series .pill {
+    align-self: center;
+    padding: 2px 10px;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.fav-missing-remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    font-size: 1.1rem;
+    line-height: 1;
+    color: var(--text-muted);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-medium);
+    border-radius: 50%;
+    cursor: pointer;
+}
+
+.fav-missing-remove:hover,
+.fav-missing-remove:focus-visible {
+    color: var(--danger-text);
+}
+
+.fav-agg.fav-missing .fav-missing-remove,
+.fav-missing-series .fav-missing-remove {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+}
+
+.agg-chip.fav-missing {
+    gap: 4px;
+    color: var(--text-muted);
+}
+
+.agg-chip.fav-missing .fav-missing-remove {
+    width: 18px;
+    height: 18px;
+    font-size: 0.9rem;
+    border: none;
+}
+
 @media (max-width: 900px) {
     .fav-aggs-row.fav-books-row {
         --row-cols: 4;
