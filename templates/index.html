@@ -18,7 +18,7 @@
 {{ template "topbar-end" $tb }}
         {{/* The page's name, held under the top bar, as on the filtered pages. On
            All books the sort select is the name (grid-sort.html). */}}
-        <div class="page-head"><div class="page-head-row">{{ if .Browse }}{{ template "grid-sort" .Sort }}{{ else }}<h1>{{ .Heading }}</h1>{{ end }}{{ template "page-pager" (gt .TotalBooks booksPerPage) }}</div>{{ if .Browse }}{{ template "book-list-head" .Sort }}{{ end }}</div>
+        <div class="page-head"><div class="page-head-row">{{ if .Browse }}{{ template "grid-sort" .Sort }}{{ else }}<h1>{{ .Heading }}</h1>{{ end }}{{ template "page-pager" (gt .TotalBooks booksPerPage) }}{{ if .Browse }}{{ template "pane-toggle" }}{{ end }}</div>{{ if .Browse }}{{ template "book-list-head" .Sort }}{{ end }}</div>
         {{ if not .Browse }}{{ template "grid-sort" .Sort }}{{ end }}
         {{ if .Browse }}{{ template "filter-rail" (dict "Closed" .RailClosed) }}{{ end }}
         <div id="books" data-page-url="{{ with .PageURL }}{{ . }}&page={n}{{ else }}{{ .PagesDir }}page{n}.json?v={{ .Version }}{{ end }}" data-page-size="{{ booksPerPage }}" data-total-books="{{ .TotalBooks }}"{{ with .ListURL }} data-list-url="{{ . }}&page={n}"{{ end }}{{ with .EmptyText }} data-empty-text="{{ . }}"{{ end }}></div>
