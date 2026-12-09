@@ -1,4 +1,4 @@
-// Choosing books in a grid: to put them on a shelf (anyone signed in), or
+// Choosing books in a grid (or the Discover page's rows): to put them on a shelf (anyone signed in), or
 // to merge, edit or remove them (editors, with -allow-writes). A Ctrl+click
 // on a card or a long press on one on a touch screen turns taps on cards into ticks; a bar at the bottom counts them and
 // offers Add to shelf (shelf-picker.ts) and, for editors, Merge (the
@@ -125,8 +125,28 @@ function setSelecting(grid: HTMLElement, on: boolean): void {
     update();
 }
 
-/** Offer selection on this grid once we know the viewer is signed in (and, for the library's actions, may change it). */
-export function setupSelection(grid: HTMLElement): void {
+export interface SelectionOptions {
+    /**
+     * Merge and Edit in table (default true). The Discover page leaves them
+     * out: its books are a mix from all over the library, not a set to edit
+     * together.
+     */
+    editing?: boolean;
+    /**
+     * Cards come and go on their own (the Discover page's rows refill and
+     * shuffle): mark the new ones as they arrive. The library grid marks its
+     * own (markSelected, from app-htmx.ts).
+     */
+    watch?: boolean;
+}
+
+/**
+ * Offer selection on this grid once we know the viewer is signed in (and,
+ * for the library's actions, may change it). The grid can be any element
+ * holding cards, rows of them included: one book can be in several (the
+ * Discover page), and they're ticked together.
+ */
+export function setupSelection(grid: HTMLElement, { editing = true, watch = false }: SelectionOptions = {}): void {
     let ready = false;
     let editorReady = false;
     const root = document.documentElement.dataset;
@@ -137,11 +157,21 @@ export function setupSelection(grid: HTMLElement): void {
         editorReady = true;
 
         removeBtn = el("button", { type: "button", className: "btn-action btn-danger", disabled: true });
-        mergeBtn = el("a", { className: "btn-action" }, "Merge…");
-        mergeBtn.setAttribute("aria-disabled", "true");
-        tableBtn = el("button", { type: "button", className: "btn-action", disabled: true, title: "Open the selected books in the bulk editor's table" }, "Edit in table");
         coversBtn = el("button", { type: "button", className: "btn-action", disabled: true }, "Update covers…");
-        actions.append(tableBtn, coversBtn, mergeBtn, removeBtn);
+        if (editing) {
+            mergeBtn = el("a", { className: "btn-action" }, "Merge…");
+            mergeBtn.setAttribute("aria-disabled", "true");
+            tableBtn = el("button", { type: "button", className: "btn-action", disabled: true, title: "Open the selected books in the bulk editor's table" }, "Edit in table");
+            actions.append(tableBtn, coversBtn, mergeBtn, removeBtn);
+            tableBtn.addEventListener("click", () => {
+                try {
+                    sessionStorage.setItem(BULK_SELECTION_KEY, JSON.stringify(chosenBooks().map((b) => b.uuid)));
+                } catch {
+                    /* no storage: the table opens with every book */
+                }
+                location.assign("/library/edit?selected=1");
+            });
+        } else actions.append(coversBtn, removeBtn);
         coversBtn.addEventListener("click", () => {
             try {
                 sessionStorage.setItem(COVER_SELECTION_KEY, JSON.stringify(chosenBooks().map((b) => b.uuid)));
@@ -149,14 +179,6 @@ export function setupSelection(grid: HTMLElement): void {
                 return; // no storage: nothing to hand over
             }
             location.assign("/library/covers");
-        });
-        tableBtn.addEventListener("click", () => {
-            try {
-                sessionStorage.setItem(BULK_SELECTION_KEY, JSON.stringify(chosenBooks().map((b) => b.uuid)));
-            } catch {
-                /* no storage: the table opens with every book */
-            }
-            location.assign("/library/edit?selected=1");
         });
         removeBtn.addEventListener("click", async () => {
             if (await deleteBooks(chosenBooks())) location.reload();
@@ -191,12 +213,22 @@ export function setupSelection(grid: HTMLElement): void {
 
         });
         addEditorActions(actions);
-        // Arranging (list-edit.ts) has a selection bar of its own: this one
+        // Arranging (list-edit.ts, the Discover page's Edit) has a selection bar of its own: this one
         // goes, with its selection, and none starts until it's over.
         document.addEventListener("cf:arranging", () => {
             if (selecting) setSelecting(grid, false);
         });
-        const arranging = (): boolean => document.body.classList.contains("list-editing");
+        const arranging = (): boolean => document.body.classList.contains("list-editing") || document.body.classList.contains("home-editing");
+        if (watch) {
+            new MutationObserver((records) => {
+                for (const r of records)
+                    for (const n of r.addedNodes) {
+                        if (!(n instanceof HTMLElement)) continue;
+                        if (n.matches(CARD)) markSelected(n);
+                        for (const card of n.querySelectorAll<HTMLElement>(CARD)) markSelected(card);
+                    }
+            }).observe(grid, { childList: true, subtree: true });
+        }
 
         const cardAt = (target: EventTarget | null): HTMLElement | null =>
             target instanceof Element ? target.closest<HTMLElement>(CARD) : null;
@@ -217,7 +249,8 @@ export function setupSelection(grid: HTMLElement): void {
                 setSelecting(grid, false); // the last one unticked: the bar goes
                 return;
             }
-            paint(card, chosen.has(uuid));
+            // The same book elsewhere on the page (another row) too.
+            for (const c of cardsOf(grid)) if (cardId(c) === uuid) paint(c, chosen.has(uuid));
             update();
         };
 

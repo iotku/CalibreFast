@@ -48,6 +48,7 @@ import { api, byId, el, icon, lineIcon, maybeId, random, safeUrl, type SvgShape 
 import type { Book } from "./types.js";
 import { bookCard, coverUrl, setupCoverStates } from "./utils.js";
 import { makeReorderable, type Reorderable } from "./reorder.js";
+import { setupSelection } from "./select-books.js";
 import { showEditing } from "./editing-tag.js";
 import { setupBookClickHandlers, loadBook, HASH_PREFIX } from "./modal.js";
 import {
@@ -1117,6 +1118,7 @@ function setEditing(on: boolean): void {
         void refreshHome();
     }
     document.body.classList.toggle("home-editing", on);
+    if (on) document.dispatchEvent(new Event("cf:arranging")); // the books' selection ends (select-books.ts)
     showEditing(on);
     btn.setAttribute("aria-pressed", String(on));
     const label = on ? "Done editing" : "Edit home page";
@@ -1735,6 +1737,10 @@ setupShelves();
 setupTagSteps();
 setupRecommended();
 setupOnDeck();
+// Ctrl+click or a long press selects books, from any row, as in the
+// library: Add to shelf, Update covers and Remove (no Merge or Edit in
+// table). The rows refill on their own, so it marks new cards itself.
+setupSelection(root, { editing: false, watch: true });
 if (!cachedHome() && signedIn() !== true) ({ layout, hiddenTags } = guestLayout());
 applyLayout(); // the sections in place before they fill
 const homeIn = setupHome();
