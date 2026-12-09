@@ -46,6 +46,18 @@ interface Store {
     unsent?: boolean;
 }
 
+/**
+ * This browser's IANA time zone ("Europe/Paris"), sent with activity and
+ * stats so the server can put KOReader's reading on the user's day.
+ */
+export function timeZone(): string {
+    try {
+        return Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
+    } catch {
+        return "";
+    }
+}
+
 /** The local day (YYYY-MM-DD) of t: the reader's own, not UTC. */
 export function localDay(t = new Date()): string {
     const p = (n: number): string => String(n).padStart(2, "0");
@@ -117,7 +129,7 @@ async function send(user: string, keepalive: boolean): Promise<void> {
     try {
         // The server takes up to 100 at a time; days come oldest first.
         for (let i = 0; i < entries.length; i += 100) {
-            await api("PUT", "/api/me/activity", { client_id: clientId(), entries: entries.slice(i, i + 100) }, { keepalive });
+            await api("PUT", "/api/me/activity", { client_id: clientId(), time_zone: timeZone(), entries: entries.slice(i, i + 100) }, { keepalive });
         }
         done();
     } catch (e) {

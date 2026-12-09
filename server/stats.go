@@ -15,7 +15,9 @@ package main
 //   - KOReader's progress adds to reading_activity too (client "koreader",
 //     recordDeviceActivity): the pages between where the book was and where
 //     the device now is. It says where the reader is, not what was read
-//     when, so this is an estimate: on the server's day, with no time spent.
+//     when, so this is an estimate, with no time spent. KOReader doesn't
+//     say what time zone it's in, so the day is the user's day in the zone
+//     their browser last gave (user_time_zones; the server's until then).
 //
 // Like the rest of a user's reading, these are theirs alone: no one else,
 // admins included, sees them (docs/SECURITY.md). The user can stop the
@@ -38,6 +40,8 @@ const (
 	maxActivityEntries = 100
 	maxActivityPages   = 2000
 	maxActivitySeconds = 24 * 60 * 60
+	// IANA names are far shorter ("America/Argentina/ComodRivadavia").
+	maxZoneLen = 64
 	// How far back a day may be sent (a device that was offline a long
 	// time), and ahead (time zones ahead of the server's).
 	activityMaxAge   = 400 * 24 * time.Hour
@@ -74,7 +78,7 @@ func recordStatusEvents(q queryExecer, userID int64, uuid, prev, next string) er
 	if prev == "finished" && (next == "" || next == "wanted") {
 		_, err := q.Exec(`DELETE FROM reading_events WHERE user_id = ? AND book_uuid = ? AND kind = 'finished' AND at >= ?
 			AND at = (SELECT MAX(at) FROM reading_events WHERE user_id = ? AND book_uuid = ? AND kind = 'finished')`,
-			userID, uuid, yearStartUnix(time.Now()), userID, uuid)
+			userID, uuid, yearStartUnix(time.Now().In(userLocation(q, userID))), userID, uuid)
 		return err
 	}
 	// Paused is still the same read: resuming it isn't starting again.
@@ -104,8 +108,7 @@ func recordStatusEvents(q queryExecer, userID int64, uuid, prev, next string) er
 	return nil
 }
 
-// yearStartUnix: when now's year began, in the server's time zone (the
-// readers' own isn't known here; it differs only around New Year).
+// yearStartUnix: when now's year began, in now's time zone.
 func yearStartUnix(now time.Time) int64 {
 	return time.Date(now.Year(), 1, 1, 0, 0, 0, 0, now.Location()).Unix()
 }
@@ -152,8 +155,41 @@ func recordDeviceActivity(userID int64, b bookFile, before *progressRec, percent
 		VALUES (?, ?, ?, 'koreader', ?, 0, ?)
 		ON CONFLICT (user_id, day, book_uuid, client_id) DO UPDATE SET
 			pages = MIN(pages + excluded.pages, ?), updated_at = excluded.updated_at`,
-		userID, now.Format(dayLayout), b.UUID, pages, now.UnixMilli(), maxActivityPages)
+		userID, now.In(userLocation(appDB, userID)).Format(dayLayout), b.UUID, pages, now.UnixMilli(), maxActivityPages)
 	return err
+}
+
+// validZone: the location of zone, an IANA time zone name from a browser
+// (Intl.DateTimeFormat().resolvedOptions().timeZone), if it's one.
+func validZone(zone string) (*time.Location, bool) {
+	if zone == "" || zone == "Local" || len(zone) > maxZoneLen {
+		return nil, false
+	}
+	loc, err := time.LoadLocation(zone)
+	return loc, err == nil
+}
+
+// rememberZone keeps zone as the user's time zone, if it's a valid one.
+func rememberZone(userID int64, zone string) {
+	if _, ok := validZone(zone); !ok {
+		return
+	}
+	if _, err := appDB.Exec(`INSERT INTO user_time_zones (user_id, zone) VALUES (?, ?)
+		ON CONFLICT (user_id) DO UPDATE SET zone = excluded.zone WHERE zone <> excluded.zone`, userID, zone); err != nil {
+		log.Println("save time zone:", err)
+	}
+}
+
+// userLocation: the user's time zone, as their browser last gave it; the
+// server's until one has.
+func userLocation(q rowQuerier, userID int64) *time.Location {
+	var zone string
+	if q.QueryRow(`SELECT zone FROM user_time_zones WHERE user_id = ?`, userID).Scan(&zone) == nil {
+		if loc, ok := validZone(zone); ok {
+			return loc
+		}
+	}
+	return time.Local
 }
 
 type activityEntry struct {
@@ -172,14 +208,16 @@ func validDay(d string, now time.Time) bool {
 	return err == nil && t.After(now.Add(-activityMaxAge)) && t.Before(now.Add(activityMaxAhead))
 }
 
-// PUT /api/me/activity: {client_id, entries: [{day, book_uuid, pages,
-// seconds}]}, a browser's totals for the days and books it has. Books no
+// PUT /api/me/activity: {client_id, time_zone, entries: [{day, book_uuid,
+// pages, seconds}]}, a browser's totals for the days and books it has, and
+// the IANA time zone it's in (optional; kept for KOReader's). Books no
 // longer in the library are skipped (a device that kept them offline would
 // otherwise send them forever).
 func activityPutHandler(w http.ResponseWriter, r *http.Request) {
 	u := currentUser(r)
 	var req struct {
 		ClientID string          `json:"client_id"`
+		TimeZone string          `json:"time_zone"`
 		Entries  []activityEntry `json:"entries"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
@@ -207,6 +245,7 @@ func activityPutHandler(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
+	rememberZone(u.ID, req.TimeZone)
 	tx, err := appDB.Begin()
 	if err != nil {
 		http.Error(w, "could not save", http.StatusInternalServerError)
@@ -237,7 +276,7 @@ func activityPutHandler(w http.ResponseWriter, r *http.Request) {
 // DELETE /api/me/activity: forget the user's reading stats.
 func activityDeleteHandler(w http.ResponseWriter, r *http.Request) {
 	u := currentUser(r)
-	for _, table := range []string{"reading_activity", "reading_events"} {
+	for _, table := range []string{"reading_activity", "reading_events", "user_time_zones"} {
 		if _, err := appDB.Exec(`DELETE FROM `+table+` WHERE user_id = ?`, u.ID); err != nil {
 			http.Error(w, "could not delete", http.StatusInternalServerError)
 			return
@@ -327,9 +366,11 @@ type statsAnswer struct {
 	} `json:"totals"`
 }
 
-// GET /api/me/stats?today=YYYY-MM-DD&tz=M: the user's reading stats, as of
-// the day it is where they are (today), whose clock is M minutes behind UTC
-// (JavaScript's getTimezoneOffset), for when this year began there.
+// GET /api/me/stats?today=YYYY-MM-DD&zone=Z&tz=M: the user's reading stats,
+// as of the day it is where they are (today), in IANA time zone Z (kept for
+// KOReader's reading, and for when this year began there), whose clock is M
+// minutes behind UTC (JavaScript's getTimezoneOffset; for this year's start
+// when Z isn't a zone the server knows).
 func statsHandler(w http.ResponseWriter, r *http.Request) {
 	u := currentUser(r)
 	now := time.Now()
@@ -343,7 +384,16 @@ func statsHandler(w http.ResponseWriter, r *http.Request) {
 	if err != nil || tz < -16*60 || tz > 16*60 {
 		tz = 0
 	}
-	ans, err := userStats(u, today, tz)
+	// Midnight on 1 January where the user is.
+	yearStart := time.Date(today.Year(), 1, 1, 0, 0, 0, 0, time.UTC).Add(time.Duration(tz) * time.Minute).Unix()
+	zone := r.URL.Query().Get("zone")
+	if loc, ok := validZone(zone); ok {
+		yearStart = time.Date(today.Year(), 1, 1, 0, 0, 0, 0, loc).Unix()
+		if p, err := userPrefsFor(u); err == nil && p.TrackReading {
+			rememberZone(u.ID, zone)
+		}
+	}
+	ans, err := userStats(u, today, yearStart)
 	if err != nil {
 		log.Println("stats:", err)
 		http.Error(w, "query failed", http.StatusInternalServerError)
@@ -353,7 +403,9 @@ func statsHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, ans)
 }
 
-func userStats(u *User, today time.Time, tzOffsetMin int) (*statsAnswer, error) {
+// userStats: u's reading stats as of today, this year having begun at
+// yearStart (unix seconds).
+func userStats(u *User, today time.Time, yearStart int64) (*statsAnswer, error) {
 	prefs, err := userPrefsFor(u)
 	if err != nil {
 		return nil, err
@@ -397,9 +449,7 @@ func userStats(u *User, today time.Time, tzOffsetMin int) (*statsAnswer, error) 
 	}
 	ans.Streak = streaksOf(all, today)
 
-	// This year where the user is: from midnight on 1 January there.
 	ans.Year.Year = today.Year()
-	yearStart := time.Date(today.Year(), 1, 1, 0, 0, 0, 0, time.UTC).Add(time.Duration(tzOffsetMin) * time.Minute).Unix()
 	if err := appDB.QueryRow(`SELECT COUNT(DISTINCT book_uuid) FROM reading_events WHERE user_id = ? AND kind = 'started' AND at >= ?`,
 		u.ID, yearStart).Scan(&ans.Year.Started); err != nil {
 		return nil, err

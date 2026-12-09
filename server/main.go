@@ -29,6 +29,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+	_ "time/tzdata" // users' time zones (stats.go), where the system has none
 	"unicode"
 	"unicode/utf8"
 
