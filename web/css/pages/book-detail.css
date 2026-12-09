@@ -29,6 +29,12 @@ body.book-standalone {
     min-width: 0;
 }
 
+/* The title and the details: one box, so the popup can scroll them on
+   their own (modal.css); elsewhere it lays out as if it weren't there. */
+.book-page-main {
+    display: contents;
+}
+
 /* Left column: cover with the read/download actions underneath */
 .book-page-side {
     grid-area: cover;

@@ -460,43 +460,63 @@
    the arrows sit in the header beside the close button. */
 @media (min-width: 769px) and (min-height: 521px) {
     /* One height for every book: all the room under the top bar (the
-       overlay's padding), so stepping between books doesn't resize it. */
+       overlay's padding), so stepping between books doesn't resize it.
+       The two sides scroll on their own, so the popup itself doesn't. */
     .modal-content {
         padding: 0;
         height: 100%;
+        overflow: hidden;
     }
 
-    /* The book fills the popup however little it has to show, so the
-       solid text side runs to the bottom: a percentage min-height can't
-       reach through #modal-body's auto height, so it's a flex column. */
     .modal-content > #modal-body {
-        display: flex;
-        flex-direction: column;
-        min-height: 100%;
+        height: 100%;
     }
 
+    /* Cover side (cover, buttons, shelves; Admin under it) and text side
+       (title, details, description), each scrolling on its own. */
     .modal-content .book-page {
-        flex: 1 0 auto;
-        width: 100%;
+        height: 100%;
         grid-template-columns: 316px minmax(0, 1fr);
-        grid-template-rows: auto 1fr auto;
+        grid-template-rows: minmax(0, 1fr) auto;
         grid-template-areas:
-            "cover header"
-            "cover info"
-            "cover admin";
+            "cover main"
+            "admin main";
         column-gap: 0;
         row-gap: 0;
-        /* The text side is solid, for reading; the cover side keeps the
-           popup's see-through glass. */
-        background: linear-gradient(to right, transparent 316px, var(--bg-secondary) 316px);
+        align-items: stretch;
     }
 
     .modal-content .book-page-side {
         width: auto;
-        align-self: stretch;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
         box-sizing: border-box;
         padding: 1.75rem;
+    }
+
+    .modal-content .book-page > .book-admin {
+        width: auto;
+        margin: 0;
+        padding: 0 1.75rem 1.25rem;
+    }
+
+    .modal-content .book-page-side,
+    .modal-content .book-page > .book-admin {
         border-right: 1px solid var(--border-subtle);
+    }
+
+    /* The text side is solid, for reading; the cover side keeps the
+       popup's see-through glass. */
+    .modal-content .book-page-main {
+        grid-area: main;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        background: var(--bg-secondary);
     }
 
     .modal-content .book-header {
@@ -504,13 +524,7 @@
     }
 
     .modal-content .book-page-info {
-        padding: 1.25rem 2.5rem 1.5rem 2.25rem;
-    }
-
-    .modal-content .book-page > .book-admin {
-        width: auto;
-        margin: 0;
-        padding: 0 2.5rem 2rem 2.25rem;
+        padding: 1.25rem 2.5rem 2rem 2.25rem;
     }
 
     /* clear the arrows, the count between them and the close button */
@@ -531,7 +545,7 @@
 
     /* From the right: close, next, the count, previous. */
     .modal-content {
-        --nav-count-width: 5.5rem;
+        --nav-count-width: 5rem;
     }
 
     .modal-content > .modal-nav-next {
@@ -541,7 +555,7 @@
     .modal-content > .modal-nav-count {
         position: absolute;
         top: 1rem;
-        right: calc(1rem + 2 * 36px + 0.5rem);
+        right: calc(1rem + 2 * 36px + 2 * 0.5rem);
         width: var(--nav-count-width);
         height: 36px;
         display: flex;
@@ -550,6 +564,11 @@
         color: var(--text-muted);
         font-size: var(--font-size-small);
         font-variant-numeric: tabular-nums;
+        /* over the text side, which scrolls under it */
+        box-sizing: border-box;
+        background: var(--bg-glass);
+        border: 1px solid var(--border-light);
+        border-radius: var(--radius-round);
         white-space: nowrap;
         z-index: 10;
     }
@@ -559,7 +578,7 @@
     }
 
     .modal-content > .modal-nav-prev {
-        right: calc(1rem + 2 * 36px + 0.5rem + var(--nav-count-width));
+        right: calc(1rem + 2 * 36px + 3 * 0.5rem + var(--nav-count-width));
     }
 
     /* No count (a list of one, or not known): previous sits beside next. */

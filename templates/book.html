@@ -13,9 +13,22 @@
 <body{{ if .Standalone }} class="book-standalone"{{ end }}>
     {{ if .Standalone }}{{ $tb := topbar }}{{ template "topbar-start" $tb }}{{ template "topbar-end" $tb }}{{ end }}
     <div class="book-page">
+        <div class="book-page-main">
         <div class="book-header">
             {{ template "book-title-row" . }}
             {{ template "book-authors" . }}
+        </div>
+        <div class="book-page-info">
+            {{ template "book-rating" . }}
+            {{ template "book-series-row" . }}
+            <!-- The description, with the details beside it on wide screens
+                 (above it on narrow ones), then the tags. -->
+            <div class="book-info-body">
+                {{ template "book-description" . }}
+                {{ template "book-details" . }}
+            </div>
+            {{ template "book-tag-links-row" . }}
+        </div>
         </div>
         <div class="book-page-side">
             <div class="book-page-cover">
@@ -40,17 +53,6 @@
             {{ template "book-read-actions" . }}
             {{ template "book-offline" . }}
             {{ template "book-user-slot" . }}
-        </div>
-        <div class="book-page-info">
-            {{ template "book-rating" . }}
-            {{ template "book-series-row" . }}
-            <!-- The description, with the details beside it on wide screens
-                 (above it on narrow ones), then the tags. -->
-            <div class="book-info-body">
-                {{ template "book-description" . }}
-                {{ template "book-details" . }}
-            </div>
-            {{ template "book-tag-links-row" . }}
         </div>
         {{ template "book-admin" . }}
     </div>
