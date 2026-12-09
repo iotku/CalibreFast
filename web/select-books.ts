@@ -175,19 +175,14 @@ export function setupSelection(grid: HTMLElement): void {
 
         countEl = el("span", { className: "select-count", role: "status" });
         const clear = el("button", { type: "button", className: "btn-action" }, "Clear");
-        const done = el("button", { type: "button", className: "btn-action" }, "Done");
         shelfBtn = el("button", { type: "button", className: "btn-action btn-action-read", disabled: true, title: "Put the selected books on one of your shelves" }, "Add to shelf…");
-        actions = el("span", { className: "select-bar-actions" }, clear, done, shelfBtn);
+        actions = el("span", { className: "select-bar-actions" }, clear, shelfBtn);
         bar = el("div", { className: "select-bar", hidden: true }, countEl, actions);
         bar.setAttribute("aria-label", "Selected books");
         document.body.append(bar);
 
-        clear.addEventListener("click", () => {
-            clearChosen();
-            for (const card of cardsOf(grid)) markSelected(card);
-            update();
-        });
-        done.addEventListener("click", () => setSelecting(grid, false));
+        // Clear ends selecting, as unticking the last book does: no Done.
+        clear.addEventListener("click", () => setSelecting(grid, false));
         shelfBtn.addEventListener("click", async () => {
             const said = await addToShelf(chosenBooks().map((b) => b.uuid));
             if (!said) return;
@@ -217,6 +212,10 @@ export function setupSelection(grid: HTMLElement): void {
                     title: card.querySelector(".book-info h2")?.textContent ?? "",
                     authors: card.querySelector(".book-author")?.textContent ?? "",
                 });
+            }
+            if (!chosen.size) {
+                setSelecting(grid, false); // the last one unticked: the bar goes
+                return;
             }
             paint(card, chosen.has(uuid));
             update();
