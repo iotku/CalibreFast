@@ -21,7 +21,7 @@
     {{ define "shelf-card" }}
     {{ $s := .S }}
     <li class="shelf-card" data-id="{{ $s.ID }}" data-name="{{ $s.Name }}" data-description="{{ $s.Description }}"
-        data-shared="{{ $s.Shared }}" data-global="{{ $s.Global }}">
+        data-shared="{{ $s.Shared }}" data-private="{{ $s.Private }}" data-global="{{ $s.Global }}">
         <a class="shelf-card-link" href="/shelf/{{ $s.ID }}">
             <span class="shelf-mosaic shelf-mosaic-{{ len $s.Covers }}" aria-hidden="true">
                 {{ range $s.Covers }}<img src="{{ .ThumbURL }}" alt="" loading="lazy" decoding="async">{{ end }}
@@ -32,6 +32,7 @@
                 <span class="shelf-badges">
                     {{ if $s.Featured }}<span class="shelf-badge">Featured</span>{{ end }}
                     {{ if and $s.Shared (not $s.Owner) }}<span class="shelf-badge">Shared</span>{{ end }}
+                    {{ if $s.Private }}<span class="shelf-badge">Private</span>{{ end }}
                     {{ with $s.Owner }}<span class="shelf-owner">by {{ . }}</span>{{ end }}
                 </span>
                 {{ if $s.Description }}<span class="shelf-desc">{{ $s.Description }}</span>{{ end }}
@@ -39,8 +40,10 @@
         </a>
         {{ if .U }}
         <span class="shelf-actions">
+            {{ if not $s.StaffView }}
             <button type="button" class="btn-standard shelf-toggle" data-action="pin" aria-pressed="{{ $s.Pinned }}"
                     title="Show this shelf on your home page">{{ if $s.Pinned }}On home{{ else }}Pin to home{{ end }}</button>
+            {{ end }}
             {{ if and $s.Global .U.IsAdmin }}
             <button type="button" class="btn-standard shelf-toggle" data-action="feature" aria-pressed="{{ $s.Featured }}"
                     title="Show this shelf on everyone's home page">{{ if $s.Featured }}Featured{{ else }}Feature{{ end }}</button>
@@ -99,7 +102,7 @@
             <h2>Your shelves</h2>
             {{ if gt (len .Mine) 1 }}<button type="button" class="btn-standard" id="arrange-mine" aria-pressed="false">Arrange</button>{{ end }}
         </div>
-        <p class="auth-muted">Only you can see these, unless you share one. Add books from a book's Shelves menu, or select several in any grid.</p>
+        <p class="auth-muted">Only you can see these, unless you share one; admins and editors can too, to pick shelves to make global for everyone. Mark one Private (Edit…) to keep it from editors and from being made global. Add books from a book's Shelves menu, or select several in any grid.</p>
         <ul class="shelf-grid shelf-order" id="mine-list" data-order="/api/me/shelves/order">
             {{ range .Mine }}{{ template "shelf-card" (dict "S" . "U" $.User) }}{{ else }}<li class="auth-muted shelf-empty">No shelves yet. Create one below, or from a book's Shelves menu.</li>{{ end }}
         </ul>
@@ -140,6 +143,17 @@
         <p class="auth-muted">Other readers' shelves, shared with everyone.</p>
         <ul class="shelf-grid">
             {{ range .Shared }}{{ template "shelf-card" (dict "S" . "U" $.User) }}{{ end }}
+        </ul>
+    </section>
+    {{ end }}
+
+    {{ if .Readers }}
+    {{/* Other users' personal shelves, for admins and editors (listReaderShelves). */}}
+    <section class="auth-card shelves-section">
+        <h2>Readers' shelves</h2>
+        <p class="auth-muted">Other readers' own shelves, which you see as {{ if .User.IsAdmin }}an admin (including private ones){{ else }}an editor (not the ones they keep private){{ end }}. Open one to make it global{{ if not .User.IsAdmin }}: admins can make readers' shelves global{{ end }}.</p>
+        <ul class="shelf-grid">
+            {{ range .Readers }}{{ template "shelf-card" (dict "S" . "U" $.User) }}{{ end }}
         </ul>
     </section>
     {{ end }}

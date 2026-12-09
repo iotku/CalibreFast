@@ -35,15 +35,17 @@
         <div class="tb-actions-pop" id="tb-actions-pop">
         <div class="tb-own-actions">
 {{ with .Extra }}{{ with .Shelf }}
+{{ if not .StaffView }}
         <button type="button" class="btn-group-toggle shelf-page-btn" data-shelf-action="pin" data-id="{{ .ID }}" aria-pressed="{{ .Pinned }}"
                 title="Show this shelf on your home page">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5M9 3h6l-1 7 4 3H6l4-3z"/></svg>
             <span class="tb-label">{{ if .Pinned }}On home{{ else }}Pin to home{{ end }}</span>
         </button>
+{{ end }}
 {{ if $.Extra.CanEditShelf }}
         {{/* Name, description, sharing, delete (shelf-edit.ts). */}}
         <button type="button" class="btn-group-toggle shelf-page-btn" data-shelf-action="edit" data-id="{{ .ID }}"
-                data-name="{{ .Name }}" data-description="{{ .Description }}" data-global="{{ .Global }}" data-shared="{{ .Shared }}"
+                data-name="{{ .Name }}" data-description="{{ .Description }}" data-global="{{ .Global }}" data-shared="{{ .Shared }}" data-private="{{ .Private }}"
                 title="Rename this shelf, describe it, share it or delete it">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
             <span class="tb-label">Edit shelf</span>

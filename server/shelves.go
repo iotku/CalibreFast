@@ -6,10 +6,14 @@ package main
 //   - Global shelves (owner_id NULL): visible to everyone who can browse,
 //     created and edited by admins and editors (e.g. to showcase a
 //     collection). Featuring one on Discover is for admins.
+//   - Readers' shelves (listReaderShelves): admins and editors see other
+//     users' personal shelves, read-only, so they can pick ones to make
+//     global; editors not those marked private (shelves.private), admins
+//     all of them (they can read the database anyway).
 //   - Promoting: an admin or editor can make their own personal shelf
-//     global, and an admin anyone's they can see (shelfPromoteHandler). It
-//     keeps its id, books and order; its former owner (former_owner_id)
-//     keeps editing it.
+//     global, and an admin anyone's that isn't private
+//     (shelfPromoteHandler). It keeps its id, books and order; its former
+//     owner (former_owner_id) keeps editing it.
 //   - Shared shelves: a personal shelf its owner shared (shelves.shared).
 //     Visible, read-only, to everyone who can browse, as long as the
 //     owner's account is in use; still edited by its owner only.
@@ -63,6 +67,12 @@ type Shelf struct {
 	Pinned bool `json:"pinned"`
 	// Shared: a personal shelf its owner shared with everyone.
 	Shared bool `json:"shared"`
+	// Private: a personal shelf kept from editors, that no one else may
+	// make global. Never shared.
+	Private bool `json:"private"`
+	// StaffView: someone else's personal shelf, shown to an admin or
+	// editor only because they are one (canSee): read-only, no pinning.
+	StaffView bool `json:"staff_view,omitempty"`
 	// Owner: the owner's username, on a shelf shared by someone else.
 	Owner string `json:"owner,omitempty"`
 	// Covers: the first few entries, for the shelf's card (/shelves).
@@ -114,9 +124,9 @@ func (b Book) ThumbURL() string {
 func getShelf(id int64) (*Shelf, error) {
 	var s Shelf
 	err := appDB.QueryRow(`SELECT s.id, s.name, s.description, s.owner_id, s.former_owner_id, s.featured_pos IS NOT NULL,
-			s.shared, `+sharedVisibleSQL+`, COALESCE((SELECT username FROM users WHERE id = s.owner_id), '')
+			s.shared, s.private, `+sharedVisibleSQL+`, COALESCE((SELECT username FROM users WHERE id = s.owner_id), '')
 		FROM shelves s WHERE s.id = ?`, id).Scan(&s.ID, &s.Name, &s.Description, &s.ownerID, &s.formerOwner, &s.Featured,
-		&s.Shared, &s.public, &s.Owner)
+		&s.Shared, &s.Private, &s.public, &s.Owner)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errShelfNotFound
 	}
@@ -223,6 +233,21 @@ func (s *Shelf) canView(u *User) bool {
 	return s.Global || s.public || s.isOwner(u) || s.isMember(u)
 }
 
+// staffCanSee: u sees this personal shelf only for being an admin (any) or
+// an editor (one that isn't private): its page, read-only, and promoting.
+// Not pinning, OPDS or its members: those go by canView.
+func (s *Shelf) staffCanSee(u *User) bool {
+	if u == nil || s.Global || s.isOwner(u) {
+		return false
+	}
+	return u.IsAdmin || (u.IsEditor && !s.Private)
+}
+
+// canSee: canView, or staffCanSee.
+func (s *Shelf) canSee(u *User) bool {
+	return s.canView(u) || s.staffCanSee(u)
+}
+
 // canAddBooks: may add, remove and arrange the shelf's books: whoever may
 // edit it, and its members.
 func (s *Shelf) canAddBooks(u *User) bool {
@@ -262,12 +287,15 @@ func globalShelfEditor(u *User, former sql.NullInt64) bool {
 }
 
 // canPromote: u may make this personal shelf global: an admin or editor
-// their own, an admin anyone's (that they can see: the handler checks).
+// their own (private or not), an admin anyone's that isn't private.
 func (s *Shelf) canPromote(u *User) bool {
 	if u == nil || s.Global {
 		return false
 	}
-	return u.IsAdmin || (u.IsEditor && s.isOwner(u))
+	if s.isOwner(u) {
+		return isEditor(u)
+	}
+	return u.IsAdmin && !s.Private
 }
 
 // listShelves returns the user's own shelves, in their order (then by
@@ -279,7 +307,7 @@ func listShelves(u *User) (mine, global []Shelf, err error) {
 		uid = u.ID
 	}
 	rows, err := appDB.Query(`SELECT s.id, s.name, s.description, s.owner_id, s.former_owner_id, s.featured_pos IS NOT NULL,
-			COALESCE(p.pinned, s.featured_pos IS NOT NULL), s.shared
+			COALESCE(p.pinned, s.featured_pos IS NOT NULL), s.shared, s.private
 		FROM shelves s LEFT JOIN shelf_pins p ON p.shelf_id = s.id AND p.user_id = ?1
 		WHERE s.owner_id IS NULL OR s.owner_id = ?1
 		ORDER BY s.position IS NULL, s.position, s.featured_pos IS NULL, s.featured_pos, s.name COLLATE NOCASE`, uid)
@@ -290,7 +318,7 @@ func listShelves(u *User) (mine, global []Shelf, err error) {
 	mine, global = []Shelf{}, []Shelf{}
 	for rows.Next() {
 		var s Shelf
-		if err := rows.Scan(&s.ID, &s.Name, &s.Description, &s.ownerID, &s.formerOwner, &s.Featured, &s.Pinned, &s.Shared); err != nil {
+		if err := rows.Scan(&s.ID, &s.Name, &s.Description, &s.ownerID, &s.formerOwner, &s.Featured, &s.Pinned, &s.Shared, &s.Private); err != nil {
 			return nil, nil, err
 		}
 		s.Pinned = s.Pinned && u != nil
@@ -367,6 +395,39 @@ func listSharedShelves(u *User) ([]Shelf, error) {
 			return nil, err
 		}
 		s.Pinned = s.Pinned && u != nil
+		out = append(out, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, countShelvesFor(out, hidesPlaceholders(u))
+}
+
+// listReaderShelves: for an admin or editor, other users' personal shelves
+// they see only for being one (staffCanSee: editors not private ones), by
+// owner then name, so they can pick ones to make global. Not the shared
+// ones or those they help with, which have their own lists. Nil for
+// anyone else.
+func listReaderShelves(u *User) ([]Shelf, error) {
+	if !isEditor(u) {
+		return nil, nil
+	}
+	rows, err := appDB.Query(`SELECT s.id, s.name, s.description, s.owner_id, s.private, o.username
+		FROM shelves s JOIN users o ON o.id = s.owner_id
+		WHERE s.owner_id != ?1 AND o.deleted_at IS NULL
+		  AND NOT `+sharedVisibleSQL+` AND NOT `+memberOfSQL+`
+		  AND (?2 OR s.private = 0)
+		ORDER BY o.username COLLATE NOCASE, s.name COLLATE NOCASE`, u.ID, u.IsAdmin)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Shelf{}
+	for rows.Next() {
+		s := Shelf{StaffView: true}
+		if err := rows.Scan(&s.ID, &s.Name, &s.Description, &s.ownerID, &s.Private, &s.Owner); err != nil {
+			return nil, err
+		}
 		out = append(out, s)
 	}
 	if err := rows.Err(); err != nil {
@@ -541,6 +602,7 @@ func shelfUpdateHandler(w http.ResponseWriter, r *http.Request) {
 		Description *string `json:"description"`
 		Featured    *bool   `json:"featured"`
 		Shared      *bool   `json:"shared"`
+		Private     *bool   `json:"private"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
 		http.Error(w, "invalid JSON", http.StatusBadRequest)
@@ -549,6 +611,10 @@ func shelfUpdateHandler(w http.ResponseWriter, r *http.Request) {
 	// Sharing is for personal shelves: a global one is everyone's already.
 	if req.Shared != nil && s.Global {
 		http.Error(w, "global shelves are already shared", http.StatusBadRequest)
+		return
+	}
+	if req.Private != nil && s.Global {
+		http.Error(w, "global shelves can't be private", http.StatusBadRequest)
 		return
 	}
 	// Featuring is for global shelves, by admins: a personal shelf is its
@@ -573,12 +639,19 @@ func shelfUpdateHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	shared := s.Shared
+	shared, private := s.Shared, s.Private
 	if req.Shared != nil {
 		shared = *req.Shared
 	}
-	if _, err := appDB.Exec(`UPDATE shelves SET name = ?, description = ?, shared = ?, updated_at = ? WHERE id = ?`,
-		name, desc, shared, nowUnix(), s.ID); err != nil {
+	if req.Private != nil {
+		private = *req.Private
+	}
+	if shared && private {
+		http.Error(w, "a private shelf can't be shared", http.StatusBadRequest)
+		return
+	}
+	if _, err := appDB.Exec(`UPDATE shelves SET name = ?, description = ?, shared = ?, private = ?, updated_at = ? WHERE id = ?`,
+		name, desc, shared, private, nowUnix(), s.ID); err != nil {
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}
@@ -624,7 +697,7 @@ func shelfPromoteHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	u := currentUser(r)
 	s, err := getShelf(id)
-	if err != nil || !s.canView(u) {
+	if err != nil || !s.canSee(u) {
 		http.Error(w, "no such shelf", http.StatusNotFound)
 		return
 	}
@@ -633,7 +706,11 @@ func shelfPromoteHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.canPromote(u) {
-		http.Error(w, "you can't make this shelf global", http.StatusForbidden)
+		msg := "you can't make this shelf global"
+		if s.Private && !s.isOwner(u) {
+			msg = "its owner keeps this shelf private: it can't be made global"
+		}
+		http.Error(w, msg, http.StatusForbidden)
 		return
 	}
 	revokeShelfInvites(s, u, "shelf made global")
@@ -645,14 +722,16 @@ func shelfPromoteHandler(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback()
 	// position is the owner's order of their own shelves; a global one has
 	// none (featured_pos is the featured order).
-	res, err := tx.Exec(`UPDATE shelves SET former_owner_id = owner_id, owner_id = NULL, shared = 0, position = NULL,
-			updated_at = ? WHERE id = ? AND owner_id IS NOT NULL`, nowUnix(), s.ID)
+	// private = 0 in the WHERE too: an owner may have made it private since.
+	res, err := tx.Exec(`UPDATE shelves SET former_owner_id = owner_id, owner_id = NULL, shared = 0, private = 0,
+			position = NULL, updated_at = ?2
+		WHERE id = ?1 AND owner_id IS NOT NULL AND (private = 0 OR owner_id = ?3)`, s.ID, nowUnix(), u.ID)
 	if err != nil {
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		http.Error(w, "this shelf is already global", http.StatusConflict)
+		http.Error(w, "this shelf is already global, or was made private", http.StatusConflict)
 		return
 	}
 	if _, err := tx.Exec(`DELETE FROM shelf_members WHERE shelf_id = ?`, s.ID); err != nil {
@@ -797,6 +876,11 @@ func shelvesPageHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "query failed", http.StatusInternalServerError)
 		return
 	}
+	readers, err := listReaderShelves(u)
+	if err != nil {
+		http.Error(w, "query failed", http.StatusInternalServerError)
+		return
+	}
 	var invites []shelfInvite
 	if u != nil {
 		if invites, err = pendingInvites(u); err != nil {
@@ -813,8 +897,8 @@ func shelvesPageHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	logErr(templates.ExecuteTemplate(w, "shelves.html", map[string]any{
 		"Title": SiteTitle, "User": u, "Mine": mine, "Global": global, "Shared": shared, "Featured": featured,
-		"Member": member, "Invites": invites,
-		"Total": len(mine) + len(global) + len(shared) + len(member),
+		"Member": member, "Invites": invites, "Readers": readers,
+		"Total": len(mine) + len(global) + len(shared) + len(member) + len(readers),
 	}), "render shelves")
 }
 
@@ -827,21 +911,28 @@ func shelfPageHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	u := currentUser(r)
 	s, err := getShelf(id)
-	if err != nil || !s.canView(u) {
+	if err != nil || !s.canSee(u) {
 		http.NotFound(w, r)
 		return
 	}
 	member := s.isMember(u)
+	s.StaffView = !s.canView(u)
 	sub := "your shelf"
 	switch {
 	case s.Global:
 		sub = "global shelf"
+	case s.StaffView && s.Private:
+		sub = s.Owner + "'s shelf · private"
+	case s.StaffView:
+		sub = s.Owner + "'s shelf"
 	case member:
 		sub = s.Owner + "'s shelf · you help with it"
 	case !s.isOwner(u):
 		sub = "shared by " + s.Owner
 	case s.Shared:
 		sub = "your shelf · shared"
+	case s.Private:
+		sub = "your shelf · private"
 	}
 	key := pickSort(r, shelfSorts)
 	sort := newGridSort("shelf-"+itoa(s.ID), key, shelfSorts)

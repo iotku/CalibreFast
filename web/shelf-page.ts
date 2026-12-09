@@ -24,6 +24,7 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>(".shelf-page-btn"
                 description: btn.dataset["description"] ?? "",
                 global: btn.dataset["global"] === "true",
                 shared: btn.dataset["shared"] === "true",
+                private: btn.dataset["private"] === "true",
             });
             if (res?.deleted) location.assign("/shelves");
             else if (res) location.reload();

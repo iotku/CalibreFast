@@ -965,6 +965,12 @@ var migrations = []string{
 	`
 	ALTER TABLE shelves ADD COLUMN former_owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
 	`,
+	// 59: shelves.private: a personal shelf its owner keeps from editors
+	// (who otherwise see readers' shelves, listReaderShelves) and that no
+	// one else may make global. Admins still see it. Never shared.
+	`
+	ALTER TABLE shelves ADD COLUMN private INTEGER NOT NULL DEFAULT 0;
+	`,
 }
 
 // openAppDB opens (creating if needed) and migrates the app database.

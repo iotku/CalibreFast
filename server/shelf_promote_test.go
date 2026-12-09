@@ -42,9 +42,10 @@ func TestShelfPromote(t *testing.T) {
 	do(alice, "PATCH", aPath, `{"shared":true}`, http.StatusOK)
 	do(alice, "POST", aPath+"/promote", "", http.StatusForbidden)
 	do(ed, "POST", aPath+"/promote", "", http.StatusForbidden)
-	// A private shelf of someone else's doesn't exist, as far as others know.
+	// One its owner keeps private isn't anyone else's to promote.
 	private := create(bob, "Bob's private")
-	do(admin, "POST", private+"/promote", "", http.StatusNotFound)
+	do(bob, "PATCH", private, `{"private":true}`, http.StatusOK)
+	do(admin, "POST", private+"/promote", "", http.StatusForbidden)
 	// GET is not a way to promote.
 	do(admin, "GET", aPath+"/promote", "", http.StatusMethodNotAllowed)
 
@@ -132,4 +133,107 @@ func TestShelfPromote(t *testing.T) {
 	// Editors create global shelves too.
 	do(ed, "POST", "/api/shelves", `{"name":"Picks","global":true}`, http.StatusCreated)
 	do(alice, "POST", "/api/shelves", `{"name":"Picks","global":true}`, http.StatusForbidden)
+}
+
+// Admins and editors see other readers' shelves (listReaderShelves, their
+// pages read-only); an owner can keep one private: from editors, and from
+// anyone else making it global. Admins still see it.
+func TestReaderShelvesAndPrivate(t *testing.T) {
+	alice, books := setupLibraryAndUser(t, 1) // "reader"
+	bob, _ := createUser("bob", "longenough-pw", false)
+	ed, _ := createUser("eddie", "longenough-pw", false)
+	mustExec(t, appDB, `UPDATE users SET is_editor = 1 WHERE id = ?`, ed.ID)
+	ed.IsEditor = true
+	admin, _ := createUser("boss", "longenough-pw", true)
+	mux := memberMux()
+	mux.HandleFunc("POST /api/shelves/{id}/promote", requireUser(shelfPromoteHandler))
+	do := func(who *User, method, path, body string, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		rec := call(t, mux, who, method, path, body)
+		if rec.Code != want {
+			t.Fatalf("%s %s %s: %d %s (want %d)", method, path, body, rec.Code, rec.Body, want)
+		}
+		return rec
+	}
+	var open, closed Shelf
+	_ = json.Unmarshal(do(alice, "POST", "/api/shelves", `{"name":"Open"}`, http.StatusCreated).Body.Bytes(), &open)
+	_ = json.Unmarshal(do(alice, "POST", "/api/shelves", `{"name":"Closed"}`, http.StatusCreated).Body.Bytes(), &closed)
+	openAPI, closedAPI := "/api/shelves/"+itoa(open.ID), "/api/shelves/"+itoa(closed.ID)
+	do(alice, "PUT", closedAPI+"/books/"+books[0], "", http.StatusNoContent)
+	do(alice, "PATCH", closedAPI, `{"private":true}`, http.StatusOK)
+	// Private and shared don't go together.
+	do(alice, "PATCH", closedAPI, `{"shared":true}`, http.StatusBadRequest)
+	do(alice, "PATCH", openAPI, `{"shared":true,"private":true}`, http.StatusBadRequest)
+
+	ids := func(u *User) map[int64]bool {
+		t.Helper()
+		ss, err := listReaderShelves(u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := map[int64]bool{}
+		for _, s := range ss {
+			if s.Owner != "reader" || !s.StaffView {
+				t.Errorf("%s: reader shelf %+v", u.Username, s)
+			}
+			m[s.ID] = true
+		}
+		return m
+	}
+	if m := ids(ed); !m[open.ID] || m[closed.ID] {
+		t.Errorf("editor sees %v; want Open, not Closed", m)
+	}
+	if m := ids(admin); !m[open.ID] || !m[closed.ID] {
+		t.Errorf("admin sees %v; want both", m)
+	}
+	if m := ids(bob); len(m) != 0 {
+		t.Errorf("a plain user sees readers' shelves: %v", m)
+	}
+	// Shared shelves are in their own list, not this one.
+	do(alice, "PATCH", openAPI, `{"shared":true}`, http.StatusOK)
+	if ids(ed)[open.ID] {
+		t.Error("a shared shelf is also among readers' shelves")
+	}
+	do(alice, "PATCH", openAPI, `{"shared":false}`, http.StatusOK)
+
+	// Pages: editors and admins read Open; Closed only admins; bob neither.
+	page := func(who *User, s Shelf, want int) string {
+		t.Helper()
+		return do(who, "GET", "/shelf/"+itoa(s.ID), "", want).Body.String()
+	}
+	if p := page(ed, open, http.StatusOK); !strings.Contains(p, "reader&#39;s shelf") || strings.Contains(p, `data-shelf-action="pin"`) ||
+		strings.Contains(p, `data-shelf-action="edit"`) || strings.Contains(p, `data-shelf-action="promote"`) {
+		t.Error("editor's view of a reader's shelf: want read-only, no pin, no Make global")
+	}
+	page(ed, closed, http.StatusNotFound)
+	page(bob, open, http.StatusNotFound)
+	if p := page(admin, closed, http.StatusOK); !strings.Contains(p, "private") || strings.Contains(p, `data-shelf-action="promote"`) {
+		t.Error("admin's view of a private shelf: want it marked private, without Make global")
+	}
+	if p := page(admin, open, http.StatusOK); !strings.Contains(p, `data-shelf-action="promote"`) {
+		t.Error("admin's view of a reader's shelf: want Make global")
+	}
+	// Seeing isn't pinning, editing or adding books.
+	do(ed, "PUT", "/api/me/pins/"+itoa(open.ID), "", http.StatusNotFound)
+	do(ed, "PATCH", openAPI, `{"name":"x"}`, http.StatusNotFound)
+	do(admin, "PUT", openAPI+"/books/"+books[0], "", http.StatusNotFound)
+
+	// Promoting: not a private shelf, not even by an admin; nor by an
+	// editor, not their own.
+	do(admin, "POST", closedAPI+"/promote", "", http.StatusForbidden)
+	do(ed, "POST", closedAPI+"/promote", "", http.StatusNotFound)
+	do(ed, "POST", openAPI+"/promote", "", http.StatusForbidden)
+	// An editor's own private shelf is theirs to promote; it's no longer private.
+	var mine Shelf
+	_ = json.Unmarshal(do(ed, "POST", "/api/shelves", `{"name":"Mine"}`, http.StatusCreated).Body.Bytes(), &mine)
+	do(ed, "PATCH", "/api/shelves/"+itoa(mine.ID), `{"private":true}`, http.StatusOK)
+	var got Shelf
+	_ = json.Unmarshal(do(ed, "POST", "/api/shelves/"+itoa(mine.ID)+"/promote", "", http.StatusOK).Body.Bytes(), &got)
+	if !got.Global || got.Private {
+		t.Fatalf("promoted own private shelf: %+v", got)
+	}
+	do(ed, "PATCH", "/api/shelves/"+itoa(mine.ID), `{"private":true}`, http.StatusBadRequest)
+	// The admin promotes Open; Alice keeps editing it.
+	do(admin, "POST", openAPI+"/promote", "", http.StatusOK)
+	do(alice, "PATCH", openAPI, `{"name":"Open to all"}`, http.StatusOK)
 }

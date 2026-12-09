@@ -1,5 +1,6 @@
 // A shelf's Edit dialog, on /shelves and the shelf's own page: its name,
-// description, whether it's shared with everyone (a personal shelf), the
+// description, whether it's shared with everyone or kept private from
+// editors (a personal shelf; one or the other), the
 // people who help with it (invite, withdraw, remove: shelf_members.go), and
 // Delete. Saves with PATCH / DELETE /api/shelves/{id} (shelves.go); the
 // People part acts at once.
@@ -16,6 +17,8 @@ export interface ShelfInfo {
     /** A global shelf (edited by admins and editors): it can't be shared, it's everyone's. */
     global: boolean;
     shared: boolean;
+    /** Kept from editors, and no one else may make it global. Never shared. */
+    private: boolean;
 }
 
 /** What the dialog did: the shelf as saved, or deleted. Null: cancelled. */
@@ -38,6 +41,7 @@ export function editShelf(shelf: ShelfInfo): Promise<ShelfEditResult> {
             el("label", { className: "shelf-edit-field" }, el("span", {}, "Description (optional)"), desc),
         ];
         const shared = el("input", { type: "checkbox", name: "shared", checked: shelf.shared });
+        const priv = el("input", { type: "checkbox", name: "private", checked: shelf.private && !shelf.shared });
         if (!shelf.global) {
             fields.push(
                 el(
@@ -46,7 +50,25 @@ export function editShelf(shelf: ShelfInfo): Promise<ShelfEditResult> {
                     shared,
                     el("span", {}, "Share with everyone", el("small", { className: "auth-muted" }, "Anyone who can browse this library can see it, with your username. Only you can change it.")),
                 ),
+                el(
+                    "label",
+                    { className: "shelf-edit-check" },
+                    priv,
+                    el(
+                        "span",
+                        {},
+                        "Private",
+                        el("small", { className: "auth-muted" }, "Editors don't see it, and no one else can make it a global shelf. Admins can still see it."),
+                    ),
+                ),
             );
+            // One or the other: a shared shelf is everyone's to see.
+            shared.addEventListener("change", () => {
+                if (shared.checked) priv.checked = false;
+            });
+            priv.addEventListener("change", () => {
+                if (priv.checked) shared.checked = false;
+            });
         }
         if (!shelf.global) fields.push(peopleSection(shelf));
         const status = el("p", { className: "auth-error", role: "alert", hidden: true });
@@ -70,7 +92,12 @@ export function editShelf(shelf: ShelfInfo): Promise<ShelfEditResult> {
         cancel.addEventListener("click", () => dialog.close());
         form.addEventListener("submit", async (e) => {
             e.preventDefault();
-            const next = { name: name.value.trim(), description: desc.value.trim(), shared: !shelf.global && shared.checked };
+            const next = {
+                name: name.value.trim(),
+                description: desc.value.trim(),
+                shared: !shelf.global && shared.checked,
+                private: !shelf.global && priv.checked,
+            };
             if (!next.name) {
                 fail("A shelf needs a name.");
                 return;
