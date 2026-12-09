@@ -101,7 +101,7 @@
     border-bottom-right-radius: 0;
 }
 
-/* Read's other half: dark, with a gold icon and outline, so it reads as
+/* Read's other half: dark, with a crimson icon and outline, so it reads as
    its own action. */
 .book-actions .is-side {
     grid-column: 2;

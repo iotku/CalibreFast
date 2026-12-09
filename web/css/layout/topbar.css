@@ -95,7 +95,7 @@
     right: 10px;
     bottom: -5px;
     height: 2px;
-    background: var(--text-primary);
+    background: var(--accent);
 }
 
 .tb-nav .tb-home {

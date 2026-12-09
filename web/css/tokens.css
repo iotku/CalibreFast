@@ -31,10 +31,10 @@
     --palette-gray-300: #aaa;
     --palette-gray-200: #bbb;
     --palette-gray-100: #eee;
-    --palette-gold-200: #e8cf9a;
-    --palette-gold-300: #d8be8a;
-    --palette-gold-500: #c8a96e;
-    --palette-gold-800: #7a6340;
+    --palette-crimson-200: #f4a3a8;
+    --palette-crimson-300: #ee6f78;
+    --palette-crimson-500: #e04852;
+    --palette-crimson-800: #7d2830;
     --palette-red-200: #f0b3b3;
     --palette-red-300: #e59999;
     --palette-red-500: #c44;
@@ -72,6 +72,8 @@
     /* ---- Typography ---- */
     --font-family: sans-serif;
     /* Code-like text: identifiers, raw HTML, file names. */
+    /* Book titles, authors and descriptions: the text of a book. Controls stay sans. */
+    --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     --font-size-small: 0.8rem;
     --font-size-normal: 1rem;
@@ -88,6 +90,8 @@
     --radius-medium: 8px;
     --radius-large: 12px;
     --radius-round: 999px;
+    /* A bound book: tight at the spine (left), softer at the fore-edge. */
+    --radius-cover: 2px 7px 7px 2px;
 
     /* ---- Interactive elements ---- */
     --touch-target: 44px;
@@ -126,8 +130,8 @@
     --text-link: var(--palette-gray-300);
     /* Brighter than primary: hover on a muted control. */
     --text-strong: var(--palette-white);
-    /* On a gold button or badge. */
-    --text-on-accent: #121212;
+    /* On a crimson button or badge. */
+    --text-on-accent: var(--palette-white);
     /* On a cover, a colored badge or a dark scrim: stays white in any theme. */
     --text-on-color: var(--palette-white);
 
@@ -151,11 +155,11 @@
     --border-medium: rgba(255, 255, 255, 0.15);
     --border-strong: rgba(255, 255, 255, 0.35);
 
-    /* Accent (gold) */
-    --accent: var(--palette-gold-500);
-    --accent-hover: var(--palette-gold-300);
-    --accent-light: var(--palette-gold-200);
-    --accent-dim: var(--palette-gold-800);
+    /* Accent (crimson) */
+    --accent: var(--palette-crimson-500);
+    --accent-hover: var(--palette-crimson-300);
+    --accent-light: var(--palette-crimson-200);
+    --accent-dim: var(--palette-crimson-800);
     --accent-faint: color-mix(in srgb, var(--accent) 5%, transparent);
     --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
     --accent-line: color-mix(in srgb, var(--accent) 40%, transparent);
@@ -180,13 +184,13 @@
     --warning: var(--palette-amber-400);
 
     /* Reading status on the cards (reading.ts). Hues far apart
-       (blue / gold / green), and each also differs in shape, so they don't
+       (blue / red / green), and each also differs in shape, so they don't
        rely on color alone: saved is a dashed ring, reading a solid
        ring with a partial bar, finished a solid ring with a full bar,
        paused a double ring, dropped a dotted one; paused, finished and
        dropped also get a badge on the cover. */
     --status-wanted: var(--palette-blue-400);
-    --status-reading: var(--palette-gold-500);
+    --status-reading: var(--palette-crimson-500);
     --status-finished: var(--palette-green-400);
     --status-paused: var(--palette-purple-400);
     --status-dropped: var(--palette-gray-350);
@@ -248,11 +252,11 @@
     --border-medium: rgba(0, 0, 0, 0.18);
     --border-strong: rgba(0, 0, 0, 0.4);
 
-    /* A darker gold: the dark theme's reads too faintly on white. */
-    --accent: #765a1e;
-    --accent-hover: #634b19;
-    --accent-light: #5c4518;
-    --accent-dim: #cdb98c;
+    /* A deeper crimson: the dark theme's is too light for white. */
+    --accent: #b3202e;
+    --accent-hover: #96192a;
+    --accent-light: #7f1523;
+    --accent-dim: #e9b7bc;
 
     --danger: #c03838;
     --danger-text: #a52c2c;
