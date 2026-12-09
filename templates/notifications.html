@@ -57,6 +57,9 @@
                     {{ .Title }} made <a href="{{ .Href }}" class="meta-link">{{ .Subject }}</a> a global shelf: everyone can see it now. You can still edit it; please help keep it tidy and accurate for everyone.
                     {{ else if eq .Kind "shelf_helper_added" }}
                     {{ .Title }} added you as a helper on the global shelf <a href="{{ .Href }}" class="meta-link">{{ .Subject }}</a>: you can add, remove and arrange its books. Please help keep it tidy and accurate for everyone.
+                    {{ else if eq .Kind "user_placeholder_filled" }}
+                    <span class="notification-head">Your book is in the library:</span>
+                    <span class="notification-sub">{{ if .Href }}<a href="{{ .Href }}" class="meta-link">{{ .Title }}</a>{{ else }}{{ .Title }}{{ end }}{{ if .Authors }} by {{ .Authors }}{{ end }}. Your reading of it, brought from another server, is with it now.</span>
                     {{ else if eq .Kind "hardcover_relink" }}
                     <a href="{{ .Href }}" class="meta-link">Link Hardcover again</a> to {{ .Title }}: your link was made before CalibreFast could ask for that.
                     {{ else if eq .Kind "favorite_series" }}

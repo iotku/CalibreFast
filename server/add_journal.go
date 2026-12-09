@@ -322,6 +322,9 @@ func addBook(meta *UploadedBookMeta, entries []formatEntry, opts addOptions) (bo
 	formatCache.Delete(bookUUID)
 	// The placeholders for this book (placeholders.go) have served their turn.
 	resolvePlaceholders(opts.Placeholders, bookUUID, opts.By)
+	// And users' own placeholders, books they brought from another server
+	// (user_placeholders.go).
+	resolveUserPlaceholders(bookUUID)
 	return bookUUID, bookPath, nil
 }
 

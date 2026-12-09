@@ -217,8 +217,8 @@ function placeholderCard(book: Book, p: NonNullable<Book["placeholder"]>): HTMLE
     const title = book.title || "Untitled";
     const index = p.number ? ` #${p.number}` : "";
     const link = el("a", { href: safeUrl(p.href), className: "book-link placeholder-link" });
-    link.setAttribute("aria-label", `${title}${index}, not in the library`);
-    const banner = el("span", { className: "placeholder-banner" }, "Not in library");
+    link.setAttribute("aria-label", `${title}${index}, not in ${p.mine ? "this" : "the"} library`);
+    const banner = el("span", { className: "placeholder-banner" }, p.mine ? "Not in this library" : "Not in library");
     // Its number in its series, under the banner's text.
     if (p.number) banner.append(el("span", { className: "placeholder-banner-number" }, `#${p.number}`));
     banner.setAttribute("aria-hidden", "true");

@@ -354,6 +354,11 @@ func registerUserDataRoutes() {
 	http.HandleFunc("PUT /api/me/books/{uuid}/status", requireUser(setStatusHandler))
 	http.HandleFunc("PUT /api/me/books/{uuid}/not-interested", requireUser(setNotInterestedHandler))
 	http.HandleFunc("POST /api/me/recommended/next", requireUser(recNextHandler))
+	// The user's own books this library doesn't have (user_placeholders.go).
+	http.HandleFunc("GET /me/unmatched", requireUser(userUnmatchedPageHandler))
+	http.HandleFunc("GET /me/missing/{uuid}", requireUser(userMissingPageHandler))
+	http.HandleFunc("POST /api/me/user-placeholders/{uuid}/fill", requireUser(userPlaceholderFillHandler))
+	http.HandleFunc("DELETE /api/me/user-placeholders/{uuid}", requireUser(userPlaceholderDeleteHandler))
 }
 
 func registerProgressRoutes() {

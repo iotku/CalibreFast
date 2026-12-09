@@ -357,3 +357,14 @@ export function renderBookmarks(listEl: HTMLElement, items: Bookmark[], { onGo, 
         listEl.append(li);
     }
 }
+
+/**
+ * The page to open a paged book (PDF, comic) at when its place was kept only
+ * as a percentage (reading moved over from another copy of the book: Go,
+ * user_books.go), as the readers save it (the last page shown / pages); 1
+ * when there's none.
+ */
+export function pageAtPercent(percent: number | undefined, pages: number): number {
+    if (!percent || !(percent > 0) || pages < 1) return 1;
+    return Math.min(pages, Math.max(1, Math.round(Math.min(1, percent) * pages)));
+}

@@ -77,6 +77,9 @@ type placeholderCard struct {
 	// Number: its number in its series ("3", "2.5"), shown on its cover
 	// under "Not in library"; "" when not in a series or not numbered.
 	Number string `json:"number,omitempty"`
+	// Mine: one of the viewer's own placeholders, a book they brought from
+	// another server (user_placeholders.go): "Not in this library".
+	Mine bool `json:"mine,omitempty"`
 }
 
 func (p *placeholder) href() string { return "/missing/" + url.PathEscape(p.UUID) }
@@ -315,14 +318,21 @@ func removeUnusedPlaceholderCover(name string) {
 // "(Series #n)" aside; a subtitle on one side only is allowed) by one of
 // the same authors ("Pratchett, Terry" is "Terry Pratchett").
 func placeholderTitleMatch(p *placeholder, title string, authors []string) bool {
-	pt, bt := textkey.FullTitle(p.Meta.Title), textkey.FullTitle(title)
+	return titleAuthorMatch(p.Meta.Title, p.Meta.Creators, title, authors)
+}
+
+// titleAuthorMatch: the book titled pTitle by pAuthors is the one titled
+// title by authors, by placeholderTitleMatch's rule (user placeholders
+// match by it too, user_placeholders.go).
+func titleAuthorMatch(pTitle string, pAuthors []string, title string, authors []string) bool {
+	pt, bt := textkey.FullTitle(pTitle), textkey.FullTitle(title)
 	if pt == "" || bt == "" {
 		return false
 	}
-	if pt != bt && textkey.Title(title) != pt && textkey.Title(p.Meta.Title) != bt {
+	if pt != bt && textkey.Title(title) != pt && textkey.Title(pTitle) != bt {
 		return false
 	}
-	return textkey.SharesName(p.Meta.Creators, authors)
+	return textkey.SharesName(pAuthors, authors)
 }
 
 // placeholderForNewBook: the placeholder a book about to be added stands
@@ -910,6 +920,15 @@ func placeholderPageHandler(w http.ResponseWriter, r *http.Request) {
 		if u := placeholderReplacedBy(r.PathValue("uuid")); u != "" {
 			http.Redirect(w, r, "/book/get/"+url.PathEscape(u), http.StatusSeeOther)
 			return
+		}
+		// One of the viewer's own (user_placeholders.go): the popup asks
+		// here for any placeholder card's (modal.ts).
+		if viewer := currentUser(r); viewer != nil {
+			if up := userPlaceholder(viewer.ID, r.PathValue("uuid")); up != nil {
+				w.Header().Set("Cache-Control", "no-store")
+				http.Redirect(w, r, up.href(), http.StatusSeeOther)
+				return
+			}
 		}
 		http.NotFound(w, r)
 		return

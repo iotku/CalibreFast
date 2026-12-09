@@ -477,7 +477,7 @@ func userStats(u *User, today time.Time, yearStart int64) (*statsAnswer, error) 
 		return nil, err
 	}
 	ans.Year.Finished = len(finished)
-	if ans.Year.Books, err = booksByUUIDs(finished); err != nil {
+	if ans.Year.Books, err = booksByUUIDsFor(u, finished); err != nil {
 		return nil, err
 	}
 	return ans, nil

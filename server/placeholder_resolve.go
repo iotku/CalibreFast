@@ -9,6 +9,7 @@ package main
 //   - its title, series and number.
 // The deletion is in the edit log, so it can be undone. A book just added
 // isn't matched here: the add decided (placeholdersToReplace).
+// Users' own placeholders are matched too (resolveUserPlaceholdersFor).
 
 import (
 	"log"
@@ -48,7 +49,7 @@ func placeholdersCatalogChanged(next *catalog, uuids []string) {
 		return
 	}
 	phs := allPlaceholders()
-	if len(phs) == 0 {
+	if len(phs) == 0 && len(allUserPlaceholders()) == 0 {
 		return
 	}
 	var books []placeholderEditedBook
@@ -110,4 +111,11 @@ func placeholdersCatalogChanged(next *catalog, uuids []string) {
 			break
 		}
 	}
+	// Users' own placeholders (user_placeholders.go): an edit that gives a
+	// book an ISBN, say, fills one.
+	userBooks := make([]userPHLibBook, len(books))
+	for i, b := range books {
+		userBooks[i] = userPHLibBook{uuid: bookUUIDs[i], title: b.title, authors: b.authors, isbns: b.isbns}
+	}
+	resolveUserPlaceholdersFor(userBooks)
 }

@@ -38,6 +38,11 @@ type userPrefs struct {
 	// in On Deck, on shelves (their pages, counts and rows) or on the
 	// Saved list, even ones the user saved.
 	HidePlaceholders bool `json:"hide_placeholders"`
+	// HideUserPlaceholders: don't show the user's own books that aren't in
+	// this library (brought from another server, user_placeholders.go) in
+	// their lists and on Home. Apart from HidePlaceholders: a book they
+	// wanted matters more than one the server merely lacks.
+	HideUserPlaceholders bool `json:"hide_user_placeholders"`
 }
 
 var prefFormats = []string{"last", "epub", "pdf"}
@@ -52,6 +57,16 @@ func hidesPlaceholders(u *User) bool {
 	}
 	p, err := userPrefsFor(u)
 	return err == nil && p.HidePlaceholders
+}
+
+// hidesUserPlaceholders: u (nil: a guest) asked not to be shown their own
+// books not in this library (user_placeholders.go).
+func hidesUserPlaceholders(u *User) bool {
+	if u == nil {
+		return false
+	}
+	p, err := userPrefsFor(u)
+	return err == nil && p.HideUserPlaceholders
 }
 
 func defaultPrefs() userPrefs { return userPrefs{Format: "last", TrackReading: true} }

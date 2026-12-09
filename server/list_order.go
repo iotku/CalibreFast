@@ -25,9 +25,12 @@ import (
 const (
 	favoritesOrder = `ORDER BY position IS NOT NULL, position, created_at DESC, book_uuid`
 	statusOrder    = `ORDER BY position IS NOT NULL, position, updated_at DESC, book_uuid`
-	// Saved: books not in the library yet (placeholders) last, whatever
-	// their place, as they may never arrive.
-	wantedOrder = `ORDER BY book_uuid IN (SELECT uuid FROM placeholders WHERE deleted_at IS NULL),
+	// Saved: books not in the library yet (placeholders, and the user's
+	// own: books they brought from another server, user_placeholders.go)
+	// last, whatever their place, as they may never arrive; among
+	// themselves in the user's order. A reading_status query (unaliased).
+	wantedOrder = `ORDER BY book_uuid IN (SELECT uuid FROM placeholders WHERE deleted_at IS NULL)
+			OR book_uuid IN (SELECT uuid FROM user_placeholders WHERE user_id = reading_status.user_id),
 		position IS NULL, position, updated_at, book_uuid`
 	shelfOrder = `ORDER BY position IS NULL, position, added_at, book_uuid`
 )

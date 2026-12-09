@@ -14,6 +14,9 @@ package main
 //   - A shelf they help with (or owned) was made global (shelf_promoted),
 //     or an admin added them as a helper on a global shelf
 //     (shelf_helper_added): shelf_members.go.
+//   - A book they brought from another server is in the library now, and
+//     their reading data moved to it (user_placeholder_filled,
+//     user_placeholders.go).
 //
 // Saving books that aren't in the library yet, and being told when they are.
 //
@@ -68,6 +71,11 @@ const (
 	// them as a helper on a global shelf: Title the admin, the rest alike.
 	notifyShelfPromoted    = "shelf_promoted"
 	notifyShelfHelperAdded = "shelf_helper_added"
+	// notifyUserPlaceholderFilled: a book the user brought from another
+	// server (a user placeholder, user_placeholders.go) is in the library
+	// now, and their data about it moved to it: BookUUID, Title, Authors
+	// the library book's.
+	notifyUserPlaceholderFilled = "user_placeholder_filled"
 	// notificationsMax: the most kept per user, active and dismissed
 	// together; the oldest dismissed go first.
 	notificationsMax = 200
