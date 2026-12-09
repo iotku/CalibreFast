@@ -1,6 +1,7 @@
 // A shelf's own page (/shelf/N, templates/filtered.html): Pin to home, Edit
-// shelf (its owner, or admins on a global shelf: shelf-edit.ts), and for
-// admins on a global shelf, Feature; a tag's page (/tag/X) and a series'
+// shelf (its owner, or admins and editors on a global shelf: shelf-edit.ts),
+// Make global (admins and editors their own personal shelf, admins anyone's:
+// POST /api/shelves/{id}/promote), and for admins on a global shelf, Feature; a tag's page (/tag/X) and a series'
 // (/series/X): Pin to home (shelf_pins.go, series_pins.go).
 import { api, errorMessage } from "./dom.js";
 import { editShelf } from "./shelf-edit.js";
@@ -28,6 +29,10 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>(".shelf-page-btn"
             else if (res) location.reload();
             return;
         }
+        if (action === "promote") {
+            await promote(btn, id);
+            return;
+        }
         const on = btn.getAttribute("aria-pressed") !== "true";
         btn.disabled = true;
         try {
@@ -44,4 +49,27 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>(".shelf-page-btn"
             btn.disabled = false;
         }
     });
+}
+
+/** Makes the personal shelf global, once confirmed; the page then shows it as one. */
+async function promote(btn: HTMLButtonElement, id: string): Promise<void> {
+    const name = btn.dataset["name"] ?? "";
+    const own = btn.dataset["own"] === "true";
+    const owner = btn.dataset["owner"] ?? "";
+    const whose = own ? "You keep editing it" : `${owner} keeps editing it`;
+    if (
+        !confirm(
+            `Make “${name}” a global shelf? Everyone can see it, and admins and editors can edit it. ${whose}, and its link stays the same. ` +
+                "It's no longer shared from an account, and the people helping with it (and invites not yet answered) are removed.",
+        )
+    )
+        return;
+    btn.disabled = true;
+    try {
+        await api("POST", `/api/shelves/${encodeURIComponent(id)}/promote`);
+        location.reload();
+    } catch (err) {
+        alert(errorMessage(err));
+        btn.disabled = false;
+    }
 }

@@ -122,11 +122,11 @@
 
     <section class="auth-card shelves-section">
         <h2>Global shelves</h2>
-        <p class="auth-muted">Picked for everyone{{ if and .User .User.IsAdmin }}; as an admin you can create and edit these{{ end }}.</p>
+        <p class="auth-muted">Picked for everyone{{ if and .User (or .User.IsAdmin .User.IsEditor) }}; as an {{ if .User.IsAdmin }}admin{{ else }}editor{{ end }} you can create and edit these, and make one of your own shelves global from its page{{ end }}.</p>
         <ul class="shelf-grid">
             {{ range .Global }}{{ template "shelf-card" (dict "S" . "U" $.User) }}{{ else }}<li class="auth-muted shelf-empty">No global shelves yet.</li>{{ end }}
         </ul>
-        {{ if and .User .User.IsAdmin }}
+        {{ if and .User (or .User.IsAdmin .User.IsEditor) }}
         <form class="shelf-create" data-global="true">
             <input name="name" type="text" maxlength="100" placeholder="New global shelf name" required autocomplete="off" aria-label="New global shelf name">
             <button type="submit" class="btn-standard">Create global shelf</button>

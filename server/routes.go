@@ -395,6 +395,7 @@ func registerShelfRoutes() {
 	http.HandleFunc("POST /api/shelves", requireUser(shelfCreateHandler))
 	http.HandleFunc("PATCH /api/shelves/{id}", requireUser(shelfUpdateHandler))
 	http.HandleFunc("DELETE /api/shelves/{id}", requireUser(shelfDeleteHandler))
+	http.HandleFunc("POST /api/shelves/{id}/promote", requireUser(shelfPromoteHandler))
 	http.HandleFunc("POST /api/shelves/{id}/books", requireUser(shelfAddBooksHandler))
 	http.HandleFunc("PUT /api/shelves/{id}/books/{uuid}", requireUser(shelfAddBookHandler))
 	http.HandleFunc("DELETE /api/shelves/{id}/books/{uuid}", requireUser(shelfRemoveBookHandler))

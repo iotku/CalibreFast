@@ -959,6 +959,12 @@ var migrations = []string{
 	`
 	ALTER TABLE aggregate_favorites ADD COLUMN position INTEGER;
 	`,
+	// 58: shelves.former_owner_id: on a global shelf promoted from a
+	// personal one (shelfPromoteHandler), the user who owned it, who keeps
+	// editing it. Same id, so links to the shelf still work.
+	`
+	ALTER TABLE shelves ADD COLUMN former_owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
+	`,
 }
 
 // openAppDB opens (creating if needed) and migrates the app database.

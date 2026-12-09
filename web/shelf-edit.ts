@@ -13,7 +13,7 @@ export interface ShelfInfo {
     id: string;
     name: string;
     description: string;
-    /** A global shelf (admins'): it can't be shared, it's everyone's. */
+    /** A global shelf (edited by admins and editors): it can't be shared, it's everyone's. */
     global: boolean;
     shared: boolean;
 }
