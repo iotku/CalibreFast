@@ -101,6 +101,11 @@ Then open [http://localhost:8080](http://localhost:8080) and sign in. Add more u
 | `-no-hardcover` | Never ask Hardcover (series on Missing books, and **Try Hardcover** in the metadata editor), even with `CF_HARDCOVER_TOKEN`. |
 | `-no-hardcover-sync` | Don't let users link their Hardcover accounts on **Account → Hardcover** (on whenever a Hardcover OAuth client is set up; see below). |
 | `-no-web-push` | Never send system notifications (Web Push) to users' devices. Users turn them on per device, off by default; notifications are always in the app ([SECURITY.md](docs/SECURITY.md#system-notifications-web-push)). |
+| `-account-export`, `-account-import` | Let users export their account (favorites, statuses, progress, highlights, stats, shelves, settings) and import it on another server (both on by default). **Leave them on:** without them users are locked in to this server; lower the limits below instead. See [DEPLOY.md](docs/DEPLOY.md#moving-accounts-between-servers). |
+| `-account-import-part-mb` | The largest part of an export one request may upload, in MB (default `95`, under Cloudflare's free-plan 100 MB upload limit) |
+| `-account-import-max-mb` | How much one user's imports may store in all, in MB (default `250`); counts only what was actually stored, so importing the same file again costs nothing. An admin can reset it per user. |
+| `-account-import-max-placeholders` | The most books not in this library (user placeholders) one user may bring (default `20000`) |
+| `-account-delete-grace` | How long a deleted account is kept, restorable by an admin and exportable by its owner through a one-time link (default `168h`); `0` deletes it at once |
 | `-recycle-bin DIR` | Where books removed from the library are kept until you empty it (default `<datadir>/recycle-bin`). On the library's filesystem, removing and restoring are instant; elsewhere the files are copied. |
 | `-empty-recycle-bin AGE` | Permanently delete what was removed from the library more than `AGE` ago (`30d`, `12h`; `0` for everything) and exit. The only way to empty the Recycling Bin: it can't be done from the web. |
 | `-create-user NAME` | Create a user (or reset their password) and exit; add `-admin` to make them an admin |
