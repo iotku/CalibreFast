@@ -27,13 +27,13 @@ func accountImportMux() *http.ServeMux {
 // for this test.
 func freshImportLimits(t *testing.T) {
 	t.Helper()
-	origRun, origLim, origPrev := accountImportsRunning, accountImportLimiter, accountPreviewLimiter
+	origRun, origLim, origPrev, origServer := accountImportsRunning, accountImportLimiter, accountPreviewLimiter, accountImportServer
 	origMove, origMB := accountMove, accountMB
-	accountImportsRunning = newOneAtATime()
+	accountImportsRunning, accountImportServer = newOneAtATime(), newOneAtATime()
 	accountImportLimiter = &limiter{hits: map[string][]time.Time{}, max: 30, window: time.Hour, nowFunc: time.Now}
 	accountPreviewLimiter = &limiter{hits: map[string][]time.Time{}, max: 1000, window: time.Hour, nowFunc: time.Now}
 	t.Cleanup(func() {
-		accountImportsRunning, accountImportLimiter, accountPreviewLimiter = origRun, origLim, origPrev
+		accountImportsRunning, accountImportLimiter, accountPreviewLimiter, accountImportServer = origRun, origLim, origPrev, origServer
 		accountMove, accountMB = origMove, origMB
 	})
 	placeholdersChanged()
@@ -581,6 +581,76 @@ func TestAccountImportOrder(t *testing.T) {
 	if fc := favoritesInOrder(t, c.ID); !slices.Equal(fc, []string{L[7], L[6], M[0], L[1], G[0], L[0], M[1]}) {
 		t.Errorf("favorites into an arranged list: %v", fc)
 	}
+
+	// Into lists with books already, placed or not (sorted by date): the
+	// imported ones follow them, in Favorites (no place first), Saved and on
+	// a shelf (no place last).
+	in := orderPart("into-lists", "Mine", L[6], L[7])
+	for _, placed := range []bool{false, true} {
+		d, _ := createUser(fmt.Sprintf("dee-%v", placed), "longenough-pw", false)
+		res, err := appDB.Exec(`INSERT INTO shelves (owner_id, name, created_at, updated_at) VALUES (?, 'Mine', 1, 1)`, d.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mine, _ := res.LastInsertId()
+		posOf := func(i int) any {
+			if placed {
+				return i
+			}
+			return nil
+		}
+		// Placed in the opposite order to their dates.
+		mustExecApp(t, `INSERT INTO favorites (user_id, book_uuid, created_at, position) VALUES (?, ?, 100, ?), (?, ?, 200, ?)`, d.ID, L[0], posOf(1), d.ID, L[1], posOf(0))
+		mustExecApp(t, `INSERT INTO reading_status (user_id, book_uuid, status, source, updated_at, position) VALUES (?, ?, 'wanted', 'manual', 100, ?), (?, ?, 'wanted', 'manual', 200, ?)`,
+			d.ID, L[2], posOf(1), d.ID, L[3], posOf(0))
+		mustExecApp(t, `INSERT INTO shelf_books (shelf_id, book_uuid, added_at, position) VALUES (?, ?, 100, ?), (?, ?, 200, ?)`, mine, L[4], posOf(1), mine, L[5], posOf(0))
+		before := map[string][]string{
+			"favorites": favoritesInOrder(t, d.ID),
+			"saved":     must(wantedInOrder(d)),
+			"shelf":     shelfInOrder(t, d.ID, "Mine"),
+		}
+		mustApply(t, d, in, nil)
+		after := map[string][]string{
+			"favorites": favoritesInOrder(t, d.ID),
+			"saved":     must(wantedInOrder(d)),
+			"shelf":     shelfInOrder(t, d.ID, "Mine"),
+		}
+		for list, was := range before {
+			if want := append(slices.Clone(was), L[6], L[7]); !slices.Equal(after[list], want) {
+				t.Errorf("placed %v: %s %v, want %v", placed, list, after[list], want)
+			}
+		}
+		// And again: nothing moves, nothing is written.
+		if rep := mustApply(t, d, in, nil); rep.RowsWritten != 0 {
+			t.Errorf("placed %v: again wrote %d rows", placed, rep.RowsWritten)
+		}
+		if got := favoritesInOrder(t, d.ID); !slices.Equal(got, after["favorites"]) {
+			t.Errorf("placed %v: again: %v", placed, got)
+		}
+	}
+}
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
+
+// orderPart: a part (with account settings: part 1) with uuids, in that
+// order, on Favorites, Saved and the shelf named shelf.
+func orderPart(exportID, shelf string, uuids ...string) []byte {
+	p := accountPart{Format: accountFileFormat, Version: accountFileVersion, ExportID: exportID, Part: 1, Of: 1,
+		ExportedAt: time.Now().Unix(), LibraryID: "another-library", Shelves: []accountShelf{{Key: 1, Name: shelf, CreatedAt: 1}}}
+	for i, u := range uuids {
+		pos := int64(i)
+		p.Books = append(p.Books, accountBook{UUID: u, Kind: "book", Identity: userPlaceholderMeta{Title: "Book " + u},
+			Favorite: &accountFavorite{CreatedAt: 1, Position: &pos},
+			Status:   &accountStatus{Status: "wanted", Source: "manual", UpdatedAt: 1, Position: &pos},
+			Shelves:  []accountShelfEntry{{Shelf: 1, AddedAt: 1, Position: &pos}}})
+	}
+	b, _ := json.Marshal(p)
+	return b
 }
 
 // smallParts: uid's export in the smallest parts it can be made in.
@@ -680,6 +750,11 @@ func TestAccountImportLimits(t *testing.T) {
 	if importUsage(t, u.ID) != used {
 		t.Error("an edited export id used allowance")
 	}
+	var records int
+	_ = appDB.QueryRow(`SELECT COUNT(*) FROM account_imports WHERE user_id = ? AND export_id = 'edited-id'`, u.ID).Scan(&records)
+	if records != 0 {
+		t.Error("a part that wrote nothing was recorded")
+	}
 
 	// New client ids and uuids: new rows, counted; past the allowance, the
 	// whole part is refused.
@@ -711,7 +786,16 @@ func TestAccountImportLimits(t *testing.T) {
 	used = importUsage(t, u.ID)
 	accountMB = 1
 	accountMove.ImportPartMB = 1 << 30
-	accountMove.ImportMaxMB = int(used) + 10
+	// Room for less than the part's worst case, but more than it stores.
+	var p2 accountPart
+	if err := json.Unmarshal(fresh("2"), &p2); err != nil {
+		t.Fatal(err)
+	}
+	ip2, err := cleanImportPart(&p2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	accountMove.ImportMaxMB = int(used + ip2.worst - 1)
 	snap = accountSnapshot(t, u.ID)
 	if code, _, msg := applyImport(t, u, fresh("2"), nil); code != http.StatusRequestEntityTooLarge || !strings.Contains(msg, "left") {
 		t.Errorf("past the allowance: %d %s", code, msg)
@@ -721,9 +805,13 @@ func TestAccountImportLimits(t *testing.T) {
 		t.Error("a refused part left something")
 	}
 	// The preview says so, and writes nothing.
-	if code, prev := previewImport(t, u, fresh("2")); code != http.StatusOK || !prev.Allowance.Over {
+	// It matches the books, but tries no write: it says what would be refused.
+	if code, prev := previewImport(t, u, fresh("2")); code != http.StatusOK || !prev.Allowance.Over || prev.RowsWritten != 0 ||
+		len(prev.Counts) == 0 || prev.Placeholders+prev.Matched != len(p.Books) || len(prev.Books) != len(p.Books) ||
+		!slices.ContainsFunc(prev.Refused, func(s string) bool { return strings.Contains(s, "would be refused") }) {
 		t.Errorf("preview past the allowance: %d %+v", code, prev)
 	}
+	diffSnapshots(t, "preview past the allowance", snap, accountSnapshot(t, u.ID))
 
 	// Deleting doesn't give it back.
 	deleted := 0
@@ -763,6 +851,23 @@ func TestAccountImportLimits(t *testing.T) {
 		t.Errorf("concurrent preview: %d", code)
 	}
 	release()
+	// One at a time on the server: another user's waits, without using up
+	// their hourly count.
+	other, _ := createUser("other-importer", "longenough-pw", false)
+	releaseServer, _ := accountImportServer.begin(0)
+	for range 3 {
+		if code, _, msg := applyImport(t, other, part, nil); code != http.StatusConflict || !strings.Contains(msg, "busy with another import") {
+			t.Errorf("import while another runs: %d %s", code, msg)
+		}
+		if code, _ := previewImport(t, other, part); code != http.StatusConflict {
+			t.Errorf("preview while another runs: %d", code)
+		}
+	}
+	if n := len(accountImportLimiter.hits["user:"+itoa(other.ID)]) + len(accountPreviewLimiter.hits["user:"+itoa(other.ID)]); n != 0 {
+		t.Errorf("waiting used %d of the hourly count", n)
+	}
+	releaseServer()
+	mustApply(t, other, part, nil)
 
 	// The rate limit.
 	accountImportLimiter = &limiter{hits: map[string][]time.Time{}, max: 2, window: time.Hour, nowFunc: time.Now}
