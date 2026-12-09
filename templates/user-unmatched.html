@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    {{ robotsMeta }}
+    {{ appHead }}
+    <title>{{ .Title }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="{{ asset "style.css" }}">
+</head>
+<body class="auth-body">
+{{ $tb := topbar "Title" "Books not in this library" }}
+{{ template "topbar-start" $tb }}
+{{ template "topbar-end" $tb }}
+<!-- The user's own books this library doesn't have (user_placeholders.go, web/user-unmatched.ts) -->
+<main class="auth-main auth-wide">
+    <section class="auth-card">
+        <h1>Books not in this library</h1>
+        <p class="auth-muted">Books you brought from another server that this library doesn't have. Your status, progress, highlights and notes for each are kept. When the library gets one of them it's matched by itself; or find the library's copy here and use it, and your reading moves to it.</p>
+        <p id="unmatched-status" class="auth-notice" role="status" hidden></p>
+        {{ if .Books }}
+        <ul class="unmatched-list">
+            {{ range .Books }}
+            <li class="card unmatched-book">{{ template "user-placeholder-tools" . }}</li>
+            {{ end }}
+        </ul>
+        {{ else }}
+        <p>None: every book you brought is in the library.</p>
+        {{ end }}
+    </section>
+</main>
+<script type="module" src="{{ asset "user-unmatched.js" }}"></script>
+</body>
+</html>
+
+{{/* One of the user's placeholders (userPlaceholderView) with what can be
+     done to it: find the library's copy and use it, or delete it and the
+     user's data about it. web/user-unmatched.ts wires it up; everything
+     shown here came from a file, so html/template escapes it all. */}}
+{{ define "user-placeholder-tools" }}<div class="unmatched-entry" data-unmatched="{{ .UUID }}" data-title="{{ .Title }}">
+    <div class="unmatched-head">
+        <a class="unmatched-title" href="{{ .Href }}">{{ .Title }}</a>
+        {{ if .Authors }}<span class="unmatched-authors">by {{ .Authors }}</span>{{ end }}
+    </div>
+    <div class="unmatched-facts">
+        <span class="pill">Not in this library</span>
+        {{ if .Status }}<span class="pill">{{ .Status }}</span>{{ end }}
+        {{ if .Percent }}<span class="pill">{{ .Percent }}% read</span>{{ end }}
+        {{ if .Notes }}<span class="pill">{{ .Notes }} highlight{{ if ne .Notes 1 }}s{{ end }}</span>{{ end }}
+        {{ if .Series }}<span class="unmatched-meta">{{ .Series }}{{ with .Number }} #{{ . }}{{ end }}</span>{{ end }}
+        {{ range .ISBNs }}<span class="unmatched-meta unmatched-isbn">ISBN {{ . }}</span>{{ end }}
+        {{ if .Origin }}<span class="unmatched-meta">From {{ .Origin }}</span>{{ end }}
+    </div>
+    <form class="unmatched-find" role="search">
+        <label class="unmatched-find-label">Find it in the library
+            <input type="search" name="q" value="{{ .Title }}" autocomplete="off">
+        </label>
+        <button type="submit" class="btn-standard">Find</button>
+        <button type="button" class="btn-standard btn-danger unmatched-delete">Delete…</button>
+    </form>
+    <ul class="unmatched-results" hidden></ul>
+</div>{{ end }}

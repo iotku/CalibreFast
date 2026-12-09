@@ -856,6 +856,9 @@ func mergeInto(books []*mergeBook, req *mergeRequest, by, coverFile string) (*me
 		errs = append(errs, fmt.Errorf("metadata: %w", err))
 	}
 	note.Title = meta.Title
+	// Users' own placeholders this book now is (user_placeholders.go): the
+	// catalog's reading of it may be skipped (placeholdersSettled).
+	resolveUserPlaceholders(keep.UUID)
 
 	res := &mergeResult{UUID: keep.UUID, Title: meta.Title, Merged: len(recycled), Dropped: dropped}
 	if batch != nil {

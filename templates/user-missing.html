@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    {{ robotsMeta }}
+    {{ appHead }}
+    <title>{{ .P.Title }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="{{ asset "style.css" }}">
+</head>
+<body class="auth-body">
+{{ $tb := topbar "Title" .P.Title }}
+{{ template "topbar-start" $tb }}
+{{ template "topbar-end" $tb }}
+<!-- One of the user's own books this library doesn't have (user_placeholders.go): only its owner sees this page. -->
+<main class="auth-main auth-wide placeholder-page">
+    <section class="auth-card placeholder-view">
+        <div class="placeholder-cover" style="--cover-hue:{{ .Hue }}">
+            <span class="placeholder-cover-title">{{ .P.Title }}</span>
+            <span class="placeholder-banner">Not in this library{{ with .P.Number }}<span class="placeholder-banner-number">#{{ . }}</span>{{ end }}</span>
+        </div>
+        <div class="placeholder-details">
+            <h1>{{ .P.Title }}</h1>
+            {{ if .P.Authors }}<p class="placeholder-authors">by {{ .P.Authors }}</p>{{ end }}
+            <dl class="placeholder-meta">
+                {{ if .P.Series }}<dt>Series</dt><dd>{{ .P.Series }}{{ with .P.Number }} #{{ . }}{{ end }}</dd>{{ end }}
+                {{ if .P.Publisher }}<dt>Publisher</dt><dd>{{ .P.Publisher }}</dd>{{ end }}
+                {{ if .P.PubDate }}<dt>Published</dt><dd>{{ .P.PubDate }}</dd>{{ end }}
+                {{ range .P.ISBNs }}<dt>ISBN</dt><dd>{{ . }}</dd>{{ end }}
+                {{ if .P.Origin }}<dt>From</dt><dd>{{ .P.Origin }}</dd>{{ end }}
+            </dl>
+            <p class="auth-muted">You brought this book from another server, and this library doesn't have it. Only you see it. Your reading is kept, and moves to the library's copy when it arrives, or when you pick it below.</p>
+            <div class="book-user-actions" data-uuid="{{ .P.UUID }}">
+                <div class="throbber" role="status" aria-label="Loading"><span class="throbber-dot"></span><span class="throbber-dot"></span><span class="throbber-dot"></span></div>
+            </div>
+        </div>
+    </section>
+    <section class="auth-card unmatched-book">
+        <h2>Use the library's copy</h2>
+        <p id="unmatched-status" class="auth-notice" role="status" hidden></p>
+        {{ template "user-placeholder-tools" .P }}
+        <p><a href="/me/unmatched" class="meta-link">All your books not in this library</a></p>
+    </section>
+</main>
+<script type="module" src="{{ asset "user.js" }}"></script>
+<script type="module" src="{{ asset "user-unmatched.js" }}"></script>
+</body>
+</html>
+
+{{/* The book popup's view of it (modal.ts loads it, as an htmx request,
+     when the arrows step onto its card): laid out like a placeholder's. */}}
+{{ define "user-missing-popup" }}<title>{{ .P.Title }}</title>
+<div class="book-page placeholder-popup">
+    <div class="book-header">
+        <div class="title-row">
+            <h1>{{ .P.Title }}</h1>
+        </div>
+        {{ if .P.Authors }}<div class="book-authors">by {{ .P.Authors }}</div>{{ end }}
+    </div>
+    <div class="book-page-side">
+        <div class="book-page-cover">
+            <span class="cover-stack placeholder-stack">
+                <span class="cover-placeholder" style="--cover-hue: {{ .Hue }}">
+                    <span class="cover-placeholder-title">{{ .P.Title }}</span>
+                    {{ if .P.Authors }}<span class="cover-placeholder-author">{{ .P.Authors }}</span>{{ end }}
+                </span>
+                <span class="placeholder-banner">Not in this library{{ with .P.Number }}<span class="placeholder-banner-number">#{{ . }}</span>{{ end }}</span>
+            </span>
+        </div>
+        <div class="book-user-actions" data-uuid="{{ .P.UUID }}">
+            <div class="throbber" role="status" aria-label="Loading"><span class="throbber-dot"></span><span class="throbber-dot"></span><span class="throbber-dot"></span></div>
+        </div>
+    </div>
+    <div class="book-page-info">
+        <p class="meta-row auth-muted">You brought this book from another server; this library doesn't have it.</p>
+        {{ if .P.Series }}<div class="meta-row">Book {{ or .P.Number "1" }} in {{ .P.Series }}</div>{{ end }}
+        {{ range .P.ISBNs }}<div class="meta-row">ISBN {{ . }}</div>{{ end }}
+        <div class="meta-row"><a href="{{ .P.Href }}" class="meta-link">Find it in the library, or delete it</a></div>
+    </div>
+</div>{{ end }}

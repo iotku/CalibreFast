@@ -90,14 +90,17 @@ func homeHandler(w http.ResponseWriter, r *http.Request) {
 	if hidesPlaceholders(currentUser(r)) { // books not in the library yet (prefs.go)
 		wanted = slices.DeleteFunc(wanted, func(id string) bool { return placeholderByUUID(id) != nil })
 	}
+	if hidesUserPlaceholders(currentUser(r)) { // the user's own, brought from another server (user_placeholders.go)
+		wanted = slices.DeleteFunc(wanted, func(id string) bool { return isUserPlaceholderOf(currentUser(r), id) })
+	}
 
 	ans := homeAnswer{Marks: marks, ReadingCount: len(reading), WantedCount: len(wanted)}
 	done = timeStage(r, "rows")
-	if ans.Reading, err = booksByUUIDs(reading[:min(len(reading), homeRowMax)]); err != nil {
+	if ans.Reading, err = booksByUUIDsFor(currentUser(r), reading[:min(len(reading), homeRowMax)]); err != nil {
 		http.Error(w, "query failed", http.StatusInternalServerError)
 		return
 	}
-	if ans.Wanted, err = booksByUUIDs(wanted[:min(len(wanted), homeRowMax)]); err != nil {
+	if ans.Wanted, err = booksByUUIDsFor(currentUser(r), wanted[:min(len(wanted), homeRowMax)]); err != nil {
 		http.Error(w, "query failed", http.StatusInternalServerError)
 		return
 	}

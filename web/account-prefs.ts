@@ -47,6 +47,7 @@ interface AccountFields {
     goal_notice?: boolean;
     push_declined?: boolean;
     hide_placeholders?: boolean;
+    hide_user_placeholders?: boolean;
 }
 
 const goal = (n: unknown): number => (typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 1000 ? n : 0);
@@ -64,6 +65,7 @@ function account(given: object | null | undefined): AccountFields {
         goal_notice: v?.["goal_notice"] === true,
         push_declined: v?.["push_declined"] === true,
         hide_placeholders: v?.["hide_placeholders"] === true,
+        hide_user_placeholders: v?.["hide_user_placeholders"] === true,
     };
 }
 

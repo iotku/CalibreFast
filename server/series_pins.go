@@ -275,7 +275,7 @@ func recHide(u *User, m readingMarks) (map[string]bool, error) {
 // DELETE /api/me/on-deck/{uuid}: off On Deck for good.
 func onDeckDismissHandler(w http.ResponseWriter, r *http.Request) {
 	uuid := r.PathValue("uuid")
-	if uuid == "" || (!bookExists(uuid) && placeholderByUUID(uuid) == nil) { // a book, or one not in the library yet
+	if !knownToUser(currentUser(r), uuid) { // a book, or one not in the library yet (the user's own too)
 		http.Error(w, "no such book", http.StatusNotFound)
 		return
 	}

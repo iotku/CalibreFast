@@ -38,7 +38,12 @@ func bookExists(uuid string) bool {
 // (notInLibrary): a list holding a book long gone would otherwise pay for
 // one on every request. A
 // shelf's series keys are series cards (shelf_series.go).
-func booksByUUIDs(uuids []string) ([]Book, error) {
+func booksByUUIDs(uuids []string) ([]Book, error) { return booksByUUIDsFor(nil, uuids) }
+
+// booksByUUIDsFor is booksByUUIDs for viewer u (nil: nobody in particular):
+// u's own placeholders, books they brought from another server, are shown
+// to them too (user_placeholders.go), and only to them.
+func booksByUUIDsFor(viewer *User, uuids []string) ([]Book, error) {
 	out := make([]Book, 0, len(uuids))
 	if len(uuids) == 0 {
 		return out, nil
@@ -57,7 +62,7 @@ func booksByUUIDs(uuids []string) ([]Book, error) {
 				}
 			}
 			// Not a removed book (its row is gone), nor one just asked about.
-			if phs[u] == nil && !cat.known(u) && !notInLibrary.has(u) {
+			if phs[u] == nil && !cat.known(u) && !notInLibrary.has(u) && !isUserPlaceholderOf(viewer, u) {
 				missing = append(missing, u)
 			}
 		}
@@ -84,6 +89,10 @@ func booksByUUIDs(uuids []string) ([]Book, error) {
 			out = append(out, p.book())
 		} else if b, ok := byUUID[u]; ok {
 			out = append(out, b)
+		} else if viewer != nil {
+			if p := userPlaceholder(viewer.ID, u); p != nil {
+				out = append(out, p.book())
+			}
 		}
 	}
 	return out, nil
@@ -182,7 +191,7 @@ func serveUUIDList(w http.ResponseWriter, r *http.Request, l uuidList) {
 			return
 		}
 		done = timeStage(r, "books")
-		books, err := booksByUUIDs(uuids)
+		books, err := booksByUUIDsFor(currentUser(r), uuids)
 		done()
 		if err != nil {
 			http.Error(w, "query failed", http.StatusInternalServerError)
@@ -232,6 +241,11 @@ func scanStrings(rows *sql.Rows, err error) ([]string, error) {
 // in the library yet).
 const notPlaceholderSQL = `book_uuid NOT IN (SELECT uuid FROM placeholders WHERE deleted_at IS NULL)`
 
+// notUserPlaceholderSQL: a reading_status row's book_uuid isn't one of its
+// user's own placeholders (user_placeholders.go: a book they brought from
+// another server).
+const notUserPlaceholderSQL = `book_uuid NOT IN (SELECT uuid FROM user_placeholders WHERE user_id = reading_status.user_id)`
+
 func countQuery(q string, args ...any) func() (int, error) {
 	return func() (int, error) {
 		var n int
@@ -267,6 +281,11 @@ func statusList(u *User, status, page, title, empty string) uuidList {
 	where := ""
 	if status == "wanted" && hidesPlaceholders(u) {
 		where = ` AND ` + notPlaceholderSQL
+	}
+	// The user's own (books brought from another server): in every list,
+	// unless they'd rather not see them (prefs.go).
+	if hidesUserPlaceholders(u) {
+		where += ` AND ` + notUserPlaceholderSQL
 	}
 	return uuidList{
 		Title: title, EmptyText: empty, BaseURL: "/me/" + page, Extra: extra,
@@ -349,6 +368,16 @@ func requireBook(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return uuid, true
 }
 
+// requireBookOrMine: the {uuid} of a library book, or of one of the
+// signed-in user's own placeholders (user_placeholders.go); else 404.
+func requireBookOrMine(w http.ResponseWriter, r *http.Request) (string, bool) {
+	uuid := r.PathValue("uuid")
+	if isUserPlaceholderOf(currentUser(r), uuid) {
+		return uuid, true
+	}
+	return requireBook(w, r)
+}
+
 type execer interface {
 	Exec(query string, args ...any) (sql.Result, error)
 }
@@ -396,7 +425,7 @@ func isFavorite(userID int64, uuid string) bool {
 // as it stands.
 func setFavoriteHandler(w http.ResponseWriter, r *http.Request) {
 	u := currentUser(r)
-	uuid, ok := requireBook(w, r)
+	uuid, ok := requireBookOrMine(w, r)
 	if !ok {
 		return
 	}
@@ -546,11 +575,12 @@ func setStatusHandler(w http.ResponseWriter, r *http.Request) {
 	u := currentUser(r)
 	uuid := r.PathValue("uuid")
 	// A book not in the library yet (a placeholder) can be Saved, or not:
-	// nothing else (notifications.go).
+	// nothing else (notifications.go). One the user brought from another
+	// server (their own placeholder) keeps any status: they read it there.
 	placeholder := uuid != "" && !bookExists(uuid) && placeholderByUUID(uuid) != nil
 	if !placeholder {
 		var ok bool
-		if uuid, ok = requireBook(w, r); !ok {
+		if uuid, ok = requireBookOrMine(w, r); !ok {
 			return
 		}
 	}
@@ -619,7 +649,8 @@ func bookUserActionsHandler(w http.ResponseWriter, r *http.Request) {
 		if p, ok := latestProgress(u.ID, uuid)[uuid]; ok {
 			data.Progress = progressNote(uuid, p, time.Now())
 		}
-		if hardcoverSyncEnabled() && hcSync.HasLink(u.ID) { // broken too: its status says so
+		// Not for a book of theirs this library doesn't have (user_placeholders.go).
+		if hardcoverSyncEnabled() && hcSync.HasLink(u.ID) && !isUserPlaceholderOf(u, uuid) { // broken too: its status says so
 			data.Hardcover = &bookHardcover{Shared: hcSync.Shared(u.ID, uuid), All: hcSync.LoadShare(u.ID).All}
 		}
 		data.Shelves = shelfMarks(u, uuid)

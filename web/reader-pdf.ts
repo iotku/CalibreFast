@@ -16,7 +16,7 @@ import { keepsHistory, leaveReader, previewSync, readerBook, type ReaderBook } f
 import { getSettings } from "./reader-settings.js";
 import { createActivityTracker } from "./activity.js";
 import { setupPdfReadAloud } from "./reader-pdf-tts.js";
-import { createReadingSync, renderBookmarks, type Bookmark, type BookmarkHandlers } from "./reading-sync.js";
+import { createReadingSync, pageAtPercent, renderBookmarks, type Bookmark, type BookmarkHandlers } from "./reading-sync.js";
 import { loadPdfJs, openPdf, openPdfStreaming, type StreamedPdf } from "./vendor.js";
 
 const found = readerBook();
@@ -359,7 +359,7 @@ async function init(): Promise<void> {
     });
     chrome.setScrubbable(pdf.numPages > 1);
     // A reload returns to where this tab was, which may be newer than what was saved.
-    const start = state().page || parseInt(saved?.position || "1", 10) || 1;
+    const start = state().page || parseInt(saved?.position || "", 10) || pageAtPercent(saved?.percent, pdf.numPages);
     await view.show(Math.min(pdf.numPages, start)).finally(() => afterFirstPage?.());
     void renderToc(pdf);
 }

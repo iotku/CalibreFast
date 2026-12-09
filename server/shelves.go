@@ -763,8 +763,12 @@ func shelfAddBookHandler(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	uuid, ok := requireBook(w, r)
-	if !ok {
+	// A book of the user's this library doesn't have (user_placeholders.go)
+	// goes only on their own shelves: nobody else would see it.
+	uuid := r.PathValue("uuid")
+	if u := currentUser(r); !s.Global && s.ownerID.Int64 == u.ID && isUserPlaceholderOf(u, uuid) {
+		ok = true
+	} else if uuid, ok = requireBook(w, r); !ok {
 		return
 	}
 	if s.Count >= maxBooksPerShelf {

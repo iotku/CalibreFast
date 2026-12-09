@@ -470,11 +470,25 @@ byId("prefs-stats-delete").addEventListener("click", () => {
 /* ------------------------------------------------------------------ */
 
 const showPh = byId<HTMLInputElement>("prefs-placeholders");
+const showMine = byId<HTMLInputElement>("prefs-user-placeholders");
 const phStatus = byId("prefs-placeholders-status");
 
 function showPlaceholders(): void {
-    showPh.checked = !accountPrefs(user).hide_placeholders;
+    const p = accountPrefs(user);
+    showPh.checked = !p.hide_placeholders;
+    showMine.checked = !p.hide_user_placeholders;
 }
+
+// The user's own (books brought from another server): apart from the rest.
+showMine.addEventListener("change", () => {
+    phStatus.textContent = "Saving…";
+    setAccountPrefs({ hide_user_placeholders: !showMine.checked }, user)
+        .then(() => (phStatus.textContent = showMine.checked ? "Your books not in this library are shown." : "Your books not in this library are hidden."))
+        .catch((err: unknown) => {
+            phStatus.textContent = `Couldn't save: ${errorMessage(err)}`;
+            showPlaceholders();
+        });
+});
 
 showPh.addEventListener("change", () => {
     phStatus.textContent = "Saving…";
