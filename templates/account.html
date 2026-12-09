@@ -123,6 +123,13 @@
         <p class="auth-muted">This server doesn't allow moving accounts out.</p>
         {{ end }}
     </section>
+
+    {{/* GET /account/move (account_import.go): export here, import there. */}}
+    <section class="auth-card" id="move-account">
+        <h2>Move your account</h2>
+        <p class="sync-intro">Bringing your reading from another CalibreFast server, or taking it to one? Export it there, then import it here, with a preview first.</p>
+        <p><a class="btn-standard" href="/account/move">Move your account</a></p>
+    </section>
     </div>
 
     <section class="auth-card" id="delete-account">

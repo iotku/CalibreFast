@@ -331,6 +331,11 @@ func registerAuthRoutes() {
 	http.HandleFunc("GET /account/export", requireUser(accountExportHandler))
 	http.HandleFunc("GET "+accountExportLinkPrefix+"{token}", accountExportTokenHandler)
 	http.HandleFunc("GET /api/me/account-import/limits", requireUser(accountLimitsHandler))
+	// Moving an account in (account_import.go): the page loads either way;
+	// preview and apply 404 with -account-import=false.
+	http.HandleFunc("GET /account/move", requireUser(accountMovePage))
+	http.HandleFunc("POST /api/me/account-import/preview", requireUser(accountImportHandler(false)))
+	http.HandleFunc("POST /api/me/account-import", requireUser(accountImportHandler(true)))
 	registerOAuthRoutes()
 	registerUserDataRoutes()
 	registerProgressRoutes()

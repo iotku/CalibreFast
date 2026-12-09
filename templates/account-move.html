@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    {{ robotsMeta }}
+    {{ appHead }}
+    <title>{{ .Title }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="{{ asset "style.css" }}">
+</head>
+<body class="auth-body">
+{{ $tb := topbar "Title" "Move your account" }}
+{{ template "topbar-start" $tb }}
+{{ template "topbar-end" $tb }}
+<!-- Export here, import there (account_export.go, account_import.go, web/account-move.ts) -->
+<main class="auth-main auth-wide">
+    <section class="auth-card" id="move-export">
+        <h1>Move your account</h1>
+        <h2>Take it to another server</h2>
+        {{ if .ExportOn }}
+        <p class="sync-intro">Download your favorites, reading statuses, progress, bookmarks, highlights and notes, reading stats, bookshelves and preferences, then import the file on the other CalibreFast server. The file is yours, and private: keep it safe.</p>
+        <form method="get" action="/account/export" class="auth-form">
+            <label>Largest file <select name="part_mb" id="move-part-mb">
+                <option value="95" selected>95 MB</option>
+                <option value="50">50 MB</option>
+                <option value="25">25 MB</option>
+            </select></label>
+            <p class="auth-muted">A bigger account comes as a .zip of parts no larger than this. Choose no more than the other server takes in one upload: its Move your account page says.</p>
+            <button type="submit" class="btn-standard">Export</button>
+        </form>
+        {{ else }}
+        <p class="auth-muted">This server doesn't allow moving accounts out.</p>
+        {{ end }}
+    </section>
+
+    <section class="auth-card" id="move-import">
+        <h2>Bring it here</h2>
+        {{ if .ImportOn }}
+        <p class="sync-intro">Choose the file you exported on the other server. If it came as a .zip, unzip it first and choose all of its .json parts (they can also be imported one at a time, in any order). You'll see what will be added before anything is.</p>
+        <p class="auth-muted" id="move-limits" hidden></p>
+        <label class="move-pick">Account file or parts
+            <input type="file" id="move-files" multiple accept=".json,application/json">
+        </label>
+        <p id="move-status" class="auth-notice" role="status" hidden></p>
+        <div id="move-preview" class="move-preview" hidden>
+            <div id="move-summary" class="move-summary"></div>
+            <ul id="move-parts" class="move-parts"></ul>
+            <ul id="move-books" class="move-books"></ul>
+            <div class="move-actions">
+                <button type="button" class="btn-standard btn-primary" id="move-apply">Import</button>
+            </div>
+        </div>
+        {{ else }}
+        <p class="auth-muted">This server doesn't allow moving accounts in.</p>
+        {{ end }}
+    </section>
+</main>
+<script type="module" src="{{ asset "account-move.js" }}"></script>
+</body>
+</html>
