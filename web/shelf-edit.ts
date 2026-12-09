@@ -19,7 +19,7 @@ export interface ShelfInfo {
     shared: boolean;
     /** Kept from editors, and no one else may make it global. Never shared. */
     private: boolean;
-    /** A global shelf, for an admin: who edits and helps with it, to add and remove. */
+    /** A global shelf, for an admin or editor: who edits and helps with it, to add and remove. */
     managePeople?: boolean;
 }
 
@@ -255,7 +255,7 @@ function peopleSection(shelf: ShelfInfo): HTMLElement {
 }
 
 /**
- * A global shelf's people, for an admin: the reader it was made from (who
+ * A global shelf's people, for an admin or editor: the reader it was made from (who
  * still renames, describes and deletes it, and edits its books) and its
  * helpers (its books only). Remove either; add a helper by username, at
  * once (they're told). Each change is made at once, apart from Save.

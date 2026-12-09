@@ -19,8 +19,8 @@ package main
 //   - Global shelves: a shelf made global keeps its members, and its former
 //     owner keeps editing it (shelves.go shelfPromoteHandler); both are
 //     told (shelf_promoted). There are no invites to a global shelf: an
-//     admin adds helpers by name at once (they're told: shelf_helper_added)
-//     and removes them, or the former owner. Helpers and the former owner
+//     admin or editor adds helpers by name at once (they're told:
+//     shelf_helper_added) and removes them, or the former owner. Helpers and the former owner
 //     can leave.
 //   - Every invite, answer, refusal and removal is in shelf_invite_log, which
 //     admins read on /admin/shelf-invites to spot accounts sending
@@ -29,11 +29,11 @@ package main
 //
 // Routes (routes.go):
 //
-//	GET    /api/shelves/{id}/members                 owner, members (and a global shelf's admins and former owner)
-//	POST   /api/shelves/{id}/members  {"username"}   admins, on a global shelf: add a helper
+//	GET    /api/shelves/{id}/members                 owner, members (and on a global shelf admins, editors and its former owner)
+//	POST   /api/shelves/{id}/members  {"username"}   admins and editors, on a global shelf: add a helper
 //	POST   /api/shelves/{id}/invites  {"username"}   owner
 //	DELETE /api/shelves/{id}/invites/{invite}        owner: withdraw
-//	DELETE /api/shelves/{id}/members/{user}          owner (admins, on a global shelf; also its former owner): remove; the member themself: leave
+//	DELETE /api/shelves/{id}/members/{user}          owner (admins and editors, on a global shelf; also its former owner): remove; the member themself: leave
 //	GET    /api/me/shelf-invites                     invites to me, and whom I've blocked
 //	POST   /api/me/shelf-invites/{invite}/accept
 //	POST   /api/me/shelf-invites/{invite}/decline    {"block": true} also blocks the inviter
@@ -72,7 +72,7 @@ const (
 	inviteRevoked  = "withdrawn" // by From (or the shelf unshared or deleted)
 	memberRemoved  = "removed"   // From took To off the shelf
 	memberLeft     = "left"      // To left the shelf
-	memberAdded    = "added"     // From (an admin) added To to a global shelf
+	memberAdded    = "added"     // From (an admin or editor) added To to a global shelf
 )
 
 // inviteActor is a user as the log names them: id 0 for none.
@@ -187,7 +187,7 @@ func shelfMembersHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	owner := s.isOwner(u)
-	manage := s.Global && u.IsAdmin
+	manage := s.Global && isEditor(u)
 	former := s.Global && s.formerOwner.Valid && s.formerOwner.Int64 == u.ID
 	if !owner && !manage && !former && !s.isMember(u) {
 		http.Error(w, "only the shelf's owner and members see who helps with it", http.StatusForbidden)
@@ -276,7 +276,7 @@ func shelfInviteHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, v)
 }
 
-// POST /api/shelves/{id}/members {"username": "…"}: an admin adds a helper
+// POST /api/shelves/{id}/members {"username": "…"}: an admin or editor adds a helper
 // to a global shelf, at once (no invite: there's no owner to invite from).
 // They're told (shelf_helper_added).
 func shelfAddMemberHandler(w http.ResponseWriter, r *http.Request) {
@@ -294,8 +294,8 @@ func shelfAddMemberHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invite people to a personal shelf instead: its owner does", http.StatusBadRequest)
 		return
 	}
-	if !u.IsAdmin {
-		http.Error(w, "only admins add helpers to a global shelf", http.StatusForbidden)
+	if !isEditor(u) {
+		http.Error(w, "only admins and editors add helpers to a global shelf", http.StatusForbidden)
 		return
 	}
 	var req struct {
@@ -545,7 +545,7 @@ func shelfRemoveMemberHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	self := uid == u.ID
-	manage := s.Global && u.IsAdmin
+	manage := s.Global && isEditor(u)
 	if !self && !s.isOwner(u) && !manage {
 		http.Error(w, "only the shelf's owner can remove its members", http.StatusForbidden)
 		return

@@ -14,8 +14,8 @@ package main
 //     global, and an admin anyone's that isn't private
 //     (shelfPromoteHandler). It keeps its id, books and order; its former
 //     owner (former_owner_id) keeps editing it, and its members keep
-//     helping; both are told (shelf_promoted). Admins can remove either,
-//     and add helpers to any global shelf (shelf_members.go).
+//     helping; both are told (shelf_promoted). Admins and editors can
+//     remove either, and add helpers to any global shelf (shelf_members.go).
 //   - Shared shelves: a personal shelf its owner shared (shelves.shared).
 //     Visible, read-only, to everyone who can browse, as long as the
 //     owner's account is in use; still edited by its owner only.
@@ -955,7 +955,7 @@ func shelfPageHandler(w http.ResponseWriter, r *http.Request) {
 		extra["CanFeature"] = s.Global && u.IsAdmin
 		if s.canEdit(u) {
 			extra["CanEditShelf"] = true
-			extra["ManagePeople"] = s.Global && u.IsAdmin
+			extra["ManagePeople"] = s.Global && isEditor(u)
 		}
 		if s.canPromote(u) {
 			extra["CanPromote"] = true

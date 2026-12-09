@@ -259,9 +259,9 @@ func TestReaderShelvesAndPrivate(t *testing.T) {
 	do(alice, "PATCH", openAPI, `{"name":"Open to all"}`, http.StatusOK)
 }
 
-// A global shelf's people (shelf_members.go): an admin adds helpers (told
-// at once) and removes them or the former owner; editors and helpers can't;
-// helpers and the former owner can leave.
+// A global shelf's people (shelf_members.go): admins and editors add helpers
+// (told at once) and remove them or the former owner; helpers and plain
+// users can't; helpers and the former owner can leave.
 func TestGlobalShelfPeople(t *testing.T) {
 	alice, books := setupLibraryAndUser(t, 1) // "reader"
 	bob, _ := createUser("bob", "longenough-pw", false)
@@ -287,9 +287,16 @@ func TestGlobalShelfPeople(t *testing.T) {
 	do(alice, "POST", path+"/members", `{"username":"bob"}`, http.StatusBadRequest)
 	do(admin, "POST", path+"/promote", "", http.StatusOK)
 
-	// Only admins add, and only real accounts, once.
-	do(ed, "POST", path+"/members", `{"username":"bob"}`, http.StatusForbidden)
+	// Only admins and editors add, and only real accounts, once. Not the
+	// former owner, a plain user.
 	do(alice, "POST", path+"/members", `{"username":"bob"}`, http.StatusForbidden)
+	carol, _ := createUser("carol", "longenough-pw", false)
+	var added shelfMember
+	_ = json.Unmarshal(do(ed, "POST", path+"/members", `{"username":"carol"}`, http.StatusCreated).Body.Bytes(), &added)
+	if ns, _ := userNotifications(carol.ID); len(ns) != 1 || ns[0].Kind != notifyShelfHelperAdded || ns[0].Title != "eddie" {
+		t.Fatalf("carol's notifications: %+v", ns)
+	}
+	do(bob, "POST", path+"/members", `{"username":"carol"}`, http.StatusForbidden)
 	do(admin, "POST", path+"/members", `{"username":"nobody"}`, http.StatusNotFound)
 	do(admin, "POST", path+"/members", `{"username":"reader"}`, http.StatusConflict) // edits it already
 	do(admin, "POST", path+"/members", `{"username":"bob"}`, http.StatusCreated)
@@ -311,16 +318,26 @@ func TestGlobalShelfPeople(t *testing.T) {
 		CanManage   bool          `json:"can_manage"`
 	}
 	_ = json.Unmarshal(do(admin, "GET", path+"/members", "", http.StatusOK).Body.Bytes(), &res)
-	if !res.CanManage || res.FormerOwner == nil || res.FormerOwner.Username != "reader" || len(res.Members) != 1 || res.Members[0].Username != "bob" {
+	if !res.CanManage || res.FormerOwner == nil || res.FormerOwner.Username != "reader" || len(res.Members) != 2 || res.Members[0].Username != "bob" {
 		t.Fatalf("admin's members: %+v", res)
 	}
+	_ = json.Unmarshal(do(ed, "GET", path+"/members", "", http.StatusOK).Body.Bytes(), &res)
+	if !res.CanManage {
+		t.Error("an editor can't manage a global shelf's people")
+	}
+	res.CanManage = false
+	_ = json.Unmarshal(do(bob, "GET", path+"/members", "", http.StatusOK).Body.Bytes(), &res)
+	if res.CanManage {
+		t.Error("a helper can manage a global shelf's people")
+	}
 	do(alice, "GET", path+"/members", "", http.StatusOK)
-	do(bob, "GET", path+"/members", "", http.StatusOK)
-	do(ed, "GET", path+"/members", "", http.StatusForbidden)
+	stranger, _ := createUser("dave", "longenough-pw", false)
+	do(stranger, "GET", path+"/members", "", http.StatusForbidden)
 
-	// Removing: not by editors or helpers; the admin takes alice off.
-	do(ed, "DELETE", path+"/members/"+itoa(bob.ID), "", http.StatusForbidden)
+	// Removing: not by helpers; an editor takes carol off, the admin alice.
 	do(bob, "DELETE", path+"/members/"+itoa(alice.ID), "", http.StatusForbidden)
+	do(bob, "DELETE", path+"/members/"+itoa(carol.ID), "", http.StatusForbidden)
+	do(ed, "DELETE", path+"/members/"+itoa(carol.ID), "", http.StatusNoContent)
 	do(admin, "DELETE", path+"/members/"+itoa(alice.ID), "", http.StatusNoContent)
 	do(alice, "PATCH", path, `{"name":"x"}`, http.StatusForbidden)
 	do(alice, "PUT", path+"/books/"+books[0], "", http.StatusForbidden)
