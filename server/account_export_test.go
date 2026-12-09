@@ -674,3 +674,23 @@ func TestAccountExportMergedAway(t *testing.T) {
 		t.Error("abcdef12-0000-4000-8000-000000000003 book with nothing of its own still exported")
 	}
 }
+
+// A global placeholder removed by hand: its marks were in no list here, so
+// they don't go as a placeholder (they'd come back on the other server);
+// one a library book replaced keeps its identity.
+func TestAccountExportRemovedPlaceholder(t *testing.T) {
+	freshExportLimits(t)
+	seedAccount(t)
+	for _, q := range []struct{ uuid, by string }{{"ph-removed", ""}, {"ph-replaced", "some-book"}} {
+		if _, err := appDB.Exec(`INSERT INTO placeholders (uuid, meta, created_at, updated_at, deleted_at, replaced_by) VALUES (?, '{"title":"Gone Want","creators":["A"]}', 1, 1, 2, ?)`, q.uuid, q.by); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ids := bookIdentities([]string{"ph-removed", "ph-replaced"}, nil)
+	if r := ids["ph-removed"]; !r.unknown {
+		t.Errorf("removed by hand: %+v", r)
+	}
+	if r := ids["ph-replaced"]; r.unknown || r.kind != "placeholder" || r.meta.Title != "Gone Want" {
+		t.Errorf("replaced: %+v", r)
+	}
+}

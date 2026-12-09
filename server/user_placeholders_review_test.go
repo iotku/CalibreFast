@@ -192,7 +192,7 @@ func TestAccountExportGoneBooks(t *testing.T) {
 		unknownFav = "77777777-0000-4000-8000-000000000002"
 		unknownRd  = "77777777-0000-4000-8000-000000000003"
 	)
-	if _, err := appDB.Exec(`INSERT INTO placeholders (uuid, meta, created_at, updated_at, deleted_at) VALUES (?, ?, 1, 1, 2)`,
+	if _, err := appDB.Exec(`INSERT INTO placeholders (uuid, meta, created_at, updated_at, deleted_at, replaced_by) VALUES (?, ?, 1, 1, 2, 'a-book-since-gone')`,
 		oldPH, `{"title":"Was A Placeholder","creators":["Someone"]}`); err != nil {
 		t.Fatal(err)
 	}

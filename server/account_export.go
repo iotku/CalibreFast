@@ -1071,14 +1071,18 @@ func recycledBatchIdentities(batch *recycleBatch, uuids []string) map[string]use
 }
 
 // replacedPlaceholderIdentities: the identities of the uuids that were
-// global placeholders, since replaced or removed (placeholders.deleted_at).
+// global placeholders, since replaced by a library book. One removed by
+// hand (no book replaced it) is left out: its savers' marks stayed under
+// it, out of every list here, and sent as a placeholder they'd come back
+// on the other server, often beside the placeholder that took its place.
+// It goes as unknown: its reading stats, if any, and nothing else.
 func replacedPlaceholderIdentities(uuids []string) map[string]userPlaceholderMeta {
 	out := map[string]userPlaceholderMeta{}
 	if appDB == nil {
 		return out
 	}
 	for chunk := range slices.Chunk(uuids, 500) {
-		if err := eachRow(appDB.Query(`SELECT uuid, meta FROM placeholders WHERE deleted_at IS NOT NULL AND uuid IN (`+
+		if err := eachRow(appDB.Query(`SELECT uuid, meta FROM placeholders WHERE deleted_at IS NOT NULL AND COALESCE(replaced_by, '') != '' AND uuid IN (`+
 			placeholders(len(chunk))+`)`, toArgs(chunk)...))(func(rows *sql.Rows) error {
 			var p placeholder
 			var meta string

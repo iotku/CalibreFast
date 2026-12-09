@@ -79,6 +79,7 @@ package main
 // through DOM text only.
 
 import (
+	"cmp"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -1558,6 +1559,76 @@ func importOrigin(p *accountPart) string {
 	return "another server"
 }
 
+// cmpBool orders true before false when called as cmpBool(b, a).
+func cmpBool(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return 1
+	}
+	return -1
+}
+
+// sameImportPlaceholders: for books of the part that will be placeholders
+// (no match here, none chosen), the uuid of another that is the same book
+// (titleAuthorMatch, the placeholders' rule): one of u's own placeholders,
+// or the book of the part that says most about it (a Hardcover id, ISBNs).
+// Two copies of a book on the other server, both not here, become one
+// placeholder, not two. Books with different Hardcover ids stay apart.
+func sameImportPlaceholders(uid int64, ip *importPart, matches []importMatch, overrides map[string]string) map[string]string {
+	type cand struct {
+		uuid  string
+		meta  userPlaceholderMeta
+		score int
+	}
+	var mine, part []cand
+	isMine := map[string]bool{}
+	for _, p := range userPlaceholders(uid) {
+		mine = append(mine, cand{p.UUID, p.Meta, 100})
+		isMine[p.UUID] = true
+	}
+	for i := range ip.books {
+		b := &ip.books[i]
+		if b.bad || matches[i].tier == tierUnknown || matches[i].exact {
+			continue
+		}
+		if to, ok := overrides[b.UUID]; ok && to != "" {
+			continue
+		}
+		if _, ok := overrides[b.UUID]; !ok && matches[i].target != nil {
+			continue
+		}
+		s := len(b.Identity.ISBNs) + len(b.Identity.Digests)
+		if b.Identity.HardcoverID != "" {
+			s += 10
+		}
+		if isMine[b.UUID] {
+			s = 100
+		}
+		part = append(part, cand{b.UUID, b.Identity, s})
+	}
+	same := func(a, b userPlaceholderMeta) bool {
+		if a.HardcoverID != "" && b.HardcoverID != "" && a.HardcoverID != b.HardcoverID {
+			return false
+		}
+		return len(a.Authors) > 0 && titleAuthorMatch(a.Title, a.Authors, b.Title, b.Authors)
+	}
+	out := map[string]string{}
+	for _, c := range part {
+		best := c
+		for _, o := range slices.Concat(mine, part) {
+			if o.uuid != c.uuid && (o.score > best.score || o.score == best.score && o.uuid < best.uuid) && same(c.meta, o.meta) {
+				best = o
+			}
+		}
+		if best.uuid != c.uuid {
+			out[c.uuid] = best.uuid
+		}
+	}
+	return out
+}
+
 // importDest: where a book's data goes.
 type importDest struct {
 	ok      bool   // written (not refused)
@@ -1636,6 +1707,7 @@ func runAccountImport(u *User, ip *importPart, overrides map[string]string, appl
 	dests := make([]importDest, len(ip.books))
 	phCount := phHave
 	planned := map[string]bool{}
+	same := sameImportPlaceholders(u.ID, ip, matches, overrides)
 	for i := range ip.books {
 		b := &ip.books[i]
 		out := &outs[i]
@@ -1671,7 +1743,8 @@ func runAccountImport(u *User, ip *importPart, overrides map[string]string, appl
 			d.dest = target.UUID
 		} else if m.tier == tierUnknown {
 			d.stats = true
-		} else if !mine[b.UUID] && !planned[b.UUID] {
+		} else if d.dest = cmp.Or(same[b.UUID], b.UUID); !mine[d.dest] && !planned[d.dest] {
+			// (same: the same book as another not here, one placeholder)
 			if phCount >= accountMove.ImportMaxPlaceholders {
 				out.Result = "refused"
 				out.Refused = append(out.Refused, fmt.Sprintf("not in this library, and you have %d books not in it already, the most there can be", accountMove.ImportMaxPlaceholders))
@@ -1679,7 +1752,7 @@ func runAccountImport(u *User, ip *importPart, overrides map[string]string, appl
 				continue
 			}
 			phCount++
-			planned[b.UUID] = true
+			planned[d.dest] = true
 		}
 		d.exact = d.exact || d.dest == b.UUID
 		dests[i] = d
@@ -1731,6 +1804,11 @@ func runAccountImport(u *User, ip *importPart, overrides map[string]string, appl
 			groups[g] = append(groups[g], i)
 		}
 		for _, g := range groups {
+			// The book whose uuid it's under first: its placeholder is
+			// the one saved (sameImportPlaceholders).
+			slices.SortStableFunc(g, func(a, b int) int {
+				return cmpBool(ip.books[b].UUID == dests[b].dest, ip.books[a].UUID == dests[a].dest)
+			})
 			order = append(order, g...)
 		}
 	}
@@ -1808,7 +1886,7 @@ func runAccountImport(u *User, ip *importPart, overrides map[string]string, appl
 			if d.refused != "" {
 				refuseUserPlaceholderTarget(&meta, d.refused)
 			}
-			added, err := saveUserPlaceholder(w.tx, u.ID, b.UUID, meta, origin)
+			added, err := saveUserPlaceholder(w.tx, u.ID, d.dest, meta, origin)
 			if err != nil {
 				return err
 			}
