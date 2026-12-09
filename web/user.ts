@@ -22,6 +22,7 @@
 import { startBookSync } from "./book-sync.js";
 import { api, el, errorMessage } from "./dom.js";
 import { serverHtml } from "./trusted.js";
+import { fitTagRows } from "./tag-row.js";
 import { deleteBooks } from "./delete-books.js";
 import { wireHardcoverBook } from "./hardcover-book.js";
 import "./book-files.js"; // the book page's Files row (admins)
@@ -335,7 +336,7 @@ function bind(controls: HTMLElement): void {
     hcRefresh = wireHardcoverBook(controls, uuid);
 
     // Shelves: the ones it's on, as links (shelf names are data: text
-    // only), and Add to shelf showing the checklist under them.
+    // only), and "+ Add" (to a shelf) showing the checklist under them.
     // In the controls, or already moved to the page's slot (placeShelves).
     const shelves =
         controls.querySelector<HTMLElement>(".book-shelves") ??
@@ -360,7 +361,7 @@ function bind(controls: HTMLElement): void {
         if (!list) return;
         list.hidden = !list.hidden;
         edit.setAttribute("aria-expanded", String(!list.hidden));
-        edit.textContent = list.hidden ? "Add to shelf…" : "Done";
+        edit.textContent = list.hidden ? "+ Add" : "Done";
         if (!list.hidden) list.querySelector<HTMLInputElement>("input:not(:disabled)")?.focus();
     });
     shelves.querySelectorAll<HTMLInputElement>("input[data-shelf]").forEach((box) =>
@@ -403,6 +404,7 @@ function bind(controls: HTMLElement): void {
 
 function scan(root: Node): void {
     if (!(root instanceof HTMLElement)) return;
+    fitTagRows(root); // the book page's tags: one row, the rest behind "+N more"
     // Controls that arrived.
     if (root.matches(".book-user-controls")) bind(root);
     root.querySelectorAll<HTMLElement>(".book-user-controls").forEach(bind);

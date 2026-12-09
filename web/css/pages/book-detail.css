@@ -273,10 +273,10 @@ body.book-standalone {
     margin-bottom: 0.25rem;
 }
 
-/* Shelves: a label, then the pills and Add to shelf in one row. */
+/* Shelves: a label, then the pills and "+ Add" in one row. */
 .book-shelves-row {
     display: flex;
-    align-items: baseline;
+    align-items: flex-start;
     gap: 0.75rem;
 }
 
@@ -286,6 +286,7 @@ body.book-standalone {
 
 .book-footer-label {
     flex: none;
+    line-height: 1.6rem; /* on the first row's line, when the list opens under it */
     color: var(--text-muted);
     font-size: 0.7rem;
     font-weight: 600;
@@ -299,15 +300,17 @@ body.book-standalone {
 }
 
 .book-shelves-slot > div.book-shelves {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.35rem 0.75rem;
     margin: 0;
 }
 
-.book-shelves-slot > .book-shelves > .book-shelves-list {
-    flex-basis: 100%;
+/* The tags: one row (tag-row.ts hides the rest behind "+N more"). */
+.book-page-footer > .book-tags:not(.show-all) {
+    max-height: 2.1rem;
+    overflow: hidden;
+}
+
+.book-page-footer .more-toggle[hidden] {
+    display: none;
 }
 
 /* The shelves wait in the footer, not by the cover: no stand-in there. */
