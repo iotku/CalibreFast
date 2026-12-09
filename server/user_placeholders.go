@@ -47,6 +47,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/iotku/CalibreFast/pkg/isbn"
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/textkey"
 )
 
@@ -168,7 +169,7 @@ func readUserPlaceholders(s *userPlaceholderSet) error {
 			continue
 		}
 		if err := json.Unmarshal([]byte(meta), &p.Meta); err != nil {
-			log.Printf("user placeholder %d/%s: %v", p.UserID, p.UUID, err)
+			log.Printf("user placeholder %d/%s: %v", p.UserID, logsafe.Text(p.UUID), logsafe.Text(err))
 			continue
 		}
 		s.all = append(s.all, &p)
@@ -607,11 +608,11 @@ func resolveUserPlaceholdersFor(books []userPHLibBook) {
 			if event == 0 {
 				var err error
 				if event, err = userPlaceholderFilledEvent(b.uuid, b.title, strings.Join(b.authors, " & ")); err != nil {
-					log.Printf("user placeholders: %s: its notification: %v", b.uuid, err)
+					log.Printf("user placeholders: %s: its notification: %v", logsafe.Text(b.uuid), logsafe.Text(err))
 				}
 			}
 			if err := fillUserPlaceholderNotify(p.UserID, p.UUID, b.uuid, false, event); err != nil && !errors.Is(err, sql.ErrNoRows) {
-				log.Printf("user placeholder %d/%s: %v", p.UserID, p.UUID, err)
+				log.Printf("user placeholder %d/%s: %v", p.UserID, logsafe.Text(p.UUID), logsafe.Text(err))
 			}
 		}
 		// Its own uuid: the book is here now (the same library copied over).
@@ -622,7 +623,7 @@ func resolveUserPlaceholdersFor(books []userPHLibBook) {
 			gone[p] = true
 			uid := p.UserID
 			if _, err := appDB.Exec(`DELETE FROM user_placeholders WHERE user_id = ? AND uuid = ?`, uid, b.uuid); err != nil {
-				log.Printf("user placeholder %d/%s: %v", uid, b.uuid, err)
+				log.Printf("user placeholder %d/%s: %v", uid, logsafe.Text(b.uuid), logsafe.Text(err))
 				continue
 			}
 			userPlaceholdersChanged()

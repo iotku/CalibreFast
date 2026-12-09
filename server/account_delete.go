@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/iotku/CalibreFast/internal/hardcoversync"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 // Users can delete their own accounts. A deleted account isn't removed at
@@ -62,7 +64,7 @@ func deleteOwnAccountHandler(w http.ResponseWriter, r *http.Request) {
 			fail("Your account couldn't be deleted. Try again.", http.StatusInternalServerError)
 			return
 		}
-		log.Printf("user %s deleted their account; it's purged", u.Username)
+		log.Printf("user %s deleted their account; it's purged", logsafe.Text(u.Username))
 		endSession(w, r)
 		http.Redirect(w, r, "/login?error="+url.QueryEscape("Your account and everything in it are deleted."), http.StatusSeeOther)
 		return

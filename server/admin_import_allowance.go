@@ -12,6 +12,8 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 // logKindAccount: an admin changed something of a user's account (target:
@@ -61,6 +63,6 @@ func adminImportAllowanceResetHandler(w http.ResponseWriter, r *http.Request) {
 	by := currentUser(r)
 	logEdit(by, "reset import allowance", logKindAccount, strconv.FormatInt(id, 10), u.Username,
 		map[string]int64{"bytes": before}, map[string]int64{"bytes": 0})
-	log.Printf("admin %s reset %s's import allowance (%d bytes used)", by.Username, u.Username, before)
+	log.Printf("admin %s reset %s's import allowance (%d bytes used)", logsafe.Text(by.Username), logsafe.Text(u.Username), before)
 	writeJSON(w, http.StatusOK, map[string]int64{"bytes": 0, "was": before})
 }

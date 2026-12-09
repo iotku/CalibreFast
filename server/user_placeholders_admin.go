@@ -41,6 +41,7 @@ import (
 	"strings"
 
 	"github.com/iotku/CalibreFast/pkg/hardcover"
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/textkey"
 )
 
@@ -519,7 +520,7 @@ func fillUserPHGroup(g *userPHGroup, to, title, authors string, toPlaceholder bo
 			return len(filled), err
 		}
 		filled = append(filled, userPHLogMember{UserID: m.UserID, Username: m.Username, UUID: m.UUID})
-		log.Printf("admin %s filled user %d's book not in the library with %s", by.Username, m.UserID, to)
+		log.Printf("admin %s filled user %d's book not in the library with %s", logsafe.Text(by.Username), m.UserID, logsafe.Text(to))
 	}
 	if len(filled) > 0 {
 		logEdit(by, "fill users' books not in the library", logKindUserPlaceholder, to, title, filled, map[string]string{"book_uuid": to})
