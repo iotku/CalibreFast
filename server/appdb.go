@@ -971,6 +971,11 @@ var migrations = []string{
 	`
 	ALTER TABLE shelves ADD COLUMN private INTEGER NOT NULL DEFAULT 0;
 	`,
+	// 60: notification_events.shelf_id: the shelf a shelf_promoted or
+	// shelf_helper_added notification links to (0 for none).
+	`
+	ALTER TABLE notification_events ADD COLUMN shelf_id INTEGER NOT NULL DEFAULT 0;
+	`,
 }
 
 // openAppDB opens (creating if needed) and migrates the app database.

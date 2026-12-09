@@ -21,7 +21,8 @@
     {{ define "shelf-card" }}
     {{ $s := .S }}
     <li class="shelf-card" data-id="{{ $s.ID }}" data-name="{{ $s.Name }}" data-description="{{ $s.Description }}"
-        data-shared="{{ $s.Shared }}" data-private="{{ $s.Private }}" data-global="{{ $s.Global }}">
+        data-shared="{{ $s.Shared }}" data-private="{{ $s.Private }}" data-global="{{ $s.Global }}"
+        data-manage="{{ and $s.Global .U .U.IsAdmin }}">
         <a class="shelf-card-link" href="/shelf/{{ $s.ID }}">
             <span class="shelf-mosaic shelf-mosaic-{{ len $s.Covers }}" aria-hidden="true">
                 {{ range $s.Covers }}<img src="{{ .ThumbURL }}" alt="" loading="lazy" decoding="async">{{ end }}

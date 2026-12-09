@@ -60,6 +60,7 @@ document.addEventListener("click", async (e) => {
                     global: card.dataset["global"] === "true",
                     shared: card.dataset["shared"] === "true",
                     private: card.dataset["private"] === "true",
+                    managePeople: card.dataset["manage"] === "true",
                 });
                 if (!res) return;
                 if (res.deleted) {

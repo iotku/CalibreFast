@@ -16,6 +16,12 @@ package main
 //     more invites from that user, until they unblock them).
 //   - Unsharing a shelf withdraws its unanswered invites; members stay, and
 //     still see it. The owner can remove a member; a member can leave.
+//   - Global shelves: a shelf made global keeps its members, and its former
+//     owner keeps editing it (shelves.go shelfPromoteHandler); both are
+//     told (shelf_promoted). There are no invites to a global shelf: an
+//     admin adds helpers by name at once (they're told: shelf_helper_added)
+//     and removes them, or the former owner. Helpers and the former owner
+//     can leave.
 //   - Every invite, answer, refusal and removal is in shelf_invite_log, which
 //     admins read on /admin/shelf-invites to spot accounts sending
 //     unwanted invites. It keeps names as they were and outlives accounts
@@ -23,10 +29,11 @@ package main
 //
 // Routes (routes.go):
 //
-//	GET    /api/shelves/{id}/members                 owner and members: members, and (owner) pending invites
+//	GET    /api/shelves/{id}/members                 owner, members (and a global shelf's admins and former owner)
+//	POST   /api/shelves/{id}/members  {"username"}   admins, on a global shelf: add a helper
 //	POST   /api/shelves/{id}/invites  {"username"}   owner
 //	DELETE /api/shelves/{id}/invites/{invite}        owner: withdraw
-//	DELETE /api/shelves/{id}/members/{user}          owner: remove; the member themself: leave
+//	DELETE /api/shelves/{id}/members/{user}          owner (admins, on a global shelf; also its former owner): remove; the member themself: leave
 //	GET    /api/me/shelf-invites                     invites to me, and whom I've blocked
 //	POST   /api/me/shelf-invites/{invite}/accept
 //	POST   /api/me/shelf-invites/{invite}/decline    {"block": true} also blocks the inviter
@@ -65,6 +72,7 @@ const (
 	inviteRevoked  = "withdrawn" // by From (or the shelf unshared or deleted)
 	memberRemoved  = "removed"   // From took To off the shelf
 	memberLeft     = "left"      // To left the shelf
+	memberAdded    = "added"     // From (an admin) added To to a global shelf
 )
 
 // inviteActor is a user as the log names them: id 0 for none.
@@ -179,7 +187,9 @@ func shelfMembersHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	owner := s.isOwner(u)
-	if !owner && !s.isMember(u) {
+	manage := s.Global && u.IsAdmin
+	former := s.Global && s.formerOwner.Valid && s.formerOwner.Int64 == u.ID
+	if !owner && !manage && !former && !s.isMember(u) {
 		http.Error(w, "only the shelf's owner and members see who helps with it", http.StatusForbidden)
 		return
 	}
@@ -201,6 +211,15 @@ func shelfMembersHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	rows.Close()
 	out := map[string]any{"owner": s.Owner, "members": members, "is_owner": owner}
+	if s.Global {
+		out["can_manage"] = manage
+		if s.formerOwner.Valid {
+			var name string
+			if appDB.QueryRow(`SELECT username FROM users WHERE id = ? AND deleted_at IS NULL`, s.formerOwner.Int64).Scan(&name) == nil {
+				out["former_owner"] = shelfMember{ID: s.formerOwner.Int64, Username: name}
+			}
+		}
+	}
 	if owner {
 		invites, err := scanInvites(appDB.Query(`SELECT `+inviteCols+inviteFrom+`WHERE i.shelf_id = ? ORDER BY i.created_at`, s.ID))
 		if err != nil {
@@ -255,6 +274,127 @@ func shelfInviteHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, v)
+}
+
+// POST /api/shelves/{id}/members {"username": "…"}: an admin adds a helper
+// to a global shelf, at once (no invite: there's no owner to invite from).
+// They're told (shelf_helper_added).
+func shelfAddMemberHandler(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	u := currentUser(r)
+	s, err := getShelf(id)
+	if err != nil || !s.canView(u) {
+		http.Error(w, "no such shelf", http.StatusNotFound)
+		return
+	}
+	if !s.Global {
+		http.Error(w, "invite people to a personal shelf instead: its owner does", http.StatusBadRequest)
+		return
+	}
+	if !u.IsAdmin {
+		http.Error(w, "only admins add helpers to a global shelf", http.StatusForbidden)
+		return
+	}
+	var req struct {
+		Username string `json:"username"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
+		http.Error(w, "invalid JSON", http.StatusBadRequest)
+		return
+	}
+	name := strings.TrimSpace(req.Username)
+	if name == "" {
+		http.Error(w, "whom to add? Give their username", http.StatusBadRequest)
+		return
+	}
+	to, err := activeUserNamed(name)
+	if errors.Is(err, sql.ErrNoRows) {
+		http.Error(w, "no such user", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		http.Error(w, "query failed", http.StatusInternalServerError)
+		return
+	}
+	if s.formerOwner.Valid && s.formerOwner.Int64 == to.ID {
+		http.Error(w, to.Username+" edits this shelf already: they made it", http.StatusConflict)
+		return
+	}
+	tx, err := appDB.Begin()
+	if err != nil {
+		http.Error(w, "could not add", http.StatusInternalServerError)
+		return
+	}
+	defer tx.Rollback()
+	var n int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM shelf_members WHERE shelf_id = ?`, s.ID).Scan(&n); err != nil {
+		http.Error(w, "query failed", http.StatusInternalServerError)
+		return
+	}
+	if n >= maxShelfPeople {
+		http.Error(w, "a shelf can have at most "+strconv.Itoa(maxShelfPeople)+" helpers", http.StatusConflict)
+		return
+	}
+	res, err := tx.Exec(`INSERT OR IGNORE INTO shelf_members (shelf_id, user_id, created_at) VALUES (?, ?, ?)`, s.ID, to.ID, nowUnix())
+	if err != nil {
+		http.Error(w, "could not add", http.StatusInternalServerError)
+		return
+	}
+	if k, _ := res.RowsAffected(); k == 0 {
+		http.Error(w, to.Username+" already helps with this shelf", http.StatusConflict)
+		return
+	}
+	if to.ID != u.ID {
+		ev, err := addEvent(tx, notificationEvent{Kind: notifyShelfHelperAdded, Title: u.Username, Subject: s.Name, ShelfID: s.ID})
+		if err != nil || deliver(tx, to.ID, ev, false) != nil {
+			http.Error(w, "could not add", http.StatusInternalServerError)
+			return
+		}
+	}
+	logInvite(tx, memberAdded, actorOf(u), actorOf(to), s.ID, s.Name, "global shelf")
+	if err := tx.Commit(); err != nil {
+		http.Error(w, "could not add", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusCreated, shelfMember{ID: to.ID, Username: to.Username, Since: nowUnix()})
+}
+
+// notifyShelfPeople tells a shelf's members and its former owner (but not
+// skip, who did it) about e, as one event. Nothing if there's nobody.
+func notifyShelfPeople(ex *sql.Tx, shelfID int64, e notificationEvent, skip int64) error {
+	ids := []int64{}
+	rows, err := ex.Query(`SELECT user_id FROM shelf_members WHERE shelf_id = ?1
+		UNION SELECT former_owner_id FROM shelves WHERE id = ?1 AND former_owner_id IS NOT NULL`, shelfID)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		if id != skip {
+			ids = append(ids, id)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil || len(ids) == 0 {
+		return err
+	}
+	ev, err := addEvent(ex, e)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if err := deliver(ex, id, ev, false); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // activeUserNamed: the account in use with this name.
@@ -405,8 +545,25 @@ func shelfRemoveMemberHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	self := uid == u.ID
-	if !self && !s.isOwner(u) {
+	manage := s.Global && u.IsAdmin
+	if !self && !s.isOwner(u) && !manage {
 		http.Error(w, "only the shelf's owner can remove its members", http.StatusForbidden)
+		return
+	}
+	// A global shelf's former owner: taken off (or leaving) by clearing it.
+	if s.Global && s.formerOwner.Valid && s.formerOwner.Int64 == uid {
+		if _, err := appDB.Exec(`UPDATE shelves SET former_owner_id = NULL WHERE id = ? AND former_owner_id = ?`, s.ID, uid); err != nil {
+			http.Error(w, "could not remove", http.StatusInternalServerError)
+			return
+		}
+		var name string
+		_ = appDB.QueryRow(`SELECT username FROM users WHERE id = ?`, uid).Scan(&name)
+		action := memberRemoved
+		if self {
+			action = memberLeft
+		}
+		logInvite(appDB, action, actorOf(u), inviteActor{uid, name}, s.ID, s.Name, "former owner")
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	var name string
@@ -423,13 +580,20 @@ func shelfRemoveMemberHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "could not remove", http.StatusInternalServerError)
 		return
 	}
-	// Their pin goes too: unshared, they couldn't see the shelf any more.
-	_, _ = appDB.Exec(`DELETE FROM shelf_pins WHERE shelf_id = ? AND user_id = ?`, s.ID, uid)
+	// Their pin goes too: unshared, they couldn't see the shelf any more. A
+	// global one they still see: it stays.
+	if !s.Global {
+		_, _ = appDB.Exec(`DELETE FROM shelf_pins WHERE shelf_id = ? AND user_id = ?`, s.ID, uid)
+	}
 	action := memberRemoved
 	if self {
 		action = memberLeft
 	}
-	logInvite(appDB, action, inviteActor{s.ownerID.Int64, s.Owner}, inviteActor{uid, name}, s.ID, s.Name, "")
+	by := inviteActor{s.ownerID.Int64, s.Owner}
+	if s.Global {
+		by = actorOf(u)
+	}
+	logInvite(appDB, action, by, inviteActor{uid, name}, s.ID, s.Name, "")
 	w.WriteHeader(http.StatusNoContent)
 }
 

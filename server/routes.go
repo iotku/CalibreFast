@@ -410,6 +410,7 @@ func registerShelfRoutes() {
 // registerShelfMemberRoutes: collaborators on shared shelves (shelf_members.go).
 func registerShelfMemberRoutes() {
 	http.HandleFunc("GET /api/shelves/{id}/members", requireUser(shelfMembersHandler))
+	http.HandleFunc("POST /api/shelves/{id}/members", requireUser(shelfAddMemberHandler))
 	http.HandleFunc("POST /api/shelves/{id}/invites", requireUser(shelfInviteHandler))
 	http.HandleFunc("DELETE /api/shelves/{id}/invites/{invite}", requireUser(shelfRevokeInviteHandler))
 	http.HandleFunc("DELETE /api/shelves/{id}/members/{user}", requireUser(shelfRemoveMemberHandler))

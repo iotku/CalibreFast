@@ -76,18 +76,39 @@ func TestShelfPromote(t *testing.T) {
 	if !got.Global || got.Shared || got.Count != 1 {
 		t.Fatalf("promoted: %+v", got)
 	}
-	var n int
-	_ = appDB.QueryRow(`SELECT (SELECT COUNT(*) FROM shelf_members WHERE shelf_id = ?1) +
-		(SELECT COUNT(*) FROM shelf_invites WHERE shelf_id = ?1)`, got.ID).Scan(&n)
-	if n != 0 {
-		t.Fatalf("%d members or invites left on a global shelf", n)
+	var members, invites int
+	_ = appDB.QueryRow(`SELECT (SELECT COUNT(*) FROM shelf_members WHERE shelf_id = ?1),
+		(SELECT COUNT(*) FROM shelf_invites WHERE shelf_id = ?1)`, got.ID).Scan(&members, &invites)
+	if members != 1 || invites != 0 {
+		t.Fatalf("after promoting: %d members (want bob), %d invites (want none)", members, invites)
+	}
+	// Alice and bob are told; carol (only invited) isn't.
+	for _, c := range []struct {
+		name string
+		id   int64
+		want int
+	}{{"reader", alice.ID, 1}, {"bob", bob.ID, 1}} {
+		ns, _ := userNotifications(c.id)
+		k := 0
+		for _, n := range ns {
+			if n.Kind == notifyShelfPromoted {
+				k++
+				if n.Subject != "Alice's" || n.Title != "boss" || n.Href != "/shelf/"+itoa(got.ID) {
+					t.Errorf("%s's notification: %+v", c.name, n)
+				}
+			}
+		}
+		if k != c.want {
+			t.Errorf("%s has %d shelf_promoted notifications, want %d", c.name, k, c.want)
+		}
 	}
 
-	// Alice, a plain user, still edits it and its books; bob no longer can.
+	// Alice, a plain user, still edits it and its books; bob its books.
 	do(alice, "PATCH", aPath, `{"name":"Alice's, for all"}`, http.StatusOK)
 	do(alice, "DELETE", aPath+"/books/"+books[0], "", http.StatusNoContent)
 	do(alice, "PATCH", aPath, `{"featured":true}`, http.StatusForbidden)
-	do(bob, "PUT", aPath+"/books/"+books[0], "", http.StatusForbidden)
+	do(bob, "PUT", aPath+"/books/"+books[0], "", http.StatusNoContent)
+	do(bob, "PATCH", aPath, `{"name":"Bob's"}`, http.StatusForbidden)
 	// It's on everyone's list of global shelves, editable by Alice only
 	// among the plain users.
 	for _, c := range []struct {
@@ -236,4 +257,92 @@ func TestReaderShelvesAndPrivate(t *testing.T) {
 	// The admin promotes Open; Alice keeps editing it.
 	do(admin, "POST", openAPI+"/promote", "", http.StatusOK)
 	do(alice, "PATCH", openAPI, `{"name":"Open to all"}`, http.StatusOK)
+}
+
+// A global shelf's people (shelf_members.go): an admin adds helpers (told
+// at once) and removes them or the former owner; editors and helpers can't;
+// helpers and the former owner can leave.
+func TestGlobalShelfPeople(t *testing.T) {
+	alice, books := setupLibraryAndUser(t, 1) // "reader"
+	bob, _ := createUser("bob", "longenough-pw", false)
+	ed, _ := createUser("eddie", "longenough-pw", false)
+	mustExec(t, appDB, `UPDATE users SET is_editor = 1 WHERE id = ?`, ed.ID)
+	ed.IsEditor = true
+	admin, _ := createUser("boss", "longenough-pw", true)
+	mux := memberMux()
+	mux.HandleFunc("POST /api/shelves/{id}/promote", requireUser(shelfPromoteHandler))
+	mux.HandleFunc("POST /api/shelves/{id}/members", requireUser(shelfAddMemberHandler))
+	do := func(who *User, method, path, body string, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		rec := call(t, mux, who, method, path, body)
+		if rec.Code != want {
+			t.Fatalf("%s %s %s: %d %s (want %d)", method, path, body, rec.Code, rec.Body, want)
+		}
+		return rec
+	}
+	var s Shelf
+	_ = json.Unmarshal(do(alice, "POST", "/api/shelves", `{"name":"Hers"}`, http.StatusCreated).Body.Bytes(), &s)
+	path := "/api/shelves/" + itoa(s.ID)
+	// Not on a personal shelf: its owner invites.
+	do(alice, "POST", path+"/members", `{"username":"bob"}`, http.StatusBadRequest)
+	do(admin, "POST", path+"/promote", "", http.StatusOK)
+
+	// Only admins add, and only real accounts, once.
+	do(ed, "POST", path+"/members", `{"username":"bob"}`, http.StatusForbidden)
+	do(alice, "POST", path+"/members", `{"username":"bob"}`, http.StatusForbidden)
+	do(admin, "POST", path+"/members", `{"username":"nobody"}`, http.StatusNotFound)
+	do(admin, "POST", path+"/members", `{"username":"reader"}`, http.StatusConflict) // edits it already
+	do(admin, "POST", path+"/members", `{"username":"bob"}`, http.StatusCreated)
+	do(admin, "POST", path+"/members", `{"username":"bob"}`, http.StatusConflict)
+	ns, _ := userNotifications(bob.ID)
+	if len(ns) != 1 || ns[0].Kind != notifyShelfHelperAdded || ns[0].Title != "boss" || ns[0].Subject != "Hers" || ns[0].Href != "/shelf/"+itoa(s.ID) {
+		t.Fatalf("bob's notifications: %+v", ns)
+	}
+	do(bob, "PUT", path+"/books/"+books[0], "", http.StatusNoContent)
+	if marks := shelfMarks(bob, books[0]); len(marks) != 1 || !marks[0].CanEdit || !marks[0].Has {
+		t.Errorf("bob's book popup marks: %+v", marks)
+	}
+
+	// Who sees the list: the admin (with the former owner), alice, bob; not
+	// an editor who isn't on it.
+	var res struct {
+		Members     []shelfMember `json:"members"`
+		FormerOwner *shelfMember  `json:"former_owner"`
+		CanManage   bool          `json:"can_manage"`
+	}
+	_ = json.Unmarshal(do(admin, "GET", path+"/members", "", http.StatusOK).Body.Bytes(), &res)
+	if !res.CanManage || res.FormerOwner == nil || res.FormerOwner.Username != "reader" || len(res.Members) != 1 || res.Members[0].Username != "bob" {
+		t.Fatalf("admin's members: %+v", res)
+	}
+	do(alice, "GET", path+"/members", "", http.StatusOK)
+	do(bob, "GET", path+"/members", "", http.StatusOK)
+	do(ed, "GET", path+"/members", "", http.StatusForbidden)
+
+	// Removing: not by editors or helpers; the admin takes alice off.
+	do(ed, "DELETE", path+"/members/"+itoa(bob.ID), "", http.StatusForbidden)
+	do(bob, "DELETE", path+"/members/"+itoa(alice.ID), "", http.StatusForbidden)
+	do(admin, "DELETE", path+"/members/"+itoa(alice.ID), "", http.StatusNoContent)
+	do(alice, "PATCH", path, `{"name":"x"}`, http.StatusForbidden)
+	do(alice, "PUT", path+"/books/"+books[0], "", http.StatusForbidden)
+	// Bob leaves; his pin stays (it's still a shelf he sees).
+	do(bob, "PUT", "/api/me/pins/"+itoa(s.ID), "", http.StatusNoContent)
+	do(bob, "DELETE", path+"/members/"+itoa(bob.ID), "", http.StatusNoContent)
+	do(bob, "PUT", path+"/books/"+books[0], "", http.StatusForbidden)
+	var pinned int
+	_ = appDB.QueryRow(`SELECT COUNT(*) FROM shelf_pins WHERE user_id = ? AND shelf_id = ?`, bob.ID, s.ID).Scan(&pinned)
+	if pinned != 1 {
+		t.Error("leaving a global shelf took its pin off")
+	}
+
+	// A former owner can leave too.
+	var t2 Shelf
+	_ = json.Unmarshal(do(ed, "POST", "/api/shelves", `{"name":"Eddie's"}`, http.StatusCreated).Body.Bytes(), &t2)
+	do(ed, "POST", "/api/shelves/"+itoa(t2.ID)+"/promote", "", http.StatusOK)
+	if ns, _ := userNotifications(ed.ID); len(ns) != 0 {
+		t.Errorf("eddie was told about promoting his own shelf: %+v", ns)
+	}
+	do(ed, "DELETE", "/api/shelves/"+itoa(t2.ID)+"/members/"+itoa(ed.ID), "", http.StatusNoContent)
+	if got, _ := getShelf(t2.ID); got.formerOwner.Valid {
+		t.Error("former owner still set after leaving")
+	}
 }

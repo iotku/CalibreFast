@@ -13,7 +13,9 @@ package main
 //   - Promoting: an admin or editor can make their own personal shelf
 //     global, and an admin anyone's that isn't private
 //     (shelfPromoteHandler). It keeps its id, books and order; its former
-//     owner (former_owner_id) keeps editing it.
+//     owner (former_owner_id) keeps editing it, and its members keep
+//     helping; both are told (shelf_promoted). Admins can remove either,
+//     and add helpers to any global shelf (shelf_members.go).
 //   - Shared shelves: a personal shelf its owner shared (shelves.shared).
 //     Visible, read-only, to everyone who can browse, as long as the
 //     owner's account is in use; still edited by its owner only.
@@ -254,9 +256,10 @@ func (s *Shelf) canAddBooks(u *User) bool {
 	return s.canEdit(u) || s.isMember(u)
 }
 
-// isMember: u was invited to help with this shelf, and accepted.
+// isMember: u helps with this shelf: invited, and accepted, or (a global
+// one) kept on when it was made global, or added by an admin.
 func (s *Shelf) isMember(u *User) bool {
-	if u == nil || s.Global {
+	if u == nil {
 		return false
 	}
 	var one int
@@ -307,7 +310,7 @@ func listShelves(u *User) (mine, global []Shelf, err error) {
 		uid = u.ID
 	}
 	rows, err := appDB.Query(`SELECT s.id, s.name, s.description, s.owner_id, s.former_owner_id, s.featured_pos IS NOT NULL,
-			COALESCE(p.pinned, s.featured_pos IS NOT NULL), s.shared, s.private
+			COALESCE(p.pinned, s.featured_pos IS NOT NULL), s.shared, s.private, `+memberOfSQL+`
 		FROM shelves s LEFT JOIN shelf_pins p ON p.shelf_id = s.id AND p.user_id = ?1
 		WHERE s.owner_id IS NULL OR s.owner_id = ?1
 		ORDER BY s.position IS NULL, s.position, s.featured_pos IS NULL, s.featured_pos, s.name COLLATE NOCASE`, uid)
@@ -318,13 +321,14 @@ func listShelves(u *User) (mine, global []Shelf, err error) {
 	mine, global = []Shelf{}, []Shelf{}
 	for rows.Next() {
 		var s Shelf
-		if err := rows.Scan(&s.ID, &s.Name, &s.Description, &s.ownerID, &s.formerOwner, &s.Featured, &s.Pinned, &s.Shared, &s.Private); err != nil {
+		if err := rows.Scan(&s.ID, &s.Name, &s.Description, &s.ownerID, &s.formerOwner, &s.Featured, &s.Pinned, &s.Shared, &s.Private, &s.Member); err != nil {
 			return nil, nil, err
 		}
 		s.Pinned = s.Pinned && u != nil
 		s.Global = !s.ownerID.Valid
 		s.CanEdit = s.canEdit(u)
-		s.CanAdd = s.CanEdit
+		s.CanAdd = s.CanEdit || s.Member
+		s.Member = s.Member && !s.CanEdit // the card's Leave: helpers only
 		if s.Global {
 			global = append(global, s)
 		} else {
@@ -459,7 +463,7 @@ func shelfMarks(u *User, uuid string) []shelfMark {
 			continue
 		}
 		m.Global = !owner.Valid
-		m.CanEdit = !m.Global || globalShelfEditor(u, former)
+		m.CanEdit = !m.Global || globalShelfEditor(u, former) || member
 		if member && owner.Int64 != u.ID {
 			m.Owner = ownerName
 		}
@@ -688,8 +692,9 @@ func shelfDeleteHandler(w http.ResponseWriter, r *http.Request) {
 // shelfPromoteHandler: POST /api/shelves/{id}/promote makes a personal
 // shelf global (canPromote). It keeps its id (so links to it still work),
 // books, series and order; its owner becomes its former owner, who keeps
-// editing it. Sharing and its members go, as a global shelf is everyone's
-// and edited by admins and editors; invites not yet answered are withdrawn.
+// editing it, and its members keep helping. Both are told, unless one of
+// them made it global. Sharing goes (a global shelf is everyone's), and
+// invites not yet answered are withdrawn (invites are to a shared shelf).
 func shelfPromoteHandler(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r, "id")
 	if !ok {
@@ -734,7 +739,7 @@ func shelfPromoteHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this shelf is already global, or was made private", http.StatusConflict)
 		return
 	}
-	if _, err := tx.Exec(`DELETE FROM shelf_members WHERE shelf_id = ?`, s.ID); err != nil {
+	if err := notifyShelfPeople(tx, s.ID, notificationEvent{Kind: notifyShelfPromoted, Title: u.Username, Subject: s.Name, ShelfID: s.ID}, u.ID); err != nil {
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}
@@ -919,6 +924,8 @@ func shelfPageHandler(w http.ResponseWriter, r *http.Request) {
 	s.StaffView = !s.canView(u)
 	sub := "your shelf"
 	switch {
+	case s.Global && member:
+		sub = "global shelf · you help with it"
 	case s.Global:
 		sub = "global shelf"
 	case s.StaffView && s.Private:
@@ -948,6 +955,7 @@ func shelfPageHandler(w http.ResponseWriter, r *http.Request) {
 		extra["CanFeature"] = s.Global && u.IsAdmin
 		if s.canEdit(u) {
 			extra["CanEditShelf"] = true
+			extra["ManagePeople"] = s.Global && u.IsAdmin
 		}
 		if s.canPromote(u) {
 			extra["CanPromote"] = true

@@ -25,6 +25,7 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>(".shelf-page-btn"
                 global: btn.dataset["global"] === "true",
                 shared: btn.dataset["shared"] === "true",
                 private: btn.dataset["private"] === "true",
+                managePeople: btn.dataset["manage"] === "true",
             });
             if (res?.deleted) location.assign("/shelves");
             else if (res) location.reload();
@@ -61,7 +62,7 @@ async function promote(btn: HTMLButtonElement, id: string): Promise<void> {
     if (
         !confirm(
             `Make “${name}” a global shelf? Everyone can see it, and admins and editors can edit it. ${whose}, and its link stays the same. ` +
-                "It's no longer shared from an account, and the people helping with it (and invites not yet answered) are removed.",
+                "The people helping with it keep helping, and are told; invites not yet answered are withdrawn. Admins can change who helps in Edit shelf.",
         )
     )
         return;
