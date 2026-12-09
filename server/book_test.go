@@ -65,7 +65,7 @@ func TestBookPageLimitsTagsAndAuthors(t *testing.T) {
 // bookkeeping ones), the languages, the PDF's length and the formats.
 func TestBookPageDetails(t *testing.T) {
 	data := BookPageData{
-		UUID: "u", Title: "T", Date: "March 14, 2021", Publisher: "Harrow", Series: "Saga", SeriesIndex: "2",
+		UUID: "u", Title: "T: Sub (2nd Edition)", Date: "March 14, 2021", Publisher: "Harrow", Series: "Saga", SeriesIndex: "2",
 		Languages: []BookLanguage{{Code: "eng", Name: "English"}},
 		Formats:   []string{"epub", "pdf"},
 		PDFPages:  412,
@@ -92,6 +92,9 @@ func TestBookPageDetails(t *testing.T) {
 		`<dt>ISBN</dt><dd class="book-details-id">9781000000000</dd>`,
 		`<dt>Goodreads</dt><dd class="book-details-id">123</dd>`,
 		`<div class="book-series-kicker"><a href="/series/Saga">Saga</a> · Book 2</div>`,
+		`<span class="book-subtitle">Sub</span></h1>`,
+		`<dt>Edition</dt><dd>2nd Edition</dd>`,
+		`<title>T: Sub (2nd Edition)</title>`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("missing %s", want)
@@ -160,5 +163,27 @@ func TestBookPaneView(t *testing.T) {
 	}
 	if html := render(); strings.Contains(html, "pane-section-read") {
 		t.Error("pane: Read & sync for a book without files")
+	}
+}
+
+func TestSplitBookTitle(t *testing.T) {
+	for _, c := range []struct{ in, name, sub, ed string }{
+		{"Eloquent JavaScript: A Modern Introduction to Programming (4th Edition)", "Eloquent JavaScript", "A Modern Introduction to Programming", "4th Edition"},
+		{"Dune", "Dune", "", ""},
+		{"Linnet: A Romance", "Linnet", "A Romance", ""},
+		{"The C Programming Language (Second Edition)", "The C Programming Language", "", "Second Edition"},
+		{"Physics [Revised ed.]", "Physics", "", "Revised ed."},
+		{"Title: Part: Three", "Title", "Part: Three", ""},
+		{"10:04", "10:04", "", ""},
+		{"Re:Zero", "Re:Zero", "", ""},
+		{": Nothing before", ": Nothing before", "", ""},
+		{"Ends with colon:", "Ends with colon:", "", ""},
+		{"(First Edition)", "(First Edition)", "", ""},
+		{"Persuasion (Penguin Classics)", "Persuasion (Penguin Classics)", "", ""},
+	} {
+		n, s, e := splitBookTitle(c.in)
+		if n != c.name || s != c.sub || e != c.ed {
+			t.Errorf("splitBookTitle(%q) = %q, %q, %q; want %q, %q, %q", c.in, n, s, e, c.name, c.sub, c.ed)
+		}
 	}
 }

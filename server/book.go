@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -70,6 +71,37 @@ type BookPageData struct {
 }
 
 func (d BookPageData) hasFormat(f string) bool { return slices.Contains(d.Formats, f) }
+
+// The title as the book page's header shows it: "Name: Subheading (2nd
+// Edition)" is the name, the subheading under it, and the edition in the
+// details. The full title stays everywhere else (the tab, the cover).
+func (d BookPageData) TitleMain() string { m, _, _ := splitBookTitle(d.Title); return m }
+func (d BookPageData) Subtitle() string  { _, s, _ := splitBookTitle(d.Title); return s }
+func (d BookPageData) Edition() string   { _, _, e := splitBookTitle(d.Title); return e }
+
+// editionSuffix: a title's trailing "(2nd Edition)", "[Revised ed.]", ….
+var editionSuffix = regexp.MustCompile(`(?i)\s*[(\[]\s*([^()\[\]]*\b(?:edition|ed\.)[^()\[\]]*?)\s*[)\]]\s*$`)
+
+// subtitleColon: the colon between a name and its subheading, followed by
+// a space (so "10:04" or "Re:Zero" stay whole).
+var subtitleColon = regexp.MustCompile(`:\s+`)
+
+// splitBookTitle splits "Name: Subheading (nth Edition)" into its parts;
+// a title without them comes back whole as the name.
+func splitBookTitle(title string) (name, subtitle, edition string) {
+	name = strings.TrimSpace(title)
+	if m := editionSuffix.FindStringSubmatchIndex(name); m != nil && m[0] > 0 {
+		edition = strings.TrimSpace(name[m[2]:m[3]])
+		name = strings.TrimSpace(name[:m[0]])
+	}
+	if loc := subtitleColon.FindStringIndex(name); loc != nil {
+		head, tail := strings.TrimSpace(name[:loc[0]]), strings.TrimSpace(name[loc[1]:])
+		if head != "" && tail != "" {
+			name, subtitle = head, tail
+		}
+	}
+	return name, subtitle, edition
+}
 
 // OfflineLink is the reader link for a book kept on the device for reading
 // offline: its EPUB, else its PDF ("" with neither).
