@@ -18,7 +18,7 @@
         <h1>Import / Export account data</h1>
         <h2>Export Account Data</h2>
         {{ if .ExportOn }}
-        <p class="sync-intro">Download your favorites, reading statuses, progress, bookmarks, highlights and notes, reading stats, bookshelves and preferences. It comes as one .json file, or as a .zip when it's large; import either as it is. The file is yours, and private: keep it safe.</p>
+        <p class="sync-intro">Download your favorites, reading statuses, progress, bookmarks, highlights and notes, reading stats, bookshelves and preferences. It comes as one .json file, or as a .zip of .json parts when it's large: unzip it before importing. The file is yours, and private: keep it safe.</p>
         <p><a class="btn-standard" href="/account/export">Export Account Data</a></p>
         {{ else }}
         <p class="auth-muted">This server doesn't allow exporting account data.</p>
@@ -28,9 +28,9 @@
     <section class="auth-card" id="move-import">
         <h2>Import Account Data</h2>
         {{ if .ImportOn }}
-        <p class="sync-intro">Choose an account file exported from a CalibreFast server: a .json or a .zip. You'll see what will be added before anything is.</p>
-        <label class="move-pick">Account file (.json or .zip)
-            <input type="file" id="move-files" multiple accept=".json,.zip,application/json,application/zip">
+        <p class="sync-intro">Upload a single .json file, or several, from an account export (from a .zip, unzip it first and choose its .json files; each is uploaded on its own). You'll see what will be added before anything is.</p>
+        <label class="move-pick">Account export (.json files)
+            <input type="file" id="move-files" multiple accept=".json,application/json">
         </label>
         <div id="move-preview" class="move-preview" hidden>
             <div id="move-summary" class="move-summary"></div>

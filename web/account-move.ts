@@ -2,9 +2,9 @@
  * /account/move (templates/account-move.html): bring an account exported
  * on another CalibreFast server into this one (Go: account_import.go).
  *
- *   1. The user picks the export's .json parts, or its .zip (unzipped here
- *      with JSZip, so each upload stays one part, under a proxy's body
- *      limit).
+ *   1. The user picks the export's .json file, or several (a .zip export is
+ *      unzipped first: each part is uploaded alone, so every request stays
+ *      under a proxy's body limit).
  *   2. Each part is previewed, one request after another
  *      (POST /api/me/account-import/preview, the file's text as the body).
  *      The answers are combined: books by how they were found here, parts
@@ -23,8 +23,6 @@
  */
 
 import { api, el, errorMessage, maybeId } from "./dom.js";
-import { setVendorScriptSrc } from "./trusted.js";
-import { JSZIP_URL } from "./vendor.js";
 
 interface BookRef {
     uuid: string;
@@ -124,37 +122,6 @@ let busy = false;
 
 const MB = 1_000_000;
 
-/** Most .json files read from one .zip: an account export has a few. */
-const MAX_ZIP_PARTS = 200;
-
-interface JSZipLib {
-    loadAsync(data: ArrayBuffer): Promise<{ files: Record<string, { dir: boolean; async(type: "uint8array"): Promise<Uint8Array> }> }>;
-}
-
-/** The .json files inside an account export's .zip, as Files (JSZip, /static/vendor/). */
-async function unzipParts(file: File): Promise<File[]> {
-    const w = window as unknown as { JSZip?: JSZipLib };
-    if (!w.JSZip) {
-        await new Promise<void>((resolve, reject) => {
-            const script = document.createElement("script");
-            script.onload = () => resolve();
-            script.onerror = () => reject(new Error("JSZip didn't load"));
-            setVendorScriptSrc(script, JSZIP_URL);
-            document.head.append(script);
-        });
-    }
-    const zip = await w.JSZip!.loadAsync(await file.arrayBuffer());
-    const entries = Object.entries(zip.files).filter(([name, f]) => !f.dir && /\.json$/i.test(name) && !name.split("/").some((seg) => seg.startsWith(".")));
-    if (entries.length === 0) throw new Error("No account data (.json) in this .zip.");
-    if (entries.length > MAX_ZIP_PARTS) throw new Error(`This .zip has more than ${MAX_ZIP_PARTS} files: it isn't an account export.`);
-    entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    const out: File[] = [];
-    for (const [name, f] of entries) {
-        out.push(new File([(await f.async("uint8array")) as BlobPart], name.split("/").pop() || name, { type: "application/json" }));
-    }
-    return out;
-}
-
 function mb(n: number): string {
     return `${(n / MB).toFixed(1)} MB`;
 }
@@ -251,7 +218,10 @@ async function previewParts(list: Part[]): Promise<void> {
         p.state = "previewing";
         p.error = undefined;
         drawPart(p);
-        if (limits && p.file.size > limits.part_bytes) {
+        if (/\.zip$/i.test(p.file.name)) {
+            p.state = "error";
+            p.error = "This is a .zip: unzip it, then choose the .json files inside.";
+        } else if (limits && p.file.size > limits.part_bytes) {
             p.state = "error";
             p.error = `Larger than this server takes in one upload (${limits.part_mb} MB): export again with a smaller part size.`;
         } else {
@@ -552,23 +522,13 @@ function finish(): void {
 
 if (filesInput && partsEl) {
     const list = partsEl;
-    filesInput.addEventListener("change", async () => {
+    filesInput.addEventListener("change", () => {
         if (busy) return;
         const chosen = Array.from(filesInput.files ?? []);
         if (chosen.length === 0) return;
         choices.clear();
         say("");
-        const files: File[] = [];
-        try {
-            for (const f of chosen) {
-                if (/\.zip$/i.test(f.name)) files.push(...(await unzipParts(f)));
-                else files.push(f);
-            }
-        } catch (err) {
-            say(`${errorMessage(err)}`, true);
-            if (previewEl) previewEl.hidden = false;
-            return;
-        }
+        const files = chosen;
         parts = files.map((file) => ({ file, state: "waiting", row: el("li", { className: "move-part" }) }));
         list.replaceChildren(...parts.map((p) => p.row));
         for (const p of parts) drawPart(p);
