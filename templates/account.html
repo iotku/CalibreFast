@@ -105,30 +105,11 @@
         </details>
     </section>
 
-    {{/* GET /account/export (account_export.go): a plain download. */}}
-    <section class="auth-card" id="export-account">
-        <h2>Export your data</h2>
-        {{ if .ExportOn }}
-        <p class="sync-intro">Download your favorites, reading statuses, progress, bookmarks, highlights and notes, reading stats, bookshelves and preferences, to take them to another CalibreFast server. The file is yours, and private: keep it safe.</p>
-        <form method="get" action="/account/export" class="auth-form">
-            <label>Largest file <select name="part_mb">
-                <option value="95" selected>95 MB</option>
-                <option value="50">50 MB</option>
-                <option value="25">25 MB</option>
-            </select></label>
-            <p class="auth-muted">A bigger account comes as a .zip of parts no larger than this: choose what the other server takes in one upload.</p>
-            <button type="submit" class="btn-standard">Export</button>
-        </form>
-        {{ else }}
-        <p class="auth-muted">This server doesn't allow moving accounts out.</p>
-        {{ end }}
-    </section>
-
     {{/* GET /account/move (account_import.go): export here, import there. */}}
     <section class="auth-card" id="move-account">
-        <h2>Move your account</h2>
-        <p class="sync-intro">Bringing your reading from another CalibreFast server, or taking it to one? Export it there, then import it here, with a preview first.</p>
-        <p><a class="btn-standard" href="/account/move">Move your account</a></p>
+        <h2>Import / Export account data</h2>
+        <p class="sync-intro">Download your favorites, reading statuses, progress, bookmarks, highlights and notes, reading stats, bookshelves and preferences, or import them from another CalibreFast server (with a preview first).</p>
+        <p><a class="btn-standard" href="/account/move">Import / Export account data</a></p>
     </section>
     </div>
 
@@ -149,7 +130,7 @@
             <p class="sync-intro" id="delete-grace">Books in the library aren't affected. Your account is deleted immediately, and can't be restored.{{ if .ExportOn }} Export your data first: afterwards there's no way to.{{ end }}</p>
             {{ end }}
             {{ if .ExportOn }}
-            <p><a class="btn-standard" href="/account/export">Export my data first</a></p>
+            <p><a class="btn-standard" href="/account/move#move-export">Export my data first</a></p>
             {{ else }}
             <p class="auth-muted">This server doesn't allow moving accounts out: no export of your data is available.</p>
             {{ end }}

@@ -1978,7 +1978,7 @@ type accountMovePageData struct {
 func accountMovePage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	logErr(templates.ExecuteTemplate(w, "account-move.html", accountMovePageData{
-		Title: "Move your account — " + SiteTitle, ExportOn: accountMove.Export, ImportOn: accountMove.Import,
+		Title: "Import / Export account data — " + SiteTitle, ExportOn: accountMove.Export, ImportOn: accountMove.Import,
 	}), "render account move page")
 }
 

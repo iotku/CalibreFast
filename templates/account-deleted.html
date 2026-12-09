@@ -21,9 +21,7 @@
         <h2>Export your data</h2>
         <p class="auth-notice" role="status">Until {{ .DeletePurgeDay }}, this link downloads everything in your account, to take to another server. <b>Save it now</b> (right-click it, and copy the link): it's shown only this once, and anyone who has it can download your data.</p>
         <p><a class="btn-standard auth-primary" href="{{ .ExportLink }}">Export my data</a></p>
-        <p class="auth-muted">The download is one file, or a .zip of parts of at most 95 MB each. If the server you're moving to takes smaller uploads, choose a smaller part:
-            <a class="meta-link" href="{{ .ExportLink }}?part_mb=50">50 MB parts</a>,
-            <a class="meta-link" href="{{ .ExportLink }}?part_mb=25">25 MB parts</a>.</p>
+        <p class="auth-muted">The download is a .json file, or a .zip of .json parts of at most 50 MB each. Import it on the other server as it is.</p>
         {{ else }}
         <p class="auth-muted">This server doesn't allow moving accounts out: no export of your data is available.</p>
         {{ end }}

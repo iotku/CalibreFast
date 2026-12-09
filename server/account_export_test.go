@@ -493,8 +493,8 @@ func TestDeleteAccountExport(t *testing.T) {
 		renderAuthPage(rec, "account.html", AuthPageData{User: u}, http.StatusOK)
 		return rec.Body.String()
 	}
-	if body := page(); !strings.Contains(body, `href="/account/export">Export my data first`) || !strings.Contains(body, "kept for 7 days, then deleted") ||
-		!strings.Contains(body, `action="/account/export"`) {
+	if body := page(); !strings.Contains(body, `href="/account/move#move-export">Export my data first`) || !strings.Contains(body, "kept for 7 days, then deleted") ||
+		!strings.Contains(body, `href="/account/move">Import / Export account data`) || strings.Contains(body, `action="/account/export"`) {
 		t.Errorf("Account page: no export link or grace text")
 	}
 	accountDeleteGrace = 0

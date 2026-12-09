@@ -59,7 +59,7 @@ var accountMove = accountMoveConfig{
 var accountMB int64 = 1_000_000
 
 const (
-	exportPartMBDefault = 95 // under Cloudflare's 100 MB, with room to spare
+	exportPartMBDefault = 50 // one file up to this, else a .zip of parts: fits any import limit
 	exportPartMBMax     = 95
 )
 
@@ -214,7 +214,7 @@ type accountMoveLimits struct {
 	Placeholders    int   `json:"placeholders"` // this user's user placeholders
 }
 
-// exportPartBytes: ?part_mb in bytes: 95 MB by default, 1–95.
+// exportPartBytes: ?part_mb in bytes: 50 MB by default, 1–95 (no page offers a choice).
 func exportPartBytes(v string) int64 {
 	mb, err := strconv.Atoi(strings.TrimSpace(v))
 	if err != nil {

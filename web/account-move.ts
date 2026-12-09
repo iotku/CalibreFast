@@ -2,9 +2,9 @@
  * /account/move (templates/account-move.html): bring an account exported
  * on another CalibreFast server into this one (Go: account_import.go).
  *
- *   1. The user picks the export's .json parts (a .zip is unzipped first:
- *      the browser never reads one, so each upload stays one part, under a
- *      proxy's body limit).
+ *   1. The user picks the export's .json parts, or its .zip (unzipped here
+ *      with JSZip, so each upload stays one part, under a proxy's body
+ *      limit).
  *   2. Each part is previewed, one request after another
  *      (POST /api/me/account-import/preview, the file's text as the body).
  *      The answers are combined: books by how they were found here, parts
@@ -14,13 +14,17 @@
  *      (or none). Exact matches aren't listed, only counted.
  *   4. Import sends each part again with those choices
  *      (POST /api/me/account-import {overrides, part}); a part that fails
- *      can be retried alone. Importing again changes nothing.
+ *      can be retried alone. Importing again changes nothing. A checkbox
+ *      dialog comes first; when every part is in, the user goes to the
+ *      home page (Discover).
  *
  * Everything shown comes from a file or the library: hostile, so it is only
  * ever set as text (el(), textContent).
  */
 
 import { api, el, errorMessage, maybeId } from "./dom.js";
+import { setVendorScriptSrc } from "./trusted.js";
+import { JSZIP_URL } from "./vendor.js";
 
 interface BookRef {
     uuid: string;
@@ -120,6 +124,37 @@ let busy = false;
 
 const MB = 1_000_000;
 
+/** Most .json files read from one .zip: an account export has a few. */
+const MAX_ZIP_PARTS = 200;
+
+interface JSZipLib {
+    loadAsync(data: ArrayBuffer): Promise<{ files: Record<string, { dir: boolean; async(type: "uint8array"): Promise<Uint8Array> }> }>;
+}
+
+/** The .json files inside an account export's .zip, as Files (JSZip, /static/vendor/). */
+async function unzipParts(file: File): Promise<File[]> {
+    const w = window as unknown as { JSZip?: JSZipLib };
+    if (!w.JSZip) {
+        await new Promise<void>((resolve, reject) => {
+            const script = document.createElement("script");
+            script.onload = () => resolve();
+            script.onerror = () => reject(new Error("JSZip didn't load"));
+            setVendorScriptSrc(script, JSZIP_URL);
+            document.head.append(script);
+        });
+    }
+    const zip = await w.JSZip!.loadAsync(await file.arrayBuffer());
+    const entries = Object.entries(zip.files).filter(([name, f]) => !f.dir && /\.json$/i.test(name) && !name.split("/").some((seg) => seg.startsWith(".")));
+    if (entries.length === 0) throw new Error("No account data (.json) in this .zip.");
+    if (entries.length > MAX_ZIP_PARTS) throw new Error(`This .zip has more than ${MAX_ZIP_PARTS} files: it isn't an account export.`);
+    entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    const out: File[] = [];
+    for (const [name, f] of entries) {
+        out.push(new File([(await f.async("uint8array")) as BlobPart], name.split("/").pop() || name, { type: "application/json" }));
+    }
+    return out;
+}
+
 function mb(n: number): string {
     return `${(n / MB).toFixed(1)} MB`;
 }
@@ -216,10 +251,7 @@ async function previewParts(list: Part[]): Promise<void> {
         p.state = "previewing";
         p.error = undefined;
         drawPart(p);
-        if (/\.zip$/i.test(p.file.name)) {
-            p.state = "error";
-            p.error = "This is a .zip: unzip it, then choose the .json parts inside.";
-        } else if (limits && p.file.size > limits.part_bytes) {
+        if (limits && p.file.size > limits.part_bytes) {
             p.state = "error";
             p.error = `Larger than this server takes in one upload (${limits.part_mb} MB): export again with a smaller part size.`;
         } else {
@@ -415,6 +447,38 @@ function bookItem(b: BookOut): HTMLLIElement {
 /* Import                                                              */
 /* ------------------------------------------------------------------ */
 
+/** Asks, with one checkbox, before importing: the data is added to this account. */
+function confirmImport(): Promise<boolean> {
+    return new Promise((resolve) => {
+        const n = parts.filter((p) => p.state === "ready" || (p.state === "error" && p.report)).length;
+        const title = el("h2", { id: "move-confirm-title" }, "Import this data into your account?");
+        const note = el(
+            "p",
+            {},
+            `${n} part${n === 1 ? "" : "s"} of account data will be added to your account on this server: your reading, favorites, bookshelves and preferences. ` +
+                "It uses part of your import allowance, and nothing is removed from your account. Check that this is the file you meant to choose.",
+        );
+        const box = el("input", { type: "checkbox" });
+        const label = el("label", { className: "move-choice" }, box, "I understand this adds this data to my account here");
+        const cancel = el("button", { type: "button", className: "btn-standard" }, "Cancel");
+        const go = el("button", { type: "submit", className: "btn-standard btn-primary", disabled: true }, "Import");
+        box.addEventListener("change", () => (go.disabled = !box.checked));
+        const form = el("form", { method: "dialog" }, title, note, label, el("div", { className: "dialog-actions" }, cancel, go));
+        const dialog = el("dialog", { className: "dialog" }, form);
+        dialog.setAttribute("aria-labelledby", "move-confirm-title");
+        let yes = false;
+        cancel.addEventListener("click", () => dialog.close());
+        form.addEventListener("submit", () => (yes = box.checked));
+        dialog.addEventListener("close", () => {
+            dialog.remove();
+            resolve(yes);
+        });
+        document.body.append(dialog);
+        dialog.showModal();
+        cancel.focus(); // the safe answer is the default one
+    });
+}
+
 /** The choices for the books in one part (only where the match isn't certain). */
 function overridesFor(r: Report): Record<string, string> {
     const out: Record<string, string> = {};
@@ -457,8 +521,11 @@ function finish(): void {
     if (applyBtn) applyBtn.disabled = failed === 0;
     if (failed > 0) {
         say(`${failed} part${failed === 1 ? "" : "s"} could not be imported: retry ${failed === 1 ? "it" : "them"} above.`, true);
+    } else if (done.length > 0) {
+        say("Imported. Taking you to Discover…");
+        window.setTimeout(() => window.location.assign("/"), 1200);
     } else {
-        say(done.length > 0 ? "Imported." : "");
+        say("");
     }
     if (!summaryEl || done.length === 0) return;
     const unmatched = new Set<string>();
@@ -485,20 +552,32 @@ function finish(): void {
 
 if (filesInput && partsEl) {
     const list = partsEl;
-    filesInput.addEventListener("change", () => {
+    filesInput.addEventListener("change", async () => {
         if (busy) return;
-        const files = Array.from(filesInput.files ?? []);
-        if (files.length === 0) return;
+        const chosen = Array.from(filesInput.files ?? []);
+        if (chosen.length === 0) return;
         choices.clear();
         say("");
+        const files: File[] = [];
+        try {
+            for (const f of chosen) {
+                if (/\.zip$/i.test(f.name)) files.push(...(await unzipParts(f)));
+                else files.push(f);
+            }
+        } catch (err) {
+            say(`${errorMessage(err)}`, true);
+            if (previewEl) previewEl.hidden = false;
+            return;
+        }
         parts = files.map((file) => ({ file, state: "waiting", row: el("li", { className: "move-part" }) }));
         list.replaceChildren(...parts.map((p) => p.row));
         for (const p of parts) drawPart(p);
         if (previewEl) previewEl.hidden = false;
         void previewParts(parts);
     });
-    applyBtn?.addEventListener("click", () => {
+    applyBtn?.addEventListener("click", async () => {
         if (busy) return;
+        if (!(await confirmImport())) return;
         void applyParts(readyParts().filter((p) => p.state !== "imported"));
     });
     void loadLimits();
