@@ -5,7 +5,7 @@
 .book {
     position: relative;
     background: var(--bg-secondary);
-    border-radius: var(--radius-cover);
+    border-radius: var(--radius-large);
     overflow: hidden;
     /* Card and cover share one shape (between 2:3 and 1600x2560), so the
        cover fills the card exactly; every card is the same height, which
@@ -19,31 +19,6 @@
     container-type: inline-size; /* the info text sizes from the card's width (cqi) */
     content-visibility: auto;
     contain-intrinsic-size: auto 300px;
-}
-
-/* The hinge: the groove where a cloth cover bends, a little in from the
-   spine, with a shaded edge outside it. Drawn over the cover (.book::before,
-   and .cover-stack::after in the popup) so it works on any image. */
-:root {
-    --cover-hinge:
-        linear-gradient(90deg, var(--scrim-20) 0, transparent 1.6%),
-        linear-gradient(
-            90deg,
-            transparent 0 3%,
-            var(--scrim-45) 3.6%,
-            color-mix(in srgb, var(--text-on-color) 16%, transparent) 4.8%,
-            transparent 7%
-        );
-}
-
-.book::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: 3;
-    border-radius: inherit;
-    background: var(--cover-hinge);
-    pointer-events: none;
 }
 
 /* Cover */
@@ -230,7 +205,7 @@
     height: 22px;
     border-radius: 50%;
     background: color-mix(in srgb, var(--scrim) 72%, transparent) center / 14px no-repeat
-        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e04852' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11m-5-5 5 5 5-5M5 20h14'/%3E%3C/svg%3E");
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234fc3d9' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11m-5-5 5 5 5-5M5 20h14'/%3E%3C/svg%3E");
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent);
     pointer-events: none;
 }

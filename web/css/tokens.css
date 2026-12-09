@@ -31,10 +31,10 @@
     --palette-gray-300: #aaa;
     --palette-gray-200: #bbb;
     --palette-gray-100: #eee;
-    --palette-crimson-200: #f4a3a8;
-    --palette-crimson-300: #ee6f78;
-    --palette-crimson-500: #e04852;
-    --palette-crimson-800: #7d2830;
+    --palette-cyan-200: #b4eaf3;
+    --palette-cyan-300: #82d9e8;
+    --palette-cyan-500: #4fc3d9;
+    --palette-cyan-800: #25606b;
     --palette-red-200: #f0b3b3;
     --palette-red-300: #e59999;
     --palette-red-500: #c44;
@@ -90,8 +90,6 @@
     --radius-medium: 8px;
     --radius-large: 12px;
     --radius-round: 999px;
-    /* A bound book: tight at the spine (left), softer at the fore-edge. */
-    --radius-cover: 2px 7px 7px 2px;
 
     /* ---- Interactive elements ---- */
     --touch-target: 44px;
@@ -130,8 +128,8 @@
     --text-link: var(--palette-gray-300);
     /* Brighter than primary: hover on a muted control. */
     --text-strong: var(--palette-white);
-    /* On a crimson button or badge. */
-    --text-on-accent: var(--palette-white);
+    /* On a cyan button or badge. */
+    --text-on-accent: #121212;
     /* On a cover, a colored badge or a dark scrim: stays white in any theme. */
     --text-on-color: var(--palette-white);
 
@@ -155,11 +153,11 @@
     --border-medium: rgba(255, 255, 255, 0.15);
     --border-strong: rgba(255, 255, 255, 0.35);
 
-    /* Accent (crimson) */
-    --accent: var(--palette-crimson-500);
-    --accent-hover: var(--palette-crimson-300);
-    --accent-light: var(--palette-crimson-200);
-    --accent-dim: var(--palette-crimson-800);
+    /* Accent (cyan) */
+    --accent: var(--palette-cyan-500);
+    --accent-hover: var(--palette-cyan-300);
+    --accent-light: var(--palette-cyan-200);
+    --accent-dim: var(--palette-cyan-800);
     --accent-faint: color-mix(in srgb, var(--accent) 5%, transparent);
     --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
     --accent-line: color-mix(in srgb, var(--accent) 40%, transparent);
@@ -184,13 +182,13 @@
     --warning: var(--palette-amber-400);
 
     /* Reading status on the cards (reading.ts). Hues far apart
-       (blue / red / green), and each also differs in shape, so they don't
+       (periwinkle / cyan / green), and each also differs in shape, so they don't
        rely on color alone: saved is a dashed ring, reading a solid
        ring with a partial bar, finished a solid ring with a full bar,
        paused a double ring, dropped a dotted one; paused, finished and
        dropped also get a badge on the cover. */
-    --status-wanted: var(--palette-blue-400);
-    --status-reading: var(--palette-crimson-500);
+    --status-wanted: #8c9cf2;
+    --status-reading: var(--palette-cyan-500);
     --status-finished: var(--palette-green-400);
     --status-paused: var(--palette-purple-400);
     --status-dropped: var(--palette-gray-350);
@@ -252,11 +250,11 @@
     --border-medium: rgba(0, 0, 0, 0.18);
     --border-strong: rgba(0, 0, 0, 0.4);
 
-    /* A deeper crimson: the dark theme's is too light for white. */
-    --accent: #b3202e;
-    --accent-hover: #96192a;
-    --accent-light: #7f1523;
-    --accent-dim: #e9b7bc;
+    /* A deeper cyan: the dark theme's is too light on white. */
+    --accent: #0b7285;
+    --accent-hover: #095c6c;
+    --accent-light: #08505e;
+    --accent-dim: #b5dde4;
 
     --danger: #c03838;
     --danger-text: #a52c2c;
@@ -269,7 +267,7 @@
 
     --warning: #a87412;
 
-    --status-wanted: #2f74c0;
+    --status-wanted: #4a5cc4;
     --status-reading: var(--accent);
     --status-finished: #2f9a55;
     --status-paused: #7d58b0;

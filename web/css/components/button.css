@@ -33,7 +33,7 @@ a.btn-standard {
     text-decoration: none;
 }
 
-/* The main action of a form or row: crimson. Links too (a.btn-primary
+/* The main action of a form or row: cyan. Links too (a.btn-primary
    outranks a.btn-standard's colours). */
 .btn-primary,
 a.btn-primary {

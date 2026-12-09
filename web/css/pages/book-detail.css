@@ -48,7 +48,7 @@ body.book-standalone {
     width: 100%;
     max-width: 280px;
     height: auto;
-    border-radius: var(--radius-cover);
+    border-radius: var(--radius-large);
     box-shadow: var(--shadow-medium);
     display: block;
 }
@@ -56,16 +56,6 @@ body.book-standalone {
 /* Thumbnail and full cover share one grid cell; the full one fades in on top. */
 .cover-stack {
     display: grid;
-}
-
-/* The hinge over whatever is showing (see book-card.css) */
-.cover-stack::after {
-    content: "";
-    grid-area: 1 / 1;
-    z-index: 2;
-    border-radius: var(--radius-cover);
-    background: var(--cover-hinge);
-    pointer-events: none;
 }
 
 .cover-stack > img {
@@ -87,9 +77,9 @@ body.book-standalone {
     width: 100%;
     max-width: 280px;
     aspect-ratio: var(--cover-ratio, 2 / 3); /* the cover's own shape when known (book.html) */
-    padding: 18px 18px 18px 26px; /* clear of the hinge */
+    padding: 18px;
     overflow: hidden;
-    border-radius: var(--radius-cover);
+    border-radius: var(--radius-large);
     box-shadow: var(--shadow-medium);
     color: var(--text-on-color);
     overflow-wrap: anywhere;
@@ -151,7 +141,7 @@ body.book-standalone {
 .cover-link {
     display: block;
     position: relative;
-    border-radius: var(--radius-cover);
+    border-radius: var(--radius-large);
     overflow: hidden;
     cursor: pointer;
     text-decoration: none;
@@ -168,7 +158,7 @@ body.book-standalone {
     display: block;
     width: 100%;
     height: auto;
-    border-radius: var(--radius-cover);
+    border-radius: var(--radius-large);
 }
 
 .cover-read-hint {
