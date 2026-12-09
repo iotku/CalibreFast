@@ -159,6 +159,24 @@
     </section>
     {{ end }}
 
+    {{ if .Deleted }}
+    {{/* Deleted shelves the user may restore (shelf_undo.go, web/shelves.ts). */}}
+    <section class="auth-card shelves-section" id="deleted-shelves">
+        <h2>Recently deleted</h2>
+        <p class="auth-muted">Restore a shelf with its books, helpers and pins, at the same link.{{ if or .User.IsAdmin .User.IsEditor }} Deleted global shelves are listed for admins and editors.{{ end }}</p>
+        <ul class="shelf-invite-list">
+            {{ range .Deleted }}
+            <li class="shelf-invite shelf-deleted" data-id="{{ .ID }}" data-name="{{ .Name }}">
+                <span class="shelf-invite-text"><strong>{{ .Name }}</strong>{{ if .Global }} (global){{ end }} · {{ .Count }} {{ if eq .Count 1 }}entry{{ else }}entries{{ end }} · deleted {{ .When }}{{ with .DeletedBy }} by {{ . }}{{ end }} · restorable until {{ .Until }}</span>
+                <span class="shelf-actions">
+                    <button type="button" class="btn-standard" data-restore="{{ .ID }}">Restore</button>
+                </span>
+            </li>
+            {{ end }}
+        </ul>
+    </section>
+    {{ end }}
+
     {{ if not .User }}
     <p class="auth-muted"><a class="meta-link" href="/login?next=/shelves">Sign in</a> to make your own shelves.</p>
     {{ else }}

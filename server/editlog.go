@@ -24,6 +24,9 @@ package main
 //   - not-dup: a "not duplicates" marking made or unmarked.
 //   - import: a book discarded from the import queue, whose folder was moved
 //     to imports-discarded beside the queue's folder; undoing puts it back in the queue.
+//   - shelf: a change to a global shelf, or by a helper (shelf_undo.go):
+//     before/after are the shelf's settings, helpers and the entries the
+//     change touched; undoing puts them back (a deleted shelf too).
 //
 // Undoing never destroys anything either: what it replaces is in the log
 // (as the undo's own entry) or the bin. An entry is only undone while
@@ -99,6 +102,8 @@ func (e *editLogEntry) Link() string {
 		return "/missing/" + e.Target
 	case logKindRecycle, logKindRestore:
 		return "/recycle-bin"
+	case logKindShelf:
+		return "/shelf/" + e.Target
 	}
 	return ""
 }
@@ -523,6 +528,8 @@ func revertEntry(e *editLogEntry, by *User) error {
 		return revertNotDup(e, by, undo)
 	case logKindImport:
 		return revertImportDiscard(e, by)
+	case logKindShelf:
+		return revertShelf(e, by, undo)
 	}
 	return fmt.Errorf("can't undo a %q", e.Action)
 }

@@ -393,12 +393,13 @@ func registerShelfRoutes() {
 	http.HandleFunc("GET /shelf/{id}", shelfPageHandler)
 	http.HandleFunc("GET /api/shelves", shelvesListHandler)
 	http.HandleFunc("POST /api/shelves", requireUser(shelfCreateHandler))
-	http.HandleFunc("PATCH /api/shelves/{id}", requireUser(shelfUpdateHandler))
-	http.HandleFunc("DELETE /api/shelves/{id}", requireUser(shelfDeleteHandler))
-	http.HandleFunc("POST /api/shelves/{id}/promote", requireUser(shelfPromoteHandler))
-	http.HandleFunc("POST /api/shelves/{id}/books", requireUser(shelfAddBooksHandler))
-	http.HandleFunc("PUT /api/shelves/{id}/books/{uuid}", requireUser(shelfAddBookHandler))
-	http.HandleFunc("DELETE /api/shelves/{id}/books/{uuid}", requireUser(shelfRemoveBookHandler))
+	http.HandleFunc("PATCH /api/shelves/{id}", requireUser(shelfLogged("edit shelf", shelfUpdateHandler)))
+	http.HandleFunc("DELETE /api/shelves/{id}", requireUser(shelfLogged("delete shelf", shelfDeleteHandler)))
+	http.HandleFunc("POST /api/shelves/deleted/{id}/restore", requireUser(shelfRestoreHandler))
+	http.HandleFunc("POST /api/shelves/{id}/promote", requireUser(shelfLogged("make shelf global", shelfPromoteHandler)))
+	http.HandleFunc("POST /api/shelves/{id}/books", requireUser(shelfLogged("add to shelf", shelfAddBooksHandler)))
+	http.HandleFunc("PUT /api/shelves/{id}/books/{uuid}", requireUser(shelfLogged("add to shelf", shelfAddBookHandler)))
+	http.HandleFunc("DELETE /api/shelves/{id}/books/{uuid}", requireUser(shelfLogged("remove from shelf", shelfRemoveBookHandler)))
 	registerShelfSeriesRoutes()
 	registerShelfPinRoutes()
 	registerShelfMemberRoutes()
@@ -410,10 +411,10 @@ func registerShelfRoutes() {
 // registerShelfMemberRoutes: collaborators on shared shelves (shelf_members.go).
 func registerShelfMemberRoutes() {
 	http.HandleFunc("GET /api/shelves/{id}/members", requireUser(shelfMembersHandler))
-	http.HandleFunc("POST /api/shelves/{id}/members", requireUser(shelfAddMemberHandler))
+	http.HandleFunc("POST /api/shelves/{id}/members", requireUser(shelfLogged("add helper", shelfAddMemberHandler)))
 	http.HandleFunc("POST /api/shelves/{id}/invites", requireUser(shelfInviteHandler))
 	http.HandleFunc("DELETE /api/shelves/{id}/invites/{invite}", requireUser(shelfRevokeInviteHandler))
-	http.HandleFunc("DELETE /api/shelves/{id}/members/{user}", requireUser(shelfRemoveMemberHandler))
+	http.HandleFunc("DELETE /api/shelves/{id}/members/{user}", requireUser(shelfLogged("remove helper", shelfRemoveMemberHandler)))
 	http.HandleFunc("GET /api/me/shelf-invites", requireUser(myShelfInvitesHandler))
 	http.HandleFunc("POST /api/me/shelf-invites/{invite}/accept", requireUser(acceptShelfInviteHandler))
 	http.HandleFunc("POST /api/me/shelf-invites/{invite}/decline", requireUser(declineShelfInviteHandler))
@@ -422,8 +423,8 @@ func registerShelfMemberRoutes() {
 }
 
 func registerShelfSeriesRoutes() {
-	http.HandleFunc("PUT /api/shelves/{id}/series/{name...}", requireUser(shelfAddSeriesHandler))
-	http.HandleFunc("DELETE /api/shelves/{id}/series/{name...}", requireUser(shelfRemoveSeriesHandler))
+	http.HandleFunc("PUT /api/shelves/{id}/series/{name...}", requireUser(shelfLogged("add to shelf", shelfAddSeriesHandler)))
+	http.HandleFunc("DELETE /api/shelves/{id}/series/{name...}", requireUser(shelfLogged("remove from shelf", shelfRemoveSeriesHandler)))
 	http.HandleFunc("GET /series-popup/{name...}", seriesPopupHandler)
 }
 
@@ -453,7 +454,7 @@ func registerAggregateFavoriteRoutes() {
 
 func registerListOrderRoutes() {
 	http.HandleFunc("PUT /api/me/lists/{list}/order", requireUser(listOrderHandler))
-	http.HandleFunc("PUT /api/shelves/{id}/order", requireUser(shelfBookOrderHandler))
+	http.HandleFunc("PUT /api/shelves/{id}/order", requireUser(shelfLogged("arrange shelf", shelfBookOrderHandler)))
 }
 
 func registerDiscoverAdminRoutes() {

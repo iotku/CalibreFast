@@ -2,7 +2,8 @@
 // delete: shelf-edit.ts), pin them to the home page, feature global ones
 // (admins), find one by name, and arrange your own shelves and the
 // featured ones (web/reorder.ts); answer invites to help with someone's
-// shelf, leave one, and unblock people (shelf_members.go).
+// shelf, leave one, and unblock people (shelf_members.go); restore a
+// deleted shelf (shelf_undo.go).
 import { startBookSync } from "./book-sync.js";
 import { api, el, errorMessage, maybeId, statusLine } from "./dom.js";
 import { makeReorderable, type Reorderable } from "./reorder.js";
@@ -198,3 +199,17 @@ if (blocks) {
 
 // A library page: books for offline reading that this device is missing (book-sync.ts).
 startBookSync();
+
+// Restore a deleted shelf: back at its own link, with its books.
+document.addEventListener("click", async (e) => {
+    const btn = e.target instanceof Element ? e.target.closest<HTMLButtonElement>("button[data-restore]") : null;
+    if (!btn) return;
+    btn.disabled = true;
+    try {
+        await api("POST", `/api/shelves/deleted/${encodeURIComponent(btn.dataset["restore"] ?? "")}/restore`);
+        location.reload();
+    } catch (err) {
+        btn.disabled = false;
+        say(errorMessage(err), true);
+    }
+});

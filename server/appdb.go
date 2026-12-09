@@ -976,6 +976,24 @@ var migrations = []string{
 	`
 	ALTER TABLE notification_events ADD COLUMN shelf_id INTEGER NOT NULL DEFAULT 0;
 	`,
+	// 61: deleted_shelves (shelf_undo.go): a deleted shelf, all of it (snap:
+	// its shelfState; extra: created_at, order, featuring, pins), for its
+	// owner (or, a global one, admins and editors) to restore for
+	// shelfRestoreWindow. Then snap and extra go and the row stays as a
+	// tombstone, so a new shelf never takes its id. No foreign keys: the
+	// purge clears those whose owner is gone.
+	`
+	CREATE TABLE deleted_shelves (
+		id         INTEGER PRIMARY KEY,
+		owner_id   INTEGER,
+		name       TEXT    NOT NULL,
+		deleted_at INTEGER NOT NULL,
+		deleted_by TEXT    NOT NULL DEFAULT '',
+		snap       TEXT,
+		extra      TEXT
+	);
+	CREATE INDEX deleted_shelves_owner ON deleted_shelves (owner_id, deleted_at);
+	`,
 }
 
 // openAppDB opens (creating if needed) and migrates the app database.

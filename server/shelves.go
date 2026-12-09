@@ -543,13 +543,18 @@ func shelfCreateHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	now := nowUnix()
-	res, err := appDB.Exec(`INSERT INTO shelves (owner_id, name, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
+	// Never a deleted shelf's id (shelf_undo.go): it may be restored.
+	res, err := appDB.Exec(`INSERT INTO shelves (id, owner_id, name, description, created_at, updated_at) VALUES (`+nextShelfIDSQL+`, ?, ?, ?, ?, ?)`,
 		owner, name, desc, now, now)
 	if err != nil {
 		http.Error(w, "could not create shelf", http.StatusInternalServerError)
 		return
 	}
 	id, _ := res.LastInsertId()
+	if req.Global {
+		st, _ := loadShelfState(appDB, id)
+		logShelfChange(u, "create shelf", id, nil, st)
+	}
 	s, _ := getShelf(id)
 	s.CanEdit = true
 	writeJSON(w, http.StatusCreated, s)
@@ -680,8 +685,20 @@ func shelfDeleteHandler(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	revokeShelfInvites(s, currentUser(r), "shelf deleted")
-	if _, err := appDB.Exec(`DELETE FROM shelves WHERE id = ?`, s.ID); err != nil {
+	u := currentUser(r)
+	revokeShelfInvites(s, u, "shelf deleted")
+	// Kept for a while, to restore (shelf_undo.go).
+	tx, err := appDB.Begin()
+	if err != nil {
+		http.Error(w, "could not delete", http.StatusInternalServerError)
+		return
+	}
+	defer tx.Rollback()
+	if _, err := archiveShelf(tx, s.ID, u.Username); err != nil {
+		http.Error(w, "could not delete", http.StatusInternalServerError)
+		return
+	}
+	if err := tx.Commit(); err != nil {
 		http.Error(w, "could not delete", http.StatusInternalServerError)
 		return
 	}
@@ -886,6 +903,11 @@ func shelvesPageHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "query failed", http.StatusInternalServerError)
 		return
 	}
+	deleted, err := deletedShelvesFor(u)
+	if err != nil {
+		http.Error(w, "query failed", http.StatusInternalServerError)
+		return
+	}
 	var invites []shelfInvite
 	if u != nil {
 		if invites, err = pendingInvites(u); err != nil {
@@ -902,7 +924,7 @@ func shelvesPageHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	logErr(templates.ExecuteTemplate(w, "shelves.html", map[string]any{
 		"Title": SiteTitle, "User": u, "Mine": mine, "Global": global, "Shared": shared, "Featured": featured,
-		"Member": member, "Invites": invites, "Readers": readers,
+		"Member": member, "Invites": invites, "Readers": readers, "Deleted": deleted,
 		"Total": len(mine) + len(global) + len(shared) + len(member) + len(readers),
 	}), "render shelves")
 }
