@@ -40,6 +40,24 @@
         </details>
         {{ end }}
     </section>
+    {{ if .ShowUsers }}
+    <section class="auth-card" id="user-ph">
+        <details class="ph-complete"{{ if .Users }} open{{ end }}>
+            <summary>Users' books not in the library ({{ len .Users }})</summary>
+            <p class="auth-muted">Books users brought from another server that this library doesn't have, the same book grouped across users. Only admins see this. Each user's reading is kept with it, and moves to the library's copy when the library gets the book. Find that copy and use it, make a placeholder of it, or add its files; only its owner can delete one.</p>
+            <p id="user-ph-status" class="auth-notice" role="status" hidden></p>
+            {{ if .Users }}
+            <ul class="unmatched-list">
+                {{ range .Users }}
+                <li class="card unmatched-book">{{ template "user-ph-group" (dict "G" . "Writable" $.Writable "Page" false) }}</li>
+                {{ end }}
+            </ul>
+            {{ else }}
+            <p class="auth-muted"><em>None.</em></p>
+            {{ end }}
+        </details>
+    </section>
+    {{ end }}
     {{ with .Removed }}
     <section class="auth-card" id="ph-removed">
         <details class="ph-complete">
@@ -106,6 +124,6 @@
     </section>
 </main>
 {{ if .Hardcover }}<script type="module" src="{{ asset "hardcover.js" }}"></script>{{ end }}
-{{ if .Removed }}<script type="module" src="{{ asset "missing.js" }}"></script>{{ end }}
+{{ if or .Removed .Users }}<script type="module" src="{{ asset "missing.js" }}"></script>{{ end }}
 </body>
 </html>

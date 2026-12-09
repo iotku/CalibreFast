@@ -99,6 +99,10 @@ func (e *editLogEntry) Link() string {
 		return "/missing/" + e.Target
 	case logKindRecycle, logKindRestore:
 		return "/recycle-bin"
+	case logKindUserPlaceholder: // a library book's or a placeholder's uuid
+		return "/book/get/" + e.Target
+	case logKindAccount:
+		return "/admin/users"
 	}
 	return ""
 }

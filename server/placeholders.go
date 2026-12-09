@@ -750,6 +750,10 @@ type MissingPageData struct {
 	// Removed: placeholders removed lately, newest first, to check what
 	// replaced them and restore one replaced in error.
 	Removed []removedPlaceholder
+	// Users: users' own books not in the library, grouped across users
+	// (user_placeholders_admin.go); shown to admins only (ShowUsers).
+	Users     []userPHGroup
+	ShowUsers bool
 }
 
 // removedPlaceholder is a removed placeholder, for /missing.
@@ -971,6 +975,17 @@ func missingPageHandler(w http.ResponseWriter, r *http.Request) {
 	done = timeStage(r, "removed")
 	d.Removed = removedPlaceholders(removedPlaceholdersShown)
 	done()
+	// Users' own books not in the library: admins only (editors see
+	// nobody's data but their own).
+	if u := currentUser(r); u != nil && u.IsAdmin {
+		done = timeStage(r, "users")
+		var err error
+		if d.Users, err = userPlaceholderGroups(); err != nil {
+			log.Println("users' placeholders:", err)
+		}
+		d.ShowUsers = true
+		done()
+	}
 	by := map[string]*missingSeries{}
 	for _, p := range phs {
 		k := strings.ToLower(p.Meta.Series)

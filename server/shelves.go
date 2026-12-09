@@ -148,11 +148,15 @@ func getShelf(id int64) (*Shelf, error) {
 // that have books. A shelf keeps its rows for books that left the library
 // (recycled, merged into another, deleted in Calibre), so they're back if
 // the book is (recycle_userdata.go), but they aren't shown or counted.
-func liveShelfEntries(ids []int64) (map[int64][]Book, error) { return liveShelfEntriesFor(ids, false) }
+func liveShelfEntries(ids []int64) (map[int64][]Book, error) {
+	return liveShelfEntriesFor(nil, ids, false)
+}
 
-// liveShelfEntriesFor is liveShelfEntries; noPlaceholders leaves out books
-// not in the library yet, for a viewer who'd rather not see them (prefs.go).
-func liveShelfEntriesFor(ids []int64, noPlaceholders bool) (map[int64][]Book, error) {
+// liveShelfEntriesFor is liveShelfEntries for viewer (nil: nobody in
+// particular), whose own books not in the library (user_placeholders.go)
+// are shown to them; noPlaceholders leaves out the global placeholders, for
+// a viewer who'd rather not see them (prefs.go).
+func liveShelfEntriesFor(viewer *User, ids []int64, noPlaceholders bool) (map[int64][]Book, error) {
 	out := make(map[int64][]Book, len(ids))
 	if len(ids) == 0 {
 		return out, nil
@@ -185,16 +189,28 @@ func liveShelfEntriesFor(ids []int64, noPlaceholders bool) (map[int64][]Book, er
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	books, err := booksByUUIDs(unique)
+	// The viewer's own books not in the library are shown to them (and
+	// hidden on their own word: hide_user_placeholders).
+	books, err := booksByUUIDsFor(viewer, unique)
 	if err != nil {
 		return nil, err
 	}
+	hideMine := hidesUserPlaceholders(viewer)
 	live := make(map[string]Book, len(books))
 	for _, b := range books {
 		live[b.UUID] = b
 	}
+	hidden := func(b Book) bool {
+		if b.Placeholder == nil {
+			return false
+		}
+		if b.Placeholder.Mine {
+			return hideMine
+		}
+		return noPlaceholders
+	}
 	for i, k := range keys {
-		if b, ok := live[k]; ok && !(noPlaceholders && b.Placeholder != nil) {
+		if b, ok := live[k]; ok && !hidden(b) {
 			out[shelfOf[i]] = append(out[shelfOf[i]], b)
 		}
 	}
@@ -202,16 +218,17 @@ func liveShelfEntriesFor(ids []int64, noPlaceholders bool) (map[int64][]Book, er
 }
 
 // countShelves sets Count and Series on each shelf from its live entries.
-func countShelves(shelves []Shelf) error { return countShelvesFor(shelves, false) }
+func countShelves(shelves []Shelf) error { return countShelvesFor(nil, shelves, false) }
 
-// countShelvesFor is countShelves; noPlaceholders: for a viewer who'd
-// rather not see books not in the library yet (prefs.go).
-func countShelvesFor(shelves []Shelf, noPlaceholders bool) error {
+// countShelvesFor is countShelves for viewer (liveShelfEntriesFor);
+// noPlaceholders: for a viewer who'd rather not see books not in the
+// library yet (prefs.go).
+func countShelvesFor(viewer *User, shelves []Shelf, noPlaceholders bool) error {
 	ids := make([]int64, len(shelves))
 	for i, s := range shelves {
 		ids[i] = s.ID
 	}
-	entries, err := liveShelfEntriesFor(ids, noPlaceholders)
+	entries, err := liveShelfEntriesFor(viewer, ids, noPlaceholders)
 	if err != nil {
 		return err
 	}
@@ -339,10 +356,10 @@ func listShelves(u *User) (mine, global []Shelf, err error) {
 		return nil, nil, err
 	}
 	hide := hidesPlaceholders(u)
-	if err := countShelvesFor(mine, hide); err != nil {
+	if err := countShelvesFor(u, mine, hide); err != nil {
 		return nil, nil, err
 	}
-	return mine, global, countShelvesFor(global, hide)
+	return mine, global, countShelvesFor(u, global, hide)
 }
 
 // listMemberShelves: the shelves u helps with (shelf_members.go), by name,
@@ -372,7 +389,7 @@ func listMemberShelves(u *User) ([]Shelf, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return out, countShelvesFor(out, hidesPlaceholders(u))
+	return out, countShelvesFor(u, out, hidesPlaceholders(u))
 }
 
 // listSharedShelves: the shelves other users shared (whose accounts are in
@@ -404,7 +421,7 @@ func listSharedShelves(u *User) ([]Shelf, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return out, countShelvesFor(out, hidesPlaceholders(u))
+	return out, countShelvesFor(u, out, hidesPlaceholders(u))
 }
 
 // listReaderShelves: for an admin or editor, other users' personal shelves
@@ -437,7 +454,7 @@ func listReaderShelves(u *User) ([]Shelf, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return out, countShelvesFor(out, hidesPlaceholders(u))
+	return out, countShelvesFor(u, out, hidesPlaceholders(u))
 }
 
 // shelfMarks lists the shelves a user can add this book to (their own, the
@@ -978,7 +995,7 @@ func shelfPageHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	hide := hidesPlaceholders(u)
 	entries := sync.OnceValues(func() ([]Book, error) {
-		m, err := liveShelfEntriesFor([]int64{s.ID}, hide)
+		m, err := liveShelfEntriesFor(u, []int64{s.ID}, hide)
 		if err != nil {
 			return nil, err
 		}

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    {{ robotsMeta }}
+    {{ appHead }}
+    <title>{{ .Title }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="{{ asset "style.css" }}">
+</head>
+<body class="auth-body">
+{{ $tb := topbar "Active" "missing" "Title" "Users' books" }}
+{{ template "topbar-start" $tb }}
+{{ template "topbar-end" $tb }}
+<!-- One book users brought from another server, and each user's data about
+     it, for admins (user_placeholders_admin.go, web/missing.ts). All of it
+     came from files: html/template escapes it. -->
+<main class="auth-main auth-wide">
+    <section class="auth-card">
+        <p><a href="/missing#user-ph" class="meta-link">Missing books</a></p>
+        <h1>Users' book not in the library</h1>
+        <p class="auth-muted">Only admins see this. Use the library's copy or make a placeholder, and each user's reading moves to it; they're told. Only its owner can delete one.</p>
+        <p id="user-ph-status" class="auth-notice" role="status" hidden></p>
+        <div class="card unmatched-book">{{ template "user-ph-group" (dict "G" .Group "Writable" .Writable "Page" true) }}</div>
+    </section>
+    {{ range .Users }}{{ $u := . }}
+    <section class="auth-card user-ph-user">
+        <h2>{{ .Username }}</h2>
+        <dl class="user-ph-facts">
+            <dt>Book</dt><dd>{{ .Meta.Title }}{{ with .Meta.Authors }} by {{ join . " & " }}{{ end }}</dd>
+            {{ with .Meta.Series }}<dt>Series</dt><dd>{{ . }}{{ with $u.Number }} #{{ . }}{{ end }}</dd>{{ end }}
+            {{ with .Meta.ISBNs }}<dt>ISBN</dt><dd>{{ join . ", " }}</dd>{{ end }}
+            {{ with .Meta.Publisher }}<dt>Publisher</dt><dd>{{ . }}</dd>{{ end }}
+            {{ with .Meta.PubDate }}<dt>Published</dt><dd>{{ . }}</dd>{{ end }}
+            {{ with .Origin }}<dt>From</dt><dd>{{ . }}</dd>{{ end }}
+            {{ with .Added }}<dt>Brought</dt><dd>{{ . }}</dd>{{ end }}
+            <dt>Status</dt><dd>{{ if .Status }}{{ .Status }}{{ with .StatusSince }} <span class="auth-muted">since {{ . }}</span>{{ end }}{{ else }}<span class="auth-muted">none</span>{{ end }}</dd>
+            {{ with .Events }}<dt>Dates</dt><dd>{{ range $i, $e := . }}{{ if $i }}; {{ end }}{{ $e.Kind }} {{ $e.When }}{{ end }}</dd>{{ end }}
+            {{ if .Favorite }}<dt>Favorite</dt><dd>yes{{ with .FavoriteSince }} <span class="auth-muted">since {{ . }}</span>{{ end }}</dd>{{ end }}
+            {{ with .Shelves }}<dt>Shelves</dt><dd>{{ join . ", " }}</dd>{{ end }}
+            {{ with .Progress }}<dt>Progress</dt><dd>{{ range $i, $p := . }}{{ if $i }}; {{ end }}{{ $p.Percent }}% ({{ $p.Format }}){{ with $p.When }} <span class="auth-muted">{{ . }}</span>{{ end }}{{ end }}</dd>{{ end }}
+        </dl>
+        {{ with .Bookmarks }}
+        <h3>Bookmarks ({{ len . }})</h3>
+        <ul class="user-ph-notes">
+            {{ range . }}
+            <li><span>{{ or .Label "Bookmark" }}</span> <span class="user-ph-code">{{ .Format }} {{ .Position }}</span>{{ with .When }} <span class="auth-muted">{{ . }}</span>{{ end }}</li>
+            {{ end }}
+        </ul>
+        {{ end }}
+        {{ with .Annotations }}
+        <h3>Highlights and notes ({{ len . }})</h3>
+        <ul class="user-ph-notes">
+            {{ range . }}
+            <li>
+                {{ if .Text }}<blockquote class="user-ph-quote">{{ .Text }}</blockquote>{{ end }}
+                {{ if .Note }}<p class="user-ph-note">{{ .Note }}</p>{{ end }}
+                <span class="auth-muted">{{ with .Chapter }}{{ . }} · {{ end }}{{ if .Page }}page {{ .Page }} · {{ end }}{{ .When }}</span>
+            </li>
+            {{ end }}
+        </ul>
+        {{ end }}
+    </section>
+    {{ end }}
+</main>
+<script type="module" src="{{ asset "missing.js" }}"></script>
+</body>
+</html>
+
+{{/* One group of users' books not in the library (userPHGroup .G) with what
+     an admin can do to it: find the library's copy and use it, make a
+     global placeholder of it (.Writable), or add its files. web/missing.ts
+     wires it up. Its title, authors and ISBNs came from files. */}}
+{{ define "user-ph-group" }}{{ $g := .G }}<div class="unmatched-entry" data-user-group="{{ $g.Key }}" data-title="{{ $g.Title }}">
+    <div class="unmatched-head">
+        {{ if .Page }}<span class="unmatched-title">{{ $g.Title }}</span>{{ else }}<a class="unmatched-title" href="{{ $g.Href }}">{{ $g.Title }}</a>{{ end }}
+        {{ if $g.Authors }}<span class="unmatched-authors">by {{ $g.Authors }}</span>{{ end }}
+    </div>
+    <div class="unmatched-facts">
+        {{ if $g.Series }}<span class="unmatched-meta">{{ $g.Series }}{{ with $g.Number }} #{{ . }}{{ end }}</span>{{ end }}
+        {{ range $g.ISBNs }}<span class="unmatched-meta unmatched-isbn">ISBN {{ . }}</span>{{ end }}
+    </div>
+    <ul class="user-ph-members">
+        {{ range $g.Members }}
+        <li class="user-ph-member">
+            <span class="user-ph-name">{{ .Username }}</span>
+            {{ if .Status }}<span class="pill">{{ .Status }}</span>{{ end }}
+            {{ if .Percent }}<span class="pill">{{ .Percent }}% read</span>{{ end }}
+            {{ if .Annotations }}<span class="pill">{{ .Annotations }} highlight{{ if ne .Annotations 1 }}s{{ end }}</span>{{ end }}
+            {{ if .Bookmarks }}<span class="pill">{{ .Bookmarks }} bookmark{{ if ne .Bookmarks 1 }}s{{ end }}</span>{{ end }}
+            {{ if .Favorite }}<span class="pill">favorite</span>{{ end }}
+            {{ if .OnShelf }}<span class="pill">on a shelf</span>{{ end }}
+        </li>
+        {{ end }}
+    </ul>
+    <form class="unmatched-find" role="search">
+        <label class="unmatched-find-label">Find it in the library
+            <input type="search" name="q" value="{{ $g.Title }}" autocomplete="off">
+        </label>
+        <button type="submit" class="btn-standard">Find</button>
+        {{ if .Writable }}
+        <button type="button" class="btn-standard user-ph-promote" title="A placeholder everyone can see, with this book's details; the users' reading moves to it, and on to the library's copy when it comes">Make a placeholder</button>
+        <a class="btn-standard" href="/upload" title="When the book is added, the users' reading moves to it by itself">Add its files</a>
+        {{ end }}
+        {{ if not .Page }}<a class="btn-link" href="{{ $g.Href }}">Their reading</a>{{ end }}
+    </form>
+    <ul class="unmatched-results" hidden></ul>
+</div>{{ end }}
