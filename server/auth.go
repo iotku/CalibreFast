@@ -760,9 +760,19 @@ func adminUsersPage(w http.ResponseWriter, r *http.Request) {
 			deleted = append(deleted, deletedAccountView(u))
 		}
 	}
+	// What each user's account imports stored (admin_import_allowance.go).
+	imported := map[int64]string{}
+	if used, err := importAllowanceUsed(); err != nil {
+		log.Println("admin users: import allowance:", err)
+	} else {
+		for id, n := range used {
+			imported[id] = humanSize(n)
+		}
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	logErr(templates.ExecuteTemplate(w, "admin-users.html", map[string]any{
 		"Title": SiteTitle, "Users": active, "Deleted": deleted, "Me": currentUser(r), "PasswordsOff": passwordsDisabled,
+		"Imported": imported,
 	}), "render admin-users")
 }
 

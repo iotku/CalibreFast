@@ -189,7 +189,7 @@ func pinnedShelves(u *User, limit int) ([]homeShelf, error) {
 	for i, at := range shelves {
 		sub[i] = out[at]
 	}
-	if err := fillShelfBooksFor(sub, hidesPlaceholders(u)); err != nil {
+	if err := fillShelfBooksFor(u, sub, hidesPlaceholders(u)); err != nil {
 		return nil, err
 	}
 	for i, at := range shelves {
@@ -243,7 +243,7 @@ func moreShelves(u *User, limit int) ([]homeShelf, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if err := fillShelfBooksFor(all, hidesPlaceholders(u)); err != nil {
+	if err := fillShelfBooksFor(u, all, hidesPlaceholders(u)); err != nil {
 		return nil, err
 	}
 	out := []homeShelf{}
@@ -288,11 +288,12 @@ func scanHomeShelves(rows *sql.Rows) ([]homeShelf, error) {
 // fillShelfBooks adds the first shelfRowBooks entries of each shelf, in the
 // shelf page's order, and counts them. Like the shelf page, it leaves out
 // books no longer in the library (liveShelfEntries).
-func fillShelfBooks(shelves []homeShelf) error { return fillShelfBooksFor(shelves, false) }
+func fillShelfBooks(shelves []homeShelf) error { return fillShelfBooksFor(nil, shelves, false) }
 
-// fillShelfBooksFor is fillShelfBooks; noPlaceholders: for a viewer who'd
-// rather not see books not in the library yet (prefs.go).
-func fillShelfBooksFor(shelves []homeShelf, noPlaceholders bool) error {
+// fillShelfBooksFor is fillShelfBooks for viewer (liveShelfEntriesFor);
+// noPlaceholders: for a viewer who'd rather not see books not in the
+// library yet (prefs.go).
+func fillShelfBooksFor(viewer *User, shelves []homeShelf, noPlaceholders bool) error {
 	if len(shelves) == 0 {
 		return nil
 	}
@@ -300,7 +301,7 @@ func fillShelfBooksFor(shelves []homeShelf, noPlaceholders bool) error {
 	for i, s := range shelves {
 		ids[i] = s.ID
 	}
-	entries, err := liveShelfEntriesFor(ids, noPlaceholders)
+	entries, err := liveShelfEntriesFor(viewer, ids, noPlaceholders)
 	if err != nil {
 		return err
 	}

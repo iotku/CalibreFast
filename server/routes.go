@@ -243,6 +243,11 @@ func registerPlaceholderRoutes() {
 	http.HandleFunc("DELETE /api/placeholders/{uuid}/cover", requireEditor(placeholderCoverHandler))
 	http.HandleFunc("POST /api/placeholders/{uuid}/files", requireEditor(placeholderFilesHandler))
 	http.HandleFunc("POST /api/placeholders/{uuid}/restore", requireEditor(placeholderRestoreHandler))
+	// Users' own books not in the library, for admins (user_placeholders_admin.go):
+	// no route deletes them; only their owners can.
+	http.HandleFunc("GET /missing/users/{key}", requireAdminUser(missingUsersPageHandler))
+	http.HandleFunc("POST /api/admin/user-placeholders/fill", requireAdminUser(adminUserPHFillHandler))
+	http.HandleFunc("POST /api/admin/user-placeholders/promote", requireAdminUser(requireWrites(adminUserPHPromoteHandler)))
 }
 
 func registerSeriesStatusRoutes() {
@@ -325,6 +330,7 @@ func registerAuthRoutes() {
 	http.HandleFunc("PATCH /api/admin/users/{id}", requireAdminUser(adminUpdateUser))
 	http.HandleFunc("DELETE /api/admin/users/{id}", requireAdminUser(adminDeleteUser))
 	http.HandleFunc("POST /api/admin/users/{id}/restore", requireAdminUser(adminRestoreUser))
+	http.HandleFunc("POST /api/admin/users/{id}/import-allowance/reset", requireAdminUser(adminImportAllowanceResetHandler))
 	http.HandleFunc("POST /account/delete", requireUser(deleteOwnAccountHandler))
 	// Moving an account out (account_export.go): 404 with -account-export=false.
 	// The link a deleted account gets needs no session: its token is the key.

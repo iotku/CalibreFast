@@ -18,7 +18,7 @@
         <p class="auth-muted">Editors and admins change the library only when the server runs with <code>-allow-writes</code>. See and undo changes on <a href="/admin/activity">Activity</a>.</p>
         <p id="admin-status" class="auth-notice" role="status" hidden></p>
         <table id="users-table" class="admin-users">
-            <thead><tr><th>User</th><th title="Can edit books; every change can be undone from Activity">Editor</th><th>Admin</th><th>Disabled</th><th></th></tr></thead>
+            <thead><tr><th>User</th><th title="Can edit books; every change can be undone from Activity">Editor</th><th>Admin</th><th>Disabled</th><th title="What this user's account imports stored, counted against the server's import allowance for good: deleting what they imported doesn't give it back">Imported</th><th></th></tr></thead>
             <tbody>
             {{ range .Users }}
             <tr data-id="{{ .ID }}" data-username="{{ .Username }}">
@@ -26,6 +26,7 @@
                 <td><input type="checkbox" data-field="is_editor" {{ if .IsEditor }}checked{{ end }} aria-label="Editor"></td>
                 <td><input type="checkbox" data-field="is_admin" {{ if .IsAdmin }}checked{{ end }} aria-label="Admin"></td>
                 <td><input type="checkbox" data-field="disabled" {{ if .Disabled }}checked{{ end }} aria-label="Disabled"></td>
+                <td class="admin-import-used">{{ with index $.Imported .ID }}<span>{{ . }}</span> <button type="button" class="btn-link" data-action="import-reset" title="Their imports so far stop counting against their allowance">Reset</button>{{ else }}<span class="auth-muted">—</span>{{ end }}</td>
                 <td class="admin-actions">
                     <button type="button" class="btn-standard" data-action="signin-link" {{ if .Disabled }}disabled{{ end }}>Sign-in link</button>
                     {{ if not $.PasswordsOff }}<button type="button" class="btn-standard" data-action="password">Reset password</button>{{ end }}
