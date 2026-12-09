@@ -542,6 +542,10 @@ function updateNavButtons(): void {
         countEl.hidden = !pos || pos.of < 2;
         countEl.textContent = pos ? `${pos.at.toLocaleString()} / ${pos.of.toLocaleString()}` : "";
         countEl.title = pos ? `Book ${pos.at.toLocaleString()} of ${pos.of.toLocaleString()}` : "";
+        // The count is as wide as its numbers: previous, and the footer's
+        // last row, keep clear of it by that much (modal.css).
+        const w = countEl.hidden ? 0 : Math.ceil(countEl.getBoundingClientRect().width);
+        if (content instanceof HTMLElement && w > 0) content.style.setProperty("--nav-count-width", `${w}px`);
     }
 }
 

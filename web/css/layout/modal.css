@@ -583,7 +583,14 @@
 
     .modal-content > .modal-nav-count {
         right: calc(var(--nav-edge) + 36px + 0.5rem);
-        width: var(--nav-count-width);
+        /* As wide as its numbers (at least 5rem); modal.ts sets
+           --nav-count-width from it for previous and the footer. */
+        width: max-content;
+        min-width: 5rem;
+        max-width: 16rem;
+        padding: 0 0.9rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
         display: flex;
         align-items: center;
         justify-content: center;

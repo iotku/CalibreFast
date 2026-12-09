@@ -89,8 +89,9 @@ func TestBookPageDetails(t *testing.T) {
 		`<dt>Language</dt>`, `href="/lang/eng"`,
 		`<dt>Length</dt><dd>412 pages (PDF)</dd>`,
 		`<dd class="book-details-formats">epub, pdf</dd>`,
-		`<dt>ISBN</dt><dd class="book-details-id">9781000000000</dd>`,
-		`<dt>Goodreads</dt><dd class="book-details-id">123</dd>`,
+		`<dt>ISBN</dt><dd class="book-details-id"><a href="https://search.worldcat.org/isbn/9781000000000" target="_blank" rel="noopener noreferrer"`,
+		`>9781000000000</a></dd>`,
+		`<dt>Goodreads</dt><dd class="book-details-id"><a href="https://www.goodreads.com/book/show/123"`,
 		`<div class="book-series-kicker"><a href="/series/Saga">Saga</a> · Book 2</div>`,
 		`<span class="book-subtitle">Sub</span></h1>`,
 		`<dt>Edition</dt><dd>2nd Edition</dd>`,
@@ -184,6 +185,38 @@ func TestSplitBookTitle(t *testing.T) {
 		n, s, e := splitBookTitle(c.in)
 		if n != c.name || s != c.sub || e != c.ed {
 			t.Errorf("splitBookTitle(%q) = %q, %q, %q; want %q, %q, %q", c.in, n, s, e, c.name, c.sub, c.ed)
+		}
+	}
+}
+
+func TestIdentifierURL(t *testing.T) {
+	for _, c := range []struct{ scheme, value, want string }{
+		{"isbn", "978-0-14-143951-8", "https://search.worldcat.org/isbn/9780141439518"},
+		{"ISBN", "014143951x", "https://search.worldcat.org/isbn/014143951X"},
+		{"google", "aBc_D-1234", "https://books.google.com/books?id=aBc_D-1234"},
+		{"amazon", "B00ABCDEFG", "https://www.amazon.com/dp/B00ABCDEFG"},
+		{"amazon_uk", "b00abcdefg", "https://www.amazon.co.uk/dp/B00ABCDEFG"},
+		{"goodreads", "12345", "https://www.goodreads.com/book/show/12345"},
+		{"hardcover", "the-salt-road", "https://hardcover.app/books/the-salt-road"},
+		{"openlibrary", "OL123M", "https://openlibrary.org/books/OL123M"},
+		{"olid", "OL45W", "https://openlibrary.org/works/OL45W"},
+		{"doi", "10.1000/xyz123", "https://doi.org/10.1000/xyz123"},
+		{"oclc", "12345678", "https://search.worldcat.org/title/12345678"},
+		{"lccn", "2001012345", "https://lccn.loc.gov/2001012345"},
+		{"issn", "1234-567X", "https://search.worldcat.org/issn/1234-567X"},
+		// Not the scheme's shape (metadata is anyone's): no link.
+		{"isbn", "javascript:alert(1)", ""},
+		{"isbn", "12345", ""},
+		{"google", "../../evil", ""},
+		{"amazon", "B00/../x?y=1", ""},
+		{"goodreads", "1/../../x", ""},
+		{"doi", "10.1000/a b", ""},
+		{"hardcover", "Bad Slug", ""},
+		{"uri", "https://example.com", ""},
+		{"calibre", "1", ""},
+	} {
+		if got := identifierURL(c.scheme, c.value); got != c.want {
+			t.Errorf("identifierURL(%q, %q) = %q; want %q", c.scheme, c.value, got, c.want)
 		}
 	}
 }

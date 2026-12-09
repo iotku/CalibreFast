@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/iotku/CalibreFast/pkg/hardcover"
 	"github.com/iotku/CalibreFast/pkg/opf"
 	"github.com/microcosm-cc/bluemonday"
 )
@@ -351,13 +352,15 @@ func imageSize(p string) (int, int) {
 type BookIdentifier struct {
 	Label string // "ISBN", "Goodreads", or the scheme as written
 	Value string
+	URL   string // its page on the site the scheme belongs to, or ""
 }
 
 // identifierLabels: how the details list names the schemes it knows.
 var identifierLabels = map[string]string{
 	"isbn": "ISBN", "isbn10": "ISBN-10", "isbn13": "ISBN-13", "asin": "ASIN", "amazon": "Amazon",
 	"goodreads": "Goodreads", "google": "Google Books", "hardcover": "Hardcover",
-	"openlibrary": "Open Library", "doi": "DOI", "issn": "ISSN", "lccn": "LCCN", "oclc": "OCLC",
+	"openlibrary": "Open Library", "olid": "Open Library", "doi": "DOI", "issn": "ISSN", "lccn": "LCCN", "oclc": "OCLC",
+	"mobi-asin": "ASIN",
 }
 
 // bookIdentifiers is a book's identifiers for the details list: the work's
@@ -381,9 +384,88 @@ func bookIdentifiers(ids []opf.Identifier) []BookIdentifier {
 		if !ok {
 			label = scheme
 		}
-		out = append(out, BookIdentifier{Label: label, Value: value})
+		out = append(out, BookIdentifier{Label: label, Value: value, URL: identifierURL(scheme, value)})
 	}
 	return out
+}
+
+// Identifier values a link is built from: each scheme's own shape, so a
+// value that isn't one (it's metadata: anyone's) gets no link at all.
+var (
+	idISBN      = regexp.MustCompile(`^(?:\d{9}[\dXx]|\d{13})$`)
+	idISSN      = regexp.MustCompile(`^\d{4}-?\d{3}[\dXx]$`)
+	idASIN      = regexp.MustCompile(`^[A-Za-z0-9]{10}$`)
+	idDigits    = regexp.MustCompile(`^\d{1,20}$`)
+	idGoogle    = regexp.MustCompile(`^[A-Za-z0-9_-]{6,20}$`)
+	idOpenLib   = regexp.MustCompile(`^OL\d{1,12}[MWA]$`)
+	idLCCN      = regexp.MustCompile(`^[a-z]{0,3}\d{6,12}$`)
+	idDOI       = regexp.MustCompile(`^10\.\d{4,9}/[^\s"<>]{1,200}$`)
+	idGoodreads = regexp.MustCompile(`^\d{1,12}(?:[.-][A-Za-z0-9_.-]{0,200})?$`)
+)
+
+// amazonHosts: calibre's "amazon_xx" schemes (the store an ASIN is from).
+var amazonHosts = map[string]string{
+	"amazon": "www.amazon.com", "asin": "www.amazon.com", "mobi-asin": "www.amazon.com",
+	"amazon_uk": "www.amazon.co.uk", "amazon_de": "www.amazon.de", "amazon_fr": "www.amazon.fr",
+	"amazon_it": "www.amazon.it", "amazon_es": "www.amazon.es", "amazon_ca": "www.amazon.ca",
+	"amazon_jp": "www.amazon.co.jp", "amazon_in": "www.amazon.in", "amazon_au": "www.amazon.com.au",
+	"amazon_br": "www.amazon.com.br", "amazon_mx": "www.amazon.com.mx", "amazon_nl": "www.amazon.nl",
+}
+
+// identifierURL is an identifier's page on its own site (WorldCat for an
+// ISBN, Google Books, Amazon, …), or "" for a scheme we don't know or a
+// value that isn't that scheme's shape. The value only ever goes into the
+// path or query of a fixed https host, escaped by net/url.
+func identifierURL(scheme, value string) string {
+	scheme = strings.ToLower(strings.TrimSpace(scheme))
+	value = strings.TrimSpace(value)
+	page := func(host, path string) string {
+		return (&url.URL{Scheme: "https", Host: host, Path: path}).String()
+	}
+	switch scheme {
+	case "isbn", "isbn10", "isbn13":
+		if v := strings.ReplaceAll(strings.ReplaceAll(value, "-", ""), " ", ""); idISBN.MatchString(v) {
+			return page("search.worldcat.org", "/isbn/"+strings.ToUpper(v))
+		}
+	case "issn":
+		if idISSN.MatchString(value) {
+			return page("search.worldcat.org", "/issn/"+strings.ToUpper(value))
+		}
+	case "oclc":
+		if idDigits.MatchString(value) {
+			return page("search.worldcat.org", "/title/"+value)
+		}
+	case "google":
+		if idGoogle.MatchString(value) {
+			return (&url.URL{Scheme: "https", Host: "books.google.com", Path: "/books", RawQuery: url.Values{"id": {value}}.Encode()}).String()
+		}
+	case "goodreads":
+		if idGoodreads.MatchString(value) {
+			return page("www.goodreads.com", "/book/show/"+value)
+		}
+	case "hardcover":
+		if hardcover.ValidSlug(value) {
+			return page("hardcover.app", "/books/"+value)
+		}
+	case "openlibrary", "olid":
+		if idOpenLib.MatchString(value) {
+			kind := map[byte]string{'M': "books", 'W': "works", 'A': "authors"}[value[len(value)-1]]
+			return page("openlibrary.org", "/"+kind+"/"+value)
+		}
+	case "lccn":
+		if v := strings.ReplaceAll(value, " ", ""); idLCCN.MatchString(v) {
+			return page("lccn.loc.gov", "/"+v)
+		}
+	case "doi":
+		if idDOI.MatchString(value) {
+			return page("doi.org", "/"+value)
+		}
+	default:
+		if host, ok := amazonHosts[scheme]; ok && idASIN.MatchString(value) {
+			return page(host, "/dp/"+strings.ToUpper(value))
+		}
+	}
+	return ""
 }
 
 type BookLanguage struct {
