@@ -79,10 +79,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"math"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
@@ -131,9 +134,13 @@ var (
 	// accountImportsRunning: one import or preview at a time per user.
 	accountImportsRunning = newOneAtATime()
 	// accountImportServer: one import or preview at a time on the whole
-	// server (key 0): each takes the app DB's one connection a batch at a
-	// time, and holds a decoded part in memory.
-	accountImportServer = newOneAtATime()
+	// server: each takes the app DB's one connection a batch at a time, and
+	// holds a decoded part in memory. Taken only once the upload is in
+	// (spoolImportBody), so a slow upload holds up no one else.
+	accountImportServer = make(chan struct{}, 1)
+	// accountImportServerWait: how long a request whose upload is in waits
+	// for another user's import before it's told to try again.
+	accountImportServerWait = 2 * time.Minute
 	// accountImportLimiter: applies per user per hour.
 	accountImportLimiter = &limiter{hits: map[string][]time.Time{}, max: 30, window: time.Hour, nowFunc: time.Now}
 	// accountPreviewLimiter: previews per user per hour: each runs the
@@ -1864,14 +1871,92 @@ func accountMovePage(w http.ResponseWriter, r *http.Request) {
 	}), "render account move page")
 }
 
-// readImportBody decodes the request: a part (preview) or {part,
-// overrides} (apply), within the part limit.
-func readImportBody(w http.ResponseWriter, r *http.Request, withOverrides bool) (*importPart, map[string]string, bool) {
-	limit := importPartLimit()
+// importBodyLimit: the largest request body: a part, and for apply the
+// choices beside it.
+func importBodyLimit(withOverrides bool) int64 {
 	if withOverrides {
-		limit += importOverridesSlack
+		return importPartLimit() + importOverridesSlack
 	}
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
+	return importPartLimit()
+}
+
+// tooBigForImport answers 413 for a part over this server's limit.
+func tooBigForImport(w http.ResponseWriter) {
+	http.Error(w, fmt.Sprintf("This part is larger than this server takes in one upload (%d MB). Export again with a smaller part size.", accountMove.ImportPartMB), http.StatusRequestEntityTooLarge)
+}
+
+// spoolImportBody copies the whole upload, within limit, to a temporary
+// file before the import touches anything else: the database, the
+// server's one import slot, memory beyond a copy buffer. An upload is as
+// slow as the user's connection; nothing waits on it. The caller closes
+// and removes the file.
+func spoolImportBody(w http.ResponseWriter, r *http.Request, limit int64) (*os.File, bool) {
+	f, err := os.CreateTemp(dataDir, ".account-import-*.json")
+	if err != nil {
+		log.Println("account import: temporary file:", err)
+		http.Error(w, "could not take the file", http.StatusInternalServerError)
+		return nil, false
+	}
+	fail := func() (*os.File, bool) {
+		f.Close()
+		os.Remove(f.Name())
+		return nil, false
+	}
+	if _, err := io.Copy(f, http.MaxBytesReader(w, r.Body, limit)); err != nil {
+		var tooBig *http.MaxBytesError
+		switch {
+		case errors.As(err, &tooBig):
+			tooBigForImport(w)
+		case r.Context().Err() != nil: // the user gave up; no one to answer
+		default:
+			var pe *os.PathError
+			if errors.As(err, &pe) {
+				log.Println("account import: writing the temporary file:", err)
+				http.Error(w, "could not take the file", http.StatusInternalServerError)
+			} else {
+				http.Error(w, "the upload didn't finish", http.StatusBadRequest)
+			}
+		}
+		return fail()
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		log.Println("account import: temporary file:", err)
+		http.Error(w, "could not take the file", http.StatusInternalServerError)
+		return fail()
+	}
+	return f, true
+}
+
+// removeImportSpools deletes uploads spoolImportBody left behind when the
+// server stopped mid-import. At startup, before any import can run.
+func removeImportSpools() {
+	left, _ := filepath.Glob(filepath.Join(dataDir, ".account-import-*.json"))
+	for _, f := range left {
+		if err := os.Remove(f); err != nil {
+			log.Println("account import: removing a leftover upload:", err)
+		}
+	}
+}
+
+// waitImportServer takes the server's one import slot, waiting (for at
+// most accountImportServerWait) while another user's import runs.
+func waitImportServer(r *http.Request) (release func(), ok bool) {
+	t := time.NewTimer(accountImportServerWait)
+	defer t.Stop()
+	select {
+	case accountImportServer <- struct{}{}:
+		return func() { <-accountImportServer }, true
+	case <-t.C:
+		return nil, false
+	case <-r.Context().Done():
+		return nil, false
+	}
+}
+
+// readImportBody decodes a spooled request body: a part (preview) or
+// {part, overrides} (apply), within the part limit.
+func readImportBody(w http.ResponseWriter, body io.Reader, withOverrides bool) (*importPart, map[string]string, bool) {
+	dec := json.NewDecoder(body)
 	var part accountPart
 	var overrides map[string]string
 	var err error
@@ -1888,7 +1973,7 @@ func readImportBody(w http.ResponseWriter, r *http.Request, withOverrides bool) 
 	if err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
-			http.Error(w, fmt.Sprintf("This part is larger than this server takes in one upload (%d MB). Export again with a smaller part size.", accountMove.ImportPartMB), http.StatusRequestEntityTooLarge)
+			tooBigForImport(w)
 		} else {
 			http.Error(w, "This isn't a CalibreFast account file (it isn't readable JSON). If it's a .zip, unzip it and choose the .json parts.", http.StatusBadRequest)
 		}
@@ -1974,27 +2059,44 @@ func accountImportHandler(apply bool) http.HandlerFunc {
 			return
 		}
 		defer release()
-		// One at a time on the whole server, the upload included: it holds
-		// a decoded part in memory, and takes the app DB's one connection
-		// a batch at a time. Asked before the hourly count, so waiting for
-		// another doesn't use it up.
-		releaseServer, ok := accountImportServer.begin(0)
+		lim := accountPreviewLimiter
+		if apply {
+			lim = accountImportLimiter
+		}
+		key := "user:" + strconv.FormatInt(u.ID, 10)
+		tooMany := func() {
+			w.Header().Set("Retry-After", "3600")
+			http.Error(w, "Too many imports in the last hour. Try again later.", http.StatusTooManyRequests)
+		}
+		// Checked (not counted) before the upload, so a user past the
+		// hourly count isn't made to send the file for nothing.
+		if lim.full(key) {
+			tooMany()
+			return
+		}
+		// The whole upload first, before the server's one import slot or
+		// any database work: a slow connection holds up no one.
+		body, ok := spoolImportBody(w, r, importBodyLimit(apply))
+		if !ok {
+			return
+		}
+		defer os.Remove(body.Name())
+		defer body.Close()
+		// One at a time on the whole server: it holds a decoded part in
+		// memory, and takes the app DB's one connection a batch at a time.
+		// Waiting for it doesn't use up the hourly count.
+		releaseServer, ok := waitImportServer(r)
 		if !ok {
 			w.Header().Set("Retry-After", "5")
 			http.Error(w, "The server is busy with another import; try again shortly.", http.StatusConflict)
 			return
 		}
 		defer releaseServer()
-		lim := accountPreviewLimiter
-		if apply {
-			lim = accountImportLimiter
-		}
-		if !lim.allow("user:" + strconv.FormatInt(u.ID, 10)) {
-			w.Header().Set("Retry-After", "3600")
-			http.Error(w, "Too many imports in the last hour. Try again later.", http.StatusTooManyRequests)
+		if !lim.allow(key) {
+			tooMany()
 			return
 		}
-		ip, overrides, ok := readImportBody(w, r, apply)
+		ip, overrides, ok := readImportBody(w, body, apply)
 		if !ok {
 			return
 		}

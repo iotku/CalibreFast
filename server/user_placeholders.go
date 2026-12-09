@@ -42,6 +42,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -757,6 +758,32 @@ type userPlaceholderView struct {
 	Percent   int      `json:"percent,omitempty"` // furthest read, 0–100
 	Notes     int      `json:"notes,omitempty"`   // highlights and notes
 	Href      string   `json:"href"`
+}
+
+// statusLabel: a reading status as the lists name it ("wanted" is Saved).
+func statusLabel(s string) string {
+	switch s {
+	case "wanted":
+		return "Saved"
+	case "reading":
+		return "Reading"
+	case "paused":
+		return "Paused"
+	case "finished":
+		return "Finished"
+	case "dropped":
+		return "Dropped"
+	}
+	return s
+}
+
+// pubDay: a placeholder's publication date ("2005-07-01T00:00:00Z") as a
+// day; anything that doesn't parse is shown as it is.
+func pubDay(s string) string {
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return t.UTC().Format("2 Jan 2006")
+	}
+	return s
 }
 
 func userPlaceholderViewOf(p *userBookPlaceholder) userPlaceholderView {

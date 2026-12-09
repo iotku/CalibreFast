@@ -3,7 +3,10 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -27,14 +30,14 @@ func accountImportMux() *http.ServeMux {
 // for this test.
 func freshImportLimits(t *testing.T) {
 	t.Helper()
-	origRun, origLim, origPrev, origServer := accountImportsRunning, accountImportLimiter, accountPreviewLimiter, accountImportServer
-	origMove, origMB := accountMove, accountMB
-	accountImportsRunning, accountImportServer = newOneAtATime(), newOneAtATime()
+	origRun, origLim, origPrev, origServer, origWait := accountImportsRunning, accountImportLimiter, accountPreviewLimiter, accountImportServer, accountImportServerWait
+	origMove, origMB, origData := accountMove, accountMB, dataDir
+	accountImportsRunning, accountImportServer, dataDir = newOneAtATime(), make(chan struct{}, 1), t.TempDir()
 	accountImportLimiter = &limiter{hits: map[string][]time.Time{}, max: 30, window: time.Hour, nowFunc: time.Now}
 	accountPreviewLimiter = &limiter{hits: map[string][]time.Time{}, max: 1000, window: time.Hour, nowFunc: time.Now}
 	t.Cleanup(func() {
-		accountImportsRunning, accountImportLimiter, accountPreviewLimiter, accountImportServer = origRun, origLim, origPrev, origServer
-		accountMove, accountMB = origMove, origMB
+		accountImportsRunning, accountImportLimiter, accountPreviewLimiter, accountImportServer, accountImportServerWait = origRun, origLim, origPrev, origServer, origWait
+		accountMove, accountMB, dataDir = origMove, origMB, origData
 	})
 	placeholdersChanged()
 	userPlaceholdersChanged()
@@ -67,6 +70,43 @@ func previewImport(t *testing.T, u *User, body []byte) (int, *importReport) {
 		t.Fatal(err)
 	}
 	return rec.Code, &rep
+}
+
+// slowImport starts an apply whose body arrives slowly: the first byte now,
+// the rest of part (and the end) when the returned writer is closed. The
+// response comes on the channel.
+func slowImport(t *testing.T, u *User, part []byte) (io.WriteCloser, <-chan *httptest.ResponseRecorder) {
+	t.Helper()
+	pr, pw := io.Pipe()
+	req := asUser(httptest.NewRequest("POST", "/api/me/account-import", pr), u)
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		rec := httptest.NewRecorder()
+		accountImportMux().ServeHTTP(rec, req)
+		pr.Close()
+		done <- rec
+	}()
+	head := `{"overrides":{},"part":`
+	go func() {
+		pw.Write([]byte(head[:1]))
+	}()
+	rest := &slowRest{w: pw, rest: append([]byte(head[1:]), append(part, '}')...)}
+	return rest, done
+}
+
+// slowRest: closing it sends the rest of a slow body and ends it.
+type slowRest struct {
+	w    *io.PipeWriter
+	rest []byte
+}
+
+func (s *slowRest) Write(p []byte) (int, error) { return s.w.Write(p) }
+func (s *slowRest) Close() error {
+	go func() {
+		s.w.Write(s.rest)
+		s.w.Close()
+	}()
+	return nil
 }
 
 // applyImport: POST /api/me/account-import with part and overrides; the
@@ -869,9 +909,11 @@ func TestAccountImportLimits(t *testing.T) {
 	}
 	release()
 	// One at a time on the server: another user's waits, without using up
-	// their hourly count.
+	// their hourly count, and is told to try again if it waits too long.
 	other, _ := createUser("other-importer", "longenough-pw", false)
-	releaseServer, _ := accountImportServer.begin(0)
+	accountImportServerWait = 20 * time.Millisecond
+	accountImportServer <- struct{}{}
+	releaseServer := func() { <-accountImportServer }
 	for range 3 {
 		if code, _, msg := applyImport(t, other, part, nil); code != http.StatusConflict || !strings.Contains(msg, "busy with another import") {
 			t.Errorf("import while another runs: %d %s", code, msg)
@@ -885,6 +927,64 @@ func TestAccountImportLimits(t *testing.T) {
 	}
 	releaseServer()
 	mustApply(t, other, part, nil)
+
+	// A request whose upload is in waits for the slot rather than failing.
+	accountImportServerWait = time.Minute
+	accountImportServer <- struct{}{}
+	done := make(chan int)
+	go func() {
+		code, _, _ := applyImport(t, other, part, nil)
+		done <- code
+	}()
+	select {
+	case code := <-done:
+		t.Fatalf("ran while another import held the slot: %d", code)
+	case <-time.After(50 * time.Millisecond):
+	}
+	releaseServer()
+	if code := <-done; code != http.StatusOK {
+		t.Errorf("after waiting for the slot: %d", code)
+	}
+
+	// A slow upload holds up no one: it doesn't take the server's slot (or
+	// touch the database) until the whole file is in.
+	slowW, slowDone := slowImport(t, u, part)
+	mustApply(t, other, part, nil)
+	if code, _ := previewImport(t, other, part); code != http.StatusOK {
+		t.Errorf("preview during another user's slow upload: %d", code)
+	}
+	slowW.Close()
+	if rec := <-slowDone; rec.Code != http.StatusOK {
+		t.Errorf("the slow upload, once in: %d %s", rec.Code, rec.Body)
+	}
+	if left, _ := filepath.Glob(filepath.Join(dataDir, ".account-import-*")); len(left) != 0 {
+		t.Errorf("temporary files left: %v", left)
+	}
+
+	// An upload over the limit is refused while it's read, and leaves nothing.
+	accountMove.ImportPartMB = 1
+	huge := `{"overrides":{},"part":{"format":"calibrefast-account","pad":"` + strings.Repeat("x", 2<<20) + `"}}`
+	if rec := call(t, accountImportMux(), u, "POST", "/api/me/account-import/preview", huge); rec.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("over the part limit: %d", rec.Code)
+	}
+	accountMove.ImportPartMB = 95
+	if left, _ := filepath.Glob(filepath.Join(dataDir, ".account-import-*")); len(left) != 0 {
+		t.Errorf("temporary files left after a refused upload: %v", left)
+	}
+	// Past the hourly count, refused before the upload is read.
+	full := &limiter{hits: map[string][]time.Time{}, max: 0, window: time.Hour, nowFunc: time.Now}
+	accountImportLimiter, full = full, accountImportLimiter
+	slowW2, slowDone2 := slowImport(t, u, part)
+	select {
+	case rec := <-slowDone2:
+		if rec.Code != http.StatusTooManyRequests {
+			t.Errorf("past the hourly count, before the upload: %d", rec.Code)
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("past the hourly count, the upload was still read")
+	}
+	slowW2.Close()
+	accountImportLimiter = full
 
 	// The rate limit.
 	accountImportLimiter = &limiter{hits: map[string][]time.Time{}, max: 2, window: time.Hour, nowFunc: time.Now}

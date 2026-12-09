@@ -31,10 +31,10 @@
             {{ with .Meta.Series }}<dt>Series</dt><dd>{{ . }}{{ with $u.Number }} #{{ . }}{{ end }}</dd>{{ end }}
             {{ with .Meta.ISBNs }}<dt>ISBN</dt><dd>{{ join . ", " }}</dd>{{ end }}
             {{ with .Meta.Publisher }}<dt>Publisher</dt><dd>{{ . }}</dd>{{ end }}
-            {{ with .Meta.PubDate }}<dt>Published</dt><dd>{{ . }}</dd>{{ end }}
+            {{ with .Meta.PubDate }}<dt>Published</dt><dd>{{ pubDay . }}</dd>{{ end }}
             {{ with .Origin }}<dt>From</dt><dd>{{ . }}</dd>{{ end }}
             {{ with .Added }}<dt>Brought</dt><dd>{{ . }}</dd>{{ end }}
-            <dt>Status</dt><dd>{{ if .Status }}{{ .Status }}{{ with .StatusSince }} <span class="auth-muted">since {{ . }}</span>{{ end }}{{ else }}<span class="auth-muted">none</span>{{ end }}</dd>
+            <dt>Status</dt><dd>{{ if .Status }}{{ statusLabel .Status }}{{ with .StatusSince }} <span class="auth-muted">since {{ . }}</span>{{ end }}{{ else }}<span class="auth-muted">none</span>{{ end }}</dd>
             {{ with .Events }}<dt>Dates</dt><dd>{{ range $i, $e := . }}{{ if $i }}; {{ end }}{{ $e.Kind }} {{ $e.When }}{{ end }}</dd>{{ end }}
             {{ if .Favorite }}<dt>Favorite</dt><dd>yes{{ with .FavoriteSince }} <span class="auth-muted">since {{ . }}</span>{{ end }}</dd>{{ end }}
             {{ with .Shelves }}<dt>Shelves</dt><dd>{{ join . ", " }}</dd>{{ end }}
@@ -84,7 +84,7 @@
         {{ range $g.Members }}
         <li class="user-ph-member">
             <span class="user-ph-name">{{ .Username }}</span>
-            {{ if .Status }}<span class="pill">{{ .Status }}</span>{{ end }}
+            {{ if .Status }}<span class="pill">{{ statusLabel .Status }}</span>{{ end }}
             {{ if .Percent }}<span class="pill">{{ .Percent }}% read</span>{{ end }}
             {{ if .Annotations }}<span class="pill">{{ .Annotations }} highlight{{ if ne .Annotations 1 }}s{{ end }}</span>{{ end }}
             {{ if .Bookmarks }}<span class="pill">{{ .Bookmarks }} bookmark{{ if ne .Bookmarks 1 }}s{{ end }}</span>{{ end }}
@@ -102,7 +102,6 @@
         <button type="button" class="btn-standard user-ph-promote" title="A placeholder everyone can see, with this book's details; the users' reading moves to it, and on to the library's copy when it comes">Make a placeholder</button>
         <a class="btn-standard" href="/upload" title="When the book is added, the users' reading moves to it by itself">Add its files</a>
         {{ end }}
-        {{ if not .Page }}<a class="btn-link" href="{{ $g.Href }}">Their reading</a>{{ end }}
     </form>
     <ul class="unmatched-results" hidden></ul>
 </div>{{ end }}

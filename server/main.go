@@ -447,6 +447,7 @@ func main() {
 	if appDB, err = openAppDB(dataDir); err != nil {
 		log.Fatal("app database: ", err)
 	}
+	removeImportSpools()
 	if *createUserName != "" {
 		if err := runCreateUser(*createUserName, *createAdmin); err != nil {
 			log.Fatal(err)
@@ -588,6 +589,8 @@ func capitalize(s string) string {
 var templates = template.Must(
 	template.New("").Funcs(template.FuncMap{
 		"topbar":       topbarData,
+		"statusLabel":  statusLabel,
+		"pubDay":       pubDay,
 		"asset":        assetURL,
 		"booksPerPage": func() int { return booksPerPage },
 		"join":         strings.Join,

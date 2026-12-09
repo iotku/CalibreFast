@@ -25,7 +25,7 @@
             <dl class="placeholder-meta">
                 {{ if .P.Series }}<dt>Series</dt><dd>{{ .P.Series }}{{ with .P.Number }} #{{ . }}{{ end }}</dd>{{ end }}
                 {{ if .P.Publisher }}<dt>Publisher</dt><dd>{{ .P.Publisher }}</dd>{{ end }}
-                {{ if .P.PubDate }}<dt>Published</dt><dd>{{ .P.PubDate }}</dd>{{ end }}
+                {{ if .P.PubDate }}<dt>Published</dt><dd>{{ pubDay .P.PubDate }}</dd>{{ end }}
                 {{ range .P.ISBNs }}<dt>ISBN</dt><dd>{{ . }}</dd>{{ end }}
                 {{ if .P.Origin }}<dt>From</dt><dd>{{ .P.Origin }}</dd>{{ end }}
             </dl>

@@ -44,7 +44,7 @@
     </div>
     <div class="unmatched-facts">
         <span class="pill">Not in this library</span>
-        {{ if .Status }}<span class="pill">{{ .Status }}</span>{{ end }}
+        {{ if .Status }}<span class="pill">{{ statusLabel .Status }}</span>{{ end }}
         {{ if .Percent }}<span class="pill">{{ .Percent }}% read</span>{{ end }}
         {{ if .Notes }}<span class="pill">{{ .Notes }} highlight{{ if ne .Notes 1 }}s{{ end }}</span>{{ end }}
         {{ if .Series }}<span class="unmatched-meta">{{ .Series }}{{ with .Number }} #{{ . }}{{ end }}</span>{{ end }}

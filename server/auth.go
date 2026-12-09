@@ -446,6 +446,20 @@ type limiter struct {
 
 var loginLimiter = &limiter{hits: map[string][]time.Time{}, max: 10, window: 15 * time.Minute, nowFunc: time.Now}
 
+// full reports whether key has used up its attempts, without recording one.
+func (l *limiter) full(key string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	cut := l.nowFunc().Add(-l.window)
+	n := 0
+	for _, t := range l.hits[key] {
+		if t.After(cut) {
+			n++
+		}
+	}
+	return n >= l.max
+}
+
 // allow records an attempt for key and reports whether it's within the limit.
 func (l *limiter) allow(key string) bool {
 	l.mu.Lock()
