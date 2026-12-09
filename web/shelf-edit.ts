@@ -123,7 +123,7 @@ export function editShelf(shelf: ShelfInfo): Promise<ShelfEditResult> {
             if (!confirming) {
                 confirming = true;
                 del.textContent = "Delete for good";
-                status.textContent = `Delete “${shelf.name}”? The books themselves aren't affected.`;
+                status.textContent = `Delete “${shelf.name}”? The books themselves aren't affected, and the shelf can be restored from Bookshelves for 30 days.`;
                 status.hidden = false;
                 return;
             }

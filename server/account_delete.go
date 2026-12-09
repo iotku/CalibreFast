@@ -172,10 +172,12 @@ func purgeDeletedAccounts(now time.Time) {
 func startAccountPurge() {
 	purgeDeletedAccounts(time.Now())
 	maybeSweepNotifications(time.Now())
+	purgeDeletedShelves(time.Now())
 	go func() {
 		for range time.Tick(accountPurgeEvery) {
 			purgeDeletedAccounts(time.Now())
 			maybeSweepNotifications(time.Now())
+			purgeDeletedShelves(time.Now())
 		}
 	}()
 }
