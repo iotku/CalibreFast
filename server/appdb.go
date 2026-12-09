@@ -985,6 +985,54 @@ var migrations = []string{
 		zone    TEXT    NOT NULL
 	);
 	`,
+	// 62: user_placeholders: a book a user brought from another server
+	// (account_import.go) that isn't in this library: private to them (and
+	// admins, /missing). Their reading data keeps the other server's uuid
+	// until it's filled with a book here (user_placeholders.go). meta: JSON
+	// (userPlaceholderMeta), cleaned: it came from a file.
+	`
+	CREATE TABLE user_placeholders (
+		user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		uuid       TEXT    NOT NULL,
+		meta       TEXT    NOT NULL,
+		origin     TEXT    NOT NULL DEFAULT '',
+		created_at INTEGER NOT NULL,
+		PRIMARY KEY (user_id, uuid)
+	);
+	CREATE INDEX user_placeholders_uuid ON user_placeholders(uuid);
+	`,
+	// 63: account imports (account_import.go). account_import_usage: what a
+	// user's imports actually stored, for -account-import-max-mb; lifetime,
+	// lowered only by an admin's reset. account_imports: each part applied,
+	// with the shift given to imported list positions (so the parts of one
+	// export land in one order).
+	`
+	CREATE TABLE account_import_usage (
+		user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+		bytes   INTEGER NOT NULL DEFAULT 0,
+		imports INTEGER NOT NULL DEFAULT 0,
+		last_at INTEGER NOT NULL DEFAULT 0
+	);
+	CREATE TABLE account_imports (
+		user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		export_id     TEXT    NOT NULL,
+		part          INTEGER NOT NULL,
+		bytes_written INTEGER NOT NULL,
+		rows_written  INTEGER NOT NULL,
+		order_shift   TEXT    NOT NULL DEFAULT '{}',
+		applied_at    INTEGER NOT NULL,
+		PRIMARY KEY (user_id, export_id, part)
+	);
+	`,
+	// 64: account_export_tokens: a link to export a deleted account's data
+	// until it's purged (account_delete.go). Only the token's SHA-256 is kept.
+	`
+	CREATE TABLE account_export_tokens (
+		token_hash TEXT    PRIMARY KEY,
+		user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		expires_at INTEGER NOT NULL
+	);
+	`,
 }
 
 // openAppDB opens (creating if needed) and migrates the app database.

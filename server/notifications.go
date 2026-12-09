@@ -48,6 +48,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -350,6 +351,21 @@ func placeholderReplacedForSavers(p *placeholder, bookUUID string) {
 		log.Printf("placeholder %s: its savers: %v", p.UUID, err)
 		return
 	}
+	// Readers with other data about it (brought from another server,
+	// account_import.go: progress, highlights, a Finished) have it follow
+	// the book too, without a notice: they didn't ask to be told.
+	holders, err := usersWithBookData(appDB, p.UUID)
+	if err != nil {
+		log.Printf("placeholder %s: its readers: %v", p.UUID, err)
+	}
+	for _, uid := range holders {
+		if slices.Contains(savers, uid) {
+			continue
+		}
+		if err := moveOtherPlaceholderData(uid, p.UUID, bookUUID); err != nil {
+			log.Printf("placeholder %s: user %d: %v", p.UUID, uid, err)
+		}
+	}
 	if len(savers) == 0 {
 		return
 	}
@@ -410,7 +426,26 @@ func moveSavedPlaceholder(uid int64, p *placeholder, bookUUID string, event int6
 		uid, bookUUID, notifyFavoriteAuthor, notifyFavoriteSeries); err != nil {
 		return err
 	}
+	// The rest of their data about it (user_books.go). Not the same file:
+	// a placeholder has none, so positions keep only their percentage.
+	if err := moveUserBookData(tx, uid, p.UUID, bookUUID, false, "reading_status", "mark_changes"); err != nil {
+		return err
+	}
 	if err := deliver(tx, uid, event, onDeck); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// moveOtherPlaceholderData: all of uid's data about placeholder id moves to
+// the book that replaced it, for a reader who hadn't saved it.
+func moveOtherPlaceholderData(uid int64, id, bookUUID string) error {
+	tx, err := appDB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := moveUserBookData(tx, uid, id, bookUUID, false); err != nil {
 		return err
 	}
 	return tx.Commit()
