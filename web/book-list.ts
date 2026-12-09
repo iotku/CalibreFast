@@ -15,7 +15,7 @@
  * page in it from the start.
  *
  * Columns: the cover, Title and Author always; then COLUMNS. Those the user
- * pins (Columns, kept in localStorage) always show, and the list scrolls
+ * pins (Columns, kept in localStorage) and the one sorted by always show, and the list scrolls
  * sideways (heads and rows together, not the page) when they don't fit; the
  * default ones (`auto`) show besides as room allows. Every row carries every
  * column; body[data-list-cols] says which show, and --bl-cols lays them out.
@@ -347,7 +347,17 @@ function setPinned(keys: Set<string>): void {
 }
 
 /**
- * Which columns show: the pinned ones, then the default ones while Title and
+ * The column the list is sorted by (its head is aria-current, from the
+ * server: templates/book-list.html), if it's one of COLUMNS: it always
+ * shows, so the order can be seen. Title and Author always show anyway.
+ */
+const sortColumn = ((): string | null => {
+    const key = document.querySelector<HTMLElement>('.book-list-head button[data-sort][aria-current="true"]')?.dataset["sort"] ?? "";
+    return COLUMNS.some((c) => c.key === key) ? key : null;
+})();
+
+/**
+ * Which columns show: the pinned ones and the sort's, then the default ones while Title and
  * Author keep some room; and the grid tracks and least width for them.
  */
 function layout(pins = pinned()): void {
@@ -359,6 +369,7 @@ function layout(pins = pinned()): void {
     const content = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--content-max")) || Infinity;
     const room = Math.min(document.documentElement.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight), content);
     const shown = new Set(pins);
+    if (sortColumn) shown.add(sortColumn);
     let need = FIXED_MIN + PADDING + GAP * (FIXED_TRACKS.length - 1);
     for (const c of COLUMNS) if (shown.has(c.key)) need += c.min + GAP;
     for (const c of COLUMNS.filter((c) => c.auto).sort((a, b) => (a.auto ?? 0) - (b.auto ?? 0))) {
@@ -405,12 +416,14 @@ function setupColumnsMenu(): void {
         box("Title", true, true),
         box("Author", true, true),
         ...COLUMNS.map((c) =>
-            box(c.label, pins.has(c.key), false, (on) => {
-                const now = pinned();
-                if (on) now.add(c.key);
-                else now.delete(c.key);
-                setPinned(now);
-            }),
+            c.key === sortColumn
+                ? box(`${c.label} (sorted by)`, true, true) // shows while the list is sorted by it
+                : box(c.label, pins.has(c.key), false, (on) => {
+                      const now = pinned();
+                      if (on) now.add(c.key);
+                      else now.delete(c.key);
+                      setPinned(now);
+                  }),
         ),
     );
     document.body.append(menu); // not in the heads, which may scroll (and clip it)
