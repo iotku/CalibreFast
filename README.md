@@ -36,7 +36,7 @@ CalibreFast reads directly from your Calibre `metadata.db` and serves your libra
 - **Favorites and reading status:** star books, and save books for later, and track what you're reading, have paused, finished or dropped, straight from the covers in the grid. The readers update this as you go, and a cover's ▶ picks up where you left off.
 - **Resume anywhere:** your reading position and bookmarks sync between devices, and are kept locally too in case the server is down.
 - **KOReader sync:** use CalibreFast as KOReader's progress sync server, so positions follow you between your Kobo, Kindle or phone and the web readers.
-- **Bookshelves:** your own private shelves, plus global shelves that admins curate for everyone.
+- **Bookshelves:** your own private shelves, plus global shelves that admins and editors curate for everyone.
 
 Everything needs an account unless you open the catalog with `-public` (or reading too, with `-public-read`). Editing metadata and uploads need an editor or admin account, creating groups an admin account, and both the `-allow-writes` flag.
 

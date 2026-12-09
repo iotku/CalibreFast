@@ -53,6 +53,10 @@
                     {{ else }}<a href="{{ .Href }}" class="meta-link">{{ .Title }}</a>, by {{ .Subject }}, an author you follow, is new in the library.{{ end }}
                     {{ else if eq .Kind "shelf_invite" }}
                     {{ .Title }} invites you to help with their shelf <a href="{{ .Href }}" class="meta-link">{{ .Subject }}</a>: accept or decline on Bookshelves.
+                    {{ else if eq .Kind "shelf_promoted" }}
+                    {{ .Title }} made <a href="{{ .Href }}" class="meta-link">{{ .Subject }}</a> a global shelf: everyone can see it now. You can still edit it; please help keep it tidy and accurate for everyone.
+                    {{ else if eq .Kind "shelf_helper_added" }}
+                    {{ .Title }} added you as a helper on the global shelf <a href="{{ .Href }}" class="meta-link">{{ .Subject }}</a>: you can add, remove and arrange its books. Please help keep it tidy and accurate for everyone.
                     {{ else if eq .Kind "hardcover_relink" }}
                     <a href="{{ .Href }}" class="meta-link">Link Hardcover again</a> to {{ .Title }}: your link was made before CalibreFast could ask for that.
                     {{ else if eq .Kind "favorite_series" }}

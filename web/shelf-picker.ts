@@ -1,6 +1,6 @@
 // "Add to shelf…" for the books chosen in a grid (select-books.ts): a dialog
 // listing the shelves the user can add to (their own, those they help
-// with, global ones for admins), and a new one. Picking a shelf adds the books in one request
+// with, global ones for admins and editors), and a new one. Picking a shelf adds the books in one request
 // (POST /api/shelves/{id}/books, shelves.go).
 //
 // Shelf names are whatever their owners typed: shown with textContent only.
@@ -12,7 +12,7 @@ interface PickShelf {
     name: string;
     global: boolean;
     can_edit: boolean;
-    /** May change its books: the user's own, global ones for admins, and those they help with. */
+    /** May change its books: the user's own, global ones they may edit, and those they help with. */
     can_add: boolean;
     owner?: string;
     count: number;
