@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -387,5 +388,34 @@ func TestReadingTimeZone(t *testing.T) {
 	}
 	if z := zone(); z != "" {
 		t.Errorf("zone after deleting stats %q, want none", z)
+	}
+}
+
+// The kept book takes a merged one's place in the user's arranged lists.
+func TestMergeKeepsListPlaces(t *testing.T) {
+	u, books := setupLibraryAndUser(t, 3)
+	for i, q := range []string{
+		`INSERT INTO favorites (user_id, book_uuid, created_at, position) VALUES (?, ?, 1, 0)`,
+		`INSERT INTO favorites (user_id, book_uuid, created_at, position) VALUES (?, ?, 2, 1)`,
+	} {
+		if _, err := appDB.Exec(q, u.ID, books[i+1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := appDB.Exec(`INSERT INTO reading_status (user_id, book_uuid, status, source, updated_at, position) VALUES (?, ?, 'wanted', 'manual', 5, 7)`, u.ID, books[2]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mergeReaderData(books[0], []string{books[2]}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var fav, st sql.NullInt64
+	if err := appDB.QueryRow(`SELECT position FROM favorites WHERE user_id = ? AND book_uuid = ?`, u.ID, books[0]).Scan(&fav); err != nil {
+		t.Fatal(err)
+	}
+	if err := appDB.QueryRow(`SELECT position FROM reading_status WHERE user_id = ? AND book_uuid = ?`, u.ID, books[0]).Scan(&st); err != nil {
+		t.Fatal(err)
+	}
+	if !fav.Valid || fav.Int64 != 1 || !st.Valid || st.Int64 != 7 {
+		t.Errorf("kept book's places: favorite %v, saved %v; want 1, 7", fav, st)
 	}
 }

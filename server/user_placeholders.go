@@ -398,6 +398,11 @@ func fillUserPlaceholderNotify(userID int64, from, to string, exact bool, event 
 	if err := moveUserBookData(tx, userID, from, to, exact); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(`INSERT INTO user_placeholder_fills (user_id, uuid, to_uuid, filled_at) VALUES (?, ?, ?, ?)
+		ON CONFLICT (user_id, uuid) DO UPDATE SET to_uuid = excluded.to_uuid, filled_at = excluded.filled_at`,
+		userID, from, to, time.Now().Unix()); err != nil {
+		return err
+	}
 	if event != 0 {
 		if err := deliver(tx, userID, event, false); err != nil {
 			return err
@@ -815,9 +820,9 @@ func userMissingPageHandler(w http.ResponseWriter, r *http.Request) {
 	uuid := r.PathValue("uuid")
 	p := userPlaceholder(u.ID, uuid)
 	if p == nil {
-		// Filled since: the book's page, if it's in the library.
-		if bookExists(uuid) {
-			http.Redirect(w, r, "/book/get/"+url.PathEscape(uuid), http.StatusSeeOther)
+		// Filled since: the page of the book it went to.
+		if to := userPlaceholderFilledHref(u.ID, uuid); to != "" {
+			http.Redirect(w, r, to, http.StatusSeeOther)
 			return
 		}
 		http.NotFound(w, r)
@@ -832,6 +837,28 @@ func userMissingPageHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	logErr(templates.ExecuteTemplate(w, "user-missing.html", d), "user placeholder page")
+}
+
+// userPlaceholderFilledHref: where userID's placeholder uuid, filled since,
+// is now: the library book (or the one it was merged into), or the global
+// placeholder an admin made of it (its page sends on to the library book
+// once it's replaced); "" if none of those is here any more.
+func userPlaceholderFilledHref(userID int64, uuid string) string {
+	to := uuid // the same library got the book: it's here under its own uuid
+	var filled string
+	if appDB.QueryRow(`SELECT to_uuid FROM user_placeholder_fills WHERE user_id = ? AND uuid = ?`, userID, uuid).Scan(&filled) == nil && filled != "" {
+		to = filled
+	}
+	if bookExists(to) {
+		return "/book/get/" + url.PathEscape(to)
+	}
+	if m := mergedInto(to); m != "" && bookExists(m) {
+		return "/book/get/" + url.PathEscape(m)
+	}
+	if placeholderByUUID(to) != nil || placeholderReplacedBy(to) != "" {
+		return "/missing/" + url.PathEscape(to)
+	}
+	return ""
 }
 
 // GET /me/unmatched: the user's placeholders, to fill or delete
