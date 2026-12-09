@@ -10,11 +10,13 @@ body.book-standalone {
     grid-template-columns: 280px minmax(0, 1fr);
     /* Header row hugs its content; when the cover is taller than the text,
        the slack goes below the info instead of between buttons and info. */
-    grid-template-rows: auto auto 1fr;
+    grid-template-rows: auto auto auto 1fr auto;
     grid-template-areas:
         "cover header"
         "cover info"
-        "admin info";
+        "cover footer"
+        "cover ."
+        "admin .";
     column-gap: 2.5rem;
     row-gap: 1.25rem;
     max-width: 1080px;
@@ -198,7 +200,7 @@ body.book-standalone {
     margin-top: 1.25rem;
 }
 
-.book-info-body > .description {
+.book-about .description {
     margin-top: 0;
 }
 
@@ -236,10 +238,81 @@ body.book-standalone {
     font-size: 0.82rem;
 }
 
-.book-page-info > .book-tags {
-    margin-top: 1.25rem;
+/* A section's small heading ("About"), like the details' labels. */
+.book-section-heading {
+    margin: 0 0 0.6rem;
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+/* The tags and the user's shelves, under the text (in the popup, pinned
+   to the bottom of its text side: modal.css). In the page's grid it sits
+   under the info. */
+.book-page-footer {
+    grid-area: footer;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
     padding-top: 1rem;
     border-top: 1px solid var(--border-subtle);
+}
+
+.book-page-footer:not(:has(.book-tags, .book-shelves)) {
+    display: none;
+}
+
+.book-page-footer > .book-tags {
+    margin: 0;
+}
+
+.book-page-footer .tag {
+    margin-bottom: 0.25rem;
+}
+
+/* Shelves: a label, then the pills and Add to shelf in one row. */
+.book-shelves-row {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+}
+
+.book-shelves-row:not(:has(.book-shelves)) {
+    display: none;
+}
+
+.book-footer-label {
+    flex: none;
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+.book-shelves-slot {
+    flex: 1;
+    min-width: 0;
+}
+
+.book-shelves-slot > div.book-shelves {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem 0.75rem;
+    margin: 0;
+}
+
+.book-shelves-slot > .book-shelves > .book-shelves-list {
+    flex-basis: 100%;
+}
+
+/* The shelves wait in the footer, not by the cover: no stand-in there. */
+.book-page:has(.book-shelves-slot) .book-page-side .book-shelves.user-ph {
+    display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -321,7 +394,7 @@ body.book-standalone {
         gap: 2.25rem;
     }
 
-    .book-info-body > .description {
+    .book-info-body > .book-about {
         flex: 1;
         min-width: 0;
     }

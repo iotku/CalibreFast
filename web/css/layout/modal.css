@@ -353,8 +353,10 @@
         max-width: none;
     }
 
-    /* 3. Details (metadata + description) below the cover */
-    .book-page-info {
+    /* 3. Details (metadata + description) below the cover, then the
+       tags and shelves */
+    .book-page-info,
+    .book-page-footer {
         width: 100%;
         order: 3;
     }
@@ -477,10 +479,11 @@
     .modal-content .book-page {
         height: 100%;
         grid-template-columns: 316px minmax(0, 1fr);
-        grid-template-rows: minmax(0, 1fr) auto;
+        grid-template-rows: minmax(0, 1fr) auto auto;
         grid-template-areas:
             "cover main"
-            "admin main";
+            "cover footer"
+            "admin footer";
         column-gap: 0;
         row-gap: 0;
         align-items: stretch;
@@ -532,10 +535,26 @@
         padding-right: 3.5rem;
     }
 
-    /* Previous, the count and next: at the bottom right, over the text
-       side, which keeps room at its end to scroll clear of them. */
     .modal-content .book-page-info {
-        padding-bottom: 4.5rem;
+        padding-bottom: 1.5rem;
+    }
+
+    /* The tags and shelves: pinned under the text side's scroll, on the
+       row of the arrows at the bottom right. A long list scrolls itself. */
+    .modal-content .book-page-footer {
+        max-height: 12rem;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+        box-sizing: border-box;
+        padding: 0.9rem 2.5rem 1rem 2.25rem;
+        background: var(--bg-secondary);
+    }
+
+    /* Only the bottom row shares its line with the arrows. */
+    .modal-content .book-page-footer > :last-child {
+        min-height: 36px;
+        padding-right: calc(var(--nav-edge) + 2 * 36px + var(--nav-count-width) - 1rem);
     }
 
     .modal-content {
