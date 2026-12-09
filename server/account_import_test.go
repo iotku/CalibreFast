@@ -1224,3 +1224,54 @@ func TestMigrationDropsUnknownPlaceholders(t *testing.T) {
 		t.Errorf("the user's rows: %v", got)
 	}
 }
+
+// Two copies of a book not here (the same title and author) become one
+// placeholder, under the one that says most about it; a book already one
+// of the user's placeholders goes onto it. Different Hardcover ids stay apart.
+func TestAccountImportSamePlaceholder(t *testing.T) {
+	u, _ := setupLibraryAndUser(t, 0)
+	freshImportLimits(t)
+	at := time.Now().Unix() - 100
+	wanted := func(d int64, pos int64) *accountStatus {
+		return &accountStatus{Status: "wanted", Source: "manual", UpdatedAt: at + d, Position: &pos}
+	}
+	id := func(hc string) userPlaceholderMeta {
+		return userPlaceholderMeta{Title: "The Post-American Internet", Authors: []string{"Cory Doctorow"}, HardcoverID: hc}
+	}
+	books := []accountBook{
+		{UUID: srcUUID(31), Kind: "placeholder", Identity: id(""), Status: wanted(0, 0)},
+		{UUID: srcUUID(32), Kind: "placeholder", Identity: id("3122477"), Status: wanted(10, 1)},
+		{UUID: srcUUID(33), Kind: "placeholder", Identity: id("999"), Status: wanted(5, 2)},
+	}
+	code, rep, body := applyImport(t, u, matchPart("same-ph", 1, 1, books...), nil)
+	if code != http.StatusOK {
+		t.Fatalf("apply %d %s", code, body)
+	}
+	ups := userPlaceholders(u.ID)
+	got := map[string]string{}
+	for _, p := range ups {
+		got[p.UUID] = p.Meta.HardcoverID
+	}
+	if len(ups) != 2 || got[srcUUID(32)] != "3122477" || got[srcUUID(33)] != "999" {
+		t.Errorf("placeholders: %v (report: %d new)", got, rep.NewPlaceholds)
+	}
+	if n := count(t, appDB, `SELECT COUNT(*) FROM reading_status WHERE user_id = ? AND book_uuid = ?`, u.ID, srcUUID(31)); n != 0 {
+		t.Errorf("the copy's status stayed under its own uuid")
+	}
+	var status string
+	if err := appDB.QueryRow(`SELECT status FROM reading_status WHERE user_id = ? AND book_uuid = ?`, u.ID, srcUUID(32)).Scan(&status); err != nil || status != "wanted" {
+		t.Errorf("kept placeholder's status: %q %v", status, err)
+	}
+
+	// Another export with a copy of it: onto the placeholder u has.
+	more := accountBook{UUID: srcUUID(34), Kind: "placeholder", Identity: id(""), Favorite: &accountFavorite{CreatedAt: at}}
+	if code, _, body := applyImport(t, u, matchPart("same-ph-2", 1, 1, more), nil); code != http.StatusOK {
+		t.Fatalf("apply 2: %d %s", code, body)
+	}
+	if n := len(userPlaceholders(u.ID)); n != 2 {
+		t.Errorf("after a second import: %d placeholders", n)
+	}
+	if n := count(t, appDB, `SELECT COUNT(*) FROM favorites WHERE user_id = ? AND book_uuid IN (?, ?)`, u.ID, srcUUID(32), srcUUID(33)); n != 1 {
+		t.Errorf("favorite onto an existing placeholder: %d", n)
+	}
+}
