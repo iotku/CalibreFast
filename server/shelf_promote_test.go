@@ -52,11 +52,28 @@ func TestShelfPromote(t *testing.T) {
 	// An editor promotes their own; it keeps its id and books, and they
 	// still edit it (as an editor anyway).
 	ePath := create(ed, "Editor's")
+	do(ed, "PUT", ePath+"/books/"+books[0], "", http.StatusNoContent)
 	do(ed, "PUT", ePath+"/books/"+books[1], "", http.StatusNoContent)
+	// The owner's own order of its books (here the reverse of when they
+	// were added) survives promotion.
+	ePos := func() string {
+		t.Helper()
+		var order string
+		if err := appDB.QueryRow(`SELECT group_concat(book_uuid, ',') FROM (SELECT book_uuid FROM shelf_books
+			WHERE shelf_id = ? ORDER BY position)`, strings.TrimPrefix(ePath, "/api/shelves/")).Scan(&order); err != nil {
+			t.Fatal(err)
+		}
+		return order
+	}
+	mustExec(t, appDB, `UPDATE shelf_books SET position = CASE book_uuid WHEN ?1 THEN 0 ELSE 1 END
+		WHERE shelf_id = ?2`, books[1], strings.TrimPrefix(ePath, "/api/shelves/"))
 	var got Shelf
 	_ = json.Unmarshal(do(ed, "POST", ePath+"/promote", "", http.StatusOK).Body.Bytes(), &got)
-	if !got.Global || "/api/shelves/"+itoa(got.ID) != ePath || got.Count != 1 || !got.CanEdit {
+	if !got.Global || "/api/shelves/"+itoa(got.ID) != ePath || got.Count != 2 || !got.CanEdit {
 		t.Fatalf("promoted: %+v", got)
+	}
+	if o := ePos(); o != books[1]+","+books[0] {
+		t.Fatalf("book order after promoting: %s, want %s,%s", o, books[1], books[0])
 	}
 	do(ed, "POST", ePath+"/promote", "", http.StatusConflict)
 	// Editors edit every global shelf; featuring stays with admins.

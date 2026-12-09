@@ -725,8 +725,9 @@ func shelfPromoteHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	// position is the owner's order of their own shelves; a global one has
-	// none (featured_pos is the featured order).
+	// shelves.position is where it sat in the owner's list of their own
+	// shelves; a global one has none (featured_pos is the featured order).
+	// The order of its books (shelf_books.position) is kept.
 	// private = 0 in the WHERE too: an owner may have made it private since.
 	res, err := tx.Exec(`UPDATE shelves SET former_owner_id = owner_id, owner_id = NULL, shared = 0, private = 0,
 			position = NULL, updated_at = ?2
