@@ -16,7 +16,8 @@ package main
 //     (shelf_helper_added): shelf_members.go.
 //   - A book they brought from another server is in the library now, and
 //     their reading data moved to it (user_placeholder_filled,
-//     user_placeholders.go).
+//     user_placeholders.go), or an admin listed it as missing from the
+//     library, a global placeholder (user_placeholder_listed).
 //
 // Saving books that aren't in the library yet, and being told when they are.
 //
@@ -76,6 +77,12 @@ const (
 	// now, and their data about it moved to it: BookUUID, Title, Authors
 	// the library book's.
 	notifyUserPlaceholderFilled = "user_placeholder_filled"
+	// notifyUserPlaceholderListed: an admin filled such a book with a
+	// global placeholder (user_placeholders_admin.go): it isn't in the
+	// library yet, but is listed as missing from it, and their data about
+	// it moves to the book when it comes. BookUUID, Title, Authors the
+	// placeholder's.
+	notifyUserPlaceholderListed = "user_placeholder_listed"
 	// notificationsMax: the most kept per user, active and dismissed
 	// together; the oldest dismissed go first.
 	notificationsMax = 200
@@ -287,6 +294,11 @@ func queryNotifications(tail string, userID int64) ([]notification, error) {
 			n.Href = categoryByKey("series").href(n.Subject)
 		case n.BookUUID != "":
 			n.Href = "/book/get/" + url.PathEscape(n.BookUUID)
+			if n.Kind == notifyUserPlaceholderListed || n.Kind == notifyUserPlaceholderFilled {
+				if p := placeholderByUUID(n.BookUUID); p != nil { // not in the library (yet)
+					n.Href = p.href()
+				}
+			}
 		}
 		out = append(out, n)
 	}

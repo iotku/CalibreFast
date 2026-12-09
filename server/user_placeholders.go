@@ -101,29 +101,62 @@ func (p *userBookPlaceholder) book() Book {
 // userPlaceholderSet: every user placeholder, loaded from db.
 type userPlaceholderSet struct {
 	db     *sql.DB
+	gen    uint64 // userPlaceholderGen when its reading began
 	all    []*userBookPlaceholder
 	byUser map[int64]map[string]*userBookPlaceholder
 }
 
-// userPlaceholderCache: nil until loaded and after a change.
-var userPlaceholderCache atomic.Pointer[userPlaceholderSet]
+var (
+	// userPlaceholderCache: nil until loaded and after a change.
+	userPlaceholderCache atomic.Pointer[userPlaceholderSet]
+	// userPlaceholderGen counts changes. A set read before a change was
+	// committed, and stored after it was announced, has an older gen and
+	// is never used: it may lack the change.
+	userPlaceholderGen atomic.Uint64
+	// userPlaceholdersReadHook: tests only, run between reading the table
+	// and storing what was read.
+	userPlaceholdersReadHook func()
+)
 
 // userPlaceholdersChanged: call after writing user_placeholders (after the
 // transaction commits).
-func userPlaceholdersChanged() { userPlaceholderCache.Store(nil) }
+func userPlaceholdersChanged() {
+	userPlaceholderGen.Add(1)
+	userPlaceholderCache.Store(nil)
+}
 
 func loadUserPlaceholders() *userPlaceholderSet {
-	if s := userPlaceholderCache.Load(); s != nil && s.db == appDB {
+	gen := userPlaceholderGen.Load()
+	if s := userPlaceholderCache.Load(); s != nil && s.db == appDB && s.gen == gen {
 		return s
 	}
-	s := &userPlaceholderSet{db: appDB, byUser: map[int64]map[string]*userBookPlaceholder{}}
+	s := &userPlaceholderSet{db: appDB, gen: gen, byUser: map[int64]map[string]*userBookPlaceholder{}}
 	if appDB == nil {
 		return s
 	}
-	rows, err := appDB.Query(`SELECT user_id, uuid, meta, origin, created_at FROM user_placeholders`)
-	if err != nil {
+	if err := readUserPlaceholders(s); err != nil {
 		log.Println("user placeholders:", err)
 		return s
+	}
+	slices.SortFunc(s.all, func(a, b *userBookPlaceholder) int {
+		return cmp.Or(cmp.Compare(titleSort(a.Meta.Title), titleSort(b.Meta.Title)), cmp.Compare(a.UUID, b.UUID))
+	})
+	if userPlaceholdersReadHook != nil {
+		userPlaceholdersReadHook()
+	}
+	// Kept only if nothing changed since gen was read; else the next call
+	// reads again.
+	if userPlaceholderGen.Load() == gen {
+		userPlaceholderCache.Store(s)
+	}
+	return s
+}
+
+// readUserPlaceholders reads the table into s.
+func readUserPlaceholders(s *userPlaceholderSet) error {
+	rows, err := appDB.Query(`SELECT user_id, uuid, meta, origin, created_at FROM user_placeholders`)
+	if err != nil {
+		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
@@ -143,15 +176,7 @@ func loadUserPlaceholders() *userPlaceholderSet {
 		}
 		s.byUser[p.UserID][p.UUID] = &p
 	}
-	if err := rows.Err(); err != nil {
-		log.Println("user placeholders:", err)
-		return s
-	}
-	slices.SortFunc(s.all, func(a, b *userBookPlaceholder) int {
-		return cmp.Or(cmp.Compare(titleSort(a.Meta.Title), titleSort(b.Meta.Title)), cmp.Compare(a.UUID, b.UUID))
-	})
-	userPlaceholderCache.Store(s)
-	return s
+	return rows.Err()
 }
 
 // allUserPlaceholders: every user's, by title.
@@ -197,6 +222,7 @@ const (
 	maxUPDigests  = 20
 	maxUPOrigin   = 200
 	maxUPShortTag = 64 // a language, date, Hardcover id
+	maxUPRefused  = 20 // Refused: the latest kept
 )
 
 var (
@@ -267,6 +293,7 @@ func cleanUserPlaceholderMeta(m userPlaceholderMeta) userPlaceholderMeta {
 			return ""
 		}),
 	}
+	out.Refused = cleanUPRefused(m.Refused)
 	if out.Title == "" {
 		out.Title = "Untitled"
 	}
@@ -280,6 +307,35 @@ func cleanUserPlaceholderMeta(m userPlaceholderMeta) userPlaceholderMeta {
 		out.HardcoverEdition = h
 	}
 	return out
+}
+
+// cleanUPRefused: the valid uuids in refused, each once (where it last
+// is), the last maxUPRefused of them.
+func cleanUPRefused(refused []string) []string {
+	var out []string
+	for _, u := range refused {
+		if u = strings.TrimSpace(u); !validImportUUID(u) {
+			continue
+		}
+		out = slices.DeleteFunc(out, func(v string) bool { return v == u })
+		out = append(out, u)
+	}
+	if len(out) > maxUPRefused {
+		out = slices.Clone(out[len(out)-maxUPRefused:])
+	}
+	return out
+}
+
+// refuseUserPlaceholderTarget: m, never to be auto-filled with the book (or
+// global placeholder) target: the user turned that match down. For an
+// import, before saveUserPlaceholder.
+func refuseUserPlaceholderTarget(m *userPlaceholderMeta, target string) {
+	m.Refused = cleanUPRefused(append(slices.Clone(m.Refused), target))
+}
+
+// refuses: p is never to be auto-filled with target.
+func (p *userBookPlaceholder) refuses(target string) bool {
+	return slices.Contains(p.Meta.Refused, target)
 }
 
 var errBadUserPlaceholderUUID = errors.New("not a book uuid")
@@ -401,6 +457,92 @@ func userPlaceholderTitleMatch(p *userBookPlaceholder, title string, authors []s
 	return titleAuthorMatch(p.Meta.Title, p.Meta.Authors, title, authors)
 }
 
+// titleNameKey: a title key (textkey.FullTitle or Title) and an author's
+// textkey.Name.
+type titleNameKey struct{ title, name string }
+
+// titleNameKeys: what titleAuthorMatch matches a book by, as map keys: its
+// full title with each of its authors' names (full), and its short title
+// (without the subtitle, when that differs) with each (short). Two books
+// match by titleAuthorMatch exactly when one's full key is the other's
+// full or short key.
+func titleNameKeys(title string, authors []string) (full, short []titleNameKey) {
+	ft := textkey.FullTitle(title)
+	if ft == "" {
+		return nil, nil
+	}
+	t := textkey.Title(title)
+	if t == ft {
+		t = ""
+	}
+	seen := map[string]bool{}
+	for _, a := range authors {
+		n := textkey.Name(a)
+		if n == "" || seen[n] {
+			continue
+		}
+		seen[n] = true
+		full = append(full, titleNameKey{ft, n})
+		if t != "" {
+			short = append(short, titleNameKey{t, n})
+		}
+	}
+	return full, short
+}
+
+// userPHIndex: user placeholders by what auto-fill finds them by.
+type userPHIndex struct {
+	byUUID  map[string][]*userBookPlaceholder
+	byISBN  map[string][]*userBookPlaceholder
+	byFull  map[titleNameKey][]*userBookPlaceholder
+	byShort map[titleNameKey][]*userBookPlaceholder
+}
+
+func newUserPHIndex(all []*userBookPlaceholder) *userPHIndex {
+	x := &userPHIndex{
+		byUUID: map[string][]*userBookPlaceholder{}, byISBN: map[string][]*userBookPlaceholder{},
+		byFull: map[titleNameKey][]*userBookPlaceholder{}, byShort: map[titleNameKey][]*userBookPlaceholder{},
+	}
+	for _, p := range all {
+		x.byUUID[p.UUID] = append(x.byUUID[p.UUID], p)
+		for _, n := range p.Meta.ISBNs {
+			x.byISBN[n] = append(x.byISBN[n], p)
+		}
+		full, short := titleNameKeys(p.Meta.Title, p.Meta.Authors)
+		for _, k := range full {
+			x.byFull[k] = append(x.byFull[k], p)
+		}
+		for _, k := range short {
+			x.byShort[k] = append(x.byShort[k], p)
+		}
+	}
+	return x
+}
+
+// byTitle: the placeholders that are the book with this title by these
+// authors (userPlaceholderTitleMatch).
+func (x *userPHIndex) byTitle(title string, authors []string) []*userBookPlaceholder {
+	full, short := titleNameKeys(title, authors)
+	var out []*userBookPlaceholder
+	seen := map[*userBookPlaceholder]bool{}
+	add := func(ps []*userBookPlaceholder) {
+		for _, p := range ps {
+			if !seen[p] {
+				seen[p] = true
+				out = append(out, p)
+			}
+		}
+	}
+	for _, k := range full {
+		add(x.byFull[k])  // the same full title
+		add(x.byShort[k]) // theirs without its subtitle is this one's
+	}
+	for _, k := range short {
+		add(x.byFull[k]) // this one's without its subtitle is theirs
+	}
+	return out
+}
+
 // libBookByUUID reads one library book from metadata.db (the catalog may
 // not have it yet: just added).
 func libBookByUUID(uuid string) (userPHLibBook, bool) {
@@ -445,34 +587,39 @@ func resolveUserPlaceholders(bookUUID string) {
 // user's rows point at the book already). Otherwise, per user, the one
 // placeholder of theirs with one of a book's ISBNs, or else the one with
 // its title by one of its authors, is filled with it; none when more than
-// one of theirs match, or when another library book matches as well.
+// one of theirs match, or when another library book matches as well. A
+// placeholder never fills itself with a book its user turned down
+// (userPlaceholderMeta.Refused).
 func resolveUserPlaceholdersFor(books []userPHLibBook) {
 	all := allUserPlaceholders()
 	if len(all) == 0 || len(books) == 0 {
 		return
 	}
-	var libISBNs map[string]int // ISBN-13 -> how many library books have it; read once, when needed
+	// Indexed once: a reread can bring thousands of books.
+	idx := newUserPHIndex(all)
+	gone := map[*userBookPlaceholder]bool{} // filled or dropped for an earlier book
+	var libISBNs map[string]int             // ISBN-13 -> how many library books have it; read once, when needed
 	for _, b := range books {
 		event := int64(0)
-		notify := func(uid int64, from string) {
+		notify := func(p *userBookPlaceholder) {
+			gone[p] = true
 			if event == 0 {
 				var err error
 				if event, err = userPlaceholderFilledEvent(b.uuid, b.title, strings.Join(b.authors, " & ")); err != nil {
 					log.Printf("user placeholders: %s: its notification: %v", b.uuid, err)
 				}
 			}
-			if err := fillUserPlaceholderNotify(uid, from, b.uuid, false, event); err != nil && !errors.Is(err, sql.ErrNoRows) {
-				log.Printf("user placeholder %d/%s: %v", uid, from, err)
+			if err := fillUserPlaceholderNotify(p.UserID, p.UUID, b.uuid, false, event); err != nil && !errors.Is(err, sql.ErrNoRows) {
+				log.Printf("user placeholder %d/%s: %v", p.UserID, p.UUID, err)
 			}
 		}
 		// Its own uuid: the book is here now (the same library copied over).
-		var dropped []int64
-		for _, p := range all {
-			if p.UUID == b.uuid {
-				dropped = append(dropped, p.UserID)
+		for _, p := range idx.byUUID[b.uuid] {
+			if gone[p] {
+				continue
 			}
-		}
-		for _, uid := range dropped {
+			gone[p] = true
+			uid := p.UserID
 			if _, err := appDB.Exec(`DELETE FROM user_placeholders WHERE user_id = ? AND uuid = ?`, uid, b.uuid); err != nil {
 				log.Printf("user placeholder %d/%s: %v", uid, b.uuid, err)
 				continue
@@ -486,15 +633,20 @@ func resolveUserPlaceholdersFor(books []userPHLibBook) {
 			}
 		}
 		// Per user: by ISBN, else by title and author.
+		usable := func(p *userBookPlaceholder) bool { return !gone[p] && p.UUID != b.uuid && !p.refuses(b.uuid) }
 		byISBN := map[int64][]*userBookPlaceholder{}
-		byTitle := map[int64][]*userBookPlaceholder{}
-		for _, p := range all {
-			if p.UUID == b.uuid {
-				continue
+		matched := map[*userBookPlaceholder]bool{}
+		for n := range b.isbns {
+			for _, p := range idx.byISBN[n] {
+				if usable(p) && !matched[p] {
+					matched[p] = true
+					byISBN[p.UserID] = append(byISBN[p.UserID], p)
+				}
 			}
-			if slices.ContainsFunc(p.Meta.ISBNs, func(n string) bool { return b.isbns[n] }) {
-				byISBN[p.UserID] = append(byISBN[p.UserID], p)
-			} else if userPlaceholderTitleMatch(p, b.title, b.authors) {
+		}
+		byTitle := map[int64][]*userBookPlaceholder{}
+		for _, p := range idx.byTitle(b.title, b.authors) {
+			if usable(p) && !matched[p] && userPlaceholderTitleMatch(p, b.title, b.authors) {
 				byTitle[p.UserID] = append(byTitle[p.UserID], p)
 			}
 		}
@@ -516,11 +668,11 @@ func resolveUserPlaceholdersFor(books []userPHLibBook) {
 				if slices.ContainsFunc(ps[0].Meta.ISBNs, func(n string) bool { return libISBNs[n] > 1 }) {
 					continue // another library book has its ISBN too
 				}
-				notify(uid, ps[0].UUID)
+				notify(ps[0])
 				continue
 			}
 			if ps := byTitle[uid]; len(ps) == 1 && !otherLibraryBookTitled(ps[0], b.uuid) {
-				notify(uid, ps[0].UUID)
+				notify(ps[0])
 			}
 		}
 	}

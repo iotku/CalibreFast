@@ -246,6 +246,9 @@ const notPlaceholderSQL = `book_uuid NOT IN (SELECT uuid FROM placeholders WHERE
 // another server).
 const notUserPlaceholderSQL = `book_uuid NOT IN (SELECT uuid FROM user_placeholders WHERE user_id = reading_status.user_id)`
 
+// notUserPlaceholderFavSQL: notUserPlaceholderSQL for a favorites row.
+const notUserPlaceholderFavSQL = `book_uuid NOT IN (SELECT uuid FROM user_placeholders WHERE user_id = favorites.user_id)`
+
 func countQuery(q string, args ...any) func() (int, error) {
 	return func() (int, error) {
 		var n int
@@ -254,13 +257,20 @@ func countQuery(q string, args ...any) func() (int, error) {
 	}
 }
 
+// favoritesList: u's favorites. Global placeholders stay (hide_placeholders
+// covers Saved only); the user's own go when they'd rather not see them
+// (hide_user_placeholders), as in statusList.
 func favoritesList(u *User) uuidList {
+	where := ""
+	if hidesUserPlaceholders(u) {
+		where = ` AND ` + notUserPlaceholderFavSQL
+	}
 	return uuidList{
 		Title: "Favorites", EmptyText: "No favorites yet — star a book to add it here.", BaseURL: "/me/favorites",
 		Extra: map[string]any{"Arrange": "/api/me/lists/favorites/order"},
-		Count: countQuery(`SELECT COUNT(*) FROM favorites WHERE user_id = ?`, u.ID),
+		Count: countQuery(`SELECT COUNT(*) FROM favorites WHERE user_id = ?`+where, u.ID),
 		Page: func(limit, offset int) ([]string, error) {
-			return scanStrings(appDB.Query(`SELECT book_uuid FROM favorites WHERE user_id = ? `+favoritesOrder+` LIMIT ? OFFSET ?`, u.ID, limit, offset))
+			return scanStrings(appDB.Query(`SELECT book_uuid FROM favorites WHERE user_id = ?`+where+` `+favoritesOrder+` LIMIT ? OFFSET ?`, u.ID, limit, offset))
 		},
 	}
 }

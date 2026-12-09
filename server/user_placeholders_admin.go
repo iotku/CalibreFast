@@ -157,18 +157,14 @@ func userPlaceholderGroups() ([]userPHGroup, error) {
 			parent[max(ra, rb)] = min(ra, rb)
 		}
 	}
+	// titleAuthorMatch pairs two when one's full title and an author
+	// (titleNameKeys' full key) is the other's full or short key. Keyed so,
+	// no pair is compared: everything under a full key is one group, with
+	// everything whose short key it is. (Comparing every pair under one
+	// title was quadratic: thousands of "Untitled" books.)
 	byISBN := map[string]int{}
-	byTitle := map[string][]int{} // under its full title and its short one
-	titleKeys := func(p *userBookPlaceholder) []string {
-		ft, t := textkey.FullTitle(p.Meta.Title), textkey.Title(p.Meta.Title)
-		if ft == "" {
-			return nil
-		}
-		if t == "" || t == ft {
-			return []string{ft}
-		}
-		return []string{ft, t}
-	}
+	byFull := map[titleNameKey]int{} // the first under each full key
+	byShort := map[titleNameKey][]int{}
 	for i, p := range ps {
 		for _, n := range p.Meta.ISBNs {
 			if j, ok := byISBN[n]; ok {
@@ -177,22 +173,22 @@ func userPlaceholderGroups() ([]userPHGroup, error) {
 				byISBN[n] = i
 			}
 		}
-		for _, k := range titleKeys(p) {
-			byTitle[k] = append(byTitle[k], i)
+		full, short := titleNameKeys(p.Meta.Title, p.Meta.Authors)
+		for _, k := range full {
+			if j, ok := byFull[k]; ok {
+				union(i, j)
+			} else {
+				byFull[k] = i
+			}
+		}
+		for _, k := range short {
+			byShort[k] = append(byShort[k], i)
 		}
 	}
-	// titleAuthorMatch needs one's full title to be the other's full or
-	// short title: both are indexed, so looking up both finds every pair.
-	for i, p := range ps {
-		for _, k := range titleKeys(p) {
-			for _, j := range byTitle[k] {
-				if j == i || find(i) == find(j) {
-					continue
-				}
-				q := ps[j]
-				if titleAuthorMatch(p.Meta.Title, p.Meta.Authors, q.Meta.Title, q.Meta.Authors) {
-					union(i, j)
-				}
+	for k, is := range byShort {
+		if j, ok := byFull[k]; ok {
+			for _, i := range is {
+				union(i, j)
 			}
 		}
 	}
@@ -494,9 +490,16 @@ type userPHLogMember struct {
 // fillUserPHGroup fills every placeholder in g with to (a library book or a
 // global placeholder: title, authors "A & B" its own, for the users'
 // notification), in the edit log as by. How many it filled (one filled
-// meanwhile, by its owner or by itself, is skipped).
-func fillUserPHGroup(g *userPHGroup, to, title, authors string, by *User) (int, error) {
-	event, err := userPlaceholderFilledEvent(to, title, authors)
+// meanwhile, by its owner or by itself, is skipped). Users are told their
+// book is in the library, or, when to is a global placeholder
+// (toPlaceholder), that it's listed as missing from it
+// (notifyUserPlaceholderListed).
+func fillUserPHGroup(g *userPHGroup, to, title, authors string, toPlaceholder bool, by *User) (int, error) {
+	kind := notifyUserPlaceholderFilled
+	if toPlaceholder {
+		kind = notifyUserPlaceholderListed
+	}
+	event, err := addEvent(appDB, notificationEvent{Kind: kind, BookUUID: to, Title: title, Authors: authors})
 	if err != nil {
 		return 0, err
 	}
@@ -535,8 +538,9 @@ func adminUserPHFillHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	to := strings.TrimSpace(req.BookUUID)
 	var title, authors, href string
+	toPlaceholder := false
 	if p := placeholderByUUID(to); to != "" && p != nil {
-		title, authors, href = p.Meta.Title, p.authors(), p.href()
+		title, authors, href, toPlaceholder = p.Meta.Title, p.authors(), p.href(), true
 	} else if len(to) <= 64 && bookExists(to) {
 		if b, ok := libBookByUUID(to); ok {
 			title, authors = b.title, strings.Join(b.authors, " & ")
@@ -546,7 +550,7 @@ func adminUserPHFillHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "choose a book in the library", http.StatusBadRequest)
 		return
 	}
-	n, err := fillUserPHGroup(g, to, title, authors, currentUser(r))
+	n, err := fillUserPHGroup(g, to, title, authors, toPlaceholder, currentUser(r))
 	if err != nil {
 		log.Println("fill users' placeholders:", err)
 		http.Error(w, "could not save", http.StatusInternalServerError)
@@ -602,8 +606,9 @@ func userPHPlaceholderMeta(g *userPHGroup) OPFMetadata {
 	return out
 }
 
-// POST /api/admin/user-placeholders/promote {"key"} (requireAdminUser,
-// requireWrites): a global placeholder made from the group's metadata,
+// POST /api/admin/user-placeholders/promote {"key"} (requireAdminUser; as
+// with POST /api/placeholders, not -allow-writes: no library file changes):
+// a global placeholder made from the group's metadata,
 // and every user's placeholder in it filled with that.
 func adminUserPHPromoteHandler(w http.ResponseWriter, r *http.Request) {
 	var req userPHAction
@@ -624,7 +629,7 @@ func adminUserPHPromoteHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	logEdit(by, "add placeholder", logKindPlaceholder, p.UUID, p.Meta.Title, nil, snapPlaceholder(p))
-	n, err := fillUserPHGroup(g, p.UUID, p.Meta.Title, p.authors(), by)
+	n, err := fillUserPHGroup(g, p.UUID, p.Meta.Title, p.authors(), true, by)
 	if err != nil {
 		log.Println("fill users' placeholders:", err)
 		http.Error(w, "the placeholder was made, but the users' books could not all be moved to it", http.StatusInternalServerError)

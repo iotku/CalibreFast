@@ -17,7 +17,7 @@ func adminUserPHMux() *http.ServeMux {
 	mux.HandleFunc("GET /missing", requireEditor(missingPageHandler))
 	mux.HandleFunc("GET /missing/users/{key}", requireAdminUser(missingUsersPageHandler))
 	mux.HandleFunc("POST /api/admin/user-placeholders/fill", requireAdminUser(adminUserPHFillHandler))
-	mux.HandleFunc("POST /api/admin/user-placeholders/promote", requireAdminUser(requireWrites(adminUserPHPromoteHandler)))
+	mux.HandleFunc("POST /api/admin/user-placeholders/promote", requireAdminUser(adminUserPHPromoteHandler))
 	mux.HandleFunc("GET /admin/users", requireAdminUser(adminUsersPage))
 	mux.HandleFunc("POST /api/admin/users/{id}/import-allowance/reset", requireAdminUser(adminImportAllowanceResetHandler))
 	return mux
@@ -203,11 +203,8 @@ func TestAdminUserPlaceholders(t *testing.T) {
 
 	// Promote: one global placeholder, which the users' data follows to the
 	// library book when it comes.
+	// Like POST /api/placeholders, it doesn't need -allow-writes.
 	allowWrites = false
-	if rec := call(t, mux, admin, "POST", "/api/admin/user-placeholders/promote", promoteBody); rec.Code != http.StatusForbidden {
-		t.Errorf("promote without -allow-writes: %d", rec.Code)
-	}
-	allowWrites = true
 	rec = call(t, mux, admin, "POST", "/api/admin/user-placeholders/promote", promoteBody)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("promote: %d %s", rec.Code, rec.Body)
@@ -231,6 +228,14 @@ func TestAdminUserPlaceholders(t *testing.T) {
 	if err := appDB.QueryRow(`SELECT COUNT(*) FROM edit_log WHERE user_id = ? AND ((kind = ? AND action = 'add placeholder') OR kind = ?) AND target = ?`,
 		admin.ID, logKindPlaceholder, logKindUserPlaceholder, ans.UUID).Scan(&logged); err != nil || logged != 2 {
 		t.Errorf("promote's edit log: %d %v", logged, err)
+	}
+	allowWrites = true
+	// The users are told it's listed as missing, not that it's here.
+	for _, uid := range []int64{u.ID, other.ID} {
+		ns, err := userNotifications(uid)
+		if err != nil || len(ns) != 2 || ns[0].Kind != notifyUserPlaceholderListed || ns[0].BookUUID != ans.UUID || ns[0].Href != "/missing/"+ans.UUID {
+			t.Errorf("user %d's notifications after promote: %+v %v", uid, ns, err)
+		}
 	}
 	if userPlaceholder(other.ID, "eeeeeeee-0000-4000-8000-000000000005") == nil {
 		t.Error("another author's book was promoted too")

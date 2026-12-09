@@ -178,4 +178,10 @@ type userPlaceholderMeta struct {
 	// Digests: KOReader partial MD5s of the source's files (book_digests):
 	// the same file here is the same book, positions and all.
 	Digests []string `json:"digests,omitempty"`
+	// Refused: uuids of books here (library books or global placeholders)
+	// the user said this isn't (an import preview's match they turned
+	// down): auto-fill never fills it with them (resolveUserPlaceholdersFor);
+	// they can still fill it with one by hand. Local to this server: never
+	// exported, and not taken from a file (refuseUserPlaceholderTarget).
+	Refused []string `json:"refused,omitempty"`
 }

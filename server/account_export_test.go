@@ -289,7 +289,7 @@ func TestAccountExportContents(t *testing.T) {
 				t.Errorf("user placeholder: %+v", b)
 			}
 		case b.UUID == "gone-book":
-			if b.Kind != "book" || b.Identity.Title != "" {
+			if b.Kind != "book" || b.Identity.Title != unknownBookTitle {
 				t.Errorf("a book no longer here: %+v", b)
 			}
 		default:

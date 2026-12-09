@@ -25,6 +25,8 @@ import (
 	"log"
 	"mime"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -578,6 +580,9 @@ func readAccountData(userID int64) (*accountData, error) {
 	for _, uuid := range uuids {
 		b := books[uuid]
 		id := ids[uuid]
+		if id.unknown && !b.worthKeepingUnknown() {
+			continue // an "Unknown book" with only marks on it: nothing to find it by, nothing to lose
+		}
 		b.Identity, b.Kind = id.meta, id.kind
 		b.Identity.Digests = digests[uuid]
 		d.books = append(d.books, b)
@@ -812,21 +817,34 @@ func readAccountBooks(tx *sql.Tx, uid int64, shelfKeys map[int64]int, books map[
 }
 
 type bookIdentity struct {
-	meta userPlaceholderMeta
-	kind string
+	meta    userPlaceholderMeta
+	kind    string
+	unknown bool // nothing is known of it: "Unknown book"
+}
+
+// unknownBookTitle: an exported book's title when nothing else is known.
+const unknownBookTitle = "Unknown book"
+
+// worthKeepingUnknown: b, though nothing is known of what book it is,
+// holds the user's own reading (highlights, bookmarks, a place, a status),
+// so it's exported anyway.
+func (b *accountBook) worthKeepingUnknown() bool {
+	return len(b.Annotations) > 0 || len(b.Bookmarks) > 0 || len(b.Progress) > 0 || b.Status != nil
 }
 
 // bookIdentities: what each uuid is, so another server can find it: a
 // library book (the catalog, or metadata.db for one it hasn't read yet), a
-// global placeholder, or one of the user's own; otherwise a "book" with no
-// identity (it left the library).
+// global placeholder, or one of the user's own. A book that left the
+// library: as the recycling bin keeps it (recycledIdentities), else as the
+// placeholder it replaced was (replacedPlaceholderIdentities), else
+// unknown.
 func bookIdentities(uuids []string, userMeta map[string]userPlaceholderMeta) map[string]bookIdentity {
 	out := map[string]bookIdentity{}
 	c := currentCatalog()
 	var rest []string
 	for _, uuid := range uuids {
 		if b, ok := c.lookup(uuid); ok {
-			out[uuid] = bookIdentity{catalogIdentity(c, &b), "book"}
+			out[uuid] = bookIdentity{meta: catalogIdentity(c, &b), kind: "book"}
 		} else {
 			rest = append(rest, uuid)
 		}
@@ -840,21 +858,135 @@ func bookIdentities(uuids []string, userMeta map[string]userPlaceholderMeta) map
 				break
 			}
 			for i := range found {
-				out[found[i].UUID] = bookIdentity{catalogIdentity(names, &found[i]), "book"}
+				out[found[i].UUID] = bookIdentity{meta: catalogIdentity(names, &found[i]), kind: "book"}
 			}
 		}
 	}
+	var gone []string
 	for _, uuid := range rest {
 		if _, ok := out[uuid]; ok {
 			continue
 		}
 		if p := placeholderByUUID(uuid); p != nil {
-			out[uuid] = bookIdentity{placeholderIdentity(p), "placeholder"}
+			out[uuid] = bookIdentity{meta: placeholderIdentity(p), kind: "placeholder"}
 		} else if m, ok := userMeta[uuid]; ok {
 			m.Digests = nil // the book's own, read again from book_digests
-			out[uuid] = bookIdentity{m, "user_placeholder"}
+			m.Refused = nil // this server's uuids
+			out[uuid] = bookIdentity{meta: m, kind: "user_placeholder"}
 		} else {
-			out[uuid] = bookIdentity{kind: "book"}
+			gone = append(gone, uuid)
+		}
+	}
+	if len(gone) == 0 {
+		return out
+	}
+	for uuid, m := range recycledIdentities(gone) {
+		out[uuid] = bookIdentity{meta: m, kind: "book"}
+	}
+	gone = slices.DeleteFunc(gone, func(u string) bool { _, ok := out[u]; return ok })
+	for uuid, m := range replacedPlaceholderIdentities(gone) {
+		out[uuid] = bookIdentity{meta: m, kind: "placeholder"}
+	}
+	for _, uuid := range gone {
+		if _, ok := out[uuid]; !ok {
+			out[uuid] = bookIdentity{meta: userPlaceholderMeta{Title: unknownBookTitle}, kind: "book", unknown: true}
+		}
+	}
+	return out
+}
+
+// recycledIdentities: the identities of the books in uuids that are in the
+// recycling bin (recycle.go), from the newest batch that has each: as its
+// metadata.db had them, else as its batch.json names them.
+func recycledIdentities(uuids []string) map[string]userPlaceholderMeta {
+	out := map[string]userPlaceholderMeta{}
+	batches, err := listRecycleBatches() // newest first
+	if err != nil {
+		log.Println("export: the recycling bin:", err)
+		return out
+	}
+	want := map[string]bool{}
+	for _, u := range uuids {
+		want[u] = true
+	}
+	for _, batch := range batches {
+		var here []recycledBook
+		for _, b := range batch.Books {
+			if want[b.UUID] {
+				if _, done := out[b.UUID]; !done {
+					here = append(here, b)
+				}
+			}
+		}
+		if len(here) == 0 {
+			continue
+		}
+		ids := make([]string, len(here))
+		for i, b := range here {
+			ids[i] = b.UUID
+		}
+		for uuid, m := range recycledBatchIdentities(batch, ids) {
+			out[uuid] = m
+		}
+		for _, b := range here {
+			if _, ok := out[b.UUID]; !ok && strings.TrimSpace(b.Title) != "" {
+				out[b.UUID] = userPlaceholderMeta{Title: b.Title, Authors: splitAuthors(b.Authors)}
+			}
+		}
+	}
+	return out
+}
+
+// recycledBatchIdentities: uuids' identities from batch's metadata.db (read
+// only); none when it can't be read.
+func recycledBatchIdentities(batch *recycleBatch, uuids []string) map[string]userPlaceholderMeta {
+	out := map[string]userPlaceholderMeta{}
+	path := filepath.Join(batch.dir(), recycleDBFile)
+	if _, err := os.Stat(path); err != nil {
+		return out
+	}
+	db, err := sql.Open("sqlite3", calibreDSN(path, true))
+	if err != nil {
+		log.Printf("export: recycling bin batch %s: %v", batch.ID, err)
+		return out
+	}
+	defer db.Close()
+	for chunk := range slices.Chunk(uuids, 500) {
+		names := newCatalog()
+		found, err := loadCatalogBooks(db, chunk, names)
+		if err != nil {
+			log.Printf("export: recycling bin batch %s: %v", batch.ID, err)
+			return out
+		}
+		for i := range found {
+			out[found[i].UUID] = catalogIdentity(names, &found[i])
+		}
+	}
+	return out
+}
+
+// replacedPlaceholderIdentities: the identities of the uuids that were
+// global placeholders, since replaced or removed (placeholders.deleted_at).
+func replacedPlaceholderIdentities(uuids []string) map[string]userPlaceholderMeta {
+	out := map[string]userPlaceholderMeta{}
+	if appDB == nil {
+		return out
+	}
+	for chunk := range slices.Chunk(uuids, 500) {
+		if err := eachRow(appDB.Query(`SELECT uuid, meta FROM placeholders WHERE deleted_at IS NOT NULL AND uuid IN (`+
+			placeholders(len(chunk))+`)`, toArgs(chunk)...))(func(rows *sql.Rows) error {
+			var p placeholder
+			var meta string
+			if err := rows.Scan(&p.UUID, &meta); err != nil {
+				return err
+			}
+			if json.Unmarshal([]byte(meta), &p.Meta) == nil && strings.TrimSpace(p.Meta.Title) != "" {
+				out[p.UUID] = placeholderIdentity(&p)
+			}
+			return nil
+		}); err != nil {
+			log.Println("export: removed placeholders:", err)
+			break
 		}
 	}
 	return out

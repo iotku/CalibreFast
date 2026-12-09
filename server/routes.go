@@ -247,7 +247,7 @@ func registerPlaceholderRoutes() {
 	// no route deletes them; only their owners can.
 	http.HandleFunc("GET /missing/users/{key}", requireAdminUser(missingUsersPageHandler))
 	http.HandleFunc("POST /api/admin/user-placeholders/fill", requireAdminUser(adminUserPHFillHandler))
-	http.HandleFunc("POST /api/admin/user-placeholders/promote", requireAdminUser(requireWrites(adminUserPHPromoteHandler)))
+	http.HandleFunc("POST /api/admin/user-placeholders/promote", requireAdminUser(adminUserPHPromoteHandler))
 }
 
 func registerSeriesStatusRoutes() {
