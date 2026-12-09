@@ -466,8 +466,18 @@
         height: 100%;
     }
 
-    .modal-content .book-page {
+    /* The book fills the popup however little it has to show, so the
+       solid text side runs to the bottom: a percentage min-height can't
+       reach through #modal-body's auto height, so it's a flex column. */
+    .modal-content > #modal-body {
+        display: flex;
+        flex-direction: column;
         min-height: 100%;
+    }
+
+    .modal-content .book-page {
+        flex: 1 0 auto;
+        width: 100%;
         grid-template-columns: 316px minmax(0, 1fr);
         grid-template-rows: auto 1fr auto;
         grid-template-areas:
