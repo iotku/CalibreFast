@@ -1054,7 +1054,7 @@ func TestAccountImportLimits(t *testing.T) {
 		t.Errorf("import off: preview %d", code)
 	}
 	rec := call(t, accountImportMux(), u, "GET", "/account/move", "")
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "allow moving accounts in") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "allow importing account data") {
 		t.Errorf("page with import off: %d", rec.Code)
 	}
 	accountMove.Import = true

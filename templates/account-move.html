@@ -9,49 +9,45 @@
     <link rel="stylesheet" href="{{ asset "style.css" }}">
 </head>
 <body class="auth-body">
-{{ $tb := topbar "Title" "Move your account" }}
+{{ $tb := topbar "Title" "Import / Export account data" }}
 {{ template "topbar-start" $tb }}
 {{ template "topbar-end" $tb }}
 <!-- Export here, import there (account_export.go, account_import.go, web/account-move.ts) -->
 <main class="auth-main auth-wide">
     <section class="auth-card" id="move-export">
-        <h1>Move your account</h1>
-        <h2>Take it to another server</h2>
+        <h1>Import / Export account data</h1>
+        <h2>Export Account Data</h2>
         {{ if .ExportOn }}
-        <p class="sync-intro">Download your favorites, reading statuses, progress, bookmarks, highlights and notes, reading stats, bookshelves and preferences, then import the file on the other CalibreFast server. The file is yours, and private: keep it safe.</p>
-        <form method="get" action="/account/export" class="auth-form">
-            <label>Largest file <select name="part_mb" id="move-part-mb">
-                <option value="95" selected>95 MB</option>
-                <option value="50">50 MB</option>
-                <option value="25">25 MB</option>
-            </select></label>
-            <p class="auth-muted">A bigger account comes as a .zip of parts no larger than this. Choose no more than the other server takes in one upload: its Move your account page says.</p>
-            <button type="submit" class="btn-standard">Export</button>
-        </form>
+        <p class="sync-intro">Download your favorites, reading statuses, progress, bookmarks, highlights and notes, reading stats, bookshelves and preferences. It comes as one .json file, or as a .zip when it's large; import either as it is. The file is yours, and private: keep it safe.</p>
+        <p><a class="btn-standard" href="/account/export">Export Account Data</a></p>
         {{ else }}
-        <p class="auth-muted">This server doesn't allow moving accounts out.</p>
+        <p class="auth-muted">This server doesn't allow exporting account data.</p>
         {{ end }}
     </section>
 
     <section class="auth-card" id="move-import">
-        <h2>Bring it here</h2>
+        <h2>Import Account Data</h2>
         {{ if .ImportOn }}
-        <p class="sync-intro">Choose the file you exported on the other server. If it came as a .zip, unzip it first and choose all of its .json parts (they can also be imported one at a time, in any order). You'll see what will be added before anything is.</p>
-        <p class="auth-muted" id="move-limits" hidden></p>
-        <label class="move-pick">Account file or parts
-            <input type="file" id="move-files" multiple accept=".json,application/json">
+        <p class="sync-intro">Choose an account file exported from a CalibreFast server: a .json or a .zip. You'll see what will be added before anything is.</p>
+        <label class="move-pick">Account file (.json or .zip)
+            <input type="file" id="move-files" multiple accept=".json,.zip,application/json,application/zip">
         </label>
-        <p id="move-status" class="auth-notice" role="status" hidden></p>
         <div id="move-preview" class="move-preview" hidden>
             <div id="move-summary" class="move-summary"></div>
             <ul id="move-parts" class="move-parts"></ul>
             <ul id="move-books" class="move-books"></ul>
             <div class="move-actions">
-                <button type="button" class="btn-standard btn-primary" id="move-apply">Import</button>
+                <div class="auth-notice move-disclaimer">
+                    <p><b>This changes your account here.</b> Importing adds the file's favorites, reading statuses and progress, bookmarks, highlights and notes, reading stats, bookshelves and preferences to <b>this account</b>, next to what's already in it. It doesn't add any books or book files to the library: books this library doesn't have are kept as placeholders for you.</p>
+                    <p>It uses part of your import allowance, which isn't given back if you delete what was imported. Importing the same file again changes nothing.</p>
+                </div>
+                <p class="auth-muted" id="move-limits" hidden></p>
+                <p id="move-status" class="auth-notice" role="status" hidden></p>
+                <button type="button" class="btn-standard btn-primary" id="move-apply">Import Account Data</button>
             </div>
         </div>
         {{ else }}
-        <p class="auth-muted">This server doesn't allow moving accounts in.</p>
+        <p class="auth-muted">This server doesn't allow importing account data.</p>
         {{ end }}
     </section>
 </main>

@@ -57,7 +57,7 @@ A `calibrefast.conf` works too: mount it and set `CF_CONFIG` to its path. The en
 Users can export their account and import it on another server. It's on by default; the options are `CF_ACCOUNT_EXPORT`, `CF_ACCOUNT_IMPORT`, `CF_ACCOUNT_IMPORT_PART_MB` (95), `CF_ACCOUNT_IMPORT_MAX_MB` (250), `CF_ACCOUNT_IMPORT_MAX_PLACEHOLDERS` (20000) and `CF_ACCOUNT_DELETE_GRACE` (`168h`), described in [DEPLOY.md](DEPLOY.md#moving-accounts-between-servers).
 
 - **Don't turn export or import off** (`CF_ACCOUNT_EXPORT=false`): users would be locked in to your server, unable to take their reading elsewhere. Lower `CF_ACCOUNT_IMPORT_MAX_MB` or `CF_ACCOUNT_IMPORT_MAX_PLACEHOLDERS` if the cost is the worry.
-- **Behind Cloudflare's free plan**, uploads over 100 MB are refused. Exports come in parts of at most 95 MB, so the default `CF_ACCOUNT_IMPORT_PART_MB=95` fits; with a proxy that takes less, set it to that proxy's limit, and users pick smaller parts when they export.
+- **Behind Cloudflare's free plan**, uploads over 100 MB are refused. Exports come in parts of at most 50 MB, so the default `CF_ACCOUNT_IMPORT_PART_MB=95` fits; a proxy that takes less than 50 MB needs `CF_ACCOUNT_IMPORT_PART_MB` set to its limit, and exports made with `?part_mb=` smaller.
 
 ## Stopping and restarting
 

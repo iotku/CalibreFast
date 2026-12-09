@@ -75,3 +75,9 @@
 .move-actions {
     margin-top: var(--gap-large);
 }
+.move-disclaimer {
+    margin-bottom: var(--gap-large);
+}
+.move-actions .btn-primary {
+    margin-top: var(--gap-small);
+}
