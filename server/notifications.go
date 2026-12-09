@@ -11,6 +11,9 @@ package main
 //     link again to use it (hardcover_relink, internal/hardcoversync/relink.go).
 //   - Someone invites them to help with a shelf (shelf_invite,
 //     shelf_members.go); it goes once the invite is answered or withdrawn.
+//   - A shelf they help with (or owned) was made global (shelf_promoted),
+//     or an admin added them as a helper on a global shelf
+//     (shelf_helper_added): shelf_members.go.
 //
 // Saving books that aren't in the library yet, and being told when they are.
 //
@@ -58,6 +61,12 @@ const (
 	// notifyShelfInvite: someone invites the user to help with a shelf
 	// (shelf_members.go): Title the inviter's name, Subject the shelf's.
 	notifyShelfInvite = "shelf_invite"
+	// notifyShelfPromoted: a shelf the user helps with, or owned, is global
+	// now and they still edit it: Title who made it global, Subject the
+	// shelf's name, ShelfID it. notifyShelfHelperAdded: an admin added
+	// them as a helper on a global shelf: Title the admin, the rest alike.
+	notifyShelfPromoted    = "shelf_promoted"
+	notifyShelfHelperAdded = "shelf_helper_added"
 	// notificationsMax: the most kept per user, active and dismissed
 	// together; the oldest dismissed go first.
 	notificationsMax = 200
@@ -95,12 +104,14 @@ type notification struct {
 	// Count: how many of its books are new (BookUUID and Title: one of them).
 	Subject string `json:"subject,omitempty"`
 	Count   int    `json:"count"`
+	ShelfID int64  `json:"-"`
 }
 
 // notificationEvent: what addEvent stores, once for all its users.
 type notificationEvent struct {
 	Kind, BookUUID, Title, Authors, Subject string
 	Count                                   int
+	ShelfID                                 int64
 }
 
 // addEvent stores an event, returning its id; deliver gives it to users.
@@ -108,8 +119,8 @@ func addEvent(ex execer, e notificationEvent) (int64, error) {
 	if e.Count < 1 {
 		e.Count = 1
 	}
-	res, err := ex.Exec(`INSERT INTO notification_events (kind, book_uuid, title, authors, subject, count, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		e.Kind, e.BookUUID, e.Title, e.Authors, e.Subject, e.Count, nowUnix())
+	res, err := ex.Exec(`INSERT INTO notification_events (kind, book_uuid, title, authors, subject, count, shelf_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		e.Kind, e.BookUUID, e.Title, e.Authors, e.Subject, e.Count, e.ShelfID, nowUnix())
 	if err != nil {
 		return 0, err
 	}
@@ -241,7 +252,7 @@ func dismissedNotifications(userID int64) ([]notification, error) {
 // queryNotifications: userID's, filtered and ordered by tail (a fixed
 // string from the two above, never data).
 func queryNotifications(tail string, userID int64) ([]notification, error) {
-	rows, err := appDB.Query(`SELECT e.id, e.kind, e.book_uuid, e.title, e.authors, un.on_deck, e.subject, e.count, un.created_at, un.seen_at IS NOT NULL
+	rows, err := appDB.Query(`SELECT e.id, e.kind, e.book_uuid, e.title, e.authors, un.on_deck, e.subject, e.count, e.shelf_id, un.created_at, un.seen_at IS NOT NULL
 		FROM user_notifications un JOIN notification_events e ON e.id = un.event_id
 		WHERE un.user_id = ? AND `+tail, userID)
 	if err != nil {
@@ -251,7 +262,7 @@ func queryNotifications(tail string, userID int64) ([]notification, error) {
 	out := []notification{}
 	for rows.Next() {
 		var n notification
-		if err := rows.Scan(&n.ID, &n.Kind, &n.BookUUID, &n.Title, &n.Authors, &n.OnDeck, &n.Subject, &n.Count, &n.CreatedAt, &n.Seen); err != nil {
+		if err := rows.Scan(&n.ID, &n.Kind, &n.BookUUID, &n.Title, &n.Authors, &n.OnDeck, &n.Subject, &n.Count, &n.ShelfID, &n.CreatedAt, &n.Seen); err != nil {
 			return nil, err
 		}
 		switch {
@@ -259,6 +270,8 @@ func queryNotifications(tail string, userID int64) ([]notification, error) {
 			n.Href = "/me/sync#hardcover"
 		case n.Kind == notifyShelfInvite:
 			n.Href = "/shelves#invites"
+		case n.ShelfID != 0:
+			n.Href = "/shelf/" + itoa(n.ShelfID)
 		case n.Count > 1 && n.Kind == notifyFavoriteAuthor:
 			n.Href = categoryByKey("author").href(n.Subject) // several: the author's page
 		case n.Count > 1 && n.Kind == notifyFavoriteSeries:

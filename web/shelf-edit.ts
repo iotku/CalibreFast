@@ -1,5 +1,6 @@
 // A shelf's Edit dialog, on /shelves and the shelf's own page: its name,
-// description, whether it's shared with everyone (a personal shelf), the
+// description, whether it's shared with everyone or kept private from
+// editors (a personal shelf; one or the other), the
 // people who help with it (invite, withdraw, remove: shelf_members.go), and
 // Delete. Saves with PATCH / DELETE /api/shelves/{id} (shelves.go); the
 // People part acts at once.
@@ -13,9 +14,13 @@ export interface ShelfInfo {
     id: string;
     name: string;
     description: string;
-    /** A global shelf (admins'): it can't be shared, it's everyone's. */
+    /** A global shelf (edited by admins and editors): it can't be shared, it's everyone's. */
     global: boolean;
     shared: boolean;
+    /** Kept from editors, and no one else may make it global. Never shared. */
+    private: boolean;
+    /** A global shelf, for an admin or editor: who edits and helps with it, to add and remove. */
+    managePeople?: boolean;
 }
 
 /** What the dialog did: the shelf as saved, or deleted. Null: cancelled. */
@@ -38,6 +43,7 @@ export function editShelf(shelf: ShelfInfo): Promise<ShelfEditResult> {
             el("label", { className: "shelf-edit-field" }, el("span", {}, "Description (optional)"), desc),
         ];
         const shared = el("input", { type: "checkbox", name: "shared", checked: shelf.shared });
+        const priv = el("input", { type: "checkbox", name: "private", checked: shelf.private && !shelf.shared });
         if (!shelf.global) {
             fields.push(
                 el(
@@ -46,9 +52,28 @@ export function editShelf(shelf: ShelfInfo): Promise<ShelfEditResult> {
                     shared,
                     el("span", {}, "Share with everyone", el("small", { className: "auth-muted" }, "Anyone who can browse this library can see it, with your username. Only you can change it.")),
                 ),
+                el(
+                    "label",
+                    { className: "shelf-edit-check" },
+                    priv,
+                    el(
+                        "span",
+                        {},
+                        "Private",
+                        el("small", { className: "auth-muted" }, "Editors don't see it, and no one else can make it a global shelf. Admins can still see it."),
+                    ),
+                ),
             );
+            // One or the other: a shared shelf is everyone's to see.
+            shared.addEventListener("change", () => {
+                if (shared.checked) priv.checked = false;
+            });
+            priv.addEventListener("change", () => {
+                if (priv.checked) shared.checked = false;
+            });
         }
         if (!shelf.global) fields.push(peopleSection(shelf));
+        else if (shelf.managePeople) fields.push(globalPeopleSection(shelf));
         const status = el("p", { className: "auth-error", role: "alert", hidden: true });
         const del = el("button", { type: "button", className: "btn-action btn-danger shelf-edit-delete" }, "Delete shelf…");
         const cancel = el("button", { type: "button", className: "btn-action" }, "Cancel");
@@ -70,7 +95,12 @@ export function editShelf(shelf: ShelfInfo): Promise<ShelfEditResult> {
         cancel.addEventListener("click", () => dialog.close());
         form.addEventListener("submit", async (e) => {
             e.preventDefault();
-            const next = { name: name.value.trim(), description: desc.value.trim(), shared: !shelf.global && shared.checked };
+            const next = {
+                name: name.value.trim(),
+                description: desc.value.trim(),
+                shared: !shelf.global && shared.checked,
+                private: !shelf.global && priv.checked,
+            };
             if (!next.name) {
                 fail("A shelf needs a name.");
                 return;
@@ -132,6 +162,8 @@ interface MembersResponse {
     members: Member[];
     invites?: Invite[];
     can_invite?: boolean;
+    /** A global shelf made from a personal one: whose it was (they still edit it). */
+    former_owner?: Member;
 }
 
 /**
@@ -212,6 +244,83 @@ function peopleSection(shelf: ShelfInfo): HTMLElement {
         }
     };
     invite.addEventListener("click", () => void send());
+    name.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+            e.preventDefault(); // not the dialog's Save
+            void send();
+        }
+    });
+    load().catch((err: unknown) => say(errorMessage(err), true));
+    return box;
+}
+
+/**
+ * A global shelf's people, for an admin or editor: the reader it was made from (who
+ * still renames, describes and deletes it, and edits its books) and its
+ * helpers (its books only). Remove either; add a helper by username, at
+ * once (they're told). Each change is made at once, apart from Save.
+ */
+function globalPeopleSection(shelf: ShelfInfo): HTMLElement {
+    const id = encodeURIComponent(shelf.id);
+    const list = el("ul", { className: "shelf-people" });
+    const status = el("p", { className: "shelf-people-status", role: "status" });
+    const name = el("input", { type: "text", maxLength: 100, placeholder: "Username", autocomplete: "off" });
+    name.setAttribute("aria-label", "Username to add as a helper");
+    const add = el("button", { type: "button", className: "btn-action" }, "Add");
+    const box = el(
+        "fieldset",
+        { className: "shelf-people-box" },
+        el("legend", {}, "People who edit it"),
+        el(
+            "p",
+            { className: "auth-muted" },
+            "Besides admins and editors. Helpers add, remove and arrange its books; the reader it was made from can also rename, describe and delete it.",
+        ),
+        list,
+        el("div", { className: "shelf-people-invite" }, name, add),
+        status,
+    );
+    const say = (text: string, isError = false): void => {
+        status.textContent = text;
+        status.classList.toggle("auth-error", isError);
+    };
+    const person = (m: Member, sub: string): HTMLLIElement => {
+        const b = el("button", { type: "button", className: "btn-action" }, "Remove");
+        b.setAttribute("aria-label", `Remove ${m.username}`);
+        b.addEventListener("click", async () => {
+            b.disabled = true;
+            try {
+                await api("DELETE", `/api/shelves/${id}/members/${encodeURIComponent(String(m.id))}`);
+                say(`Removed ${m.username}.`);
+                await load();
+            } catch (err) {
+                b.disabled = false;
+                say(errorMessage(err), true);
+            }
+        });
+        return el("li", {}, el("span", { className: "shelf-people-name" }, m.username), el("span", { className: "auth-muted" }, sub), b);
+    };
+    async function load(): Promise<void> {
+        const res = await api<MembersResponse>("GET", `/api/shelves/${id}/members`);
+        const items = [...(res.former_owner ? [person(res.former_owner, "made it")] : []), ...res.members.map((m) => person(m, "helps"))];
+        list.replaceChildren(...(items.length ? items : [el("li", { className: "auth-muted" }, "Nobody yet.")]));
+    }
+    const send = async (): Promise<void> => {
+        const who = name.value.trim();
+        if (!who) return;
+        add.disabled = true;
+        try {
+            await api("POST", `/api/shelves/${id}/members`, { username: who });
+            name.value = "";
+            say(`Added ${who}. They've been told.`);
+            await load();
+        } catch (err) {
+            say(errorMessage(err), true);
+        } finally {
+            add.disabled = false;
+        }
+    };
+    add.addEventListener("click", () => void send());
     name.addEventListener("keydown", (e) => {
         if (e.key === "Enter") {
             e.preventDefault(); // not the dialog's Save

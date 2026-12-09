@@ -959,6 +959,23 @@ var migrations = []string{
 	`
 	ALTER TABLE aggregate_favorites ADD COLUMN position INTEGER;
 	`,
+	// 58: shelves.former_owner_id: on a global shelf promoted from a
+	// personal one (shelfPromoteHandler), the user who owned it, who keeps
+	// editing it. Same id, so links to the shelf still work.
+	`
+	ALTER TABLE shelves ADD COLUMN former_owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
+	`,
+	// 59: shelves.private: a personal shelf its owner keeps from editors
+	// (who otherwise see readers' shelves, listReaderShelves) and that no
+	// one else may make global. Admins still see it. Never shared.
+	`
+	ALTER TABLE shelves ADD COLUMN private INTEGER NOT NULL DEFAULT 0;
+	`,
+	// 60: notification_events.shelf_id: the shelf a shelf_promoted or
+	// shelf_helper_added notification links to (0 for none).
+	`
+	ALTER TABLE notification_events ADD COLUMN shelf_id INTEGER NOT NULL DEFAULT 0;
+	`,
 }
 
 // openAppDB opens (creating if needed) and migrates the app database.

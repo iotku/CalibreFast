@@ -1135,6 +1135,67 @@ body[data-margin="wide"] #reader-container {
     }
 }
 
+/* A blank screen says so (web/reader-blank.ts), in the middle of the page,
+   so it isn't taken for a book still loading. */
+.r-blank {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    z-index: 5;
+    transform: translate(-50%, -50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    max-width: min(320px, 80vw);
+    padding: 16px 20px;
+    border: 1px dashed var(--chrome-border);
+    border-radius: 10px;
+    color: var(--chrome-muted);
+    font-size: 14px;
+    text-align: center;
+}
+
+.r-blank[hidden] {
+    display: none;
+}
+
+.r-blank p {
+    margin: 0;
+}
+
+.r-blank-btn {
+    min-height: 32px;
+    padding: 4px 14px;
+    border: 1px solid var(--chrome-border);
+    border-radius: 6px;
+    background: var(--chrome-bg);
+    color: var(--chrome-fg);
+    font: inherit;
+    cursor: pointer;
+}
+
+.r-blank-btn:hover {
+    background: var(--chrome-hover);
+}
+
+.r-blank-link {
+    min-height: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font-size: 13px;
+}
+
+.r-blank-link:hover {
+    background: none;
+    text-decoration: underline;
+}
+
+.r-blank-btn[hidden] {
+    display: none;
+}
+
 .reader-message {
     padding: 72px 16px;
     text-align: center;
