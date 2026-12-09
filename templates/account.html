@@ -104,20 +104,48 @@
             <div class="account-favs-list"></div>
         </details>
     </section>
+
+    {{/* GET /account/export (account_export.go): a plain download. */}}
+    <section class="auth-card" id="export-account">
+        <h2>Export your data</h2>
+        {{ if .ExportOn }}
+        <p class="sync-intro">Download your favorites, reading statuses, progress, bookmarks, highlights and notes, reading stats, bookshelves and preferences, to take them to another CalibreFast server. The file is yours, and private: keep it safe.</p>
+        <form method="get" action="/account/export" class="auth-form">
+            <label>Largest file <select name="part_mb">
+                <option value="95" selected>95 MB</option>
+                <option value="50">50 MB</option>
+                <option value="25">25 MB</option>
+            </select></label>
+            <p class="auth-muted">A bigger account comes as a .zip of parts no larger than this: choose what the other server takes in one upload.</p>
+            <button type="submit" class="btn-standard">Export</button>
+        </form>
+        {{ else }}
+        <p class="auth-muted">This server doesn't allow moving accounts out.</p>
+        {{ end }}
+    </section>
     </div>
 
     <section class="auth-card" id="delete-account">
         <h2>Delete account</h2>
         <details class="sync-details">
             <summary>Delete your account and everything in it</summary>
-            <p class="sync-intro">Deleting your account signs you out everywhere, and in a week deletes for good:</p>
+            <p class="sync-intro">Deleting your account signs you out everywhere, and {{ if .DeleteGraceDays }}after {{ .DeleteGraceDays }} day{{ if ne .DeleteGraceDays 1 }}s{{ end }}{{ else }}at once{{ end }} deletes for good:</p>
             <ul class="sync-steps">
                 <li>your favorites, reading statuses, progress, bookmarks, highlights and notes;</li>
                 <li>your bookshelves and preferences;</li>
                 <li>your sync key (KOReader stops syncing) and linked sign-ins;</li>
                 <li>your link to Hardcover, if any (what was sent there stays there).</li>
             </ul>
-            <p class="sync-intro">Books in the library aren't affected. Until {{ .DeletePurgeDay }}, an admin here can restore your account with everything in it, if you ask them; you can't sign in to it meanwhile. After that it can't be undone.</p>
+            {{ if .DeleteGraceDays }}
+            <p class="sync-intro" id="delete-grace">Books in the library aren't affected. Your account is kept for {{ .DeleteGraceDays }} day{{ if ne .DeleteGraceDays 1 }}s{{ end }}, then deleted: until {{ .DeletePurgeDay }}, an admin here can restore it with everything in it, if you ask them; you can't sign in to it meanwhile. After that it can't be undone.{{ if .ExportOn }} Once it's deleted, you get a link to export your data until then.{{ end }}</p>
+            {{ else }}
+            <p class="sync-intro" id="delete-grace">Books in the library aren't affected. Your account is deleted immediately, and can't be restored.{{ if .ExportOn }} Export your data first: afterwards there's no way to.{{ end }}</p>
+            {{ end }}
+            {{ if .ExportOn }}
+            <p><a class="btn-standard" href="/account/export">Export my data first</a></p>
+            {{ else }}
+            <p class="auth-muted">This server doesn't allow moving accounts out: no export of your data is available.</p>
+            {{ end }}
             {{ if and .User.IsAdmin .LastAdmin }}
             <p class="auth-error">You're the only admin: make someone else an admin before deleting your account.</p>
             {{ else }}

@@ -320,13 +320,14 @@ func canAdminLibrary(r *http.Request) bool {
 
 // isPublicPath: reachable without signing in even when the library is
 // private: sign-in and registration themselves, sign-in/invitation links,
-// the KOReader sync API (which checks its own credentials), and the one
-// stylesheet those pages use. Nothing else under /static/: the app's
+// the KOReader sync API (which checks its own credentials), a deleted
+// account's export link (account_export.go), and the one stylesheet those
+// pages use. Nothing else under /static/: the app's
 // scripts and styles describe every feature, so they, the service worker
 // (whose asset list names them all) and its offline page need a session.
 func isPublicPath(p string) bool {
 	return p == "/login" || p == "/about/privacy" || p == "/about/terms" || p == "/logout" || p == "/register" || p == "/api/me" ||
-		p == "/robots.txt" || strings.HasPrefix(p, "/l/") || isKosyncPath(p) || isOPDSPath(p) ||
+		p == "/robots.txt" || strings.HasPrefix(p, "/l/") || strings.HasPrefix(p, accountExportLinkPrefix) || isKosyncPath(p) || isOPDSPath(p) ||
 		strings.HasPrefix(p, "/auth/") || isPublicAsset(p) ||
 		strings.HasPrefix(p, "/"+iconDir+"/") // the app's icons (sw.go)
 }
@@ -490,8 +491,15 @@ type AuthPageData struct {
 	Hardcover    *hardcoversync.AccountView // reading sync to Hardcover (internal/hardcoversync/link.go); nil: off on this server
 	// Deleting the account (account_delete.go): when it would be purged if
 	// deleted now, and whether the user is the only admin (who can't).
-	DeletePurgeDay string
-	LastAdmin      bool
+	// DeleteGraceDays: -account-delete-grace in days (0: deleted at once);
+	// ExportOn: -account-export.
+	DeletePurgeDay  string
+	DeleteGraceDays int
+	ExportOn        bool
+	LastAdmin       bool
+	// ExportLink: account-deleted.html's link to export the deleted
+	// account, shown once (its token is never logged).
+	ExportLink string
 }
 
 // safeNext returns next if it is a path on this site, otherwise "/". It is
@@ -524,9 +532,11 @@ func renderAuthPage(w http.ResponseWriter, name string, data AuthPageData, statu
 	data.PasswordsOff = passwordsDisabled
 	if data.User != nil {
 		data.AtRisk = signInAtRisk(data.User)
-		data.DeletePurgeDay = time.Now().Add(accountRestoreWindow).Format("2 Jan 2006")
+		data.DeletePurgeDay = time.Now().Add(accountDeleteGrace).Format("2 Jan 2006")
 		data.LastAdmin = data.User.IsAdmin && adminCount() <= 1
 	}
+	data.DeleteGraceDays = int((accountDeleteGrace + 24*time.Hour - 1) / (24 * time.Hour))
+	data.ExportOn = accountMove.Export
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)

@@ -376,6 +376,12 @@ func main() {
 	flag.BoolVar(&noWebPush, "no-web-push", false, "never send system notifications (Web Push) to users' devices; users can still see notifications in the app")
 	flag.BoolVar(&noHardcoverSync, "no-hardcover-sync", false, "don't let users link their Hardcover accounts to send their reading status and progress there")
 	flag.BoolVar(&noHardcover, "no-hardcover", false, "never ask Hardcover: series on Missing books, or Try Hardcover in the metadata editor (even with CF_HARDCOVER_TOKEN set)")
+	flag.BoolVar(&accountMove.Export, "account-export", accountMove.Export, "let users download their own data (Account, Export) to take it to another server; best left on: without it they're locked in to this one (lower -account-import-max-mb instead, if it's the cost)")
+	flag.BoolVar(&accountMove.Import, "account-import", accountMove.Import, "let users bring their data from another CalibreFast server (Account, Move your account); best left on: lower -account-import-max-mb or -account-import-max-placeholders instead, if it's the cost")
+	flag.IntVar(&accountMove.ImportPartMB, "account-import-part-mb", accountMove.ImportPartMB, "the largest account file part one import request may send, in MB; keep it under any proxy's upload limit (Cloudflare's free plan: 100)")
+	flag.IntVar(&accountMove.ImportMaxMB, "account-import-max-mb", accountMove.ImportMaxMB, "how much data, in MB, one user's account imports may store in all (an admin can reset a user's count); above 0: use -account-import=false to turn imports off")
+	flag.IntVar(&accountMove.ImportMaxPlaceholders, "account-import-max-placeholders", accountMove.ImportMaxPlaceholders, "the most imported books not in this library (kept as their own placeholders) one user may have")
+	flag.DurationVar(&accountDeleteGrace, "account-delete-grace", accountDeleteGrace, "how long an account its owner deleted is kept, locked, before it's purged: an admin can restore it, and its owner can export their data, until then (e.g. 168h; 0 deletes it at once, with nothing to restore or export)")
 	flag.StringVar(&publicURL, "public-url", "", "external base URL, e.g. https://books.example.com (needed for GitHub/Google sign-in)")
 	flag.StringVar(&watchDir, "watch-dir", "", "folder to watch for new books; they wait in the import queue for an admin to review (needs -allow-writes)")
 	flag.BoolVar(&watchForcePolling, "watch-dir-force-polling", false, "check -watch-dir every 30 seconds instead of relying on the system to report changes (for network and container mounts where it doesn't)")
@@ -392,6 +398,12 @@ func main() {
 	flag.Parse()
 	if err := applyOptions(flag.CommandLine, *configPath); err != nil {
 		log.Fatal("config: ", err)
+	}
+	if accountMove.ImportPartMB <= 0 || accountMove.ImportMaxMB <= 0 || accountMove.ImportMaxPlaceholders < 0 {
+		log.Fatal("-account-import-part-mb and -account-import-max-mb must be above 0, -account-import-max-placeholders not below (use -account-import=false to turn imports off)")
+	}
+	if accountDeleteGrace < 0 {
+		log.Fatal("-account-delete-grace can't be negative")
 	}
 
 	if *healthcheck {

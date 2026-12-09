@@ -11,19 +11,21 @@ import (
 )
 
 // Users can delete their own accounts. A deleted account isn't removed at
-// once: for accountRestoreWindow it stays, unusable (User.Locked), so an
-// admin can restore it with everything in it, should it have been a
-// mistake or someone else using a stolen sign-in. After that it's purged:
-// deleted with all its reading data, as an admin's Delete does at once.
+// once: for accountDeleteGrace (-account-delete-grace) it stays, unusable
+// (User.Locked), so an admin can restore it with everything in it, should
+// it have been a mistake or someone else using a stolen sign-in. Its owner
+// gets a link to export their data meanwhile (account_export.go), shown
+// once. After that it's purged: deleted with all its reading data, as an
+// admin's Delete does at once. With a grace of 0 it's purged at once.
 
-const accountRestoreWindow = 7 * 24 * time.Hour
+var accountDeleteGrace = 7 * 24 * time.Hour
 
 // accountPurgeEvery: how often deleted accounts past the window are looked for.
 const accountPurgeEvery = time.Hour
 
 // purgeAt: when a deleted account is purged.
 func purgeAt(deletedAt int64) time.Time {
-	return time.Unix(deletedAt, 0).Add(accountRestoreWindow)
+	return time.Unix(deletedAt, 0).Add(accountDeleteGrace)
 }
 
 // deleteOwnAccountHandler: POST /account/delete. The user confirms with
@@ -53,7 +55,19 @@ func deleteOwnAccountHandler(w http.ResponseWriter, r *http.Request) {
 		fail("You're the only admin: make someone else an admin before deleting your account.", http.StatusConflict)
 		return
 	}
-	at, err := markAccountDeleted(u.ID)
+	if accountDeleteGrace <= 0 {
+		// Nothing kept: no restore, no export link.
+		if err := purgeUser(u); err != nil {
+			log.Println("delete account:", err)
+			fail("Your account couldn't be deleted. Try again.", http.StatusInternalServerError)
+			return
+		}
+		log.Printf("user %s deleted their account; it's purged", u.Username)
+		endSession(w, r)
+		http.Redirect(w, r, "/login?error="+url.QueryEscape("Your account and everything in it are deleted."), http.StatusSeeOther)
+		return
+	}
+	at, token, err := markAccountDeleted(u.ID)
 	if err != nil {
 		log.Println("delete account:", err)
 		fail("Your account couldn't be deleted. Try again.", http.StatusInternalServerError)
@@ -61,37 +75,48 @@ func deleteOwnAccountHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	log.Printf("user %s deleted their account; it's purged after %s", u.Username, purgeAt(at).Format(time.RFC3339))
 	endSession(w, r)
-	msg := "Your account is deleted. Until " + purgeAt(at).Format("2 Jan 2006") +
-		" an admin can restore it, if you ask them; after that it's gone for good."
-	http.Redirect(w, r, "/login?error="+url.QueryEscape(msg), http.StatusSeeOther)
+	// The export link is shown here, once, and never logged.
+	data := AuthPageData{DeletePurgeDay: purgeAt(at).Format("2 Jan 2006")}
+	if token != "" {
+		data.ExportLink = "/account/export/t/" + token
+	}
+	renderAuthPage(w, "account-deleted.html", data, http.StatusOK)
 }
 
 // markAccountDeleted starts the restore window and signs the account out
 // everywhere: sessions end, one-time sign-in links are dropped and in-progress
 // Hardcover sign-ins stop. Sync keys, reading data and a linked Hardcover
 // account are kept for a restore, but nothing uses them meanwhile (Locked,
-// and hcSyncStep skips deleted users).
-func markAccountDeleted(id int64) (int64, error) {
+// and hcSyncStep skips deleted users). token: the key of a link to export
+// the account until it's purged ("" with exports off); only its hash is kept.
+func markAccountDeleted(id int64) (at int64, token string, err error) {
 	now := nowUnix()
 	tx, err := appDB.Begin()
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	defer tx.Rollback()
 	if _, err := tx.Exec(`UPDATE users SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL`, now, id); err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	if _, err := tx.Exec(`DELETE FROM sessions WHERE user_id = ?`, id); err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	if _, err := tx.Exec(`DELETE FROM login_links WHERE user_id = ? AND used_at IS NULL`, id); err != nil {
-		return 0, err
+		return 0, "", err
+	}
+	if accountMove.Export {
+		token = randomToken(32)
+		if _, err := tx.Exec(`INSERT INTO account_export_tokens (token_hash, user_id, expires_at) VALUES (?, ?, ?)`,
+			hashToken(token), id, purgeAt(now).Unix()); err != nil {
+			return 0, "", err
+		}
 	}
 	if err := tx.Commit(); err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	hcSync.CancelLink(id)
-	return now, nil
+	return now, token, nil
 }
 
 // adminRestoreUser: POST /api/admin/users/{id}/restore. The account comes
@@ -110,6 +135,8 @@ func adminRestoreUser(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no deleted account with that id (it may have been purged)", http.StatusNotFound)
 		return
 	}
+	// The deletion's export link ends: its owner signs in again instead.
+	logErr(execErr(appDB.Exec(`DELETE FROM account_export_tokens WHERE user_id = ?`, id)), "restore: drop export links")
 	u, _ := getUserByID(id)
 	if u != nil {
 		log.Printf("admin %s restored the deleted account %s", currentUser(r).Username, u.Username)
@@ -140,10 +167,10 @@ func purgeUser(u *User) error {
 }
 
 // purgeDeletedAccounts deletes the accounts deleted more than
-// accountRestoreWindow before now.
+// accountDeleteGrace before now.
 func purgeDeletedAccounts(now time.Time) {
 	rows, err := appDB.Query(`SELECT `+userCols+` FROM users WHERE deleted_at IS NOT NULL AND deleted_at <= ?`,
-		now.Add(-accountRestoreWindow).Unix())
+		now.Add(-accountDeleteGrace).Unix())
 	if err != nil {
 		log.Println("purge deleted accounts:", err)
 		return

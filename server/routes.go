@@ -326,6 +326,11 @@ func registerAuthRoutes() {
 	http.HandleFunc("DELETE /api/admin/users/{id}", requireAdminUser(adminDeleteUser))
 	http.HandleFunc("POST /api/admin/users/{id}/restore", requireAdminUser(adminRestoreUser))
 	http.HandleFunc("POST /account/delete", requireUser(deleteOwnAccountHandler))
+	// Moving an account out (account_export.go): 404 with -account-export=false.
+	// The link a deleted account gets needs no session: its token is the key.
+	http.HandleFunc("GET /account/export", requireUser(accountExportHandler))
+	http.HandleFunc("GET "+accountExportLinkPrefix+"{token}", accountExportTokenHandler)
+	http.HandleFunc("GET /api/me/account-import/limits", requireUser(accountLimitsHandler))
 	registerOAuthRoutes()
 	registerUserDataRoutes()
 	registerProgressRoutes()
