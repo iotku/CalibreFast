@@ -438,6 +438,7 @@ func cleanImportSettings(a *accountSettings, nowMS int64, refused *[]string) *im
 // refused (and said why).
 func cleanImportBook(in accountBook, shelfKey map[int]int, nowMS int64) importBook {
 	b := importBook{accountBook: accountBook{UUID: in.UUID, Kind: in.Kind, Identity: cleanUserPlaceholderMeta(in.Identity)}}
+	b.Identity.Refused = nil // the user's own choices on this server, never a file's
 	if !validImportUUID(in.UUID) {
 		b.bad, b.UUID = true, ""
 		b.refuse("a book with an id that isn't a book id")
@@ -1534,6 +1535,9 @@ type importDest struct {
 	dest    string // the uuid it's written under
 	exact   bool
 	matched bool // onto a book here (else a user placeholder)
+	// refused: the match the user turned down (an override to ""): the
+	// user placeholder must never be filled with it automatically.
+	refused string
 }
 
 // runAccountImport imports part ip for u: matched, written and (apply)
@@ -1625,10 +1629,14 @@ func runAccountImport(u *User, ip *importPart, overrides map[string]string, appl
 		// The match, unless the user chose otherwise (only where the match
 		// isn't certain).
 		target, exact := m.target, m.exact
+		refused := ""
 		if to, ok := overrides[b.UUID]; ok && !m.exact {
+			if to == "" && m.target != nil {
+				refused = m.target.UUID
+			}
 			target, exact = lib.books[to], false // nil for "": a user placeholder
 		}
-		d := importDest{ok: true, dest: b.UUID, exact: exact, matched: target != nil}
+		d := importDest{ok: true, dest: b.UUID, exact: exact, matched: target != nil, refused: refused}
 		if target != nil {
 			d.dest = target.UUID
 		} else if !mine[b.UUID] && !planned[b.UUID] {
@@ -1756,12 +1764,16 @@ func runAccountImport(u *User, ip *importPart, overrides map[string]string, appl
 			out.Result = "placeholder"
 			rep.Placeholders++
 			w.ops++
-			added, err := saveUserPlaceholder(w.tx, u.ID, b.UUID, b.Identity, origin)
+			meta := b.Identity
+			if d.refused != "" {
+				refuseUserPlaceholderTarget(&meta, d.refused)
+			}
+			added, err := saveUserPlaceholder(w.tx, u.ID, b.UUID, meta, origin)
 			if err != nil {
 				return err
 			}
 			if added {
-				js, _ := json.Marshal(b.Identity)
+				js, _ := json.Marshal(meta)
 				w.rows++
 				w.bytes += int64(len(js) + len(b.UUID))
 				if apply && w.used+w.bytes > w.limit {

@@ -459,7 +459,24 @@ func TestAccountImportMatching(t *testing.T) {
 	if s, _ := readStatus(other.ID, srcUUID(2)); s != "reading" {
 		t.Errorf("unticked: status %q under the source uuid", s)
 	}
-	_ = rep
+	// …and stays apart: the next reread of the book it turned down doesn't
+	// fill it with that book; the file can't set what's refused.
+	var refusedTarget string
+	for _, b := range rep.Books {
+		if b.UUID == srcUUID(2) && b.Match != nil {
+			refusedTarget = b.Match.UUID
+		}
+	}
+	if refusedTarget == "" {
+		t.Fatal("unticked title match: no match reported")
+	}
+	if p := userPlaceholder(other.ID, srcUUID(2)); p == nil || !slices.Contains(p.Meta.Refused, refusedTarget) {
+		t.Fatalf("the turned-down book isn't recorded: %+v", p)
+	}
+	resolveUserPlaceholders(refusedTarget)
+	if userPlaceholder(other.ID, srcUUID(2)) == nil {
+		t.Error("auto-fill filled an unticked match with the book the user turned down")
+	}
 }
 
 // listUUIDs: uid's books on a list, in its order (list_order.go).
