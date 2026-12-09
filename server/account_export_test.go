@@ -623,3 +623,54 @@ func TestDeleteAccountExport(t *testing.T) {
 		t.Errorf("%d export tokens left", n)
 	}
 }
+
+// A book merged into one still here: what the merge copied onto the kept
+// book goes only with it, so the other server can't put it in the kept
+// book's place in a list; what the merge couldn't copy still goes.
+func TestAccountExportMergedAway(t *testing.T) {
+	freshExportLimits(t)
+	u, _, book, _ := seedAccount(t)
+	userBookFixture(t, u.ID, "abcdef12-0000-4000-8000-000000000003", "m", 160)
+	if _, err := appDB.Exec(`INSERT INTO book_redirects (old_uuid, new_uuid, created_at) VALUES ('abcdef12-0000-4000-8000-000000000003', ?, 1)`, book); err != nil {
+		t.Fatal(err)
+	}
+	// The merge copied the bookmark (same file), not the highlight.
+	if _, err := appDB.Exec(`INSERT INTO bookmarks (user_id, book_uuid, client_id, format, position, created_at) VALUES (?, ?, 'bm-m-mabcdef12', 'epub', 'epubcfi(/6/2)', 1)`, u.ID, book); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := exportParts(t, getExport(t, u, "/account/export"))
+	var p struct{ Books []accountBook }
+	if err := json.Unmarshal(raw[0], &p); err != nil {
+		t.Fatal(err)
+	}
+	var got *accountBook
+	for i := range p.Books {
+		if p.Books[i].UUID == "abcdef12-0000-4000-8000-000000000003" {
+			got = &p.Books[i]
+		}
+	}
+	if got == nil {
+		t.Fatal("abcdef12-0000-4000-8000-000000000003 book with an uncopied highlight left out")
+	}
+	if got.Favorite != nil || got.Status != nil || len(got.Progress) != 0 || len(got.Shelves) != 0 || len(got.Activity) != 0 ||
+		len(got.Events) != 0 || len(got.MarkChanges) != 0 || len(got.Bookmarks) != 0 {
+		t.Errorf("abcdef12-0000-4000-8000-000000000003 book carries what the kept one has: %+v", got)
+	}
+	if len(got.Annotations) != 1 || got.Annotations[0].ClientID != "an-m" {
+		t.Errorf("uncopied highlight: %+v", got.Annotations)
+	}
+
+	// Nothing left that the merge didn't copy: not exported at all.
+	if _, err := appDB.Exec(`DELETE FROM annotations WHERE book_uuid = 'abcdef12-0000-4000-8000-000000000003'`); err != nil {
+		t.Fatal(err)
+	}
+	for _, tbl := range []string{"not_interested", "on_deck_dismissed"} {
+		if _, err := appDB.Exec(`DELETE FROM ` + tbl + ` WHERE book_uuid = 'abcdef12-0000-4000-8000-000000000003'`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	raw, _ = exportParts(t, getExport(t, u, "/account/export"))
+	if strings.Contains(string(raw[0]), "abcdef12-0000-4000-8000-000000000003") {
+		t.Error("abcdef12-0000-4000-8000-000000000003 book with nothing of its own still exported")
+	}
+}

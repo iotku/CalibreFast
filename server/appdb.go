@@ -1047,6 +1047,19 @@ var migrations = []string{
 		AND COALESCE(json_extract(meta, '$.series'), '') = ''
 		AND COALESCE(json_extract(meta, '$.hardcover_id'), '') = '';
 	`,
+	// 66: user_placeholder_fills: where each of a user's placeholders went
+	// when it was filled (user_placeholders.go), so its old page,
+	// /me/missing/{uuid}, sends them to the book, as a replaced global
+	// placeholder's does.
+	`
+	CREATE TABLE user_placeholder_fills (
+		user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		uuid      TEXT    NOT NULL,
+		to_uuid   TEXT    NOT NULL,
+		filled_at INTEGER NOT NULL,
+		PRIMARY KEY (user_id, uuid)
+	);
+	`,
 }
 
 // openAppDB opens (creating if needed) and migrates the app database.

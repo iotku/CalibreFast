@@ -903,18 +903,21 @@ func mergeReaderData(keep string, others []string, same map[string][]string) (in
 	args := append([]any{keep}, toArgs(others)...)
 	in := `book_uuid IN (` + placeholders(len(others)) + `)`
 	stmts := []string{
-		`INSERT OR IGNORE INTO favorites (user_id, book_uuid, created_at)
-			SELECT user_id, ?, MIN(created_at) FROM favorites WHERE ` + in + ` GROUP BY user_id`,
-		`INSERT INTO reading_status (user_id, book_uuid, status, source, updated_at)
-			SELECT user_id, ?, status, source, updated_at FROM reading_status WHERE ` + in + ` AND true
-			ON CONFLICT (user_id, book_uuid) DO UPDATE SET status = excluded.status, source = excluded.source, updated_at = excluded.updated_at
+		// The kept book takes a merged one's place in the user's arranged
+		// Favorites (the first, if several), unless it's a favorite itself.
+		`INSERT OR IGNORE INTO favorites (user_id, book_uuid, created_at, position)
+			SELECT user_id, ?, MIN(created_at), MIN(position) FROM favorites WHERE ` + in + ` GROUP BY user_id`,
+		`INSERT INTO reading_status (user_id, book_uuid, status, source, updated_at, position)
+			SELECT user_id, ?, status, source, updated_at, position FROM reading_status WHERE ` + in + ` AND true
+			ON CONFLICT (user_id, book_uuid) DO UPDATE SET status = excluded.status, source = excluded.source, updated_at = excluded.updated_at,
+				position = CASE WHEN excluded.status = reading_status.status THEN COALESCE(reading_status.position, excluded.position) ELSE excluded.position END
 			WHERE excluded.updated_at > reading_status.updated_at`,
 		`INSERT INTO reading_progress (user_id, book_uuid, format, position, percent, updated_at)
 			SELECT user_id, ?, format, position, percent, updated_at FROM reading_progress WHERE ` + in + ` AND true
 			ON CONFLICT (user_id, book_uuid, format) DO UPDATE SET position = excluded.position, percent = excluded.percent, updated_at = excluded.updated_at
 			WHERE excluded.updated_at > reading_progress.updated_at`,
-		`INSERT OR IGNORE INTO shelf_books (shelf_id, book_uuid, added_at)
-			SELECT shelf_id, ?, MIN(added_at) FROM shelf_books WHERE ` + in + ` GROUP BY shelf_id`,
+		`INSERT OR IGNORE INTO shelf_books (shelf_id, book_uuid, added_at, position)
+			SELECT shelf_id, ?, MIN(added_at), MIN(position) FROM shelf_books WHERE ` + in + ` GROUP BY shelf_id`,
 		// Reading activity and events move to the kept book (stats.go):
 		// left on the merged ones too, they would count twice.
 		`INSERT INTO reading_activity (user_id, day, book_uuid, client_id, pages, seconds, updated_at)

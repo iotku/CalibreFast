@@ -383,3 +383,35 @@ func TestUserPlaceholdersPerUser(t *testing.T) {
 		t.Errorf("user 2 has %d", n)
 	}
 }
+
+// A filled placeholder's page sends the user to the book it became, as a
+// replaced global placeholder's does, and on through a later merge.
+func TestUserPlaceholderFilledRedirect(t *testing.T) {
+	u, b := setupLibraryAndUser(t, 2)
+	mux := userPlaceholderMux()
+	mustSaveUserPlaceholder(t, u.ID, "11111111-2222-4333-8444-555555555555", userPlaceholderMeta{Title: "Filled"})
+	if err := fillUserPlaceholder(u.ID, "11111111-2222-4333-8444-555555555555", b[0], false); err != nil {
+		t.Fatal(err)
+	}
+	rec := call(t, mux, u, "GET", "/me/missing/11111111-2222-4333-8444-555555555555", "")
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/book/get/"+b[0] {
+		t.Fatalf("filled: %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	other, err := createUser("other", "longenough-pw", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := call(t, mux, other, "GET", "/me/missing/11111111-2222-4333-8444-555555555555", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("another user: %d", rec.Code)
+	}
+	// The book it became, merged since: the kept book.
+	if _, err := appDB.Exec(`INSERT INTO book_redirects (old_uuid, new_uuid, created_at) VALUES ('66666666-7777-4888-8999-aaaaaaaaaaaa', ?, 1)`, b[1]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := appDB.Exec(`UPDATE user_placeholder_fills SET to_uuid = '66666666-7777-4888-8999-aaaaaaaaaaaa' WHERE uuid = '11111111-2222-4333-8444-555555555555'`); err != nil {
+		t.Fatal(err)
+	}
+	if rec := call(t, mux, u, "GET", "/me/missing/11111111-2222-4333-8444-555555555555", ""); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/book/get/"+b[1] {
+		t.Errorf("merged since: %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+}

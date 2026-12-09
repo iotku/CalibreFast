@@ -578,9 +578,24 @@ func readAccountData(userID int64) (*accountData, error) {
 	}
 	slices.Sort(uuids)
 	ids := bookIdentities(uuids, userMeta)
+	c := currentCatalog()
 	for _, uuid := range uuids {
 		b := books[uuid]
 		id := ids[uuid]
+		// Merged into a book still here: what the merge copied onto that
+		// book (mergeReaderData) goes with it, not again under this uuid,
+		// where it could land first on the other server and take the
+		// kept book's place in a list.
+		if !inLibrary(c, uuid) {
+			if to := mergedInto(uuid); to != "" && to != uuid {
+				if inLibrary(c, to) {
+					b.mergedAway(uuid, books[to])
+					if b.empty() {
+						continue
+					}
+				}
+			}
+		}
 		if id.unknown && !b.worthKeepingUnknown() {
 			continue // an "Unknown book" with only marks on it: nothing to find it by, nothing to lose
 		}
@@ -825,6 +840,46 @@ type bookIdentity struct {
 
 // unknownBookTitle: an exported book's title when nothing else is known.
 const unknownBookTitle = "Unknown book"
+
+// inLibrary: uuid is a book in the library (metadata.db, should the
+// catalog not have it yet).
+func inLibrary(c *catalog, uuid string) bool {
+	if _, ok := c.lookup(uuid); ok {
+		return true
+	}
+	return calibreDB != nil && bookExists(uuid)
+}
+
+// mergedAway drops from b (the user's rows about uuid, a book merged into
+// kept's) what the merge copied onto kept: favorite, status, progress,
+// shelves and the mark changes about them (activity and events moved
+// then), and the bookmarks and highlights kept has copies of (their
+// client ids with "-m" and uuid's first 8 characters). Those it couldn't
+// copy, from another file, stay: they may find that file elsewhere.
+func (b *accountBook) mergedAway(uuid string, kept *accountBook) {
+	b.Favorite, b.Status, b.Progress, b.Shelves, b.MarkChanges = nil, nil, nil, nil, nil
+	b.Activity, b.Events = nil, nil
+	if kept == nil {
+		return
+	}
+	suffix := "-m" + uuid[:min(8, len(uuid))]
+	copied := map[string]bool{}
+	for _, a := range kept.Annotations {
+		copied["a "+a.ClientID] = true
+	}
+	for _, m := range kept.Bookmarks {
+		copied["b "+m.ClientID] = true
+	}
+	b.Annotations = slices.DeleteFunc(b.Annotations, func(a accountAnnotation) bool { return copied["a "+a.ClientID+suffix] })
+	b.Bookmarks = slices.DeleteFunc(b.Bookmarks, func(m accountBookmark) bool { return copied["b "+m.ClientID+suffix] })
+}
+
+// empty: nothing of the user's is left on b.
+func (b *accountBook) empty() bool {
+	return b.Favorite == nil && b.Status == nil && len(b.Progress) == 0 && len(b.Bookmarks) == 0 && len(b.Annotations) == 0 &&
+		len(b.Activity) == 0 && len(b.Events) == 0 && len(b.Shelves) == 0 && b.NotInterested == 0 && b.OnDeckDismiss == 0 &&
+		len(b.MarkChanges) == 0
+}
 
 // worthKeepingUnknown: b, though nothing is known of what book it is,
 // holds the user's own reading (highlights, bookmarks, a place, a status,
