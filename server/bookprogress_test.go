@@ -153,6 +153,39 @@ func TestBookProgress(t *testing.T) {
 	if !strings.Contains(html, "42% · synced 2 minutes ago from Kobo Clara") || strings.Contains(html, "set by the reader") {
 		t.Fatalf("popup: %s", html)
 	}
+	// …and how far through each format, for the Read buttons' bars.
+	if !strings.Contains(html, `class="book-format-progress" data-format="epub" data-percent="42"`) {
+		t.Fatalf("popup: no epub progress: %s", html)
+	}
+}
+
+// Each format's bar shows that format's newest place, not the book's.
+func TestFormatProgress(t *testing.T) {
+	u, books := setupLibraryAndUser(t, 1)
+	b := books[0]
+	now := time.Now().UnixMilli()
+	for _, p := range []struct {
+		format string
+		pct    float64
+		at     int64
+	}{
+		{"epub", 0.386, now - 3000},
+		{"pdf", 0.9, now - 2000},
+		{"pdf", 1.4, now - 1000}, // out of range: clamped
+	} {
+		if _, err := appDB.Exec(`INSERT INTO reading_progress (user_id, book_uuid, format, position, percent, updated_at)
+			VALUES (?, ?, ?, '1', ?, ?) ON CONFLICT DO UPDATE SET percent = excluded.percent, updated_at = excluded.updated_at`,
+			u.ID, b, p.format, p.pct, p.at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := formatProgress(u.ID, b)
+	if len(got) != 2 || got["epub"] != 38 || got["pdf"] != 100 {
+		t.Fatalf("formatProgress = %v, want epub 38, pdf 100", got)
+	}
+	if got := formatProgress(u.ID, "no-such-book"); len(got) != 0 {
+		t.Fatalf("another book: %v", got)
+	}
 }
 
 func userActionsMux() *http.ServeMux {

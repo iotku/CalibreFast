@@ -9,12 +9,14 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf16"
 
+	"github.com/iotku/CalibreFast/pkg/hardcover"
 	"github.com/iotku/CalibreFast/pkg/opf"
 	"github.com/microcosm-cc/bluemonday"
 )
@@ -54,9 +56,13 @@ type BookPageData struct {
 	// beside the title: "" without a format a reader opens.
 	PreviewLink string
 
-	Formats    []string
-	ModTime    string // cache-buster for cover-thumb (matches the library grid's)
-	CoverStamp string // cache-buster for the full cover: cover.jpg's modification time
+	Formats []string
+	// The book's own identifiers (ISBN, Goodreads, …), not the library's
+	// bookkeeping ones (uuid, Calibre's id).
+	Identifiers []BookIdentifier
+	PDFPages    int    // pages in the book's PDF; 0 without one, or unknown
+	ModTime     string // cache-buster for cover-thumb (matches the library grid's)
+	CoverStamp  string // cache-buster for the full cover: cover.jpg's modification time
 
 	HasCover bool // cover.jpg exists; otherwise only the placeholder is shown
 	// cover.jpg's size in pixels (0 when unknown): the page reserves the
@@ -66,6 +72,37 @@ type BookPageData struct {
 }
 
 func (d BookPageData) hasFormat(f string) bool { return slices.Contains(d.Formats, f) }
+
+// The title as the book page's header shows it: "Name: Subheading (2nd
+// Edition)" is the name, the subheading under it, and the edition in the
+// details. The full title stays everywhere else (the tab, the cover).
+func (d BookPageData) TitleMain() string { m, _, _ := splitBookTitle(d.Title); return m }
+func (d BookPageData) Subtitle() string  { _, s, _ := splitBookTitle(d.Title); return s }
+func (d BookPageData) Edition() string   { _, _, e := splitBookTitle(d.Title); return e }
+
+// editionSuffix: a title's trailing "(2nd Edition)", "[Revised ed.]", ….
+var editionSuffix = regexp.MustCompile(`(?i)\s*[(\[]\s*([^()\[\]]*\b(?:edition|ed\.)[^()\[\]]*?)\s*[)\]]\s*$`)
+
+// subtitleColon: the colon between a name and its subheading, followed by
+// a space (so "10:04" or "Re:Zero" stay whole).
+var subtitleColon = regexp.MustCompile(`:\s+`)
+
+// splitBookTitle splits "Name: Subheading (nth Edition)" into its parts;
+// a title without them comes back whole as the name.
+func splitBookTitle(title string) (name, subtitle, edition string) {
+	name = strings.TrimSpace(title)
+	if m := editionSuffix.FindStringSubmatchIndex(name); m != nil && m[0] > 0 {
+		edition = strings.TrimSpace(name[m[2]:m[3]])
+		name = strings.TrimSpace(name[:m[0]])
+	}
+	if loc := subtitleColon.FindStringIndex(name); loc != nil {
+		head, tail := strings.TrimSpace(name[:loc[0]]), strings.TrimSpace(name[loc[1]:])
+		if head != "" && tail != "" {
+			name, subtitle = head, tail
+		}
+	}
+	return name, subtitle, edition
+}
 
 // OfflineLink is the reader link for a book kept on the device for reading
 // offline: its EPUB, else its PDF ("" with neither).
@@ -262,6 +299,7 @@ func bookHandler(w http.ResponseWriter, r *http.Request) {
 		),
 
 		Formats:     formats,
+		Identifiers: bookIdentifiers(opfDoc.Metadata.Identifiers),
 		PreviewLink: previewReadLink("uuid", uuid, formats),
 		ModTime:     modTime.(string),
 		CoverStamp:  strconv.FormatInt(coverTime, 36),
@@ -274,6 +312,9 @@ func bookHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	data.Series, data.SeriesIndex = librarySeriesFields(uuid)
 	data.Rating = starsFor(libraryRating(uuid))
+	if !pane && data.hasFormat("pdf") {
+		data.PDFPages = pdfPageCount(uuid)
+	}
 	// render into buffer first
 	var buf bytes.Buffer
 
@@ -307,6 +348,126 @@ func imageSize(p string) (int, int) {
 }
 
 // BookLanguage is one language tag in the book modal.
+// BookIdentifier is one of a book's identifiers, for the details list.
+type BookIdentifier struct {
+	Label string // "ISBN", "Goodreads", or the scheme as written
+	Value string
+	URL   string // its page on the site the scheme belongs to, or ""
+}
+
+// identifierLabels: how the details list names the schemes it knows.
+var identifierLabels = map[string]string{
+	"isbn": "ISBN", "isbn10": "ISBN-10", "isbn13": "ISBN-13", "asin": "ASIN", "amazon": "Amazon",
+	"goodreads": "Goodreads", "google": "Google Books", "hardcover": "Hardcover",
+	"openlibrary": "Open Library", "olid": "Open Library", "doi": "DOI", "issn": "ISSN", "lccn": "LCCN", "oclc": "OCLC",
+	"mobi-asin": "ASIN",
+}
+
+// bookIdentifiers is a book's identifiers for the details list: the work's
+// own (not the library's bookkeeping), with no blank values or repeats.
+func bookIdentifiers(ids []opf.Identifier) []BookIdentifier {
+	_, others := opf.SplitLibraryIdentifiers(ids)
+	out := []BookIdentifier{}
+	seen := map[string]bool{}
+	for _, id := range others {
+		scheme := strings.TrimSpace(id.Scheme)
+		value := strings.TrimSpace(id.Value)
+		if scheme == "" || value == "" {
+			continue // an unnamed identifier says nothing to a reader
+		}
+		key := strings.ToLower(scheme) + ":" + value
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		label, ok := identifierLabels[strings.ToLower(scheme)]
+		if !ok {
+			label = scheme
+		}
+		out = append(out, BookIdentifier{Label: label, Value: value, URL: identifierURL(scheme, value)})
+	}
+	return out
+}
+
+// Identifier values a link is built from: each scheme's own shape, so a
+// value that isn't one (it's metadata: anyone's) gets no link at all.
+var (
+	idISBN      = regexp.MustCompile(`^(?:\d{9}[\dXx]|\d{13})$`)
+	idISSN      = regexp.MustCompile(`^\d{4}-?\d{3}[\dXx]$`)
+	idASIN      = regexp.MustCompile(`^[A-Za-z0-9]{10}$`)
+	idDigits    = regexp.MustCompile(`^\d{1,20}$`)
+	idGoogle    = regexp.MustCompile(`^[A-Za-z0-9_-]{6,20}$`)
+	idOpenLib   = regexp.MustCompile(`^OL\d{1,12}[MWA]$`)
+	idLCCN      = regexp.MustCompile(`^[a-z]{0,3}\d{6,12}$`)
+	idDOI       = regexp.MustCompile(`^10\.\d{4,9}/[^\s"<>]{1,200}$`)
+	idGoodreads = regexp.MustCompile(`^\d{1,12}(?:[.-][A-Za-z0-9_.-]{0,200})?$`)
+)
+
+// amazonHosts: calibre's "amazon_xx" schemes (the store an ASIN is from).
+var amazonHosts = map[string]string{
+	"amazon": "www.amazon.com", "asin": "www.amazon.com", "mobi-asin": "www.amazon.com",
+	"amazon_uk": "www.amazon.co.uk", "amazon_de": "www.amazon.de", "amazon_fr": "www.amazon.fr",
+	"amazon_it": "www.amazon.it", "amazon_es": "www.amazon.es", "amazon_ca": "www.amazon.ca",
+	"amazon_jp": "www.amazon.co.jp", "amazon_in": "www.amazon.in", "amazon_au": "www.amazon.com.au",
+	"amazon_br": "www.amazon.com.br", "amazon_mx": "www.amazon.com.mx", "amazon_nl": "www.amazon.nl",
+}
+
+// identifierURL is an identifier's page on its own site (WorldCat for an
+// ISBN, Google Books, Amazon, …), or "" for a scheme we don't know or a
+// value that isn't that scheme's shape. The value only ever goes into the
+// path or query of a fixed https host, escaped by net/url.
+func identifierURL(scheme, value string) string {
+	scheme = strings.ToLower(strings.TrimSpace(scheme))
+	value = strings.TrimSpace(value)
+	page := func(host, path string) string {
+		return (&url.URL{Scheme: "https", Host: host, Path: path}).String()
+	}
+	switch scheme {
+	case "isbn", "isbn10", "isbn13":
+		if v := strings.ReplaceAll(strings.ReplaceAll(value, "-", ""), " ", ""); idISBN.MatchString(v) {
+			return page("search.worldcat.org", "/isbn/"+strings.ToUpper(v))
+		}
+	case "issn":
+		if idISSN.MatchString(value) {
+			return page("search.worldcat.org", "/issn/"+strings.ToUpper(value))
+		}
+	case "oclc":
+		if idDigits.MatchString(value) {
+			return page("search.worldcat.org", "/title/"+value)
+		}
+	case "google":
+		if idGoogle.MatchString(value) {
+			return (&url.URL{Scheme: "https", Host: "books.google.com", Path: "/books", RawQuery: url.Values{"id": {value}}.Encode()}).String()
+		}
+	case "goodreads":
+		if idGoodreads.MatchString(value) {
+			return page("www.goodreads.com", "/book/show/"+value)
+		}
+	case "hardcover":
+		if hardcover.ValidSlug(value) {
+			return page("hardcover.app", "/books/"+value)
+		}
+	case "openlibrary", "olid":
+		if idOpenLib.MatchString(value) {
+			kind := map[byte]string{'M': "books", 'W': "works", 'A': "authors"}[value[len(value)-1]]
+			return page("openlibrary.org", "/"+kind+"/"+value)
+		}
+	case "lccn":
+		if v := strings.ReplaceAll(value, " ", ""); idLCCN.MatchString(v) {
+			return page("lccn.loc.gov", "/"+v)
+		}
+	case "doi":
+		if idDOI.MatchString(value) {
+			return page("doi.org", "/"+value)
+		}
+	default:
+		if host, ok := amazonHosts[scheme]; ok && idASIN.MatchString(value) {
+			return page(host, "/dp/"+strings.ToUpper(value))
+		}
+	}
+	return ""
+}
+
 type BookLanguage struct {
 	Code string // raw code, used in the link
 	Name string // group name or display name, e.g. "English"

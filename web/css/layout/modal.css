@@ -353,8 +353,10 @@
         max-width: none;
     }
 
-    /* 3. Details (metadata + description) below the cover */
-    .book-page-info {
+    /* 3. Details (metadata + description) below the cover, then the
+       tags and shelves */
+    .book-page-info,
+    .book-page-footer {
         width: 100%;
         order: 3;
     }
@@ -453,5 +455,166 @@
     .cover-link img {
         max-width: 140px;
         max-height: 200px;
+    }
+}
+
+/* Roomy screens: the cover column is a panel down the popup's left side, and
+   the arrows sit in the header beside the close button. */
+@media (min-width: 769px) and (min-height: 521px) {
+    /* One height for every book: all the room under the top bar (the
+       overlay's padding), so stepping between books doesn't resize it.
+       The two sides scroll on their own, so the popup itself doesn't. */
+    .modal-content {
+        padding: 0;
+        height: 100%;
+        overflow: hidden;
+    }
+
+    .modal-content > #modal-body {
+        height: 100%;
+    }
+
+    /* Cover side (cover, buttons, shelves; Admin under it) and text side
+       (title, details, description), each scrolling on its own. */
+    .modal-content .book-page {
+        height: 100%;
+        grid-template-columns: 316px minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) auto auto;
+        grid-template-areas:
+            "cover main"
+            "cover footer"
+            "admin footer";
+        column-gap: 0;
+        row-gap: 0;
+        align-items: stretch;
+    }
+
+    .modal-content .book-page-side {
+        width: auto;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+        box-sizing: border-box;
+        padding: 1.75rem;
+    }
+
+    .modal-content .book-page > .book-admin {
+        width: auto;
+        margin: 0;
+        padding: 0 1.75rem 1.25rem;
+    }
+
+    .modal-content .book-page-side,
+    .modal-content .book-page > .book-admin {
+        border-right: 1px solid var(--border-subtle);
+    }
+
+    /* The text side is solid, for reading; the cover side keeps the
+       popup's see-through glass. */
+    .modal-content .book-page-main {
+        grid-area: main;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        background: var(--bg-secondary);
+    }
+
+    .modal-content .book-header {
+        padding: 2rem 2.5rem 0 2.25rem;
+    }
+
+    .modal-content .book-page-info {
+        padding: 1.25rem 2.5rem 2rem 2.25rem;
+    }
+
+    /* Only the close button at the top: the title has the width. */
+    .modal-content .title-row {
+        padding-right: 3.5rem;
+    }
+
+    .modal-content .book-page-info {
+        padding-bottom: 1.5rem;
+    }
+
+    /* The tags and shelves: pinned under the text side's scroll, on the
+       row of the arrows at the bottom right. A long list scrolls itself. */
+    .modal-content .book-page-footer {
+        max-height: 12rem;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+        box-sizing: border-box;
+        padding: 0.9rem 2.5rem 1rem 2.25rem;
+        background: var(--bg-secondary);
+    }
+
+    /* Only the bottom row shares its line with the arrows. */
+    .modal-content .book-page-footer > :last-child {
+        min-height: 36px;
+        padding-right: calc(var(--nav-edge) + 2 * 36px + var(--nav-count-width) - 1rem);
+    }
+
+    .modal-content {
+        --nav-count-width: 5rem;
+        --nav-edge: 1.25rem;
+    }
+
+    .modal-content > .modal-nav,
+    .modal-content > .modal-nav-count {
+        position: absolute;
+        top: auto;
+        bottom: 1rem;
+        left: auto;
+        transform: none;
+        height: 36px;
+        z-index: 10;
+    }
+
+    .modal-content > .modal-nav {
+        width: 36px;
+    }
+
+    .modal-content > .modal-nav-next {
+        right: var(--nav-edge);
+    }
+
+    .modal-content > .modal-nav-count {
+        right: calc(var(--nav-edge) + 36px + 0.5rem);
+        /* As wide as its numbers (at least 5rem); modal.ts sets
+           --nav-count-width from it for previous and the footer. */
+        width: max-content;
+        min-width: 5rem;
+        max-width: 16rem;
+        padding: 0 0.9rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--text-muted);
+        font-size: var(--font-size-small);
+        font-variant-numeric: tabular-nums;
+        /* over the text side, which scrolls under it */
+        box-sizing: border-box;
+        background: var(--bg-glass);
+        border: 1px solid var(--border-light);
+        border-radius: var(--radius-round);
+        white-space: nowrap;
+    }
+
+    .modal-content > .modal-nav-count[hidden] {
+        display: none;
+    }
+
+    .modal-content > .modal-nav-prev {
+        right: calc(var(--nav-edge) + 36px + 2 * 0.5rem + var(--nav-count-width));
+    }
+
+    /* No count (a list of one, or not known): previous sits beside next. */
+    .modal-content:not(:has(> .modal-nav-count:not([hidden]))) > .modal-nav-prev {
+        right: calc(var(--nav-edge) + 36px + 0.5rem);
     }
 }

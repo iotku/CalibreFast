@@ -464,8 +464,41 @@ function navButton(dir: "prev" | "next"): HTMLButtonElement {
     btn.dataset["step"] = dir === "next" ? "1" : "-1";
     btn.setAttribute("aria-label", dir === "next" ? "Next book" : "Previous book");
     btn.append(icon(lineIcon(22, 2.2), dir === "next" ? "m9 6 6 6-6 6" : "m15 6-6 6 6 6"));
+    // About to be clicked: have that book ready (again, if its prefetch went stale).
+    const ready = (): void => prefetchStep(dir === "next" ? 1 : -1);
+    btn.addEventListener("pointerenter", ready);
+    btn.addEventListener("focus", ready);
     return btn;
 }
+
+/** Fetch the book that way (and its controls) ahead of a step, if it's there yet. */
+function prefetchStep(dir: 1 | -1): void {
+    const card = neighbour(dir);
+    const uuid = cardId(card);
+    if (!card || !uuid) return;
+    prefetchBook(uuid, card);
+    if (hasControls(card)) prefetchControls(uuid);
+}
+
+/**
+ * Where the shown book is in its list ("12 / 48"): the library grid's cards
+ * know their index and the grid its length; in a row of cards (Discover, a
+ * series), it's counted. Null where it can't be told.
+ */
+function position(): { at: number; of: number } | null {
+    const card = shownUuid ? cardFor(shownUuid) : null;
+    const parent = card?.parentElement;
+    if (!card || !parent) return null;
+    const index = Number(card.dataset["index"]);
+    const total = Number(card.closest<HTMLElement>("[data-total-books]")?.dataset["totalBooks"]);
+    if (card.dataset["index"] !== undefined && Number.isInteger(index) && total > 0) return { at: index + 1, of: total };
+    const books = [...parent.children].filter((c) => c.classList.contains("book"));
+    const at = books.indexOf(card);
+    return at < 0 ? null : { at: at + 1, of: books.length };
+}
+
+/** The "12 / 48" between the arrows, on roomy screens. */
+let countEl: HTMLElement | null = null;
 
 /** The throbber shown over the popup while it switches books. */
 function switchingThrobber(): HTMLElement {
@@ -479,19 +512,21 @@ let navButtons: HTMLButtonElement[] = [];
 /**
  * Narrow screens (the popup fills the screen) have the arrows beside the
  * cover, in the book's own markup; the next book's markup replaces them,
- * so they're put back each time. Elsewhere they're in the margins beside
- * the popup. A short landscape screen lays the book out in columns, with
+ * so they're put back each time. On roomy screens they're in the popup's
+ * header beside the close button; elsewhere, in the margins beside the popup. A short landscape screen lays the book out in columns, with
  * no room beside the cover.
  */
 const narrow = matchMedia("(max-width: 768px)");
 const shortLandscape = matchMedia("(max-height: 520px) and (orientation: landscape)");
+/** Roomy screens: the arrows sit in the popup's header, beside the close button. */
+const roomy = matchMedia("(min-width: 769px) and (min-height: 521px)");
 
 /** Put the arrows where they go, and show each only when there's a book that way. */
 function updateNavButtons(): void {
     const byCover = narrow.matches && !shortLandscape.matches;
     modalEl()?.classList.toggle("nav-by-cover", byCover);
     const cover = byCover ? bodyEl()?.querySelector(".book-page-cover") : null;
-    const home = cover ?? modalEl();
+    const home = cover ?? (roomy.matches ? modalEl()?.querySelector(".modal-content") : null) ?? modalEl();
     for (const btn of navButtons) {
         if (home && btn.parentElement !== home) home.append(btn);
         // A skeleton that way: the arrow stays (a tap waits for the book),
@@ -499,6 +534,18 @@ function updateNavButtons(): void {
         const next = adjacent(btn.dataset["step"] === "1" ? 1 : -1);
         btn.hidden = !next;
         btn.classList.toggle("waiting", !!next && !cardId(next));
+    }
+    if (countEl) {
+        const pos = !byCover && roomy.matches ? position() : null;
+        const content = modalEl()?.querySelector(".modal-content");
+        if (content && countEl.parentElement !== content) content.append(countEl);
+        countEl.hidden = !pos || pos.of < 2;
+        countEl.textContent = pos ? `${pos.at.toLocaleString()} / ${pos.of.toLocaleString()}` : "";
+        countEl.title = pos ? `Book ${pos.at.toLocaleString()} of ${pos.of.toLocaleString()}` : "";
+        // The count is as wide as its numbers: previous, and the footer's
+        // last row, keep clear of it by that much (modal.css).
+        const w = countEl.hidden ? 0 : Math.ceil(countEl.getBoundingClientRect().width);
+        if (content instanceof HTMLElement && w > 0) content.style.setProperty("--nav-count-width", `${w}px`);
     }
 }
 
@@ -646,9 +693,10 @@ export function setupModal(): void {
     if (modal) {
         navButtons = [navButton("prev"), navButton("next")];
         switchingEl = switchingThrobber();
+        countEl = el("span", { className: "modal-nav-count", hidden: true });
         modal.append(...navButtons, switchingEl);
     }
-    for (const mq of [narrow, shortLandscape]) mq.addEventListener("change", updateNavButtons);
+    for (const mq of [narrow, shortLandscape, roomy]) mq.addEventListener("change", updateNavButtons);
     modal?.addEventListener("click", (e) => {
         const nav = e.target instanceof Element ? e.target.closest<HTMLElement>(".modal-nav") : null;
         if (nav) {

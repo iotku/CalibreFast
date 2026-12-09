@@ -632,8 +632,11 @@ type BookUserActionsData struct {
 	Status       string
 	StatusSource string
 	Progress     string // where the user is, e.g. "Page 5 of 25 · synced 2 minutes ago" (bookprogress.go)
-	Shelves      []shelfMark
-	OnShelves    int
+	// How far through each format they are (0..100), for the Read buttons'
+	// bars (user.ts paints them); formats never opened are left out.
+	FormatProgress map[string]int
+	Shelves        []shelfMark
+	OnShelves      int
 	// Hardcover: whether the book is sent to the user's Hardcover account
 	// (internal/hardcoversync/sync.go); nil when they haven't linked one.
 	Hardcover *bookHardcover
@@ -659,6 +662,7 @@ func bookUserActionsHandler(w http.ResponseWriter, r *http.Request) {
 		if p, ok := latestProgress(u.ID, uuid)[uuid]; ok {
 			data.Progress = progressNote(uuid, p, time.Now())
 		}
+		data.FormatProgress = formatProgress(u.ID, uuid)
 		// Not for a book of theirs this library doesn't have (user_placeholders.go).
 		if hardcoverSyncEnabled() && hcSync.HasLink(u.ID) && !isUserPlaceholderOf(u, uuid) { // broken too: its status says so
 			data.Hardcover = &bookHardcover{Shared: hcSync.Shared(u.ID, uuid), All: hcSync.LoadShare(u.ID).All}

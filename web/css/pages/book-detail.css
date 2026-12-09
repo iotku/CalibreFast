@@ -10,11 +10,13 @@ body.book-standalone {
     grid-template-columns: 280px minmax(0, 1fr);
     /* Header row hugs its content; when the cover is taller than the text,
        the slack goes below the info instead of between buttons and info. */
-    grid-template-rows: auto auto 1fr;
+    grid-template-rows: auto auto auto 1fr auto;
     grid-template-areas:
         "cover header"
         "cover info"
-        "admin info";
+        "cover footer"
+        "cover ."
+        "admin .";
     column-gap: 2.5rem;
     row-gap: 1.25rem;
     max-width: 1080px;
@@ -27,6 +29,66 @@ body.book-standalone {
 .book-header {
     grid-area: header;
     min-width: 0;
+}
+
+/* The title and the details: one box, so the popup can scroll them on
+   their own (modal.css); elsewhere it lays out as if it weren't there. */
+.book-page-main {
+    display: contents;
+}
+
+/* The page's header: the series over a large serif title, then the
+   authors with the rating beside them. (The list view's pane has its own,
+   smaller header.) */
+.book-series-kicker {
+    margin-bottom: 0.4rem;
+    color: var(--accent);
+    font-size: 0.85rem;
+    letter-spacing: 0.03em;
+}
+
+.book-series-kicker a {
+    color: inherit;
+    text-decoration: none;
+}
+
+.book-series-kicker a:hover {
+    text-decoration: underline;
+}
+
+.book-page-main .title-row h1 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: clamp(1.45rem, 1rem + 1.1vw, 2rem);
+    line-height: 1.12;
+    letter-spacing: -0.01em;
+    color: var(--text-strong);
+    text-wrap: balance;
+    overflow-wrap: break-word;
+}
+
+/* "Name: Subheading": the subheading on its own line, smaller. */
+.book-subtitle {
+    display: block;
+    margin-top: 0.3rem;
+    color: var(--text-secondary);
+    font-size: 0.62em;
+    line-height: 1.25;
+    letter-spacing: 0;
+}
+
+.book-byline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 1rem;
+    margin-top: 0.65rem;
+    color: var(--text-secondary);
+}
+
+.book-byline > .book-authors,
+.book-byline > .book-rating {
+    margin: 0;
 }
 
 /* Left column: cover with the read/download actions underneath */
@@ -129,6 +191,133 @@ body.book-standalone {
     opacity: 1;
 }
 
+/* The description and the book's details: side by side on wide screens
+   (the @media block at the end), the details first on narrow ones. */
+.book-info-body {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    margin-top: 1.25rem;
+}
+
+.book-about .description {
+    margin-top: 0;
+}
+
+.book-details {
+    order: -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem 1.25rem;
+    margin: 0;
+    padding: 0.85rem 0;
+    border-block: 1px solid var(--border-subtle);
+    font-size: 0.9rem;
+}
+
+.book-details dt {
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+.book-details dd {
+    margin: 0.15rem 0 0;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+
+.book-details-formats {
+    text-transform: uppercase;
+}
+
+/* An ISBN or other identifier: code-like text. */
+.book-details-id {
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+}
+
+/* A section's small heading ("About"), like the details' labels. */
+.book-section-heading {
+    margin: 0 0 0.6rem;
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+/* The tags and the user's shelves, under the text (in the popup, pinned
+   to the bottom of its text side: modal.css). In the page's grid it sits
+   under the info. */
+.book-page-footer {
+    grid-area: footer;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border-subtle);
+}
+
+.book-page-footer:not(:has(.book-tags, .book-shelves)) {
+    display: none;
+}
+
+.book-page-footer > .book-tags {
+    margin: 0;
+}
+
+.book-page-footer .tag {
+    margin-bottom: 0.25rem;
+}
+
+/* Shelves: a label, then the pills and "+ Add" in one row. */
+.book-shelves-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+}
+
+.book-shelves-row:not(:has(.book-shelves)) {
+    display: none;
+}
+
+.book-footer-label {
+    flex: none;
+    line-height: 1.6rem; /* on the first row's line, when the list opens under it */
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+.book-shelves-slot {
+    flex: 1;
+    min-width: 0;
+}
+
+.book-shelves-slot > div.book-shelves {
+    margin: 0;
+}
+
+/* The tags: one row (tag-row.ts hides the rest behind "+N more"). */
+.book-page-footer > .book-tags:not(.show-all) {
+    max-height: 2.1rem;
+    overflow: hidden;
+}
+
+.book-page-footer .more-toggle[hidden] {
+    display: none;
+}
+
+/* The shelves wait in the footer, not by the cover: no stand-in there. */
+.book-page:has(.book-shelves-slot) .book-page-side .book-shelves.user-ph {
+    display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .book-page-cover img.cover-full {
         transition: none;
@@ -199,4 +388,36 @@ body.book-standalone {
     grid-area: info;
     flex: 1;
     min-width: 0;
+}
+
+@media (min-width: 900px) {
+    .book-info-body {
+        flex-direction: row;
+        align-items: flex-start;
+        gap: 2.25rem;
+    }
+
+    .book-info-body > .book-about {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .book-details {
+        order: 0;
+        flex: 0 0 13rem;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.9rem;
+        padding: 0 0 0 1.75rem;
+        border-block: none;
+        border-left: 1px solid var(--border-subtle);
+    }
+
+    /* No description: the details take the width, in columns. */
+    .book-info-body > .book-details:only-child {
+        flex: 1;
+        grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+        gap: 0.9rem 1.5rem;
+        padding: 0;
+        border-left: none;
+    }
 }

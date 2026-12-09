@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/iotku/CalibreFast/pkg/opf"
 )
 
 // coverHue must match coverHue in web/utils.ts (values from running it in a
@@ -56,6 +58,54 @@ func TestBookPageLimitsTagsAndAuthors(t *testing.T) {
 	html = render(10, 5)
 	if strings.Contains(html, "more-extra") || strings.Contains(html, "more-toggle") {
 		t.Error("10 tags, 5 authors: nothing should be hidden")
+	}
+}
+
+// The details list: the work's identifiers by name (not the library's
+// bookkeeping ones), the languages, the PDF's length and the formats.
+func TestBookPageDetails(t *testing.T) {
+	data := BookPageData{
+		UUID: "u", Title: "T: Sub (2nd Edition)", Date: "March 14, 2021", Publisher: "Harrow", Series: "Saga", SeriesIndex: "2",
+		Languages: []BookLanguage{{Code: "eng", Name: "English"}},
+		Formats:   []string{"epub", "pdf"},
+		PDFPages:  412,
+		Identifiers: bookIdentifiers([]opf.Identifier{
+			{Scheme: "ISBN", Value: "9781000000000"},
+			{Scheme: "isbn", Value: "9781000000000"}, // a repeat
+			{Scheme: "goodreads", Value: "123"},
+			{Scheme: "calibre", Value: "7"},
+			{Scheme: "uuid", Value: "u"},
+			{Value: "urn:uuid:abc"},
+			{Scheme: "mobi-asin", Value: " "},
+		}),
+	}
+	var buf bytes.Buffer
+	if err := templates.ExecuteTemplate(&buf, "book.html", data); err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	for _, want := range []string{
+		`<dt>Published</dt><dd>March 14, 2021</dd>`,
+		`<dt>Language</dt>`, `href="/lang/eng"`,
+		`<dt>Length</dt><dd>412 pages (PDF)</dd>`,
+		`<dd class="book-details-formats">epub, pdf</dd>`,
+		`<dt>ISBN</dt><dd class="book-details-id"><a href="https://search.worldcat.org/isbn/9781000000000" target="_blank" rel="noopener noreferrer"`,
+		`>9781000000000</a></dd>`,
+		`<dt>Goodreads</dt><dd class="book-details-id"><a href="https://www.goodreads.com/book/show/123"`,
+		`<div class="book-series-kicker"><a href="/series/Saga">Saga</a> · Book 2</div>`,
+		`<span class="book-subtitle">Sub</span></h1>`,
+		`<dt>Edition</dt><dd>2nd Edition</dd>`,
+		`<title>T: Sub (2nd Edition)</title>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	if n := strings.Count(html, `class="book-details-id"`); n != 2 {
+		t.Errorf("%d identifiers shown, want 2 (no library ones, blanks or repeats)", n)
+	}
+	if strings.Contains(html, "Language: English") {
+		t.Error("the book page's tags row repeats the language")
 	}
 }
 
@@ -114,5 +164,59 @@ func TestBookPaneView(t *testing.T) {
 	}
 	if html := render(); strings.Contains(html, "pane-section-read") {
 		t.Error("pane: Read & sync for a book without files")
+	}
+}
+
+func TestSplitBookTitle(t *testing.T) {
+	for _, c := range []struct{ in, name, sub, ed string }{
+		{"Eloquent JavaScript: A Modern Introduction to Programming (4th Edition)", "Eloquent JavaScript", "A Modern Introduction to Programming", "4th Edition"},
+		{"Dune", "Dune", "", ""},
+		{"Linnet: A Romance", "Linnet", "A Romance", ""},
+		{"The C Programming Language (Second Edition)", "The C Programming Language", "", "Second Edition"},
+		{"Physics [Revised ed.]", "Physics", "", "Revised ed."},
+		{"Title: Part: Three", "Title", "Part: Three", ""},
+		{"10:04", "10:04", "", ""},
+		{"Re:Zero", "Re:Zero", "", ""},
+		{": Nothing before", ": Nothing before", "", ""},
+		{"Ends with colon:", "Ends with colon:", "", ""},
+		{"(First Edition)", "(First Edition)", "", ""},
+		{"Persuasion (Penguin Classics)", "Persuasion (Penguin Classics)", "", ""},
+	} {
+		n, s, e := splitBookTitle(c.in)
+		if n != c.name || s != c.sub || e != c.ed {
+			t.Errorf("splitBookTitle(%q) = %q, %q, %q; want %q, %q, %q", c.in, n, s, e, c.name, c.sub, c.ed)
+		}
+	}
+}
+
+func TestIdentifierURL(t *testing.T) {
+	for _, c := range []struct{ scheme, value, want string }{
+		{"isbn", "978-0-14-143951-8", "https://search.worldcat.org/isbn/9780141439518"},
+		{"ISBN", "014143951x", "https://search.worldcat.org/isbn/014143951X"},
+		{"google", "aBc_D-1234", "https://books.google.com/books?id=aBc_D-1234"},
+		{"amazon", "B00ABCDEFG", "https://www.amazon.com/dp/B00ABCDEFG"},
+		{"amazon_uk", "b00abcdefg", "https://www.amazon.co.uk/dp/B00ABCDEFG"},
+		{"goodreads", "12345", "https://www.goodreads.com/book/show/12345"},
+		{"hardcover", "the-salt-road", "https://hardcover.app/books/the-salt-road"},
+		{"openlibrary", "OL123M", "https://openlibrary.org/books/OL123M"},
+		{"olid", "OL45W", "https://openlibrary.org/works/OL45W"},
+		{"doi", "10.1000/xyz123", "https://doi.org/10.1000/xyz123"},
+		{"oclc", "12345678", "https://search.worldcat.org/title/12345678"},
+		{"lccn", "2001012345", "https://lccn.loc.gov/2001012345"},
+		{"issn", "1234-567X", "https://search.worldcat.org/issn/1234-567X"},
+		// Not the scheme's shape (metadata is anyone's): no link.
+		{"isbn", "javascript:alert(1)", ""},
+		{"isbn", "12345", ""},
+		{"google", "../../evil", ""},
+		{"amazon", "B00/../x?y=1", ""},
+		{"goodreads", "1/../../x", ""},
+		{"doi", "10.1000/a b", ""},
+		{"hardcover", "Bad Slug", ""},
+		{"uri", "https://example.com", ""},
+		{"calibre", "1", ""},
+	} {
+		if got := identifierURL(c.scheme, c.value); got != c.want {
+			t.Errorf("identifierURL(%q, %q) = %q; want %q", c.scheme, c.value, got, c.want)
+		}
 	}
 }

@@ -22,6 +22,7 @@
 import { startBookSync } from "./book-sync.js";
 import { api, el, errorMessage } from "./dom.js";
 import { serverHtml } from "./trusted.js";
+import { fitTagRows } from "./tag-row.js";
 import { deleteBooks } from "./delete-books.js";
 import { wireHardcoverBook } from "./hardcover-book.js";
 import "./book-files.js"; // the book page's Files row (admins)
@@ -84,9 +85,55 @@ async function loadControls(container: HTMLElement, fresh = false): Promise<void
         return;
     }
     serverHtml(container, html); // html/template output from our server
+    placeShelves(container);
     const controls = container.querySelector<HTMLElement>(".book-user-controls");
     if (controls) applyPending(controls, uuid);
+    paintFormatProgress(container);
     reportState(container, uuid);
+}
+
+/**
+ * The book page keeps the shelves at the bottom of its text side, away
+ * from the controls by the cover: they move into its slot (the list
+ * view's pane has none, and lays them out where they come). bind() keeps
+ * hold of them wherever they are.
+ */
+function placeShelves(container: HTMLElement): void {
+    const slot = container.closest(".book-page")?.querySelector<HTMLElement>(".book-shelves-slot");
+    if (!slot) return;
+    const shelves = container.querySelector<HTMLElement>(".book-user-controls .book-shelves");
+    if (shelves) slot.replaceChildren(shelves);
+    else slot.replaceChildren();
+}
+
+/**
+ * How far through each format the user is (the controls carry it, one
+ * span per format opened): a bar along the bottom of that format's Read
+ * button, and its percentage in the button's name.
+ */
+function paintFormatProgress(container: HTMLElement): void {
+    const page = container.closest(".book-page");
+    if (!page) return;
+    const read = new Map<string, number>();
+    for (const s of container.querySelectorAll<HTMLElement>(".book-format-progress")) {
+        const format = s.dataset["format"];
+        const pct = Number(s.dataset["percent"]);
+        if (format && Number.isFinite(pct)) read.set(format, Math.min(100, Math.max(0, pct)));
+    }
+    for (const btn of page.querySelectorAll<HTMLElement>(".book-actions .btn-action-read[data-format]")) {
+        const format = btn.dataset["format"] ?? "";
+        const pct = read.get(format);
+        btn.classList.toggle("has-progress", pct !== undefined);
+        if (pct === undefined) {
+            btn.style.removeProperty("--progress");
+            btn.setAttribute("aria-label", `Read ${format}`);
+            btn.title = `Read ${format}`;
+            continue;
+        }
+        btn.style.setProperty("--progress", `${pct}%`);
+        btn.setAttribute("aria-label", `Read ${format}, ${pct}% read`);
+        btn.title = `Read ${format} · ${pct}% read`;
+    }
 }
 
 /**
@@ -126,6 +173,7 @@ function showLocal(container: HTMLElement, uuid: string): void {
     controls.dataset["uuid"] = uuid;
     controls.dataset["local"] = "1";
     container.replaceChildren(controls);
+    placeShelves(container);
 }
 
 /** Paint the favorite button. */
@@ -288,11 +336,16 @@ function bind(controls: HTMLElement): void {
     hcRefresh = wireHardcoverBook(controls, uuid);
 
     // Shelves: the ones it's on, as links (shelf names are data: text
-    // only), and Add to shelf showing the checklist under them.
-    const on = controls.querySelector<HTMLElement>(".book-shelves-on");
+    // only), and "+ Add" (to a shelf) showing the checklist under them.
+    // In the controls, or already moved to the page's slot (placeShelves).
+    const shelves =
+        controls.querySelector<HTMLElement>(".book-shelves") ??
+        controls.closest(".book-page")?.querySelector<HTMLElement>(".book-shelves-slot > .book-shelves") ??
+        controls;
+    const on = shelves.querySelector<HTMLElement>(".book-shelves-on");
     const paintPills = (): void => {
         if (!on) return;
-        const boxes = [...controls.querySelectorAll<HTMLInputElement>("input[data-shelf]:checked")];
+        const boxes = [...shelves.querySelectorAll<HTMLInputElement>("input[data-shelf]:checked")];
         const pills = boxes.map((b) => {
             const id = b.dataset["shelf"] ?? "";
             const a = el("a", { href: `/shelf/${encodeURIComponent(id)}`, className: "pill book-shelf-pill", textContent: b.dataset["name"] ?? "" });
@@ -302,16 +355,16 @@ function bind(controls: HTMLElement): void {
         const none = el("span", { className: "book-shelves-none", textContent: "Not on a shelf", hidden: pills.length > 0 });
         on.replaceChildren(...pills, none);
     };
-    const edit = controls.querySelector<HTMLButtonElement>(".book-shelves-edit");
-    const list = controls.querySelector<HTMLElement>(".book-shelves-list");
+    const edit = shelves.querySelector<HTMLButtonElement>(".book-shelves-edit");
+    const list = shelves.querySelector<HTMLElement>(".book-shelves-list");
     edit?.addEventListener("click", () => {
         if (!list) return;
         list.hidden = !list.hidden;
         edit.setAttribute("aria-expanded", String(!list.hidden));
-        edit.textContent = list.hidden ? "Add to shelf…" : "Done";
+        edit.textContent = list.hidden ? "+ Add" : "Done";
         if (!list.hidden) list.querySelector<HTMLInputElement>("input:not(:disabled)")?.focus();
     });
-    controls.querySelectorAll<HTMLInputElement>("input[data-shelf]").forEach((box) =>
+    shelves.querySelectorAll<HTMLInputElement>("input[data-shelf]").forEach((box) =>
         box.addEventListener("change", async () => {
             try {
                 await api(box.checked ? "PUT" : "DELETE", `/api/shelves/${box.dataset["shelf"]}/books/${uuid}`);
@@ -323,7 +376,7 @@ function bind(controls: HTMLElement): void {
     );
 
     // Create a personal shelf with this book on it.
-    const input = controls.querySelector<HTMLInputElement>(".book-shelf-new");
+    const input = shelves.querySelector<HTMLInputElement>(".book-shelf-new");
     const create = async (): Promise<void> => {
         if (!input || !container) return;
         const name = input.value.trim();
@@ -332,13 +385,14 @@ function bind(controls: HTMLElement): void {
             const shelf = await api<{ id: number }>("POST", "/api/shelves", { name });
             await api("PUT", `/api/shelves/${shelf.id}/books/${uuid}`);
             await loadControls(container, true);
-            container.querySelector<HTMLButtonElement>(".book-shelves-edit")?.click(); // the list again, with the new shelf
+            const page = container.closest(".book-page") ?? container;
+            page.querySelector<HTMLButtonElement>(".book-shelves-edit")?.click(); // the list again, with the new shelf
         } catch (err) {
             input.setCustomValidity(errorMessage(err));
             input.reportValidity();
         }
     };
-    controls.querySelector(".book-shelf-add")?.addEventListener("click", create);
+    shelves.querySelector(".book-shelf-add")?.addEventListener("click", create);
     input?.addEventListener("input", () => input.setCustomValidity(""));
     input?.addEventListener("keydown", (e) => {
         if (e.key === "Enter") {
@@ -350,6 +404,7 @@ function bind(controls: HTMLElement): void {
 
 function scan(root: Node): void {
     if (!(root instanceof HTMLElement)) return;
+    fitTagRows(root); // the book page's tags: one row, the rest behind "+N more"
     // Controls that arrived.
     if (root.matches(".book-user-controls")) bind(root);
     root.querySelectorAll<HTMLElement>(".book-user-controls").forEach(bind);
