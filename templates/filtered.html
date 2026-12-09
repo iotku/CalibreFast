@@ -282,13 +282,21 @@
     <div id="fav-{{ .ID }}-list" class="fav-aggs-row fav-books-row row-books" data-books="{{ .Books }}"></div>
     {{ else }}
     <div id="fav-{{ .ID }}-list" class="fav-aggs-row">
-        {{- range .Cards }}
+        {{- range .Cards }}{{ if .Missing }}
+        {{/* Not in this library (an account brought it): no link, and its own ✕ (web/aggregate-fav.ts). */}}
+        <div class="fav-agg fav-missing" data-kind="{{ .Kind }}" data-name="{{ .Name }}">
+            {{- if .ImageURL }}<img class="fav-agg-img" src="{{ .ImageURL }}" alt="" loading="lazy">{{ else }}<span class="fav-agg-img fav-agg-initial" aria-hidden="true">{{ .Initial }}</span>{{ end -}}
+            <span class="fav-agg-name">{{ or .Label .Name }}</span>
+            <span class="fav-agg-meta">Not in this library</span>
+            <button type="button" class="fav-missing-remove" aria-label="Remove {{ or .Label .Name }} from your favorites" title="Remove from favorites">×</button>
+        </div>
+        {{- else }}
         <a class="fav-agg" href="{{ .Href }}" data-kind="{{ .Kind }}" data-name="{{ .Name }}">
             {{- if .ImageURL }}<img class="fav-agg-img" src="{{ .ImageURL }}" alt="" loading="lazy">{{ else }}<span class="fav-agg-img fav-agg-initial" aria-hidden="true">{{ .Initial }}</span>{{ end -}}
             <span class="fav-agg-name">{{ or .Label .Name }}</span>
             <span class="fav-agg-meta">{{ .KindLabel }} · {{ count .Count "book" "books" }}</span>
         </a>
-        {{- end }}
+        {{- end }}{{ end }}
     </div>
     {{ end }}
 </section>
@@ -296,9 +304,11 @@
 <section class="fav-chips" aria-labelledby="fav-chips-h">
     <header class="row-head"><h2 id="fav-chips-h">{{ $.Extra.FavChipsTitle }}</h2></header>
     <div class="agg-chips">
-        {{- range . }}
+        {{- range . }}{{ if .Missing }}
+        <span class="agg-chip fav-missing" title="{{ .KindLabel }}: not in this library" data-kind="{{ .Kind }}" data-name="{{ .Name }}">{{ or .Label .Name }}<span class="agg-count">Not in this library</span><button type="button" class="fav-missing-remove" aria-label="Remove {{ or .Label .Name }} from your favorites" title="Remove from favorites">×</button></span>
+        {{- else }}
         <a class="agg-chip" href="{{ .Href }}" title="{{ .KindLabel }}" data-kind="{{ .Kind }}" data-name="{{ .Name }}">{{ or .Label .Name }}<span class="agg-count">{{ .Count }}</span></a>
-        {{- end }}
+        {{- end }}{{ end }}
     </div>
 </section>
 {{ end }}{{ if .FavBooks }}
@@ -326,7 +336,7 @@
 {{ if or .Writable .CanVerify }}<script type="module" src="{{ asset "manage-panel.js" }}"></script>{{ end }}
 {{ with .Profile }}{{ if or .Lookup .Refresh }}<script type="module" src="{{ asset "author-profile.js" }}"></script>{{ end }}{{ end }}
 {{ with .Extra }}{{ if or .Shelf .TagPin .SeriesPin }}<script type="module" src="{{ asset "shelf-page.js" }}"></script>{{ end }}{{ end }}
-{{ if .FavKind }}<script type="module" src="{{ asset "aggregate-fav.js" }}"></script>{{ else }}{{ with .Extra }}{{ if .FavRows }}<script type="module" src="{{ asset "aggregate-fav.js" }}"></script>{{ end }}{{ end }}{{ end }}
+{{ if .FavKind }}<script type="module" src="{{ asset "aggregate-fav.js" }}"></script>{{ else }}{{ with .Extra }}{{ if or .FavRows .FavChips }}<script type="module" src="{{ asset "aggregate-fav.js" }}"></script>{{ end }}{{ end }}{{ end }}
 {{ with .Extra }}{{ if and .Arrange (or (gt $.TotalBooks 1) (and .ShelfRemove (gt $.TotalBooks 0)) .FavArrange) }}<script type="module" src="{{ asset "list-edit.js" }}"></script>{{ end }}{{ end }}
 </body>
 </html>
