@@ -459,11 +459,15 @@
 /* Roomy screens: the cover column is a panel down the popup's left side, and
    the arrows sit in the header beside the close button. */
 @media (min-width: 769px) and (min-height: 521px) {
+    /* One height for every book: all the room under the top bar (the
+       overlay's padding), so stepping between books doesn't resize it. */
     .modal-content {
         padding: 0;
+        height: 100%;
     }
 
     .modal-content .book-page {
+        min-height: 100%;
         grid-template-columns: 316px minmax(0, 1fr);
         grid-template-rows: auto 1fr auto;
         grid-template-areas:
