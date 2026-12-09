@@ -826,10 +826,12 @@ type bookIdentity struct {
 const unknownBookTitle = "Unknown book"
 
 // worthKeepingUnknown: b, though nothing is known of what book it is,
-// holds the user's own reading (highlights, bookmarks, a place, a status),
-// so it's exported anyway.
+// holds the user's own reading (highlights, bookmarks, a place, a status,
+// or reading stats: the time spent and the books finished still count on
+// the other server), so it's exported anyway.
 func (b *accountBook) worthKeepingUnknown() bool {
-	return len(b.Annotations) > 0 || len(b.Bookmarks) > 0 || len(b.Progress) > 0 || b.Status != nil
+	return len(b.Annotations) > 0 || len(b.Bookmarks) > 0 || len(b.Progress) > 0 || b.Status != nil ||
+		len(b.Activity) > 0 || len(b.Events) > 0
 }
 
 // bookIdentities: what each uuid is, so another server can find it: a
