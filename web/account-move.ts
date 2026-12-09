@@ -131,16 +131,27 @@ function say(text: string, isError = false): void {
     statusEl.className = isError ? "auth-error" : "auth-notice";
 }
 
-/** POST a body that is already JSON text (a part, as read from its file). */
+/**
+ * POST a body that is already JSON text (a part, as read from its file).
+ * While the server is busy with another user's import (409 with
+ * Retry-After), wait and try again, for a few minutes at most.
+ */
 async function postJSONText<T>(url: string, body: string): Promise<T> {
-    const res = await fetch(url, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json" },
-        body,
-    });
-    if (!res.ok) throw new Error((await res.text()).trim() || `HTTP ${res.status}`);
-    return (await res.json()) as T;
+    for (let attempt = 0; ; attempt++) {
+        const res = await fetch(url, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "content-type": "application/json" },
+            body,
+        });
+        const wait = Number(res.headers.get("Retry-After"));
+        if (res.status === 409 && wait > 0 && attempt < 36) {
+            await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+            continue;
+        }
+        if (!res.ok) throw new Error((await res.text()).trim() || `HTTP ${res.status}`);
+        return (await res.json()) as T;
+    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -311,7 +322,8 @@ function drawPreview(): void {
     const would = reports.reduce((n, r) => n + r.bytes_written, 0);
     const a = reports[0]?.allowance;
     if (a) {
-        const over = would > a.left_bytes;
+        // A part that could pass the allowance isn't tried in the preview.
+        const over = would > a.left_bytes || reports.some((r) => r.allowance.over);
         lines.push(
             el(
                 "p",
