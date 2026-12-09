@@ -289,7 +289,7 @@ func TestAccountExportContents(t *testing.T) {
 				t.Errorf("user placeholder: %+v", b)
 			}
 		case b.UUID == "gone-book":
-			if b.Kind != "book" || b.Identity.Title != unknownBookTitle {
+			if b.Kind != accountKindUnknown || b.Identity.Title != unknownBookTitle {
 				t.Errorf("a book no longer here: %+v", b)
 			}
 		default:
@@ -307,6 +307,29 @@ func TestAccountExportContents(t *testing.T) {
 	}
 	if strings.Contains(body, "hc_ref") || strings.Contains(body, "device_progress") {
 		t.Error("export contains Hardcover or device data")
+	}
+}
+
+// A book gone from the library and the recycling bin is still known by its
+// last edit in the activity log; one known nowhere is "unknown".
+func TestAccountExportEditedIdentity(t *testing.T) {
+	freshExportLimits(t)
+	seedAccount(t)
+	after := `{"title":"Edited Away","creators":["Ashton, Hugh"],"identifiers":[{"scheme":"isbn","value":"978-0-306-40615-7"}],"series":"Saga","series_index":"3"}`
+	for _, q := range []struct{ title, after string }{{"Older Title", `{"title":"Older Title"}`}, {"Edited Away", after}} {
+		if _, err := appDB.Exec(`INSERT INTO edit_log (username, at, action, kind, target, title, after) VALUES ('x', 1, 'edit', ?, 'edited-gone', ?, ?)`,
+			logKindBook, q.title, q.after); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ids := bookIdentities([]string{"edited-gone", "known-nowhere"}, nil)
+	got := ids["edited-gone"]
+	if got.unknown || got.kind != "book" || got.meta.Title != "Edited Away" || !slices.Equal(got.meta.Authors, []string{"Ashton, Hugh"}) ||
+		!slices.Contains(got.meta.ISBNs, "9780306406157") || got.meta.Series != "Saga" || got.meta.SeriesIndex != 3 {
+		t.Errorf("from the activity log: %+v", got)
+	}
+	if n := ids["known-nowhere"]; !n.unknown || n.kind != accountKindUnknown {
+		t.Errorf("known nowhere: %+v", n)
 	}
 }
 

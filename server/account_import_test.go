@@ -281,7 +281,7 @@ func TestAccountImportRoundTrip(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("preview: %d", code)
 	}
-	if !prev.SameLibrary || prev.Applied || prev.Counts[tierSame] != 1 || prev.Counts[tierPlaceholder] != 1 || prev.Counts[tierNone] != 2 {
+	if !prev.SameLibrary || prev.Applied || prev.Counts[tierSame] != 1 || prev.Counts[tierPlaceholder] != 1 || prev.Counts[tierNone] != 1 || prev.Counts[tierUnknown] != 1 {
 		t.Errorf("preview: same library %v, counts %v", prev.SameLibrary, prev.Counts)
 	}
 	if prev.Account == nil || prev.Account.Prefs != 2 || !prev.Account.TimeZone || prev.Account.Shelves != 1 || prev.Account.AggregateFavorites != 1 {
@@ -295,7 +295,7 @@ func TestAccountImportRoundTrip(t *testing.T) {
 	}
 
 	rep := mustApply(t, b, parts[0], nil)
-	if !rep.Applied || rep.Matched != 2 || rep.Placeholders != 2 || rep.NewPlaceholds != 2 || rep.RowsWritten == 0 {
+	if !rep.Applied || rep.Matched != 2 || rep.Placeholders != 1 || rep.StatsOnly != 1 || rep.NewPlaceholds != 1 || rep.RowsWritten == 0 {
 		t.Errorf("apply: %+v", rep)
 	}
 	sa, sb := accountSnapshot(t, a.ID), accountSnapshot(t, b.ID)
@@ -305,8 +305,10 @@ func TestAccountImportRoundTrip(t *testing.T) {
 			t.Errorf("nothing in %s", tb.Name)
 		}
 	}
-	if userPlaceholder(b.ID, srcUP) == nil || userPlaceholder(b.ID, srcGone) == nil || userPlaceholder(b.ID, book) != nil || userPlaceholder(b.ID, ph) != nil {
-		t.Error("user placeholders: only the books not here")
+	// A book the source no longer knew comes over as stats only (its rows
+	// are in the snapshot above), with no placeholder.
+	if userPlaceholder(b.ID, srcUP) == nil || userPlaceholder(b.ID, srcGone) != nil || userPlaceholder(b.ID, book) != nil || userPlaceholder(b.ID, ph) != nil {
+		t.Error("user placeholders: only the known books not here")
 	}
 	if p := userPlaceholder(b.ID, srcUP); p == nil || p.Meta.Title != "Elsewhere" || !strings.HasPrefix(p.Origin, "another server") {
 		t.Errorf("user placeholder: %+v", p)
@@ -864,7 +866,7 @@ func TestAccountImportLimits(t *testing.T) {
 	// The preview says so, and writes nothing.
 	// It matches the books, but tries no write: it says what would be refused.
 	if code, prev := previewImport(t, u, fresh("2")); code != http.StatusOK || !prev.Allowance.Over || prev.RowsWritten != 0 ||
-		len(prev.Counts) == 0 || prev.Placeholders+prev.Matched != len(p.Books) || len(prev.Books) != len(p.Books) ||
+		len(prev.Counts) == 0 || prev.Placeholders+prev.Matched+prev.StatsOnly != len(p.Books) || len(prev.Books) != len(p.Books) ||
 		!slices.ContainsFunc(prev.Refused, func(s string) bool { return strings.Contains(s, "would be refused") }) {
 		t.Errorf("preview past the allowance: %d %+v", code, prev)
 	}
@@ -1115,5 +1117,110 @@ func TestAccountImportBadInput(t *testing.T) {
 	// An override with a bad uuid.
 	if code, _, _ := applyImport(t, u, part, map[string]string{"not a uuid": ""}); code != http.StatusBadRequest {
 		t.Errorf("bad override: %d", code)
+	}
+}
+
+// Books the other server no longer knew come over as reading stats only:
+// no user placeholder, out of lists, in the stats; a uuid that's a book
+// here still matches exactly; title and ISBN tiers never apply to them.
+func TestAccountImportUnknownBooks(t *testing.T) {
+	u, _ := setupLibraryAndUser(t, 0)
+	freshImportLimits(t)
+	add := func(title string, authors []string) string {
+		_, id, _, err := insertBookIntoCalibreDB(calibreDB, &UploadedBookMeta{OPFMetadata: OPFMetadata{Title: title, Creators: authors}}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	here := add("Here", []string{"H"})
+	add(unknownBookTitle, []string{"Unknown"})
+	now := time.Now()
+	today := now.Format(dayLayout)
+	stats := func(pages int64) []accountActivity {
+		return []accountActivity{{Day: today, ClientID: "web", Pages: pages, Seconds: 60, UpdatedAt: now.UnixMilli() - 1000}}
+	}
+	finished := &accountStatus{Status: "finished", Source: "manual", UpdatedAt: now.Unix() - 10}
+	unknown := userPlaceholderMeta{Title: unknownBookTitle}
+	books := []accountBook{
+		{UUID: srcUUID(21), Kind: accountKindUnknown, Identity: unknown, Status: finished, Activity: stats(10),
+			Events: []accountEvent{{Kind: "finished", At: now.Unix() - 10}}},
+		{UUID: srcUUID(22), Kind: "book", Identity: unknown, Activity: stats(5)}, // an export from before "unknown"
+		{UUID: here, Kind: accountKindUnknown, Identity: unknown, Activity: stats(7)},
+	}
+	part := matchPart("unknown-export", 1, 1, books...)
+
+	code, prev := previewImport(t, u, part)
+	if code != http.StatusOK {
+		t.Fatalf("preview %d", code)
+	}
+	want := map[string]struct{ tier, result string }{
+		srcUUID(21): {tierUnknown, "stats"},
+		srcUUID(22): {tierUnknown, "stats"},
+		here:        {tierSame, "matched"},
+	}
+	for _, b := range prev.Books {
+		if w := want[b.UUID]; b.Tier != w.tier || b.Result != w.result {
+			t.Errorf("preview %s: %s/%s, want %s/%s", b.UUID, b.Tier, b.Result, w.tier, w.result)
+		}
+	}
+	if prev.StatsOnly != 2 || prev.Placeholders != 0 || prev.Counts[tierUnknown] != 2 {
+		t.Errorf("preview counts: stats %d, placeholders %d, %v", prev.StatsOnly, prev.Placeholders, prev.Counts)
+	}
+
+	// An override can't send one onto a book (the title "Unknown book" is one here).
+	rep := mustApply(t, u, part, map[string]string{srcUUID(22): here})
+	if rep.StatsOnly != 2 || rep.NewPlaceholds != 0 {
+		t.Errorf("apply: stats %d, new placeholders %d", rep.StatsOnly, rep.NewPlaceholds)
+	}
+	if n := rowsOf(t, `SELECT uuid FROM user_placeholders WHERE user_id = ?`, u.ID); len(n) != 0 {
+		t.Errorf("user placeholders made: %v", n)
+	}
+	if got := rowsOf(t, `SELECT book_uuid || ' ' || pages AS r FROM reading_activity WHERE user_id = ?`, u.ID); len(got) != 3 ||
+		!slices.Contains(got, "r="+srcUUID(21)+" 10") || !slices.Contains(got, "r="+srcUUID(22)+" 5") || !slices.Contains(got, "r="+here+" 7") {
+		t.Errorf("reading activity: %v", got)
+	}
+	if got := rowsOf(t, `SELECT book_uuid FROM reading_events WHERE user_id = ?`, u.ID); !slices.Equal(got, []string{"book_uuid=" + srcUUID(21)}) {
+		t.Errorf("reading events: %v", got)
+	}
+	s := getStats(t, accountImportMux(), u, today)
+	if s.TodayPages != 22 || s.Totals.Pages != 22 {
+		t.Errorf("stats: today %d pages, total %d; want 22", s.TodayPages, s.Totals.Pages)
+	}
+	if s.Totals.Finished != 1 {
+		t.Errorf("finished in stats: %d, want 1", s.Totals.Finished)
+	}
+	rec := call(t, accountImportMux(), u, "GET", "/me/finished?api=1", "")
+	if strings.Contains(rec.Body.String(), srcUUID(21)) {
+		t.Errorf("an unknown book is listed in Finished: %s", rec.Body)
+	}
+	if code, again := previewImport(t, u, part); code != http.StatusOK || again.StatsOnly != 2 {
+		t.Errorf("preview again: %d", code)
+	}
+}
+
+// Migration 65 drops the bare "Unknown book" placeholders earlier imports
+// made, and nothing else; the user's rows under them stay.
+func TestMigrationDropsUnknownPlaceholders(t *testing.T) {
+	setupTestAppDB(t)
+	makeUsers(t, 1)
+	metas := map[string]string{
+		"bare":     `{"title":"Unknown book"}`,
+		"authored": `{"title":"Unknown book","authors":["Someone"]}`,
+		"isbn":     `{"title":"Unknown book","isbns":["9780306406157"]}`,
+		"real":     `{"title":"Real Book","authors":["A"]}`,
+	}
+	for uuid, m := range metas {
+		mustExecApp(t, `INSERT INTO user_placeholders (user_id, uuid, meta, created_at) VALUES (1, ?, ?, 1)`, uuid, m)
+	}
+	mustExecApp(t, `INSERT INTO reading_events (user_id, book_uuid, kind, at) VALUES (1, 'bare', 'finished', 1)`)
+	if _, err := appDB.Exec(migrations[64]); err != nil {
+		t.Fatal(err)
+	}
+	if got := rowsOf(t, `SELECT uuid FROM user_placeholders`); !slices.Equal(got, []string{"uuid=authored", "uuid=isbn", "uuid=real"}) {
+		t.Errorf("left: %v", got)
+	}
+	if got := rowsOf(t, `SELECT book_uuid FROM reading_events`); !slices.Equal(got, []string{"book_uuid=bare"}) {
+		t.Errorf("the user's rows: %v", got)
 	}
 }

@@ -79,8 +79,9 @@ type accountShelf struct {
 type accountBook struct {
 	UUID     string              `json:"uuid"`
 	Identity userPlaceholderMeta `json:"identity"`
-	// Kind: what the uuid was on the source: "book" (in its library),
-	// "placeholder" (a global one) or "user_placeholder".
+	// Kind: what the uuid was on the source: "book" (in its library, or
+	// once), "placeholder" (a global one), "user_placeholder", or "unknown"
+	// (nothing is known of it any more: only its reading stats come over).
 	Kind string `json:"kind"`
 
 	Favorite      *accountFavorite    `json:"favorite,omitempty"`

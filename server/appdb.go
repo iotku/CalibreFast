@@ -1033,6 +1033,20 @@ var migrations = []string{
 		expires_at INTEGER NOT NULL
 	);
 	`,
+	// 65: imports before "unknown" books came over as reading stats only
+	// made a user placeholder titled "Unknown book" of each book the other
+	// server no longer knew. Drop those bare ones; the user's rows under
+	// their uuids stay, counting in stats and out of lists, as they did
+	// there (account_import.go, isUnknown).
+	`
+	DELETE FROM user_placeholders
+	WHERE json_extract(meta, '$.title') = 'Unknown book'
+		AND json_array_length(COALESCE(json_extract(meta, '$.authors'), '[]')) = 0
+		AND json_array_length(COALESCE(json_extract(meta, '$.isbns'), '[]')) = 0
+		AND json_array_length(COALESCE(json_extract(meta, '$.digests'), '[]')) = 0
+		AND COALESCE(json_extract(meta, '$.series'), '') = ''
+		AND COALESCE(json_extract(meta, '$.hardcover_id'), '') = '';
+	`,
 }
 
 // openAppDB opens (creating if needed) and migrates the app database.

@@ -26,6 +26,10 @@ package main
 //   ambiguous   several books could be it: the user picks, or it's kept apart
 //   none        not here: a user placeholder (user_placeholders.go) keeps
 //               the user's data about it under its own uuid
+//   unknown     the other server no longer knew what book it was (kind
+//               "unknown"): only the first three tiers apply, and if none
+//               does its rows are kept under its uuid with no placeholder,
+//               counting in reading stats and out of lists, as there
 //
 // The first four are exact: the same book or file, so reading positions are
 // kept. A book matched otherwise keeps its percentage but not its position,
@@ -160,7 +164,20 @@ const (
 	tierTitle       = "title"
 	tierAmbiguous   = "ambiguous"
 	tierNone        = "none"
+	tierUnknown     = "unknown"
 )
+
+// isUnknown: a book the other server no longer knew: kind "unknown", or
+// (from files exported before that kind) the title it gave such a book
+// and nothing else to find it by.
+func (b *accountBook) isUnknown() bool {
+	if b.Kind == accountKindUnknown {
+		return true
+	}
+	m := &b.Identity
+	return m.Title == unknownBookTitle && len(m.Authors) == 0 && len(m.ISBNs) == 0 && len(m.Digests) == 0 &&
+		m.HardcoverID == "" && m.Series == ""
+}
 
 // ---------------------------------------------------------------------------
 // Reading a part
@@ -451,7 +468,7 @@ func cleanImportBook(in accountBook, shelfKey map[int]int, nowMS int64) importBo
 		b.refuse("a book with an id that isn't a book id")
 		return b
 	}
-	if !slices.Contains([]string{"book", "placeholder", "user_placeholder"}, in.Kind) {
+	if !slices.Contains([]string{"book", "placeholder", "user_placeholder", accountKindUnknown}, in.Kind) {
 		b.bad = true
 		b.refuse("not a kind of book this server knows")
 		return b
@@ -731,6 +748,9 @@ func matchImportBook(lib *importLibrary, b *accountBook) importMatch {
 		if t := lib.books[to]; t != nil && !t.Placeholder {
 			return importMatch{tier: tierMerged, exact: true, target: t}
 		}
+	}
+	if b.isUnknown() {
+		return importMatch{tier: tierUnknown}
 	}
 	var byDigest []*importLibBook
 	for _, d := range b.Identity.Digests {
@@ -1484,7 +1504,8 @@ type importBookOut struct {
 	Match      *importBookRef  `json:"match,omitempty"` // the book it matched (isbn, title, …)
 	Candidates []importBookRef `json:"candidates,omitempty"`
 	// Result: "matched" (onto a book here), "placeholder" (a user
-	// placeholder), "refused".
+	// placeholder), "stats" (an unknown book: its rows under its own uuid,
+	// no placeholder), "refused".
 	Result  string   `json:"result"`
 	Target  string   `json:"target,omitempty"` // the uuid its data went onto
 	Rows    int64    `json:"rows"`             // rows written (a preview: would be)
@@ -1513,6 +1534,7 @@ type importReport struct {
 	Counts          map[string]int     `json:"counts"` // books per tier
 	Matched         int                `json:"matched"`
 	Placeholders    int                `json:"placeholders"`     // books kept as user placeholders
+	StatsOnly       int                `json:"stats_only"`       // unknown books: their reading stats only
 	NewPlaceholds   int                `json:"new_placeholders"` // of them, new here
 	RefusedBooks    int                `json:"refused_books"`
 	Account         *importAccountOut  `json:"account,omitempty"`
@@ -1542,6 +1564,7 @@ type importDest struct {
 	dest    string // the uuid it's written under
 	exact   bool
 	matched bool // onto a book here (else a user placeholder)
+	stats   bool // an unknown book not here: its rows, no placeholder
 	// refused: the match the user turned down (an override to ""): the
 	// user placeholder must never be filled with it automatically.
 	refused string
@@ -1637,7 +1660,7 @@ func runAccountImport(u *User, ip *importPart, overrides map[string]string, appl
 		// isn't certain).
 		target, exact := m.target, m.exact
 		refused := ""
-		if to, ok := overrides[b.UUID]; ok && !m.exact {
+		if to, ok := overrides[b.UUID]; ok && !m.exact && m.tier != tierUnknown {
 			if to == "" && m.target != nil {
 				refused = m.target.UUID
 			}
@@ -1646,6 +1669,8 @@ func runAccountImport(u *User, ip *importPart, overrides map[string]string, appl
 		d := importDest{ok: true, dest: b.UUID, exact: exact, matched: target != nil, refused: refused}
 		if target != nil {
 			d.dest = target.UUID
+		} else if m.tier == tierUnknown {
+			d.stats = true
 		} else if !mine[b.UUID] && !planned[b.UUID] {
 			if phCount >= accountMove.ImportMaxPlaceholders {
 				out.Result = "refused"
@@ -1669,6 +1694,9 @@ func runAccountImport(u *User, ip *importPart, overrides map[string]string, appl
 				if d.matched {
 					outs[i].Result = "matched"
 					rep.Matched++
+				} else if d.stats {
+					outs[i].Result = "stats"
+					rep.StatsOnly++
 				} else {
 					outs[i].Result = "placeholder"
 					rep.Placeholders++
@@ -1766,6 +1794,11 @@ func runAccountImport(u *User, ip *importPart, overrides map[string]string, appl
 			if d.matched {
 				out.Result = "matched"
 				rep.Matched++
+				continue
+			}
+			if d.stats {
+				out.Result = "stats"
+				rep.StatsOnly++
 				continue
 			}
 			out.Result = "placeholder"

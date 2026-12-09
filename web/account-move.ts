@@ -30,7 +30,7 @@ interface BookRef {
     href: string;
 }
 
-type Tier = "same" | "merged" | "placeholder" | "digest" | "isbn" | "title" | "ambiguous" | "none";
+type Tier = "same" | "merged" | "placeholder" | "digest" | "isbn" | "title" | "ambiguous" | "none" | "unknown";
 
 interface BookOut {
     uuid: string;
@@ -42,7 +42,7 @@ interface BookOut {
     exact?: boolean;
     match?: BookRef;
     candidates?: BookRef[];
-    result: "matched" | "placeholder" | "refused";
+    result: "matched" | "placeholder" | "stats" | "refused";
     target?: string;
     rows: number;
     refused?: string[];
@@ -263,6 +263,7 @@ const TIER_LABEL: Record<Tier, string> = {
     title: "Same title and author",
     ambiguous: "Choose",
     none: "Not in this library",
+    unknown: "Reading stats only",
 };
 
 /** The summary, the parts' gaps, and the books to look at. */
@@ -292,7 +293,7 @@ function drawPreview(): void {
     const lines: HTMLElement[] = [];
     const found = (counts.get("same") ?? 0) + (counts.get("merged") ?? 0) + (counts.get("digest") ?? 0) + (counts.get("placeholder") ?? 0);
     const facts = el("p", {}, `${books.size.toLocaleString()} book${books.size === 1 ? "" : "s"}: `);
-    const tiers: Tier[] = ["same", "merged", "digest", "placeholder", "isbn", "title", "ambiguous", "none"];
+    const tiers: Tier[] = ["same", "merged", "digest", "placeholder", "isbn", "title", "ambiguous", "none", "unknown"];
     const pills = el("span", { className: "move-pills" });
     for (const t of tiers) {
         const n = counts.get(t) ?? 0;
@@ -305,6 +306,17 @@ function drawPreview(): void {
         lines.push(el("p", { className: "auth-muted" }, "This is the same library as the one it was exported from: books are found by their own ids."));
     } else if (found === 0 && books.size > 0) {
         lines.push(el("p", { className: "auth-muted" }, "This is another library: books are found by their files, ISBNs, or title and author."));
+    }
+    const unknown = counts.get("unknown") ?? 0;
+    if (unknown > 0) {
+        lines.push(
+            el(
+                "p",
+                { className: "auth-muted" },
+                `${unknown.toLocaleString()} book${unknown === 1 ? "" : "s"} the other server no longer had: ` +
+                    "your reading time and finished books count in your stats here, as they did there, but they aren't listed as books.",
+            ),
+        );
     }
     const acc = reports.find((r) => r.account)?.account;
     if (acc) {
@@ -359,7 +371,7 @@ function drawPreview(): void {
     // The books to look at: not exact matches.
     const items: HTMLLIElement[] = [];
     for (const b of books.values()) {
-        if (b.result !== "refused" && (b.exact || b.tier === "same" || b.tier === "placeholder")) continue;
+        if (b.result !== "refused" && (b.exact || b.tier === "same" || b.tier === "placeholder" || b.tier === "unknown")) continue;
         items.push(bookItem(b));
     }
     booksEl.replaceChildren(...items);
