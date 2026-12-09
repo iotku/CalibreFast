@@ -45,7 +45,7 @@
                 <td>{{ if .UserID }}<a href="/admin/activity?user={{ .UserID }}">{{ .Username }}</a>{{ else }}{{ .Username }}{{ end }}</td>
                 <td>{{ .Action }}</td>
                 <td>{{ with .Link }}<a href="{{ . }}">{{ end }}{{ or .Title .Target }}{{ if .Link }}</a>{{ end }}</td>
-                <td class="admin-actions">{{ if .Reverted }}<span class="auth-muted">Undone by {{ .RevertedBy }}</span>{{ else }}<button type="button" class="btn-standard" data-undo="{{ .ID }}">Undo</button>{{ end }}</td>
+                <td class="admin-actions">{{ if .Reverted }}<span class="auth-muted">Undone by {{ .RevertedBy }}</span>{{ else if not .Undoable }}<span class="auth-muted">Can't be undone</span>{{ else }}<button type="button" class="btn-standard" data-undo="{{ .ID }}">Undo</button>{{ end }}</td>
             </tr>
             {{ else }}
             <tr><td colspan="5" class="auth-muted">Nothing yet.</td></tr>

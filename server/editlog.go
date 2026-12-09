@@ -87,6 +87,13 @@ type editLogEntry struct {
 // Reverted reports whether the entry was undone (for the template).
 func (e *editLogEntry) Reverted() bool { return e.RevertedAt != 0 }
 
+// Undoable reports whether the entry can be undone at all: an admin's
+// filling of users' placeholders and changes to an account can't (the
+// users' data has moved on; a reset allowance is only a count).
+func (e *editLogEntry) Undoable() bool {
+	return e.Kind != logKindUserPlaceholder && e.Kind != logKindAccount
+}
+
 // When is the entry's time, for the template.
 func (e *editLogEntry) When() string { return time.Unix(e.At, 0).Format("2006-01-02 15:04:05") }
 
