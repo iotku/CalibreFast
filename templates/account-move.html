@@ -28,8 +28,8 @@
     <section class="auth-card" id="move-import">
         <h2>Import Account Data</h2>
         {{ if .ImportOn }}
-        <p class="sync-intro">Choose an account file exported from a CalibreFast server: a .json or a .zip. You'll see what will be added before anything is.</p>
-        <label class="move-pick">Account file (.json or .zip)
+        <p class="sync-intro">Upload the .zip from an account export, or its .json file(s): a single file or several. Each part is uploaded on its own, so a large export stays under upload limits. You'll see what will be added before anything is.</p>
+        <label class="move-pick">Account export (.zip or .json files)
             <input type="file" id="move-files" multiple accept=".json,.zip,application/json,application/zip">
         </label>
         <div id="move-preview" class="move-preview" hidden>
