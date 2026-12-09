@@ -390,11 +390,15 @@
     .book-page {
         display: grid;
         grid-template-columns: 160px minmax(0, 1fr);
-        grid-template-rows: auto auto 1fr;
+        grid-template-rows: auto auto auto 1fr auto;
+        /* every area book.html has (the footer too: a grid without it
+           makes new columns for it, squeezing the text to a sliver) */
         grid-template-areas:
             "cover header"
             "cover info"
-            "admin info";
+            "cover footer"
+            "cover ."
+            "admin .";
         column-gap: 1.25rem;
         row-gap: 1rem;
     }
