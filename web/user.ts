@@ -86,7 +86,38 @@ async function loadControls(container: HTMLElement, fresh = false): Promise<void
     serverHtml(container, html); // html/template output from our server
     const controls = container.querySelector<HTMLElement>(".book-user-controls");
     if (controls) applyPending(controls, uuid);
+    paintFormatProgress(container);
     reportState(container, uuid);
+}
+
+/**
+ * How far through each format the user is (the controls carry it, one
+ * span per format opened): a bar along the bottom of that format's Read
+ * button, and its percentage in the button's name.
+ */
+function paintFormatProgress(container: HTMLElement): void {
+    const page = container.closest(".book-page");
+    if (!page) return;
+    const read = new Map<string, number>();
+    for (const s of container.querySelectorAll<HTMLElement>(".book-format-progress")) {
+        const format = s.dataset["format"];
+        const pct = Number(s.dataset["percent"]);
+        if (format && Number.isFinite(pct)) read.set(format, Math.min(100, Math.max(0, pct)));
+    }
+    for (const btn of page.querySelectorAll<HTMLElement>(".book-actions .btn-action-read[data-format]")) {
+        const format = btn.dataset["format"] ?? "";
+        const pct = read.get(format);
+        btn.classList.toggle("has-progress", pct !== undefined);
+        if (pct === undefined) {
+            btn.style.removeProperty("--progress");
+            btn.setAttribute("aria-label", `Read ${format}`);
+            btn.title = `Read ${format}`;
+            continue;
+        }
+        btn.style.setProperty("--progress", `${pct}%`);
+        btn.setAttribute("aria-label", `Read ${format}, ${pct}% read`);
+        btn.title = `Read ${format} · ${pct}% read`;
+    }
 }
 
 /**

@@ -101,24 +101,92 @@
     border-bottom-right-radius: 0;
 }
 
-/* Read's other half: dark, with a gold icon and outline, so it reads as
-   its own action. */
+/* Read's other half: a darker step of the accent, so it reads as its own,
+   less used action (the reader has more to offer than a file). */
 .book-actions .is-side {
     grid-column: 2;
     justify-content: center;
     padding: 0;
-    background: var(--bg-surface);
-    border-color: var(--accent);
+    background: var(--accent-deep);
+    border-color: var(--accent-deep);
     border-left-width: 0;
     border-top-left-radius: 0;
     border-bottom-left-radius: 0;
-    color: var(--accent);
+    color: var(--text-on-color);
 }
 
 .book-actions .is-side:hover {
-    background: var(--bg-elevated);
-    border-color: var(--accent-hover);
-    color: var(--accent-hover);
+    background: color-mix(in srgb, var(--accent-deep) 80%, var(--scrim));
+    border-color: color-mix(in srgb, var(--accent-deep) 80%, var(--scrim));
+    color: var(--text-on-color);
+}
+
+/* The first format is the solid one; the others are tinted. */
+.book-actions .btn-action-read:nth-of-type(n + 3) {
+    background: var(--accent-soft);
+    border-color: transparent;
+    color: var(--accent-light);
+}
+
+.book-actions .btn-action-read:nth-of-type(n + 3):hover {
+    background: var(--accent-line);
+    color: var(--accent-light);
+}
+
+.book-actions .is-side:nth-of-type(n + 4) {
+    background: linear-gradient(var(--scrim-20), var(--scrim-20)), var(--accent-soft);
+    border-color: transparent;
+    color: var(--accent-light);
+}
+
+.book-actions .is-side:nth-of-type(n + 4):hover {
+    background: linear-gradient(var(--scrim-45), var(--scrim-45)), var(--accent-soft);
+    color: var(--accent-light);
+}
+
+/* How far through that format (user.ts sets --progress from the user's
+   controls): a track along the bottom of its Read button, in the label's
+   colour, so it shows on the solid button and the tinted ones alike. */
+.book-actions .btn-action-read.has-progress {
+    position: relative;
+}
+
+.book-actions .btn-action-read.has-progress::after {
+    content: "";
+    position: absolute;
+    left: var(--pad);
+    right: var(--pad);
+    bottom: 6px;
+    height: 4px;
+    border-radius: 2px;
+    background:
+        linear-gradient(currentColor, currentColor) 0 0 / var(--progress, 0%) 100% no-repeat,
+        color-mix(in srgb, currentColor 25%, transparent);
+    pointer-events: none;
+}
+
+/* Formats without a reader: a wrapping row of small Download chips. */
+.book-actions .book-downloads {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.book-downloads:not(:has(a)) {
+    display: none;
+}
+
+.book-actions .book-downloads .btn-action {
+    min-height: 36px;
+    height: 36px;
+    padding: 0 0.8rem;
+    gap: 0.35rem;
+    border-radius: var(--radius-round);
+    font-size: var(--font-size-small);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
 }
 
 .book-actions .is-side .action-icon {

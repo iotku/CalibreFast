@@ -54,9 +54,13 @@ type BookPageData struct {
 	// beside the title: "" without a format a reader opens.
 	PreviewLink string
 
-	Formats    []string
-	ModTime    string // cache-buster for cover-thumb (matches the library grid's)
-	CoverStamp string // cache-buster for the full cover: cover.jpg's modification time
+	Formats []string
+	// The book's own identifiers (ISBN, Goodreads, …), not the library's
+	// bookkeeping ones (uuid, Calibre's id).
+	Identifiers []BookIdentifier
+	PDFPages    int    // pages in the book's PDF; 0 without one, or unknown
+	ModTime     string // cache-buster for cover-thumb (matches the library grid's)
+	CoverStamp  string // cache-buster for the full cover: cover.jpg's modification time
 
 	HasCover bool // cover.jpg exists; otherwise only the placeholder is shown
 	// cover.jpg's size in pixels (0 when unknown): the page reserves the
@@ -262,6 +266,7 @@ func bookHandler(w http.ResponseWriter, r *http.Request) {
 		),
 
 		Formats:     formats,
+		Identifiers: bookIdentifiers(opfDoc.Metadata.Identifiers),
 		PreviewLink: previewReadLink("uuid", uuid, formats),
 		ModTime:     modTime.(string),
 		CoverStamp:  strconv.FormatInt(coverTime, 36),
@@ -274,6 +279,9 @@ func bookHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	data.Series, data.SeriesIndex = librarySeriesFields(uuid)
 	data.Rating = starsFor(libraryRating(uuid))
+	if !pane && data.hasFormat("pdf") {
+		data.PDFPages = pdfPageCount(uuid)
+	}
 	// render into buffer first
 	var buf bytes.Buffer
 
@@ -307,6 +315,45 @@ func imageSize(p string) (int, int) {
 }
 
 // BookLanguage is one language tag in the book modal.
+// BookIdentifier is one of a book's identifiers, for the details list.
+type BookIdentifier struct {
+	Label string // "ISBN", "Goodreads", or the scheme as written
+	Value string
+}
+
+// identifierLabels: how the details list names the schemes it knows.
+var identifierLabels = map[string]string{
+	"isbn": "ISBN", "isbn10": "ISBN-10", "isbn13": "ISBN-13", "asin": "ASIN", "amazon": "Amazon",
+	"goodreads": "Goodreads", "google": "Google Books", "hardcover": "Hardcover",
+	"openlibrary": "Open Library", "doi": "DOI", "issn": "ISSN", "lccn": "LCCN", "oclc": "OCLC",
+}
+
+// bookIdentifiers is a book's identifiers for the details list: the work's
+// own (not the library's bookkeeping), with no blank values or repeats.
+func bookIdentifiers(ids []opf.Identifier) []BookIdentifier {
+	_, others := opf.SplitLibraryIdentifiers(ids)
+	out := []BookIdentifier{}
+	seen := map[string]bool{}
+	for _, id := range others {
+		scheme := strings.TrimSpace(id.Scheme)
+		value := strings.TrimSpace(id.Value)
+		if scheme == "" || value == "" {
+			continue // an unnamed identifier says nothing to a reader
+		}
+		key := strings.ToLower(scheme) + ":" + value
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		label, ok := identifierLabels[strings.ToLower(scheme)]
+		if !ok {
+			label = scheme
+		}
+		out = append(out, BookIdentifier{Label: label, Value: value})
+	}
+	return out
+}
+
 type BookLanguage struct {
 	Code string // raw code, used in the link
 	Name string // group name or display name, e.g. "English"

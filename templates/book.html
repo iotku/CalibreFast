@@ -44,10 +44,13 @@
         <div class="book-page-info">
             {{ template "book-rating" . }}
             {{ template "book-series-row" . }}
-            {{ template "book-published-row" . }}
-
-            {{ template "book-tags-row" . }}
-            {{ template "book-description" . }}
+            <!-- The description, with the details beside it on wide screens
+                 (above it on narrow ones), then the tags. -->
+            <div class="book-info-body">
+                {{ template "book-description" . }}
+                {{ template "book-details" . }}
+            </div>
+            {{ template "book-tag-links-row" . }}
         </div>
         {{ template "book-admin" . }}
     </div>
@@ -136,13 +139,13 @@
                  across the row. -->
             <div class="book-actions">
                 {{ range .Formats }}{{ if or (eq . "epub") (eq . "pdf") (eq . $kindle) (eq . $comic) }}
-                <a class="btn-action btn-action-read" href="{{ if eq . "epub" }}/read?uuid={{ $.UUID }}{{ else if eq . "pdf" }}/read-pdf?uuid={{ $.UUID }}{{ else if eq . $comic }}/read-comic?uuid={{ $.UUID }}&format={{ . }}{{ else }}/read?uuid={{ $.UUID }}&format={{ . }}{{ end }}">
+                <a class="btn-action btn-action-read" data-format="{{ . }}" title="Read {{ . }}" aria-label="Read {{ . }}" href="{{ if eq . "epub" }}/read?uuid={{ $.UUID }}{{ else if eq . "pdf" }}/read-pdf?uuid={{ $.UUID }}{{ else if eq . $comic }}/read-comic?uuid={{ $.UUID }}&format={{ . }}{{ else }}/read?uuid={{ $.UUID }}&format={{ . }}{{ end }}">
                     <svg class="action-icon" viewBox="0 0 24 24" width="16" height="16" fill="none"
                         stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
                         <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
                     </svg>
-                    <span>Read {{ if eq . "epub" }}EPUB{{ else if eq . "pdf" }}PDF{{ else if eq . "azw3" }}AZW3{{ else if eq . "azw" }}AZW{{ else if eq . "cbz" }}CBZ{{ else if eq . "cbr" }}CBR{{ else }}MOBI{{ end }}</span>
+                    <span>{{ if eq . "epub" }}EPUB{{ else if eq . "pdf" }}PDF{{ else if eq . "azw3" }}AZW3{{ else if eq . "azw" }}AZW{{ else if eq . "cbz" }}CBZ{{ else if eq . "cbr" }}CBR{{ else }}MOBI{{ end }}</span>
                 </a>
                 <a class="btn-action btn-action-download is-side" href="/download/{{ $.UUID }}/{{ . }}"
                     title="Download {{ . }}" aria-label="Download {{ . }}">
@@ -154,17 +157,20 @@
                     </svg>
                 </a>
                 {{ end }}{{ end }}
+                <!-- Formats without a reader: small Download chips. -->
+                <div class="book-downloads">
                 {{ range .Formats }}{{ if not (or (eq . "epub") (eq . "pdf") (eq . $kindle) (eq . $comic)) }}
-                <a class="btn-action btn-action-download" href="/download/{{ $.UUID }}/{{ . }}">
-                    <svg class="action-icon" viewBox="0 0 24 24" width="16" height="16" fill="none"
+                <a class="btn-action btn-action-download" href="/download/{{ $.UUID }}/{{ . }}" title="Download {{ . }}" aria-label="Download {{ . }}">
+                    <svg class="action-icon" viewBox="0 0 24 24" width="14" height="14" fill="none"
                         stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                         <polyline points="7 10 12 15 17 10" />
                         <line x1="12" y1="15" x2="12" y2="3" />
                     </svg>
-                    <span>Download {{ . }}</span>
+                    <span>{{ . }}</span>
                 </a>
                 {{ end }}{{ end }}
+                </div>
             </div>
 {{ end }}
 
@@ -245,11 +251,37 @@
             <div class="meta-row more-list">
                 {{ range .Languages }}<a href="/lang/{{ .Code }}" class="tag meta-link" title="{{ .Code }}">Language: {{ .Name }}</a>
                 {{ end }}
+                {{ template "book-tag-links" . }}
+            </div>
+{{ end }}
+
+{{/* The tags alone: the book page shows the languages in its details. */}}
+{{ define "book-tag-links-row" }}
+            {{ if .Tags }}
+            <div class="meta-row more-list book-tags">
+                {{ template "book-tag-links" . }}
+            </div>
+            {{ end }}
+{{ end }}
+
+{{ define "book-tag-links" }}
                 {{ range $i, $tag := .Tags }}
                 <a href="/tag/{{ $tag }}" class="tag meta-link{{ if ge $i $.TagLimit }} more-extra{{ end }}">{{ alias "tag" $tag }}</a>
                 {{ end }}
                 {{ if .MoreTags }}<button type="button" class="tag more-toggle" aria-expanded="false">+{{ .MoreTags }} more</button>{{ end }}
-            </div>
+{{ end }}
+
+{{/* The book's facts, as a list of labelled values: when and by whom it
+     was published, its languages, length, files and identifiers. */}}
+{{ define "book-details" }}
+            <dl class="book-details">
+                {{ if .Date }}<div><dt>Published</dt><dd>{{ .Date }}</dd></div>{{ end }}
+                {{ if .Publisher }}<div><dt>Publisher</dt><dd><a href="/publisher/{{ .Publisher }}" class="meta-link">{{ alias "publisher" .Publisher }}</a></dd></div>{{ end }}
+                {{ if .Languages }}<div><dt>{{ if gt (len .Languages) 1 }}Languages{{ else }}Language{{ end }}</dt><dd>{{ range $i, $l := .Languages }}{{ if $i }}, {{ end }}<a href="/lang/{{ $l.Code }}" class="meta-link" title="{{ $l.Code }}">{{ $l.Name }}</a>{{ end }}</dd></div>{{ end }}
+                {{ if .PDFPages }}<div><dt>Length</dt><dd>{{ .PDFPages }} pages (PDF)</dd></div>{{ end }}
+                {{ if .Formats }}<div><dt>Formats</dt><dd class="book-details-formats">{{ range $i, $f := .Formats }}{{ if $i }}, {{ end }}{{ $f }}{{ end }}</dd></div>{{ end }}
+                {{ range .Identifiers }}<div><dt>{{ .Label }}</dt><dd class="book-details-id">{{ .Value }}</dd></div>{{ end }}
+            </dl>
 {{ end }}
 
 {{ define "book-description" }}

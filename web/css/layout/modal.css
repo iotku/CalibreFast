@@ -455,3 +455,99 @@
         max-height: 200px;
     }
 }
+
+/* Roomy screens: the cover column is a panel down the popup's left side, and
+   the arrows sit in the header beside the close button. */
+@media (min-width: 769px) and (min-height: 521px) {
+    .modal-content {
+        padding: 0;
+    }
+
+    .modal-content .book-page {
+        grid-template-columns: 316px minmax(0, 1fr);
+        grid-template-rows: auto 1fr auto;
+        grid-template-areas:
+            "cover header"
+            "cover info"
+            "cover admin";
+        column-gap: 0;
+        row-gap: 0;
+    }
+
+    .modal-content .book-page-side {
+        width: auto;
+        align-self: stretch;
+        box-sizing: border-box;
+        padding: 1.75rem;
+        background: var(--bg-surface);
+        border-right: 1px solid var(--border-subtle);
+    }
+
+    .modal-content .book-header {
+        padding: 2rem 2.5rem 0 2.25rem;
+    }
+
+    .modal-content .book-page-info {
+        padding: 1.25rem 2.5rem 1.5rem 2.25rem;
+    }
+
+    .modal-content .book-page > .book-admin {
+        width: auto;
+        margin: 0;
+        padding: 0 2.5rem 2rem 2.25rem;
+    }
+
+    /* clear the arrows, the count between them and the close button */
+    .modal-content .title-row {
+        padding-right: 14rem;
+    }
+
+    .modal-content > .modal-nav {
+        position: absolute;
+        top: 1rem;
+        bottom: auto;
+        left: auto;
+        transform: none;
+        width: 36px;
+        height: 36px;
+        z-index: 10;
+    }
+
+    /* From the right: close, next, the count, previous. */
+    .modal-content {
+        --nav-count-width: 5.5rem;
+    }
+
+    .modal-content > .modal-nav-next {
+        right: calc(1rem + 36px + 0.5rem);
+    }
+
+    .modal-content > .modal-nav-count {
+        position: absolute;
+        top: 1rem;
+        right: calc(1rem + 2 * 36px + 0.5rem);
+        width: var(--nav-count-width);
+        height: 36px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--text-muted);
+        font-size: var(--font-size-small);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        z-index: 10;
+    }
+
+    .modal-content > .modal-nav-count[hidden] {
+        display: none;
+    }
+
+    .modal-content > .modal-nav-prev {
+        right: calc(1rem + 2 * 36px + 0.5rem + var(--nav-count-width));
+    }
+
+    /* No count (a list of one, or not known): previous sits beside next. */
+    .modal-content:not(:has(> .modal-nav-count:not([hidden]))) > .modal-nav-prev {
+        right: calc(1rem + 2 * (36px + 0.5rem));
+    }
+}

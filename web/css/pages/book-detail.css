@@ -129,6 +129,59 @@ body.book-standalone {
     opacity: 1;
 }
 
+/* The description and the book's details: side by side on wide screens
+   (the @media block at the end), the details first on narrow ones. */
+.book-info-body {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    margin-top: 1.25rem;
+}
+
+.book-info-body > .description {
+    margin-top: 0;
+}
+
+.book-details {
+    order: -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem 1.25rem;
+    margin: 0;
+    padding: 0.85rem 0;
+    border-block: 1px solid var(--border-subtle);
+    font-size: 0.9rem;
+}
+
+.book-details dt {
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+.book-details dd {
+    margin: 0.15rem 0 0;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+
+.book-details-formats {
+    text-transform: uppercase;
+}
+
+/* An ISBN or other identifier: code-like text. */
+.book-details-id {
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+}
+
+.book-page-info > .book-tags {
+    margin-top: 1.25rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border-subtle);
+}
+
 @media (prefers-reduced-motion: reduce) {
     .book-page-cover img.cover-full {
         transition: none;
@@ -199,4 +252,36 @@ body.book-standalone {
     grid-area: info;
     flex: 1;
     min-width: 0;
+}
+
+@media (min-width: 900px) {
+    .book-info-body {
+        flex-direction: row;
+        align-items: flex-start;
+        gap: 2.25rem;
+    }
+
+    .book-info-body > .description {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .book-details {
+        order: 0;
+        flex: 0 0 13rem;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.9rem;
+        padding: 0 0 0 1.75rem;
+        border-block: none;
+        border-left: 1px solid var(--border-subtle);
+    }
+
+    /* No description: the details take the width, in columns. */
+    .book-info-body > .book-details:only-child {
+        flex: 1;
+        grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+        gap: 0.9rem 1.5rem;
+        padding: 0;
+        border-left: none;
+    }
 }

@@ -43,13 +43,47 @@ func latestProgress(userID int64, only string) map[string]bookProgress {
 // skip says (nil: none).
 func latestProgressExcept(userID int64, only string, skip func(format string) bool) map[string]bookProgress {
 	out := map[string]bookProgress{}
-	keep := func(uuid string, p bookProgress) {
-		if (only != "" && uuid != only) || (skip != nil && skip(p.Format)) {
+	eachProgress(userID, only, func(uuid string, p bookProgress) {
+		if skip != nil && skip(p.Format) {
 			return
 		}
 		if cur, ok := out[uuid]; !ok || p.UpdatedAt > cur.UpdatedAt {
 			out[uuid] = p
 		}
+	})
+	return out
+}
+
+// formatProgress is how far (0..100, rounded down) the user is through
+// each format of one book, from the newest place saved in it: the book
+// popup's Read buttons show it. Formats never opened are left out.
+func formatProgress(userID int64, uuid string) map[string]int {
+	newest := map[string]bookProgress{}
+	eachProgress(userID, uuid, func(_ string, p bookProgress) {
+		if cur, ok := newest[p.Format]; !ok || p.UpdatedAt > cur.UpdatedAt {
+			newest[p.Format] = p
+		}
+	})
+	out := make(map[string]int, len(newest))
+	for f, p := range newest {
+		if f == "" {
+			continue
+		}
+		out[f] = int(math.Floor(clamp01(p.Percent) * 100))
+	}
+	return out
+}
+
+// eachProgress calls fn with every place the user has saved: the web
+// readers' and those of KOReader devices whose document is already matched
+// to a library file (nothing is hashed here). Only the book only is read
+// when only isn't "".
+func eachProgress(userID int64, only string, fn func(uuid string, p bookProgress)) {
+	keep := func(uuid string, p bookProgress) {
+		if only != "" && uuid != only {
+			return
+		}
+		fn(uuid, p)
 	}
 
 	q := `SELECT book_uuid, format, position, percent, updated_at FROM reading_progress WHERE user_id = ?`
@@ -98,7 +132,6 @@ func latestProgressExcept(userID int64, only string, skip func(format string) bo
 		r.p.Percent = clamp01(r.p.Percent)
 		keep(r.book.UUID, r.p)
 	}
-	return out
 }
 
 // readingMarks is what the library grid marks on the user's cards: the

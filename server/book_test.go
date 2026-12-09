@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/iotku/CalibreFast/pkg/opf"
 )
 
 // coverHue must match coverHue in web/utils.ts (values from running it in a
@@ -56,6 +58,49 @@ func TestBookPageLimitsTagsAndAuthors(t *testing.T) {
 	html = render(10, 5)
 	if strings.Contains(html, "more-extra") || strings.Contains(html, "more-toggle") {
 		t.Error("10 tags, 5 authors: nothing should be hidden")
+	}
+}
+
+// The details list: the work's identifiers by name (not the library's
+// bookkeeping ones), the languages, the PDF's length and the formats.
+func TestBookPageDetails(t *testing.T) {
+	data := BookPageData{
+		UUID: "u", Title: "T", Date: "March 14, 2021", Publisher: "Harrow",
+		Languages: []BookLanguage{{Code: "eng", Name: "English"}},
+		Formats:   []string{"epub", "pdf"},
+		PDFPages:  412,
+		Identifiers: bookIdentifiers([]opf.Identifier{
+			{Scheme: "ISBN", Value: "9781000000000"},
+			{Scheme: "isbn", Value: "9781000000000"}, // a repeat
+			{Scheme: "goodreads", Value: "123"},
+			{Scheme: "calibre", Value: "7"},
+			{Scheme: "uuid", Value: "u"},
+			{Value: "urn:uuid:abc"},
+			{Scheme: "mobi-asin", Value: " "},
+		}),
+	}
+	var buf bytes.Buffer
+	if err := templates.ExecuteTemplate(&buf, "book.html", data); err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	for _, want := range []string{
+		`<dt>Published</dt><dd>March 14, 2021</dd>`,
+		`<dt>Language</dt>`, `href="/lang/eng"`,
+		`<dt>Length</dt><dd>412 pages (PDF)</dd>`,
+		`<dd class="book-details-formats">epub, pdf</dd>`,
+		`<dt>ISBN</dt><dd class="book-details-id">9781000000000</dd>`,
+		`<dt>Goodreads</dt><dd class="book-details-id">123</dd>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	if n := strings.Count(html, `class="book-details-id"`); n != 2 {
+		t.Errorf("%d identifiers shown, want 2 (no library ones, blanks or repeats)", n)
+	}
+	if strings.Contains(html, "Language: English") {
+		t.Error("the book page's tags row repeats the language")
 	}
 }
 

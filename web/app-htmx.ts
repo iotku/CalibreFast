@@ -390,6 +390,7 @@ function makeCards(from: number, to: number): HTMLElement[] {
     for (let i = from; i < to; i++) els.push(cardFor(i));
     els.forEach((el, k) => {
         cards.set(from + k, el);
+        el.dataset["index"] = String(from + k); // its place in the grid: the popup's "12 / 48"
         markReading(el);
         markSelected(el);
     });
