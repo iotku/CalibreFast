@@ -65,7 +65,7 @@ func TestBookPageLimitsTagsAndAuthors(t *testing.T) {
 // bookkeeping ones), the languages, the PDF's length and the formats.
 func TestBookPageDetails(t *testing.T) {
 	data := BookPageData{
-		UUID: "u", Title: "T", Date: "March 14, 2021", Publisher: "Harrow",
+		UUID: "u", Title: "T", Date: "March 14, 2021", Publisher: "Harrow", Series: "Saga", SeriesIndex: "2",
 		Languages: []BookLanguage{{Code: "eng", Name: "English"}},
 		Formats:   []string{"epub", "pdf"},
 		PDFPages:  412,
@@ -91,6 +91,7 @@ func TestBookPageDetails(t *testing.T) {
 		`<dd class="book-details-formats">epub, pdf</dd>`,
 		`<dt>ISBN</dt><dd class="book-details-id">9781000000000</dd>`,
 		`<dt>Goodreads</dt><dd class="book-details-id">123</dd>`,
+		`<div class="book-series-kicker"><a href="/series/Saga">Saga</a> · Book 2</div>`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("missing %s", want)

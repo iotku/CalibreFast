@@ -527,37 +527,44 @@
         padding: 1.25rem 2.5rem 2rem 2.25rem;
     }
 
-    /* clear the arrows, the count between them and the close button */
+    /* Only the close button at the top: the title has the width. */
     .modal-content .title-row {
-        padding-right: 14rem;
+        padding-right: 3.5rem;
     }
 
-    .modal-content > .modal-nav {
+    /* Previous, the count and next: at the bottom right, over the text
+       side, which keeps room at its end to scroll clear of them. */
+    .modal-content .book-page-info {
+        padding-bottom: 4.5rem;
+    }
+
+    .modal-content {
+        --nav-count-width: 5rem;
+        --nav-edge: 1.25rem;
+    }
+
+    .modal-content > .modal-nav,
+    .modal-content > .modal-nav-count {
         position: absolute;
-        top: 1rem;
-        bottom: auto;
+        top: auto;
+        bottom: 1rem;
         left: auto;
         transform: none;
-        width: 36px;
         height: 36px;
         z-index: 10;
     }
 
-    /* From the right: close, next, the count, previous. */
-    .modal-content {
-        --nav-count-width: 5rem;
+    .modal-content > .modal-nav {
+        width: 36px;
     }
 
     .modal-content > .modal-nav-next {
-        right: calc(1rem + 36px + 0.5rem);
+        right: var(--nav-edge);
     }
 
     .modal-content > .modal-nav-count {
-        position: absolute;
-        top: 1rem;
-        right: calc(1rem + 2 * 36px + 2 * 0.5rem);
+        right: calc(var(--nav-edge) + 36px + 0.5rem);
         width: var(--nav-count-width);
-        height: 36px;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -570,7 +577,6 @@
         border: 1px solid var(--border-light);
         border-radius: var(--radius-round);
         white-space: nowrap;
-        z-index: 10;
     }
 
     .modal-content > .modal-nav-count[hidden] {
@@ -578,11 +584,11 @@
     }
 
     .modal-content > .modal-nav-prev {
-        right: calc(1rem + 2 * 36px + 3 * 0.5rem + var(--nav-count-width));
+        right: calc(var(--nav-edge) + 36px + 2 * 0.5rem + var(--nav-count-width));
     }
 
     /* No count (a list of one, or not known): previous sits beside next. */
     .modal-content:not(:has(> .modal-nav-count:not([hidden]))) > .modal-nav-prev {
-        right: calc(1rem + 2 * (36px + 0.5rem));
+        right: calc(var(--nav-edge) + 36px + 0.5rem);
     }
 }

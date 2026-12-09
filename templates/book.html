@@ -15,12 +15,14 @@
     <div class="book-page">
         <div class="book-page-main">
         <div class="book-header">
+            {{ if .Series }}<div class="book-series-kicker"><a href="/series/{{ .Series }}">{{ alias "series" .Series }}</a> · Book {{ .SeriesIndex }}</div>{{ end }}
             {{ template "book-title-row" . }}
-            {{ template "book-authors" . }}
+            <div class="book-byline">
+                {{ template "book-authors" . }}
+                {{ template "book-rating" . }}
+            </div>
         </div>
         <div class="book-page-info">
-            {{ template "book-rating" . }}
-            {{ template "book-series-row" . }}
             <!-- The description, with the details beside it on wide screens
                  (above it on narrow ones), then the tags. -->
             <div class="book-info-body">

@@ -35,6 +35,50 @@ body.book-standalone {
     display: contents;
 }
 
+/* The page's header: the series over a large serif title, then the
+   authors with the rating beside them. (The list view's pane has its own,
+   smaller header.) */
+.book-series-kicker {
+    margin-bottom: 0.4rem;
+    color: var(--accent);
+    font-size: 0.85rem;
+    letter-spacing: 0.03em;
+}
+
+.book-series-kicker a {
+    color: inherit;
+    text-decoration: none;
+}
+
+.book-series-kicker a:hover {
+    text-decoration: underline;
+}
+
+.book-page-main .title-row h1 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: clamp(1.6rem, 1.1rem + 1.6vw, 2.5rem);
+    line-height: 1.12;
+    letter-spacing: -0.01em;
+    color: var(--text-strong);
+    text-wrap: balance;
+    overflow-wrap: break-word;
+}
+
+.book-byline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 1rem;
+    margin-top: 0.65rem;
+    color: var(--text-secondary);
+}
+
+.book-byline > .book-authors,
+.book-byline > .book-rating {
+    margin: 0;
+}
+
 /* Left column: cover with the read/download actions underneath */
 .book-page-side {
     grid-area: cover;
