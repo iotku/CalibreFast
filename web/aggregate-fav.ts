@@ -13,7 +13,8 @@
  * server, filtered.html) and of series (drawn here from their grid entries
  * with bookCard, as a shelf's series are): they drag sideways like
  * Discover's rows, and each one's "Show all" wraps it to show every card
- * (fav-carousel.ts, shared with /authors' carousel).
+ * (fav-carousel.ts, shared with /authors' carousel). A favorite not in
+ * this library is shown there without a link, with a ✕ to take it off.
  */
 import { el, errorMessage, icon } from "./dom.js";
 import { setupFavRows } from "./fav-carousel.js";
@@ -160,15 +161,62 @@ document.addEventListener("click", async (e) => {
     }
 });
 
+/** A series row's entry: a series' grid entry, or one not in this library (aggregate_favorites.go). */
+type SeriesRowEntry = Book | { missing_series: string };
+
+/**
+ * A favorite series not in this library (an account import brought it):
+ * its name on a blank cover, "Not in this library" and a ✕ to take it off.
+ * Named by data-kind and data-name, as list-edit.ts arranges it.
+ */
+function missingSeriesCard(name: string): HTMLElement {
+    const remove = el("button", { type: "button", className: "fav-missing-remove", title: "Remove from favorites" }, "×");
+    remove.setAttribute("aria-label", `Remove ${name} from your favorites`);
+    const cover = el("div", { className: "fav-missing-cover" }, name);
+    cover.setAttribute("aria-hidden", "true");
+    const card = el(
+        "div",
+        { className: "book fav-missing fav-missing-series" },
+        cover,
+        el("span", { className: "fav-agg-name" }, name),
+        el("span", { className: "pill" }, "Not in this library"),
+        remove,
+    );
+    card.dataset["kind"] = "series";
+    card.dataset["name"] = name;
+    return card;
+}
+
 // Series rows: their entries as a shelf's series cards, the same as anywhere else.
 for (const row of document.querySelectorAll<HTMLElement>(".fav-books-row[data-books]")) {
-    let books: Book[] = [];
+    let entries: SeriesRowEntry[] = [];
     try {
-        books = JSON.parse(row.dataset["books"] ?? "[]") as Book[];
+        entries = JSON.parse(row.dataset["books"] ?? "[]") as SeriesRowEntry[];
     } catch {
         /* nothing to show */
     }
     setupCoverStates(row);
-    row.replaceChildren(...books.map((b) => bookCard(b, true)));
+    row.replaceChildren(
+        ...entries.map((b) => ("missing_series" in b ? missingSeriesCard(String(b.missing_series)) : bookCard(b, true))),
+    );
 }
+
+// A favorite not in this library: its ✕ takes it off (DELETE takes values
+// not in the library), and its card goes.
+document.addEventListener("click", async (e) => {
+    const btn = (e.target as Element | null)?.closest<HTMLButtonElement>(".fav-missing-remove");
+    const card = btn?.closest<HTMLElement>(".fav-missing");
+    if (!btn || !card || btn.disabled) return;
+    e.preventDefault();
+    btn.disabled = true;
+    try {
+        paint(await setFavorite(card.dataset["kind"] ?? "", card.dataset["name"] ?? "", false));
+        const section = card.closest("section");
+        card.remove();
+        if (section && !section.querySelector(".fav-agg, .book, .agg-chip")) section.remove();
+    } catch (err) {
+        alert(errorMessage(err));
+        btn.disabled = false;
+    }
+});
 setupFavRows(document.body);

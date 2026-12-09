@@ -5,7 +5,9 @@ package main
 //
 //   - PUT / DELETE /api/me/favorites/{kind}/{name}: favorite or not. Only
 //     values in the library can be favorited. A row whose value later
-//     leaves the library (or is grouped away) is kept but not listed.
+//     leaves the library (or came in an account import from a library
+//     that had it) is kept: /me/favorites shows it "Not in this library"
+//     (userAggFavoritesAll), everything else passes it by.
 //   - PUT /api/me/favorites/order {"section": …, "order": [{kind, name}, …]}:
 //     the order of one of /me/favorites' sections (aggFavOrderHandler).
 //   - GET /api/me/favorites: the user's favorites with their links,
@@ -50,6 +52,9 @@ type aggFavorite struct {
 	// shown in its place (favInitial). Filled by withFavPictures only.
 	ImageURL string `json:"image_url,omitempty"`
 	Initial  string `json:"initial,omitempty"`
+	// Missing: not in this library (userAggFavoritesAll only): no Href
+	// or Count, Name as browsed (after groups).
+	Missing bool `json:"missing,omitempty"`
 	// arranged: given a place on /me/favorites (position not NULL).
 	arranged bool
 }
@@ -81,7 +86,7 @@ func aggFavNames(u *User, kind, name string) ([]string, error) {
 	}
 	var out []string
 	for _, n := range rows {
-		if g, _, _ := groups.resolve(kind, n); strings.EqualFold(g, name) {
+		if g, _, _ := groups.resolve(kind, strings.TrimSpace(n)); strings.EqualFold(g, name) {
 			out = append(out, n)
 		}
 	}
@@ -92,6 +97,16 @@ func aggFavNames(u *User, kind, name string) ([]string, error) {
 // once: those not arranged first, newest first (as favorite books are),
 // then the arranged ones in their places.
 func userAggFavorites(u *User) ([]aggFavorite, error) {
+	return listAggFavorites(u, false)
+}
+
+// userAggFavoritesAll: userAggFavorites, and in their places those not in
+// this library (Missing), for /me/favorites to show and take off.
+func userAggFavoritesAll(u *User) ([]aggFavorite, error) {
+	return listAggFavorites(u, true)
+}
+
+func listAggFavorites(u *User, missing bool) ([]aggFavorite, error) {
 	rows, err := appDB.Query(`SELECT kind, name, position IS NOT NULL FROM aggregate_favorites
 		WHERE user_id = ? AND removed_at IS NULL ORDER BY position IS NOT NULL, position, created_at DESC, name`, u.ID)
 	if err != nil {
@@ -111,12 +126,21 @@ func userAggFavorites(u *User) ([]aggFavorite, error) {
 			continue
 		}
 		v, ok := aggValue(c, name)
-		key := kind + "/" + strings.ToLower(v.Name)
-		if !ok || seen[key] {
+		f := aggFavorite{Kind: kind, Name: v.Name, Label: v.Display, Href: c.href(v.Name), Count: v.Count, arranged: arranged}
+		if !ok {
+			raw := strings.TrimSpace(name)
+			if !missing || raw == "" || strings.ContainsRune(raw, 0) {
+				continue
+			}
+			g, _, _ := groups.resolve(kind, raw)
+			f = aggFavorite{Kind: kind, Name: g, Label: g, Missing: true, arranged: arranged}
+		}
+		key := kind + "/" + strings.ToLower(f.Name)
+		if seen[key] {
 			continue
 		}
 		seen[key] = true
-		out = append(out, aggFavorite{Kind: kind, Name: v.Name, Label: v.Display, Href: c.href(v.Name), Count: v.Count, arranged: arranged})
+		out = append(out, f)
 	}
 	return out, rows.Err()
 }
@@ -159,10 +183,11 @@ type favCard struct {
 }
 
 // userFavCards: u's favorites as cards: authors, then series, then the
-// rest (the page's sections), each in userAggFavorites' order, except that
+// rest (the page's sections), each in userAggFavoritesAll's order (those
+// not in this library too, Missing), except that
 // the rest not arranged yet go by kind (tags, then publishers, …).
 func userFavCards(u *User) ([]favCard, error) {
-	favs, err := userAggFavorites(u)
+	favs, err := userAggFavoritesAll(u)
 	if err != nil {
 		return nil, err
 	}
@@ -283,7 +308,8 @@ type favRow struct {
 	Title string // "Authors"
 	Cards []favCard
 	// Books: series rows only, the series' grid entries (seriesEntry, as a
-	// shelf has them) as JSON, which the page draws as the grid draws a
+	// shelf has them), and {"missing_series": name} for one not in this
+	// library, as JSON, which the page draws as the grid draws a
 	// shelf's series (bookCard in web/utils.ts) in place of Cards.
 	Books string
 }
@@ -309,9 +335,13 @@ func addFavSections(u *User, extra map[string]any) error {
 			}
 		}
 		if key == "series" {
-			books := []Book{}
+			// Those not in this library in their places, as
+			// {"missing_series": name} (drawn by web/aggregate-fav.ts).
+			books := []any{}
 			for _, c := range row.Cards {
-				if b, ok := seriesEntry(c.Name); ok {
+				if c.Missing {
+					books = append(books, map[string]string{"missing_series": c.Name})
+				} else if b, ok := seriesEntry(c.Name); ok {
 					books = append(books, b)
 				}
 			}

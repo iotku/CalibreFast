@@ -228,7 +228,7 @@ func TestAccountExportGoneBooks(t *testing.T) {
 	if b := got[unknownFav]; b != nil {
 		t.Errorf("an unknown book with only a favorite: %+v", b)
 	}
-	if b := got[unknownRd]; b == nil || b.Kind != "book" || b.Identity.Title != unknownBookTitle {
+	if b := got[unknownRd]; b == nil || b.Kind != accountKindUnknown || b.Identity.Title != unknownBookTitle {
 		t.Errorf("an unknown book with a status: %+v", b)
 	}
 }

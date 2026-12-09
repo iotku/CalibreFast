@@ -17,6 +17,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -889,9 +890,56 @@ func bookIdentities(uuids []string, userMeta map[string]userPlaceholderMeta) map
 	for uuid, m := range replacedPlaceholderIdentities(gone) {
 		out[uuid] = bookIdentity{meta: m, kind: "placeholder"}
 	}
+	gone = slices.DeleteFunc(gone, func(u string) bool { _, ok := out[u]; return ok })
+	for uuid, m := range editedBookIdentities(gone) {
+		out[uuid] = bookIdentity{meta: m, kind: "book"}
+	}
 	for _, uuid := range gone {
 		if _, ok := out[uuid]; !ok {
-			out[uuid] = bookIdentity{meta: userPlaceholderMeta{Title: unknownBookTitle}, kind: "book", unknown: true}
+			out[uuid] = bookIdentity{meta: userPlaceholderMeta{Title: unknownBookTitle}, kind: accountKindUnknown, unknown: true}
+		}
+	}
+	return out
+}
+
+// accountKindUnknown: an exported book nothing is known of any more; the
+// importer keeps its reading stats and makes no placeholder of it.
+const accountKindUnknown = "unknown"
+
+// editedBookIdentities: the identities of uuids from the newest edit of
+// each in the activity log (logBookEdit's snapshot), for books since gone
+// from the library and the recycling bin.
+func editedBookIdentities(uuids []string) map[string]userPlaceholderMeta {
+	out := map[string]userPlaceholderMeta{}
+	if appDB == nil {
+		return out
+	}
+	for chunk := range slices.Chunk(uuids, 500) {
+		if err := eachRow(appDB.Query(`SELECT target, title, COALESCE(after, before, '') FROM edit_log
+			WHERE kind = ? AND target IN (`+placeholders(len(chunk))+`) ORDER BY at DESC, id DESC`,
+			append([]any{logKindBook}, toArgs(chunk)...)...))(func(rows *sql.Rows) error {
+			var uuid, title, snap string
+			if err := rows.Scan(&uuid, &title, &snap); err != nil {
+				return err
+			}
+			if _, done := out[uuid]; done {
+				return nil
+			}
+			var s bookSnap
+			_ = json.Unmarshal([]byte(snap), &s) // a bad one leaves the title
+			p := placeholder{UUID: uuid}
+			p.Meta.Title = cmp.Or(strings.TrimSpace(s.Title), strings.TrimSpace(title))
+			if p.Meta.Title == "" {
+				return nil
+			}
+			p.Meta.Creators, p.Meta.Identifiers, p.Meta.Languages = s.Creators, s.Identifiers, s.Languages
+			p.Meta.Publisher, p.Meta.Date, p.Meta.Series = s.Publisher, s.Date, s.Series
+			p.Meta.SeriesIndex = s.SeriesIndex
+			out[uuid] = placeholderIdentity(&p)
+			return nil
+		}); err != nil {
+			log.Println("export: the activity log:", err)
+			break
 		}
 	}
 	return out
