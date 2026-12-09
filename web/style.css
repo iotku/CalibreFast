@@ -33,6 +33,7 @@
 @import "./css/pages/account-import.css";
 @import "./css/pages/user-unmatched.css";
 @import "./css/pages/missing-users.css";
+@import "./css/pages/account-move.css";
 @import "./css/components/auth-card.css";
 @import "./css/pages/account.css";
 @import "./css/components/user-controls.css";

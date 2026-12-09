@@ -1,0 +1,77 @@
+/* Moving an account (templates/account-move.html, web/account-move.ts).
+   The books are .card, their tiers .pill. */
+.move-pick {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: var(--gap-medium) 0;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+}
+.move-preview {
+    margin-top: var(--gap-medium);
+}
+.move-pills {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: var(--gap-small);
+}
+.move-pill-refused {
+    color: var(--danger-text);
+}
+.move-parts,
+.move-books,
+.move-refused {
+    list-style: none;
+    margin: var(--gap-medium) 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-small);
+}
+.move-refused {
+    margin-top: var(--gap-small);
+    color: var(--text-muted);
+    font-size: 0.9rem;
+}
+.move-part {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-small) var(--gap-medium);
+}
+.move-part-name {
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+}
+.move-book-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--gap-small) var(--gap-medium);
+}
+.move-book-title {
+    font-weight: 600;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+.move-book-authors,
+.move-book-meta {
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
+}
+.move-choice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-small);
+    margin-top: var(--gap-small);
+}
+.move-choice select {
+    max-width: 100%;
+}
+.move-actions {
+    margin-top: var(--gap-large);
+}

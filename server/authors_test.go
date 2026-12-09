@@ -190,6 +190,27 @@ func TestAuthorNamesWithCommas(t *testing.T) {
 		t.Errorf("status moved to the book: %q", s)
 	}
 
+	// An account imported from another library (account_import.go): its
+	// book by "Battey, Nick" is this one, by title and author, and the
+	// match is shown in the comma form.
+	placeholdersChanged()
+	u7, err := getUserByID(7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ip, err := cleanImportPart(&accountPart{Format: accountFileFormat, Version: accountFileVersion, ExportID: "commas", Part: 1, Of: 1,
+		Books: []accountBook{{UUID: "ffffffff-0000-4000-8000-00000000000f", Kind: "book",
+			Identity: userPlaceholderMeta{Title: "Plants", Authors: []string{"Battey, Nick"}}, Favorite: &accountFavorite{CreatedAt: 1}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep, err := runAccountImport(u7, ip, nil, true); err != nil || len(rep.Books) != 1 || rep.Books[0].Tier != tierTitle ||
+		rep.Books[0].Target != uuid || rep.Books[0].Match == nil || rep.Books[0].Match.Authors != want {
+		t.Errorf("account import of a book by Battey, Nick: %+v %v", rep, err)
+	} else if !isFavorite(7, uuid) {
+		t.Error("account import: the favorite isn't on the library's Plants")
+	}
+
 	// The same name again is the same author, and so is a row an older
 	// CalibreFast stored with the comma.
 	tx, err := db.Begin()
