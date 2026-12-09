@@ -13,7 +13,8 @@ import { canInflate, openBuffer, openRemote, type EpubSource } from "./epub-sour
 import { syncGuestBook } from "./guest-sync.js";
 import { offerSignIn, pageColors, setupChrome } from "./reader-chrome.js";
 import { keepsHistory, leaveReader, previewSync, readerBook, type ReaderBook } from "./reader-preview.js";
-import { getSettings, onSettingsChange, type ReaderSettings } from "./reader-settings.js";
+import { getSettings, onSettingsChange, setSettings, type ReaderSettings } from "./reader-settings.js";
+import { screenIsBlank } from "./reader-blank.js";
 import { noteFormatOpened } from "./last-format.js";
 import { createActivityTracker } from "./activity.js";
 import { setupReadAloud } from "./reader-tts.js";
@@ -663,6 +664,59 @@ const turnSide = (side: 1 | -1, fromPage = true): void => turn(rtl ? (-side as 1
 byId("prev-btn").addEventListener("click", () => turn(-1, false));
 byId("next-btn").addEventListener("click", () => turn(1, false));
 
+// ---- blank pages (reader-blank.ts) -------------------------------------------
+// A blank screen looks like a book that hasn't loaded, so it says it's blank.
+// Opening a book at its start, blank screens can be turned past by themselves.
+
+const blankNext = el("button", { type: "button", className: "r-blank-btn" }, "Next page");
+const blankAlways = el("button", { type: "button", className: "r-blank-btn r-blank-link" }, "Always skip blank pages at the start");
+const blankNote = el("div", { className: "r-blank", hidden: true }, el("p", {}, "This page is blank."), blankNext, blankAlways);
+blankNote.setAttribute("role", "status");
+document.body.append(blankNote);
+
+/** Opened at the book's start, and every screen since has been blank. */
+let blankStart = false;
+/** The screen a skip turned away from: epub.js may report the same place twice. */
+let skippedFrom: string | null = null;
+let skips = 0;
+/** However many blank screens a book starts with, this many are turned past at most. */
+const MOST_SKIPS = 12;
+
+function checkBlank(): void {
+    const cfi = currentCfi;
+    if (!cfi) return;
+    const blank = screenIsBlank(
+        rendition.getContents().map((c) => c.document),
+        container,
+    );
+    if (!blank) blankStart = false;
+    if (blank && blankStart && settings().skipBlankStart && skips < MOST_SKIPS) {
+        if (cfi === skippedFrom) return;
+        skippedFrom = cfi;
+        skips++;
+        // Where the skipping stops is where the book opened: not saved, not read.
+        if (openingCfi === cfi) openingCfi = null;
+        jumped = true;
+        turn(1, false);
+        return;
+    }
+    blankAlways.hidden = !blankStart || settings().skipBlankStart;
+    blankNote.hidden = !blank;
+}
+rendition.on("relocated", () => {
+    blankNote.hidden = true;
+    requestAnimationFrame(checkBlank);
+});
+relayoutListeners.push(() => requestAnimationFrame(checkBlank));
+blankNext.addEventListener("click", () => turn(1, false));
+blankAlways.addEventListener("click", () => setSettings({ skipBlankStart: true }));
+onSettingsChange((_s, changed) => {
+    if (!changed.includes("skipBlankStart")) return;
+    skips = 0;
+    skippedFrom = null;
+    checkBlank();
+});
+
 // ---- read aloud (reader-tts.ts) ----------------------------------------------
 
 let lastLocation: EpubJS.Location | null = null;
@@ -1004,11 +1058,13 @@ document.addEventListener("click", (e) => {
 // reload returns to where this tab was (history.state), which may be newer
 // than what was saved.
 let startCfi = state().cfi || saved?.position || null;
+blankStart = !startCfi;
 try {
     await rendition.display(startCfi || undefined);
 } catch {
     startCfi = null; // stale/invalid CFI (e.g. the book file changed)
     openingCfi = null;
+    blankStart = true;
     await rendition.display().catch((err: unknown) => {
         releaseDownloads(); // the book won't show: background downloads needn't wait
         throw err;
