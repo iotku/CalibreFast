@@ -442,8 +442,10 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         item.classList.add("reorder-placeholder");
         list.classList.add("reorder-dragging");
         // The rest of the selection gathers into the one place being moved.
+        // (rearrange measures as soon as they're gone: measuring again here
+        // would catch the others mid-slide, at their old places.)
         if (carried.length) rearrange(() => carried.forEach((e) => e.classList.add("reorder-carried")));
-        measure();
+        else measure();
         drag = {
             ...o,
             id: p.id,
