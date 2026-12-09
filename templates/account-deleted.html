@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    {{/* Shown once, right after users delete their own account
+         (account_delete.go): they're signed out, so like the sign-in page
+         it loads only auth.css. The export link's token is the key to the
+         account's data: it's never logged, and not sent on as a referrer. */}}
+    <title>Account deleted</title>
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="{{ asset "auth.css" }}">
+</head>
+<body class="auth-body">
+<main class="auth-main auth-bare">
+    <section class="auth-card">
+        <h1>Your account is deleted</h1>
+        <p class="auth-muted">Until {{ .DeletePurgeDay }} an admin here can restore it, if you ask them; after that it's gone for good.</p>
+        {{ if .ExportLink }}
+        <h2>Export your data</h2>
+        <p class="auth-notice" role="status">Until {{ .DeletePurgeDay }}, this link downloads everything in your account, to take to another server. <b>Save it now</b> (right-click it, and copy the link): it's shown only this once, and anyone who has it can download your data.</p>
+        <p><a class="btn-standard auth-primary" href="{{ .ExportLink }}">Export my data</a></p>
+        <p class="auth-muted">The download is one file, or a .zip of parts of at most 95 MB each. If the server you're moving to takes smaller uploads, choose a smaller part:
+            <a class="meta-link" href="{{ .ExportLink }}?part_mb=50">50 MB parts</a>,
+            <a class="meta-link" href="{{ .ExportLink }}?part_mb=25">25 MB parts</a>.</p>
+        {{ else }}
+        <p class="auth-muted">This server doesn't allow moving accounts out: no export of your data is available.</p>
+        {{ end }}
+        <p><a class="meta-link" href="/login">Sign-in page</a></p>
+    </section>
+</main>
+</body>
+</html>

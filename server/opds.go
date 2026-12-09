@@ -324,7 +324,7 @@ func opdsShelf(w http.ResponseWriter, r *http.Request, u *User) {
 		http.NotFound(w, r)
 		return
 	}
-	entries, err := liveShelfEntriesFor([]int64{id}, true)
+	entries, err := liveShelfEntriesFor(nil, []int64{id}, true)
 	if err != nil {
 		http.Error(w, "query failed", http.StatusInternalServerError)
 		return

@@ -19,7 +19,7 @@ import { setupPagedReader } from "./paged-reader.js";
 import type { PagedView } from "./paged-view.js";
 import { offerSignIn, setupChrome } from "./reader-chrome.js";
 import { keepsHistory, leaveReader, previewSync, readerBook, type ReaderBook } from "./reader-preview.js";
-import { createReadingSync, renderBookmarks, type Bookmark, type BookmarkHandlers } from "./reading-sync.js";
+import { createReadingSync, pageAtPercent, renderBookmarks, type Bookmark, type BookmarkHandlers } from "./reading-sync.js";
 
 const found = readerBook();
 if (!found || !isComicFormat(found.format)) {
@@ -226,7 +226,7 @@ async function init(): Promise<void> {
     chrome.setScrubbable(comic.pages.length > 1);
     renderToc(comic);
     // A reload returns to where this tab was, which may be newer than what was saved.
-    const start = state().page || parseInt(saved?.position || "1", 10) || 1;
+    const start = state().page || parseInt(saved?.position || "", 10) || pageAtPercent(saved?.percent, comic.pages.length);
     await view.show(Math.min(comic.pages.length, start));
 }
 void init();

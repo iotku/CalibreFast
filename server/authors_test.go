@@ -171,6 +171,46 @@ func TestAuthorNamesWithCommas(t *testing.T) {
 		t.Errorf("hardcover book authors = %q, want %q", authors, want)
 	}
 
+	// A user placeholder (a book brought from another server, its authors
+	// in the comma form) is this book by title and author: the library's
+	// authors are read in the comma form too, and it fills itself.
+	setupTestAppDB(t)
+	makeUsers(t, 7)
+	if b, ok := libBookByUUID(uuid); !ok || !slices.Contains(b.authors, "Battey, Nick") {
+		t.Errorf("library book for user placeholders: %+v", b)
+	}
+	if _, err := saveUserPlaceholder(appDB, 7, "eeeeeeee-0000-4000-8000-000000000007", userPlaceholderMeta{Title: "Plants", Authors: []string{"Battey, Nick"}}, ""); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, appDB, `INSERT INTO reading_status (user_id, book_uuid, status, source, updated_at) VALUES (7, 'eeeeeeee-0000-4000-8000-000000000007', 'finished', 'manual', 1)`)
+	resolveUserPlaceholders(uuid)
+	if userPlaceholder(7, "eeeeeeee-0000-4000-8000-000000000007") != nil {
+		t.Error("user placeholder by Battey, Nick not filled with the library's Plants")
+	} else if s, _ := readStatus(7, uuid); s != "finished" {
+		t.Errorf("status moved to the book: %q", s)
+	}
+
+	// An account imported from another library (account_import.go): its
+	// book by "Battey, Nick" is this one, by title and author, and the
+	// match is shown in the comma form.
+	placeholdersChanged()
+	u7, err := getUserByID(7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ip, err := cleanImportPart(&accountPart{Format: accountFileFormat, Version: accountFileVersion, ExportID: "commas", Part: 1, Of: 1,
+		Books: []accountBook{{UUID: "ffffffff-0000-4000-8000-00000000000f", Kind: "book",
+			Identity: userPlaceholderMeta{Title: "Plants", Authors: []string{"Battey, Nick"}}, Favorite: &accountFavorite{CreatedAt: 1}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep, err := runAccountImport(u7, ip, nil, true); err != nil || len(rep.Books) != 1 || rep.Books[0].Tier != tierTitle ||
+		rep.Books[0].Target != uuid || rep.Books[0].Match == nil || rep.Books[0].Match.Authors != want {
+		t.Errorf("account import of a book by Battey, Nick: %+v %v", rep, err)
+	} else if !isFavorite(7, uuid) {
+		t.Error("account import: the favorite isn't on the library's Plants")
+	}
+
 	// The same name again is the same author, and so is a row an older
 	// CalibreFast stored with the comma.
 	tx, err := db.Begin()

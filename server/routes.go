@@ -243,6 +243,11 @@ func registerPlaceholderRoutes() {
 	http.HandleFunc("DELETE /api/placeholders/{uuid}/cover", requireEditor(placeholderCoverHandler))
 	http.HandleFunc("POST /api/placeholders/{uuid}/files", requireEditor(placeholderFilesHandler))
 	http.HandleFunc("POST /api/placeholders/{uuid}/restore", requireEditor(placeholderRestoreHandler))
+	// Users' own books not in the library, for admins (user_placeholders_admin.go):
+	// no route deletes them; only their owners can.
+	http.HandleFunc("GET /missing/users/{key}", requireAdminUser(missingUsersPageHandler))
+	http.HandleFunc("POST /api/admin/user-placeholders/fill", requireAdminUser(adminUserPHFillHandler))
+	http.HandleFunc("POST /api/admin/user-placeholders/promote", requireAdminUser(adminUserPHPromoteHandler))
 }
 
 func registerSeriesStatusRoutes() {
@@ -325,7 +330,18 @@ func registerAuthRoutes() {
 	http.HandleFunc("PATCH /api/admin/users/{id}", requireAdminUser(adminUpdateUser))
 	http.HandleFunc("DELETE /api/admin/users/{id}", requireAdminUser(adminDeleteUser))
 	http.HandleFunc("POST /api/admin/users/{id}/restore", requireAdminUser(adminRestoreUser))
+	http.HandleFunc("POST /api/admin/users/{id}/import-allowance/reset", requireAdminUser(adminImportAllowanceResetHandler))
 	http.HandleFunc("POST /account/delete", requireUser(deleteOwnAccountHandler))
+	// Moving an account out (account_export.go): 404 with -account-export=false.
+	// The link a deleted account gets needs no session: its token is the key.
+	http.HandleFunc("GET /account/export", requireUser(accountExportHandler))
+	http.HandleFunc("GET "+accountExportLinkPrefix+"{token}", accountExportTokenHandler)
+	http.HandleFunc("GET /api/me/account-import/limits", requireUser(accountLimitsHandler))
+	// Moving an account in (account_import.go): the page loads either way;
+	// preview and apply 404 with -account-import=false.
+	http.HandleFunc("GET /account/move", requireUser(accountMovePage))
+	http.HandleFunc("POST /api/me/account-import/preview", requireUser(accountImportHandler(false)))
+	http.HandleFunc("POST /api/me/account-import", requireUser(accountImportHandler(true)))
 	registerOAuthRoutes()
 	registerUserDataRoutes()
 	registerProgressRoutes()
@@ -354,6 +370,11 @@ func registerUserDataRoutes() {
 	http.HandleFunc("PUT /api/me/books/{uuid}/status", requireUser(setStatusHandler))
 	http.HandleFunc("PUT /api/me/books/{uuid}/not-interested", requireUser(setNotInterestedHandler))
 	http.HandleFunc("POST /api/me/recommended/next", requireUser(recNextHandler))
+	// The user's own books this library doesn't have (user_placeholders.go).
+	http.HandleFunc("GET /me/unmatched", requireUser(userUnmatchedPageHandler))
+	http.HandleFunc("GET /me/missing/{uuid}", requireUser(userMissingPageHandler))
+	http.HandleFunc("POST /api/me/user-placeholders/{uuid}/fill", requireUser(userPlaceholderFillHandler))
+	http.HandleFunc("DELETE /api/me/user-placeholders/{uuid}", requireUser(userPlaceholderDeleteHandler))
 }
 
 func registerProgressRoutes() {

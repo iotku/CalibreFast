@@ -168,6 +168,23 @@ The newest 7 of each are kept (`-backup-keep`); `-backups=false` turns them off.
 
 **Restoring `metadata.db`:** stop the server and Calibre, keep the current `metadata.db` aside, copy the backup into the library as `metadata.db` (with no `metadata.db-wal` beside it), and start them. Books added after the backup are still in their folders; Calibre's **Library maintenance → Restore database** can find them.
 
+## Moving accounts between servers
+
+Users can export their account and import it on another CalibreFast server ([FEATURES.md](FEATURES.md#moving-an-account-to-another-server)). The options, in `calibrefast.conf` (or `CF_…` in `calibrefast.env`):
+
+| Option | Default | What |
+|---|---|---|
+| `account-export` | on | Users can download their own data (Account → **Export your data**), and a deleted account gets a link to export it. Off: the routes are 404s and the pages say the server doesn't allow it. |
+| `account-import` | on | Users can bring their data from another server (`/account/move`). Off: as above. |
+| `account-import-part-mb` | `95` | The largest part one import request may send, in MB (1,000,000 bytes). A bigger one gets 413. Keep it under your proxy's upload limit. |
+| `account-import-max-mb` | `250` | How much one user's imports may store in all, in MB, counting what was actually written. For the account's lifetime: deleting doesn't give it back; an admin can reset a user's count. Must be above 0. |
+| `account-import-max-placeholders` | `20000` | The most books not in this library (placeholders of their own) one user may have from imports. |
+| `account-delete-grace` | `168h` | How long an account its owner deleted stays, locked, before it's purged. Until then an admin can restore it and its owner can export it with the link they were given. `0` deletes it at once, with nothing to restore or export. |
+
+**Leave export and import on.** Without export, your users can't take their reading, highlights and notes anywhere else: they're locked in to your server. Without import, nobody can bring theirs. If it's the cost that worries you (disk, CPU), lower `account-import-max-mb` or `account-import-max-placeholders` instead; exports are already limited to one at a time and 6 an hour per user, imports to one at a time per user and one on the whole server (others wait their turn), 30 an hour and 30 previews an hour. An import writes a part in batches of about 200 books, so the server keeps answering everyone else while it runs; a part that fails partway may be partly stored, and the user completes it by sending it again (at no extra allowance).
+
+**Behind Cloudflare** (or another proxy with a body limit): Cloudflare's free plan refuses a request body over 100 MB, and paid plans have limits of their own. Exports come in parts of 95 MB at most by default, so each part goes through in one request, and users can pick 50 MB or 25 MB parts for a server with a lower limit. On the receiving server, set `account-import-part-mb` to the proxy's limit or less (e.g. `account-import-part-mb = 95` behind Cloudflare's free plan; lower for nginx's `client_max_body_size` if you set one smaller). Downloads aren't limited this way, only uploads.
+
 ## Without systemd
 
 The update script and the config file work anywhere:

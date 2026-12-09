@@ -14,6 +14,10 @@ package main
 //   - A shelf they help with (or owned) was made global (shelf_promoted),
 //     or an admin added them as a helper on a global shelf
 //     (shelf_helper_added): shelf_members.go.
+//   - A book they brought from another server is in the library now, and
+//     their reading data moved to it (user_placeholder_filled,
+//     user_placeholders.go), or an admin listed it as missing from the
+//     library, a global placeholder (user_placeholder_listed).
 //
 // Saving books that aren't in the library yet, and being told when they are.
 //
@@ -48,6 +52,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -67,6 +72,17 @@ const (
 	// them as a helper on a global shelf: Title the admin, the rest alike.
 	notifyShelfPromoted    = "shelf_promoted"
 	notifyShelfHelperAdded = "shelf_helper_added"
+	// notifyUserPlaceholderFilled: a book the user brought from another
+	// server (a user placeholder, user_placeholders.go) is in the library
+	// now, and their data about it moved to it: BookUUID, Title, Authors
+	// the library book's.
+	notifyUserPlaceholderFilled = "user_placeholder_filled"
+	// notifyUserPlaceholderListed: an admin filled such a book with a
+	// global placeholder (user_placeholders_admin.go): it isn't in the
+	// library yet, but is listed as missing from it, and their data about
+	// it moves to the book when it comes. BookUUID, Title, Authors the
+	// placeholder's.
+	notifyUserPlaceholderListed = "user_placeholder_listed"
 	// notificationsMax: the most kept per user, active and dismissed
 	// together; the oldest dismissed go first.
 	notificationsMax = 200
@@ -278,6 +294,11 @@ func queryNotifications(tail string, userID int64) ([]notification, error) {
 			n.Href = categoryByKey("series").href(n.Subject)
 		case n.BookUUID != "":
 			n.Href = "/book/get/" + url.PathEscape(n.BookUUID)
+			if n.Kind == notifyUserPlaceholderListed || n.Kind == notifyUserPlaceholderFilled {
+				if p := placeholderByUUID(n.BookUUID); p != nil { // not in the library (yet)
+					n.Href = p.href()
+				}
+			}
 		}
 		out = append(out, n)
 	}
@@ -350,6 +371,21 @@ func placeholderReplacedForSavers(p *placeholder, bookUUID string) {
 		log.Printf("placeholder %s: its savers: %v", p.UUID, err)
 		return
 	}
+	// Readers with other data about it (brought from another server,
+	// account_import.go: progress, highlights, a Finished) have it follow
+	// the book too, without a notice: they didn't ask to be told.
+	holders, err := usersWithBookData(appDB, p.UUID)
+	if err != nil {
+		log.Printf("placeholder %s: its readers: %v", p.UUID, err)
+	}
+	for _, uid := range holders {
+		if slices.Contains(savers, uid) {
+			continue
+		}
+		if err := moveOtherPlaceholderData(uid, p.UUID, bookUUID); err != nil {
+			log.Printf("placeholder %s: user %d: %v", p.UUID, uid, err)
+		}
+	}
 	if len(savers) == 0 {
 		return
 	}
@@ -410,7 +446,26 @@ func moveSavedPlaceholder(uid int64, p *placeholder, bookUUID string, event int6
 		uid, bookUUID, notifyFavoriteAuthor, notifyFavoriteSeries); err != nil {
 		return err
 	}
+	// The rest of their data about it (user_books.go). Not the same file:
+	// a placeholder has none, so positions keep only their percentage.
+	if err := moveUserBookData(tx, uid, p.UUID, bookUUID, false, "reading_status", "mark_changes"); err != nil {
+		return err
+	}
 	if err := deliver(tx, uid, event, onDeck); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// moveOtherPlaceholderData: all of uid's data about placeholder id moves to
+// the book that replaced it, for a reader who hadn't saved it.
+func moveOtherPlaceholderData(uid int64, id, bookUUID string) error {
+	tx, err := appDB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := moveUserBookData(tx, uid, id, bookUUID, false); err != nil {
 		return err
 	}
 	return tx.Commit()

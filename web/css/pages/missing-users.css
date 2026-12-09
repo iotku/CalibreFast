@@ -1,0 +1,75 @@
+/* Users' books not in the library, for admins: the section on /missing and
+   a group's page (templates/missing.html, missing-users.html; web/missing.ts).
+   A group is laid out like /me/unmatched's entries (user-unmatched.css),
+   each user's facts as .pill. Also the admin user page's import allowance. */
+.user-ph-members {
+    list-style: none;
+    margin: 0 0 var(--gap-medium);
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-small);
+}
+.user-ph-member {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-small);
+}
+.user-ph-name {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.user-ph-facts {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: var(--gap-small) var(--gap-medium);
+    margin: 0 0 var(--gap-medium);
+}
+.user-ph-facts dt {
+    color: var(--text-muted);
+}
+.user-ph-facts dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+.user-ph-notes {
+    list-style: none;
+    margin: 0 0 var(--gap-medium);
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-medium);
+}
+.user-ph-notes li {
+    overflow-wrap: anywhere;
+}
+.user-ph-quote {
+    margin: 0 0 var(--gap-small);
+    padding-left: var(--gap-medium);
+    border-left: 3px solid var(--accent-line);
+    white-space: pre-wrap;
+}
+.user-ph-note {
+    margin: 0 0 var(--gap-small);
+    white-space: pre-wrap;
+}
+.user-ph-code {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-small);
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+}
+.admin-import-used {
+    white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+    .user-ph-facts {
+        grid-template-columns: 1fr;
+        gap: 2px;
+    }
+    .user-ph-facts dd {
+        margin-bottom: var(--gap-small);
+    }
+}

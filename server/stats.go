@@ -30,6 +30,7 @@ import (
 	"math"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -477,8 +478,14 @@ func userStats(u *User, today time.Time, yearStart int64) (*statsAnswer, error) 
 		return nil, err
 	}
 	ans.Year.Finished = len(finished)
-	if ans.Year.Books, err = booksByUUIDs(finished); err != nil {
+	if ans.Year.Books, err = booksByUUIDsFor(u, finished); err != nil {
 		return nil, err
+	}
+	// The user's own books not in this library, unless they'd rather not see
+	// them (prefs.go); still counted: they were read. Global placeholders
+	// stay, as in Favorites: hide_placeholders covers Saved only.
+	if prefs.HideUserPlaceholders {
+		ans.Year.Books = slices.DeleteFunc(ans.Year.Books, func(b Book) bool { return b.Placeholder != nil && b.Placeholder.Mine })
 	}
 	return ans, nil
 }

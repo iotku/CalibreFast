@@ -5,7 +5,7 @@
 
 export interface Notice {
     id: number;
-    /** placeholder_added, favorite_author, favorite_series, hardcover_relink, shelf_invite, shelf_promoted or shelf_helper_added (notifications.go). */
+    /** placeholder_added, favorite_author, favorite_series, hardcover_relink, shelf_invite, shelf_promoted, shelf_helper_added, user_placeholder_filled or user_placeholder_listed (notifications.go). */
     kind: string;
     title: string;
     on_deck: boolean;
@@ -32,6 +32,10 @@ export function noticeText(n: Notice): [headline: string, note: string] {
             return [`${subject} is a global shelf now`, "You still edit it: please keep it tidy for everyone"];
         case "shelf_helper_added": // title: the admin; subject: the shelf
             return [`${n.title} added you to the global shelf ${subject}`, "You can edit its books: please keep it tidy for everyone"];
+        case "user_placeholder_filled": // title, authors: the library book a book the user brought is now
+            return ["Your book is in the library:", `${n.title}${n.authors ? ` by ${n.authors}` : ""}`];
+        case "user_placeholder_listed": // title, authors: the global placeholder it is now; not in the library yet
+            return ["Your book is listed as missing from the library:", `${n.title}${n.authors ? ` by ${n.authors}` : ""}`];
         case "hardcover_relink":
             return ["Link Hardcover again", `To ${n.title}`];
         case "favorite_series":

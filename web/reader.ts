@@ -1096,7 +1096,24 @@ void book.ready
         if (currentCfi) currentPercent = book.locations.percentageFromCfi(currentCfi) || 0;
         chrome.setScrubbable(true);
         showPosition();
+        openAtSavedPercent();
     });
+
+/**
+ * A place kept only as a percentage (reading moved over from another copy
+ * of the book, whose positions don't point into this file: Go,
+ * user_books.go): once the pages are counted, go there, unless the reader
+ * opened somewhere else or has moved since.
+ */
+function openAtSavedPercent(): void {
+    const pct = saved?.percent ?? 0;
+    if (startCfi || saved?.position || !(pct > 0 && pct < 1) || openingCfi === "") return;
+    const cfi = book.locations.cfiFromPercentage(pct);
+    if (!cfi) return;
+    openingCfi = null; // where it lands is the opening place: not saved until the reader moves
+    blankStart = false;
+    void rendition.display(cfi);
+}
 
 // ---- contents --------------------------------------------------------------
 

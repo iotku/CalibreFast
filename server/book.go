@@ -165,6 +165,14 @@ func bookHandler(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, p.href(), http.StatusFound)
 			return
 		}
+		// One of the viewer's own books this library doesn't have (user_placeholders.go).
+		if u := currentUser(r); u != nil {
+			if p := userPlaceholder(u.ID, uuid); p != nil {
+				w.Header().Set("Cache-Control", "no-store")
+				http.Redirect(w, r, p.href(), http.StatusFound)
+				return
+			}
+		}
 		http.NotFound(w, r)
 		return
 	}

@@ -56,8 +56,8 @@ func TestDeleteOwnAccountAndRestore(t *testing.T) {
 	}
 
 	rec := deleteOwn(t, u, url.Values{"current": {"longenough-pw"}, "confirm_username": {"Dave"}})
-	if rec.Code != http.StatusSeeOther || !strings.HasPrefix(rec.Header().Get("Location"), "/login?") {
-		t.Fatalf("delete: %d → %q", rec.Code, rec.Header().Get("Location"))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Your account is deleted") {
+		t.Fatalf("delete: %d %q", rec.Code, rec.Body.String())
 	}
 	got, _ := getUserByID(u.ID)
 	if got == nil || got.DeletedAt == 0 || !got.Locked() {
@@ -115,16 +115,16 @@ func TestDeletedAccountPurgedAfterWindow(t *testing.T) {
 	u, _ := createUser("erin", "longenough-pw", false)
 	keep, _ := createUser("frank", "longenough-pw", false)
 	_, _ = setFavorite(u.ID, "book-1", true, nowUnix())
-	at, err := markAccountDeleted(u.ID)
+	at, _, err := markAccountDeleted(u.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	deleted := time.Unix(at, 0)
-	purgeDeletedAccounts(deleted.Add(accountRestoreWindow - time.Minute))
+	purgeDeletedAccounts(deleted.Add(accountDeleteGrace - time.Minute))
 	if _, err := getUserByID(u.ID); err != nil {
 		t.Fatal("purged before the restore window ended")
 	}
-	purgeDeletedAccounts(deleted.Add(accountRestoreWindow + time.Minute))
+	purgeDeletedAccounts(deleted.Add(accountDeleteGrace + time.Minute))
 	if _, err := getUserByID(u.ID); err == nil {
 		t.Fatal("not purged after the restore window")
 	}
@@ -160,7 +160,7 @@ func TestDeletedAccountLocksSyncKey(t *testing.T) {
 	if syncKeyUser("gina", kosync.MD5Hex(key)) == nil {
 		t.Fatal("sync key doesn't work before deleting")
 	}
-	if _, err := markAccountDeleted(u.ID); err != nil {
+	if _, _, err := markAccountDeleted(u.ID); err != nil {
 		t.Fatal(err)
 	}
 	if syncKeyUser("gina", kosync.MD5Hex(key)) != nil {

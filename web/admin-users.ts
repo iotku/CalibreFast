@@ -53,6 +53,15 @@ async function rowAction(e: Event): Promise<void> {
                 row.remove();
                 say(`Deleted ${name}.`);
                 break;
+            case "import-reset": {
+                const cell = btn.closest("td");
+                const used = cell?.querySelector("span")?.textContent ?? "";
+                if (!confirm(`Reset ${name}'s import allowance? The ${used} their imports stored so far stop counting, so they can import that much again.`)) return;
+                await api("POST", `/api/admin/users/${id}/import-allowance/reset`);
+                cell?.replaceChildren(el("span", { className: "auth-muted" }, "—"));
+                say(`Reset ${name}'s import allowance.`);
+                break;
+            }
             case "restore":
                 await api("POST", `/api/admin/users/${id}/restore`);
                 location.reload();

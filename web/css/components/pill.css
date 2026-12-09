@@ -12,3 +12,15 @@
     border: 1px solid var(--border-medium);
     border-radius: var(--radius-round);
 }
+
+/* Facts as small pills: account moves (account-move.css), the user's books
+   not in the library (user-unmatched.css) and admins' view of them
+   (missing-users.css). */
+.move-pills .pill,
+.move-book .pill,
+.unmatched-facts .pill,
+.user-ph-members .pill {
+    padding: 2px 10px;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+}

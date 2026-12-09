@@ -34,6 +34,8 @@ export interface PlaceholderCard {
     cover?: string;
     /** Its number in its series ("3", "2.5"); absent when not in one or not numbered. */
     number?: string;
+    /** One of the viewer's own, a book they brought from another server (Go: user_placeholders.go): "Not in this library". */
+    mine?: boolean;
 }
 
 /** A series on a shelf, shown as one card (Go: seriesCard). */
