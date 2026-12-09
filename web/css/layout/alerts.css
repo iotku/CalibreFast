@@ -4,7 +4,7 @@
     top: var(--topbar-bottom);
     left: 50%;
     transform: translateX(-50%);
-    z-index: 50;
+    z-index: 2000;
     width: min(760px, calc(100% - 2 * var(--page-padding)));
     margin-top: var(--gap-medium);
     display: flex;
