@@ -86,7 +86,7 @@ A user can export their account (`server/account_export.go`) and import it on an
 - **Token:** random 256-bit; only its SHA-256 is stored (`account_export_tokens`), as for sessions.
 - **Shown once,** on the page after deleting, which isn't cached or indexed and sends no referrer.
 - **Valid until the account is purged** (`-account-delete-grace`), and no longer: it 404s once it's expired, once an admin restores the account (the tokens are deleted then: the user signs in again instead), once the account is purged (cascade), and with `-account-export=false`. With a grace period of 0 there's no link at all.
-- **Rate-limited** per address with sign-ins (`loginLimiter`, 10 attempts per 15 minutes, shared with sign-in attempts from that address; every request counts, a good one too), since guessing one is like guessing a password.
+- **Rate-limited** per address as strictly as sign-ins (`accountExportLinkLimiter`, 10 requests per 15 minutes; every request counts, a good one too), since guessing one is like guessing a password. Its count is its own, so downloads don't block signing in.
 - **Never logged:** the request log writes its path as `/account/export/t/…`.
 - It needs no session, but gives only that account's export: nothing else.
 

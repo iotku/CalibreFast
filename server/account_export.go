@@ -102,6 +102,10 @@ var (
 	// accountExportLimiter: at most 6 exports per user per hour; each reads
 	// all of the account.
 	accountExportLimiter = &limiter{hits: map[string][]time.Time{}, max: 6, window: time.Hour, nowFunc: time.Now}
+	// accountExportLinkLimiter: a deleted account's export link, per
+	// address: as strict as sign-ins (guessing a token is like guessing a
+	// password), but its own count, so downloads don't block signing in.
+	accountExportLinkLimiter = &limiter{hits: map[string][]time.Time{}, max: 10, window: 15 * time.Minute, nowFunc: time.Now}
 )
 
 // ---------------------------------------------------------------------------
@@ -128,7 +132,7 @@ func accountExportTokenHandler(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if !loginLimiter.allow("ip:" + clientIP(r)) {
+	if !accountExportLinkLimiter.allow("ip:" + clientIP(r)) {
 		http.Error(w, "Too many attempts. Try again in a few minutes.", http.StatusTooManyRequests)
 		return
 	}

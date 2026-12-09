@@ -31,13 +31,13 @@ func accountExportMux() *http.ServeMux {
 // switches and clock as configured, for this test.
 func freshExportLimits(t *testing.T) {
 	t.Helper()
-	origExp, origLogin, origRun := accountExportLimiter, loginLimiter, accountExportsRunning
+	origExp, origLogin, origRun := accountExportLimiter, accountExportLinkLimiter, accountExportsRunning
 	origMove, origMB, origClock, origGrace := accountMove, accountMB, accountExportClock, accountDeleteGrace
 	accountExportLimiter = &limiter{hits: map[string][]time.Time{}, max: 6, window: time.Hour, nowFunc: time.Now}
-	loginLimiter = &limiter{hits: map[string][]time.Time{}, max: 10, window: 15 * time.Minute, nowFunc: time.Now}
+	accountExportLinkLimiter = &limiter{hits: map[string][]time.Time{}, max: 10, window: 15 * time.Minute, nowFunc: time.Now}
 	accountExportsRunning = newOneAtATime()
 	t.Cleanup(func() {
-		accountExportLimiter, loginLimiter, accountExportsRunning = origExp, origLogin, origRun
+		accountExportLimiter, accountExportLinkLimiter, accountExportsRunning = origExp, origLogin, origRun
 		accountMove, accountMB, accountExportClock, accountDeleteGrace = origMove, origMB, origClock, origGrace
 	})
 	placeholdersChanged()
