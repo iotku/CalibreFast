@@ -741,6 +741,17 @@ func TestAccountImportLimits(t *testing.T) {
 	if importUsage(t, u.ID) != used {
 		t.Error("a delete gave allowance back")
 	}
+	// An admin's reset does: the part refused above now goes in.
+	admin, _ := staffUsers(t)
+	if rec := call(t, adminUserPHMux(), admin, "POST", "/api/admin/users/"+itoa(u.ID)+"/import-allowance/reset", ""); rec.Code != http.StatusOK {
+		t.Fatalf("admin reset: %d %s", rec.Code, rec.Body)
+	}
+	if importUsage(t, u.ID) != 0 {
+		t.Error("the reset left usage")
+	}
+	if code, _, msg := applyImport(t, u, fresh("2"), nil); code != http.StatusOK {
+		t.Errorf("after the reset, the refused part: %d %s", code, msg)
+	}
 	accountMB, accountMove.ImportMaxMB, accountMove.ImportPartMB = 1_000_000, 250, 95
 
 	// One at a time.
