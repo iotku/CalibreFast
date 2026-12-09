@@ -976,6 +976,15 @@ var migrations = []string{
 	`
 	ALTER TABLE notification_events ADD COLUMN shelf_id INTEGER NOT NULL DEFAULT 0;
 	`,
+	// 61: user_time_zones: the IANA time zone a user's browser last said it
+	// was in (stats.go), so reading KOReader reports goes on their own day.
+	// Part of their reading stats: deleted with them.
+	`
+	CREATE TABLE user_time_zones (
+		user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+		zone    TEXT    NOT NULL
+	);
+	`,
 }
 
 // openAppDB opens (creating if needed) and migrates the app database.

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -294,5 +295,97 @@ func TestStreaks(t *testing.T) {
 	}
 	if got := heatmapStart(day("2026-11-20")).Format(dayLayout); got != "2025-11-16" { // a Friday; 52 weeks before its Sunday
 		t.Errorf("heatmap start %s", got)
+	}
+}
+
+// The browser's time zone is kept (valid ones only), puts KOReader's
+// reading on the user's day, starts the user's year, and goes when the
+// stats are deleted.
+func TestReadingTimeZone(t *testing.T) {
+	u, books := setupLibraryAndUser(t, 1)
+	mux := statsMux()
+	zone := func() string {
+		t.Helper()
+		var z string
+		if err := appDB.QueryRow(`SELECT COALESCE((SELECT zone FROM user_time_zones WHERE user_id = ?), '')`, u.ID).Scan(&z); err != nil {
+			t.Fatal(err)
+		}
+		return z
+	}
+	putZone := func(z string) {
+		t.Helper()
+		body := fmt.Sprintf(`{"client_id":"phone","time_zone":%q,"entries":[]}`, z)
+		if c := call(t, mux, u, "PUT", "/api/me/activity", body).Code; c != http.StatusNoContent {
+			t.Fatalf("PUT zone %q: %d", z, c)
+		}
+	}
+
+	if loc := userLocation(appDB, u.ID); loc != time.Local {
+		t.Errorf("no zone yet: %v, want the server's", loc)
+	}
+	putZone("America/Los_Angeles")
+	for _, bad := range []string{"", "Local", "../../etc/passwd", "Not/AZone", strings.Repeat("A", 200)} {
+		putZone(bad)
+	}
+	if z := zone(); z != "America/Los_Angeles" {
+		t.Fatalf("zone %q, want America/Los_Angeles", z)
+	}
+
+	// KOReader's reading at 19:00 in Los Angeles is that day's, not the
+	// next (03:00 UTC).
+	_, _ = libraryBook(t, books[0], "Scan", "pdf", minimalPDF(100))
+	now := time.Date(2026, 3, 2, 3, 0, 0, 0, time.UTC)
+	before := &progressRec{Percent: 0.1, UpdatedAt: now.Add(-time.Hour).UnixMilli()}
+	if err := recordDeviceActivity(u.ID, bookFile{UUID: books[0], Format: "pdf"}, before, 0.3, now); err != nil {
+		t.Fatal(err)
+	}
+	var day string
+	if err := appDB.QueryRow(`SELECT day FROM reading_activity WHERE user_id = ? AND client_id = 'koreader'`, u.ID).Scan(&day); err != nil {
+		t.Fatal(err)
+	}
+	if day != "2026-03-01" {
+		t.Errorf("KOReader day %s, want 2026-03-01", day)
+	}
+
+	// A finish at 05:00 UTC on 1 January was still last year in Los Angeles.
+	la, _ := time.LoadLocation("America/Los_Angeles")
+	today := time.Now().In(la)
+	at := time.Date(today.Year(), 1, 1, 5, 0, 0, 0, time.UTC).Unix()
+	if _, err := appDB.Exec(`INSERT INTO reading_events (user_id, book_uuid, kind, at) VALUES (?, ?, 'finished', ?)`, u.ID, books[0], at); err != nil {
+		t.Fatal(err)
+	}
+	stats := func(q string) statsAnswer {
+		t.Helper()
+		rec := call(t, mux, u, "GET", "/api/me/stats?today="+today.Format(dayLayout)+q, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("stats%s: %d", q, rec.Code)
+		}
+		var s statsAnswer
+		if err := json.Unmarshal(rec.Body.Bytes(), &s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	if s := stats("&zone=UTC&tz=0"); s.Year.Finished != 1 {
+		t.Errorf("in UTC: finished %d this year, want 1", s.Year.Finished)
+	}
+	if z := zone(); z != "UTC" {
+		t.Errorf("zone from stats %q, want UTC", z)
+	}
+	if s := stats("&zone=America/Los_Angeles&tz=0"); s.Year.Finished != 0 {
+		t.Errorf("in Los Angeles: finished %d this year, want 0", s.Year.Finished)
+	}
+	if s := stats("&zone=Nope/Nope&tz=480"); s.Year.Finished != 0 {
+		t.Errorf("unknown zone, tz 480: finished %d this year, want 0", s.Year.Finished)
+	}
+	if z := zone(); z != "America/Los_Angeles" {
+		t.Errorf("zone after an unknown one %q, want America/Los_Angeles", z)
+	}
+
+	if c := call(t, mux, u, "DELETE", "/api/me/activity", "").Code; c != http.StatusNoContent {
+		t.Fatalf("delete: %d", c)
+	}
+	if z := zone(); z != "" {
+		t.Errorf("zone after deleting stats %q, want none", z)
 	}
 }

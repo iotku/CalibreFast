@@ -4,7 +4,7 @@
  * card (discover.ts).
  */
 
-import { localDay } from "./activity.js";
+import { localDay, timeZone } from "./activity.js";
 import { api, el, svgEl } from "./dom.js";
 import { localKey } from "./local-keys.js";
 import type { Book } from "./types.js";
@@ -33,7 +33,7 @@ export interface Stats {
 
 /** /api/me/stats as of today here. */
 export function fetchStats(): Promise<Stats> {
-    const q = new URLSearchParams({ today: localDay(), tz: String(new Date().getTimezoneOffset()) });
+    const q = new URLSearchParams({ today: localDay(), zone: timeZone(), tz: String(new Date().getTimezoneOffset()) });
     return api<Stats>("GET", `/api/me/stats?${q}`);
 }
 
