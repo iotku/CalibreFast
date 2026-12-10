@@ -177,6 +177,9 @@ func TestSeriesShelfEntryPoints(t *testing.T) {
 	mux.HandleFunc("GET /series/", filteredPageHandler(categoryByKey("series")))
 	if body := call(t, mux, alice, "GET", "/book/me/"+saga[0], "").Body.String(); strings.Contains(body, "data-series-shelf") || !strings.Contains(body, "book-shelves-edit") {
 		t.Fatalf("book controls: want the book's shelves and not the series': %s", body)
+	} else if !strings.Contains(body, `class="book-shelves-list shelf-menu" popover`) {
+		// The checklist floats by "+ Add" (user.ts), never opening inside the page's layout.
+		t.Errorf("book controls: the shelf checklist isn't a popover: %s", body)
 	}
 	body := call(t, mux, alice, "GET", "/series/Saga", "").Body.String()
 	if !strings.Contains(body, `id="series-shelf-panel"`) || !strings.Contains(body, "series-shelf-toggle") {

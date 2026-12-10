@@ -105,6 +105,100 @@ function placeShelves(container: HTMLElement): void {
     else slot.replaceChildren();
 }
 
+/** Past this many shelves, the menu gets a box to find one by name. */
+const SHELF_FILTER_MIN = 9;
+/** Phones: the menu is a sheet along the bottom (user-controls.css), not placed by script. */
+const SHEET = window.matchMedia("(max-width: 640px)");
+
+/**
+ * "+ Add" and its checklist: a popover (in the top layer, so the popup's
+ * and the pane's boxes can't clip it, and it never moves them), placed by
+ * the chip: under it, or over it when there's more room there, and kept
+ * on screen. It follows the chip while what holds it scrolls.
+ */
+function wireShelfMenu(edit: HTMLButtonElement, menu: HTMLElement): void {
+    edit.popoverTargetElement = menu;
+    edit.popoverTargetAction = "toggle";
+
+    const labels = [...menu.querySelectorAll<HTMLLabelElement>("label.book-shelf")];
+    let find: HTMLInputElement | null = null;
+    if (labels.length >= SHELF_FILTER_MIN) {
+        find = el("input", { type: "search", className: "shelf-menu-find", placeholder: "Find a shelf…", autocomplete: "off" });
+        find.setAttribute("aria-label", "Find a shelf");
+        const box = find;
+        box.addEventListener("input", () => {
+            const q = box.value.trim().toLowerCase();
+            for (const l of labels) {
+                const name = l.querySelector<HTMLInputElement>("input[data-shelf]")?.dataset["name"] ?? l.textContent ?? "";
+                l.hidden = q !== "" && !name.toLowerCase().includes(q);
+            }
+        });
+        menu.prepend(box);
+    }
+
+    let frame = 0;
+    const place = (): void => {
+        frame = 0;
+        if (SHEET.matches || !menu.matches(":popover-open")) {
+            menu.style.removeProperty("top");
+            menu.style.removeProperty("left");
+            menu.style.removeProperty("max-height");
+            return;
+        }
+        if (!edit.isConnected || edit.getClientRects().length === 0) {
+            menu.hidePopover();
+            return;
+        }
+        const gap = 6;
+        const edge = 8;
+        const r = edit.getBoundingClientRect();
+        const below = window.innerHeight - r.bottom - gap - edge;
+        const above = r.top - gap - edge;
+        const cap = 24 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+        menu.style.maxHeight = `${Math.round(Math.min(cap, Math.max(below, above)))}px`;
+        const h = menu.offsetHeight;
+        const w = menu.offsetWidth;
+        const top = below >= h || below >= above ? r.bottom + gap : r.top - gap - h;
+        const left = Math.min(Math.max(edge, r.left), window.innerWidth - w - edge);
+        menu.style.top = `${Math.round(top)}px`;
+        menu.style.left = `${Math.round(Math.max(edge, left))}px`;
+    };
+    const queue = (): void => {
+        if (!frame) frame = requestAnimationFrame(place);
+    };
+    // Not drawn where the browser first puts a popover (the middle of the
+    // screen) before it's placed.
+    menu.addEventListener("beforetoggle", (e) => {
+        if ((e as ToggleEvent).newState === "open" && !SHEET.matches) menu.style.visibility = "hidden";
+    });
+    menu.addEventListener("toggle", (e) => {
+        const open = (e as ToggleEvent).newState === "open";
+        if (open) {
+            place();
+            menu.style.removeProperty("visibility");
+            window.addEventListener("resize", queue);
+            document.addEventListener("scroll", queue, { capture: true, passive: true });
+            (find ?? menu.querySelector<HTMLInputElement>("input:not(:disabled)"))?.focus();
+        } else {
+            window.removeEventListener("resize", queue);
+            document.removeEventListener("scroll", queue, { capture: true });
+            if (find && find.value) {
+                find.value = "";
+                labels.forEach((l) => (l.hidden = false));
+            }
+        }
+    });
+    // Escape closes the menu only, not the book's popup (modal.ts), and a
+    // swipe in it doesn't step to another book.
+    menu.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") e.stopPropagation();
+        if (e.key === "ArrowLeft" || e.key === "ArrowRight") e.stopPropagation();
+    });
+    for (const type of ["touchstart", "touchmove", "touchend"] as const) {
+        menu.addEventListener(type, (e) => e.stopPropagation(), { passive: true });
+    }
+}
+
 /**
  * How far through each format the user is (the controls carry it, one
  * span per format opened): a bar along the bottom of that format's Read
@@ -335,7 +429,7 @@ function bind(controls: HTMLElement): void {
     hcRefresh = wireHardcoverBook(controls, uuid);
 
     // Shelves: the ones it's on, as links (shelf names are data: text
-    // only), and "+ Add" (to a shelf) showing the checklist under them.
+    // only), and "+ Add" opening the checklist as a popover by it.
     // In the controls, or already moved to the page's slot (placeShelves).
     const shelves =
         controls.querySelector<HTMLElement>(".book-shelves") ??
@@ -356,13 +450,7 @@ function bind(controls: HTMLElement): void {
     };
     const edit = shelves.querySelector<HTMLButtonElement>(".book-shelves-edit");
     const list = shelves.querySelector<HTMLElement>(".book-shelves-list");
-    edit?.addEventListener("click", () => {
-        if (!list) return;
-        list.hidden = !list.hidden;
-        edit.setAttribute("aria-expanded", String(!list.hidden));
-        edit.textContent = list.hidden ? "+ Add" : "Done";
-        if (!list.hidden) list.querySelector<HTMLInputElement>("input:not(:disabled)")?.focus();
-    });
+    if (edit && list) wireShelfMenu(edit, list);
     shelves.querySelectorAll<HTMLInputElement>("input[data-shelf]").forEach((box) =>
         box.addEventListener("change", async () => {
             try {
@@ -384,8 +472,10 @@ function bind(controls: HTMLElement): void {
             const shelf = await api<{ id: number }>("POST", "/api/shelves", { name });
             await api("PUT", `/api/shelves/${shelf.id}/books/${uuid}`);
             await loadControls(container, true);
+            // The menu again (the new controls' own), with the new shelf
+            // ticked: through its chip, so Escape takes focus back there.
             const page = container.closest(".book-page") ?? container;
-            page.querySelector<HTMLButtonElement>(".book-shelves-edit")?.click(); // the list again, with the new shelf
+            page.querySelector<HTMLButtonElement>(".book-shelves-edit")?.click();
         } catch (err) {
             input.setCustomValidity(errorMessage(err));
             input.reportValidity();
