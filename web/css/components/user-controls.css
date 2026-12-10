@@ -274,7 +274,9 @@ div.book-shelves:not(.user-ph) {
 /* The book's shelves to tick, by "+ Add" (user.ts wireShelfMenu): a
    popover in the top layer, so it floats over the popup and the list's
    pane without moving or being clipped by them. The script sets top,
-   left and max-height; on phones it's a sheet along the bottom (below). */
+   left and max-height; on phones it's a sheet along the bottom (below).
+   Only the list of shelves scrolls: the box to find one and New shelf
+   stay in view. */
 .shelf-menu {
     position: fixed;
     inset: auto;
@@ -283,14 +285,23 @@ div.book-shelves:not(.user-ph) {
     max-height: 24rem;
     margin: 0;
     padding: 0.6rem 0.75rem 0.75rem;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
+    overflow: hidden;
     font-size: 0.9rem;
 }
 
 .shelf-menu:not(:popover-open) {
     display: none;
+}
+
+.shelf-menu-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
 }
 
 .shelf-menu .book-shelf {
@@ -302,27 +313,31 @@ div.book-shelves:not(.user-ph) {
     display: none;
 }
 
-/* A long list scrolls between the box to find a shelf and New shelf,
-   which stay in view (over the menu's own padding). */
 .shelf-menu .book-shelf-create {
-    position: sticky;
-    bottom: -0.75rem;
-    margin: 0.25rem 0 -0.75rem;
-    padding: 0.6rem 0 0.75rem;
+    flex: none;
+    margin-top: 0.25rem;
+    padding-top: 0.6rem;
     border-top: 1px solid var(--border-subtle);
-    background: var(--bg-elevated);
 }
 
 .shelf-menu-find {
-    position: sticky;
-    top: -0.6rem;
-    z-index: 1;
     flex: none;
     width: 100%;
     height: 36px;
     box-sizing: border-box;
     margin-bottom: 0.25rem;
-    box-shadow: 0 -0.6rem 0 var(--bg-elevated); /* covers the padding above it */
+}
+
+/* The sheet's head: a grab handle and ✕ (user.ts wireSheetHead), on
+   phones only (below). */
+.shelf-menu-head {
+    display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .shelf-menu:not(.is-dragging) {
+        transition: transform var(--transition-fast);
+    }
 }
 
 @media (max-width: 640px) {
@@ -331,20 +346,63 @@ div.book-shelves:not(.user-ph) {
         width: 100%;
         max-width: none;
         max-height: 70dvh;
-        padding: 1rem 1rem max(1rem, env(safe-area-inset-bottom));
-    }
-
-    .shelf-menu .book-shelf-create {
-        bottom: calc(-1 * max(1rem, env(safe-area-inset-bottom)));
-        margin-bottom: calc(-1 * max(1rem, env(safe-area-inset-bottom)));
-        padding-bottom: max(1rem, env(safe-area-inset-bottom));
-    }
-
-    .shelf-menu-find {
-        top: -1rem;
-        box-shadow: 0 -1rem 0 var(--bg-elevated);
-        border-radius: var(--radius-large) var(--radius-large) 0 0;
+        padding: 0 1rem max(1rem, env(safe-area-inset-bottom));
         border-bottom: none;
+        border-radius: var(--radius-large) var(--radius-large) 0 0;
+    }
+
+    /* Dragged down from here to close (the whole head, not just the
+       handle: a bigger target); the page doesn't scroll with it. */
+    .shelf-menu-head {
+        position: relative;
+        display: flex;
+        flex: none;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 3.25rem;
+        padding-top: 0.6rem;
+        box-sizing: border-box;
+        touch-action: none;
+        user-select: none;
+        cursor: grab;
+    }
+
+    .shelf-menu-grip {
+        position: absolute;
+        top: 0.5rem;
+        left: 50%;
+        width: 2.5rem;
+        height: 4px;
+        transform: translateX(-50%);
+        border-radius: 999px;
+        background: var(--border-strong);
+    }
+
+    .shelf-menu-title {
+        color: var(--text-muted);
+        font-size: 0.72rem;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+    }
+
+    .shelf-menu-close {
+        display: grid;
+        place-items: center;
+        width: var(--touch-target);
+        height: var(--touch-target);
+        margin-right: -0.6rem;
+        padding: 0;
+        background: none;
+        border: none;
+        border-radius: var(--radius-round);
+        color: var(--text-secondary);
+        cursor: pointer;
+    }
+
+    .shelf-menu-close:hover {
+        color: var(--text-strong);
+        background: var(--bg-glass);
     }
 
     .shelf-menu .book-shelf {

@@ -20,7 +20,7 @@
  */
 
 import { startBookSync } from "./book-sync.js";
-import { api, el, errorMessage } from "./dom.js";
+import { api, el, errorMessage, icon, lineIcon } from "./dom.js";
 import { serverHtml } from "./trusted.js";
 import { fitTagRows } from "./tag-row.js";
 import { deleteBooks } from "./delete-books.js";
@@ -133,8 +133,9 @@ function wireShelfMenu(edit: HTMLButtonElement, menu: HTMLElement): void {
                 l.hidden = q !== "" && !name.toLowerCase().includes(q);
             }
         });
-        menu.prepend(box);
+        (menu.querySelector(".shelf-menu-list") ?? menu.firstChild)?.before(box);
     }
+    wireSheetHead(menu);
 
     let frame = 0;
     const place = (): void => {
@@ -178,7 +179,10 @@ function wireShelfMenu(edit: HTMLButtonElement, menu: HTMLElement): void {
             menu.style.removeProperty("visibility");
             window.addEventListener("resize", queue);
             document.addEventListener("scroll", queue, { capture: true, passive: true });
-            (find ?? menu.querySelector<HTMLInputElement>("input:not(:disabled)"))?.focus();
+            menu.style.removeProperty("transform");
+            // A phone's keyboard comes up only when asked for: not for the find box.
+            const first = menu.querySelector<HTMLInputElement>(".shelf-menu-list input:not(:disabled)");
+            (SHEET.matches ? first : (find ?? first))?.focus();
         } else {
             window.removeEventListener("resize", queue);
             document.removeEventListener("scroll", queue, { capture: true });
@@ -197,6 +201,56 @@ function wireShelfMenu(edit: HTMLButtonElement, menu: HTMLElement): void {
     for (const type of ["touchstart", "touchmove", "touchend"] as const) {
         menu.addEventListener(type, (e) => e.stopPropagation(), { passive: true });
     }
+}
+
+/** How far down a drag on the sheet's head closes it (px), or how fast (px/ms). */
+const SHEET_CLOSE_PX = 80;
+const SHEET_CLOSE_SPEED = 0.5;
+
+/**
+ * The phone sheet's head (user-controls.css shows it only there): a grab
+ * handle and ✕. Dragging the head down moves the sheet with the finger;
+ * let go far enough (or flicked) and it closes, otherwise it goes back.
+ */
+function wireSheetHead(menu: HTMLElement): void {
+    const close = el("button", { type: "button", className: "shelf-menu-close", title: "Close" });
+    close.setAttribute("aria-label", "Close shelves");
+    close.append(icon(lineIcon(18, 2.25), "M6 6l12 12M18 6L6 18"));
+    close.popoverTargetElement = menu;
+    close.popoverTargetAction = "hide";
+    const grip = el("span", { className: "shelf-menu-grip" });
+    grip.setAttribute("aria-hidden", "true");
+    const head = el("div", { className: "shelf-menu-head" }, grip, el("span", { className: "shelf-menu-title", textContent: "Shelves" }), close);
+    menu.prepend(head);
+
+    let start: { y: number; t: number; id: number } | null = null;
+    let dy = 0;
+    head.addEventListener("pointerdown", (e) => {
+        if (!SHEET.matches || e.button !== 0 || (e.target instanceof Element && e.target.closest("button"))) return;
+        start = { y: e.clientY, t: e.timeStamp, id: e.pointerId };
+        dy = 0;
+        head.setPointerCapture(e.pointerId);
+        menu.classList.add("is-dragging");
+    });
+    head.addEventListener("pointermove", (e) => {
+        if (!start || e.pointerId !== start.id) return;
+        dy = Math.max(0, e.clientY - start.y);
+        menu.style.transform = `translateY(${dy}px)`;
+    });
+    // Let go (or the browser took the pointer: a cancel has no position,
+    // so it goes by the last move).
+    const end = (e: PointerEvent): void => {
+        if (!start || e.pointerId !== start.id) return;
+        if (e.type === "pointerup") dy = Math.max(0, e.clientY - start.y);
+        const speed = dy / Math.max(1, e.timeStamp - start.t);
+        start = null;
+        menu.classList.remove("is-dragging");
+        if (dy > SHEET_CLOSE_PX || (dy > 20 && speed > SHEET_CLOSE_SPEED)) menu.hidePopover();
+        else menu.style.removeProperty("transform");
+    };
+    head.addEventListener("pointerup", end);
+    head.addEventListener("pointercancel", end);
+    head.addEventListener("dragstart", (e) => e.preventDefault()); // a mouse drag moves the sheet, not the title's text
 }
 
 /**
