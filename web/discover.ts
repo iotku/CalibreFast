@@ -267,6 +267,16 @@ function compactCard(book: Book, kind: CompactKind): HTMLElement {
     return card;
 }
 
+// The whole card opens the book's popup, not just its cover and title; the
+// resume (or start) button and ✕ do their own thing.
+root.addEventListener("click", (e) => {
+    const t = e.target;
+    if (!(t instanceof Element) || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const card = t.closest<HTMLElement>(".compact-card");
+    if (!card || t.closest("a, button")) return;
+    card.querySelector<HTMLAnchorElement>(".compact-title")?.click();
+});
+
 /** A compact card's progress and resume link, from the marks. */
 function paintCompact(card: HTMLElement): void {
     const uuid = card.dataset["uuid"];
