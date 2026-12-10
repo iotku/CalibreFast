@@ -550,14 +550,12 @@
         padding-bottom: calc(1rem + 36px + 1.5rem);
     }
 
-    /* The tags and shelves: one row over the text side, as high as the
-       Favorite row beside it (from the same top), so the title below lines
-       up with the cover. Clear of the close button; a long list of shelves
-       wraps, and past 12rem scrolls itself. */
+    /* The tags and shelves (laid out as one row by book-detail.css, as on
+       the book's page): over the text side, as high as the Favorite row
+       beside it (from the same top), so the title below lines up with the
+       cover. Clear of the close button; a long list of shelves wraps, and
+       past 12rem scrolls itself. */
     .modal-content .book-page-footer {
-        flex-direction: row;
-        align-items: center;
-        gap: 0.5rem 1.75rem;
         min-height: calc(1.75rem + var(--touch-target));
         max-height: 12rem;
         overflow-y: auto;
@@ -567,22 +565,6 @@
         padding: 1.75rem 4.25rem 0 2.25rem;
         border-top: none;
         background: var(--bg-secondary);
-    }
-
-    .modal-content .book-page-footer > .book-tags {
-        flex: 1 1 0;
-        min-width: 8rem;
-    }
-
-    .modal-content .book-page-footer > .book-shelves-row {
-        flex: 0 1 auto;
-        max-width: 55%;
-        align-items: center;
-    }
-
-    /* The tags' one row, centred on the Favorite row's line. */
-    .modal-content .book-page-footer > .book-tags:not(.show-all) {
-        max-height: 1.85rem;
     }
 
     .modal-content {

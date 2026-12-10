@@ -256,9 +256,11 @@ body.book-standalone .book-page {
     text-transform: uppercase;
 }
 
-/* The tags and the user's shelves, under the text (in the roomy popup, a
-   row over its text side: modal.css; in the list view's pane, a band on
-   top: book-pane.css). In the page's grid it sits under the info. */
+/* The tags and the user's shelves. Beside the cover (the @media block at
+   the end) they are one row over the title, level with the Favorite row,
+   on the book's page and in the popup alike (where it goes in the popup:
+   modal.css); stacked on narrow screens, under the text. In the list
+   view's pane, a band on top (book-pane.css). */
 .book-page-footer {
     grid-area: footer;
     min-width: 0;
@@ -438,11 +440,51 @@ body.book-standalone .book-page {
     }
 }
 
-/* Beside the text (not stacked, modal.css's 768px block): the cover
-   column a share of the page's width, from 240px to 340px. */
+/* Beside the text (not stacked, modal.css's 768px block). */
 @media (min-width: 769px) {
+    /* The tags and shelves in one row: the tags (one line, the rest
+       behind "+N more") then the shelves, centred on the line of the
+       Favorite row beside them. The page and the popup both. */
+    .book-page-footer {
+        flex-direction: row;
+        align-items: center;
+        gap: 0.5rem 1.75rem;
+    }
+
+    .book-page-footer > .book-tags {
+        flex: 1 1 0;
+        min-width: 8rem;
+    }
+
+    .book-page-footer > .book-shelves-row {
+        flex: 0 1 auto;
+        max-width: 55%;
+        align-items: center;
+    }
+
+    .book-page-footer > .book-tags:not(.show-all) {
+        max-height: 1.85rem;
+    }
+
+    /* The page: the cover column a share of its width, from 240px to
+       340px; the tags and shelves on top, as high as the Favorite row, so
+       the title starts level with the cover (the row's gap less the
+       Favorite row's margin under it). */
     body.book-standalone .book-page {
         grid-template-columns: clamp(240px, 21%, 340px) minmax(0, 1fr);
+        grid-template-areas:
+            "cover footer"
+            "cover header"
+            "cover info"
+            "cover ."
+            "admin .";
+    }
+
+    body.book-standalone .book-page-footer {
+        min-height: var(--touch-target);
+        margin-bottom: calc(0.75rem - 1.25rem);
+        padding-top: 0;
+        border-top: none;
     }
 
     body.book-standalone .book-page-side {
