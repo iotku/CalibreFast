@@ -29,14 +29,15 @@
     {{ range $f, $pct := .FormatProgress }}<span class="book-format-progress" data-format="{{ $f }}" data-percent="{{ $pct }}" hidden></span>{{ end }}
     {{ with .Hardcover }}{{ template "book-hardcover" . }}{{ end }}
     {{/* Shelves: the ones the book is on, as links, and "+ Add" to
-         show the checklist under them (user.ts keeps the links in step). */}}
+         open the checklist, a popover user.ts places by it (in the top
+         layer: it never moves the page). user.ts keeps the links in step. */}}
     <div class="book-shelves">
         <div class="book-shelves-on">
             {{ range .Shelves }}{{ if .Has }}<a href="/shelf/{{ .ID }}" class="pill book-shelf-pill" data-shelf-pill="{{ .ID }}">{{ .Name }}</a>{{ end }}{{ end }}
             <span class="book-shelves-none"{{ if .OnShelves }} hidden{{ end }}>Not on a shelf</span>
         </div>
-        <button type="button" class="pill book-shelves-edit" aria-expanded="false" title="Add to shelf">+ Add</button>
-        <div class="book-shelves-list" hidden>
+        <button type="button" class="pill book-shelves-edit" title="Add to or remove from shelves">+ Add</button>
+        <div class="book-shelves-list shelf-menu" popover role="group" aria-label="Shelves">
             {{ range .Shelves }}
             <label class="book-shelf">
                 <input type="checkbox" data-shelf="{{ .ID }}" data-name="{{ .Name }}" {{ if .Has }}checked{{ end }} {{ if not .CanEdit }}disabled{{ end }}>

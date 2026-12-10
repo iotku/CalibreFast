@@ -1,7 +1,7 @@
 /* Floating panels: the top bar's menus and search suggestions, the
    bulk editor's cell menu and help, the library suggestions under a field,
-   the cloud's hover preview. One surface; each panel's own rule says only
-   where it goes and how big it is. The ☰ links and the page's own actions
+   the cloud's hover preview, a book's shelf menu. One surface; each
+   panel's own rule says only where it goes and how big it is. The ☰ links and the page's own actions
    float only at some of the bar's levels (nav.ts), hence their selectors. */
 .popover,
 .tb-menu-list,
@@ -13,7 +13,8 @@
 .agg-preview,
 .lt-cell-menu,
 .lt-help-body,
-.info-tip-body {
+.info-tip-body,
+.shelf-menu {
     padding: 6px;
     background: var(--bg-elevated);
     color: var(--text-primary);
