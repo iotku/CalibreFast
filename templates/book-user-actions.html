@@ -38,12 +38,14 @@
         </div>
         <button type="button" class="pill book-shelves-edit" title="Add to or remove from shelves">+ Add</button>
         <div class="book-shelves-list shelf-menu" popover role="group" aria-label="Shelves">
+            <div class="shelf-menu-list">
             {{ range .Shelves }}
             <label class="book-shelf">
                 <input type="checkbox" data-shelf="{{ .ID }}" data-name="{{ .Name }}" {{ if .Has }}checked{{ end }} {{ if not .CanEdit }}disabled{{ end }}>
                 {{ .Name }}{{ if .Global }}<span class="book-shelf-global">global</span>{{ end }}{{ with .Owner }}<span class="book-shelf-global">{{ . }}'s</span>{{ end }}
             </label>
             {{ end }}
+            </div>
             <div class="book-shelf-create">
                 <input type="text" class="book-shelf-new" placeholder="New shelf…" autocomplete="off" maxlength="100" aria-label="New shelf name">
                 <button type="button" class="btn-action book-shelf-add">Add</button>
