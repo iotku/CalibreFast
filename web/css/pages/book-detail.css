@@ -385,12 +385,17 @@ body.book-standalone {
 }
 
 .book-page-info {
+    container: book-info / inline-size;
     grid-area: info;
     flex: 1;
     min-width: 0;
 }
 
-@media (min-width: 900px) {
+/* The details beside the description only while the description still
+   gets a readable line (7-8 words, ~24rem) next to them: measured on the
+   text column itself, so the popup and the page both fold at the same
+   point whatever the window. */
+@container book-info (min-width: 41rem) {
     .book-info-body {
         flex-direction: row;
         align-items: flex-start;
