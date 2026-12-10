@@ -16,7 +16,11 @@ func TestHomeAnswer(t *testing.T) {
 	t.Chdir(t.TempDir())
 	var b []string
 	for i := range 6 {
-		b = append(b, addTestBook(t, db, "Book "+strconv.Itoa(i), []string{"A"}, nil, "", "epub"))
+		series := ""
+		if i == 1 {
+			series = "The Long Tide"
+		}
+		b = append(b, addTestBook(t, db, "Book "+strconv.Itoa(i), []string{"A"}, nil, series, "epub"))
 	}
 	if err := writeLibraryPages(); err != nil {
 		t.Fatal(err)
@@ -73,6 +77,9 @@ func TestHomeAnswer(t *testing.T) {
 	}
 	if p := h.Marks.Reading[b[0]]; p == nil || *p != 0.42 || h.Marks.Resume[b[0]] != "/read?uuid="+b[0] || len(h.Marks.Finished) != 1 {
 		t.Errorf("marks %+v", h.Marks)
+	}
+	if len(h.Series) != 1 || h.Series[b[1]] != "The Long Tide" {
+		t.Errorf("series %v, want only book 1 in The Long Tide", h.Series)
 	}
 	if h.Reading[0].Title != "Book 0" {
 		t.Errorf("book details %+v", h.Reading[0])

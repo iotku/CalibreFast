@@ -173,6 +173,11 @@ function coverWrapper(book: Pick<Book, "uuid">, ...children: (Node | string)[]):
     return w;
 }
 
+/** A compact card's cover: the same image and queue as a grid card's, in a small box. */
+export function compactCover(book: Book, coverReady = false): HTMLDivElement {
+    return coverWrapper(book, coverImg(coverUrl(book), coverReady, book.uuid));
+}
+
 /** A card's title, author and (empty) formats under the cover. */
 function bookInfo(title: string, author: string): HTMLDivElement {
     return el(
