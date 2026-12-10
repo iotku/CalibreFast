@@ -35,6 +35,9 @@ type homeAnswer struct {
 	Wanted       []Book       `json:"wanted"`
 	WantedCount  int          `json:"wanted_count"`
 	OnDeck       []Book       `json:"on_deck"`
+	// Series: the series name of each book in Reading and OnDeck that is
+	// in one, by uuid, for the compact cards ("Series · Book 2").
+	Series map[string]string `json:"series"`
 	// The shelf rows: pinned ones, and featured ones not unpinned
 	// (shelf_pins.go).
 	Shelves []homeShelf `json:"shelves"`
@@ -112,6 +115,7 @@ func homeHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "query failed", http.StatusInternalServerError)
 		return
 	}
+	ans.Series = seriesNamesOf(currentCatalog(), ans.Reading, ans.OnDeck)
 	done = timeStage(r, "recommend")
 	ans.Recommended, ans.Tags, err = userRecommend(currentUser(r), marks)
 	done()
@@ -177,4 +181,21 @@ func booksHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "private, max-age=60")
 	writeJSON(w, http.StatusOK, books)
+}
+
+// seriesNamesOf: the series name of each of these books that is in one, by
+// uuid, from the catalog. Books it doesn't know (placeholders, series
+// cards) are left out.
+func seriesNamesOf(cat *catalog, lists ...[]Book) map[string]string {
+	out := map[string]string{}
+	for _, books := range lists {
+		for _, b := range books {
+			if cb, ok := cat.lookup(b.UUID); ok && cb.Series != 0 {
+				if name := cat.seriesNames[cb.Series]; name != "" {
+					out[b.UUID] = name
+				}
+			}
+		}
+	}
+	return out
 }
