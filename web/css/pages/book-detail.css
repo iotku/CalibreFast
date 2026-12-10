@@ -5,6 +5,14 @@ body.book-standalone {
     padding-top: calc(var(--topbar-total) + 1.5rem);
 }
 
+/* The book's own page (/book/get/{uuid}) is as wide as the library's
+   other pages; the body's padding is its margin at the sides. The cover
+   column grows with it (the @media block at the end). */
+body.book-standalone .book-page {
+    max-width: var(--content-max);
+    padding-inline: 0;
+}
+
 .book-page {
     display: grid;
     grid-template-columns: 280px minmax(0, 1fr);
@@ -394,7 +402,8 @@ body.book-standalone {
 /* The details beside the description only while the description still
    gets a readable line (7-8 words, ~24rem) next to them: measured on the
    text column itself, so the popup and the page both fold at the same
-   point whatever the window. */
+   point whatever the window. The description stops at a comfortable
+   line (46rem); past that the details take the room, in more columns. */
 @container book-info (min-width: 41rem) {
     .book-info-body {
         flex-direction: row;
@@ -403,15 +412,17 @@ body.book-standalone {
     }
 
     .book-info-body > .book-about {
-        flex: 1;
+        flex: 1 1 46rem;
         min-width: 0;
+        max-width: 46rem;
     }
 
     .book-details {
         order: 0;
-        flex: 0 0 13rem;
-        grid-template-columns: minmax(0, 1fr);
-        gap: 0.9rem;
+        flex: 1 0 13rem;
+        grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+        align-content: start;
+        gap: 0.9rem 1.5rem;
         padding: 0 0 0 1.75rem;
         border-block: none;
         border-left: 1px solid var(--border-subtle);
@@ -424,5 +435,22 @@ body.book-standalone {
         gap: 0.9rem 1.5rem;
         padding: 0;
         border-left: none;
+    }
+}
+
+/* Beside the text (not stacked, modal.css's 768px block): the cover
+   column a share of the page's width, from 240px to 340px. */
+@media (min-width: 769px) {
+    body.book-standalone .book-page {
+        grid-template-columns: clamp(240px, 21%, 340px) minmax(0, 1fr);
+    }
+
+    body.book-standalone .book-page-side {
+        width: auto;
+    }
+
+    body.book-standalone .book-page-cover img,
+    body.book-standalone .book-page-cover .cover-placeholder {
+        max-width: none;
     }
 }
