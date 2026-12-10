@@ -145,6 +145,12 @@
         border: 1px solid var(--border-subtle);
         border-radius: var(--radius-large);
     }
+    /* The reading stats, moved here by placeStats (discover.ts): above the list. */
+    #row-wanted > .greeting-stats-slot {
+        flex: none;
+        max-width: none;
+        margin-bottom: var(--gap-large);
+    }
     body:not(.home-editing) #row-wanted .row-books {
         display: flex;
         flex-direction: column;

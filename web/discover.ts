@@ -210,6 +210,7 @@ function fillRow(
     const allEl = section.querySelector<HTMLElement>(".row-all");
     if (allEl) allEl.hidden = !all;
     section.hidden = books.length === 0 && !hint;
+    if (section.id === "row-wanted") placeStats();
     pumpAfterFill();
 }
 
@@ -1088,6 +1089,25 @@ function offClass(key: string | undefined): string {
     return key === "greeting" ? "greeting-off" : "row-off";
 }
 
+/**
+ * On a wide screen the reading stats summary sits at the top of the On deck
+ * sidebar (CSS: discover-compact.css), so the two stay in view together; in
+ * the greeting otherwise (a narrow screen, editing, On deck not shown).
+ */
+const wideHome = window.matchMedia("(min-width: 1200px)");
+function placeStats(): void {
+    const slot = byId("greeting-stats");
+    const side = byId("row-wanted");
+    const inSide = wideHome.matches && !editing && !side.hidden && !side.classList.contains("row-off");
+    const home = byId("greeting").querySelector<HTMLElement>(".greeting-body");
+    if (inSide) {
+        if (slot.parentElement !== side) side.prepend(slot);
+    } else if (home && slot.parentElement !== home) {
+        home.append(slot);
+    }
+}
+wideHome.addEventListener("change", placeStats);
+
 /** The rows in the layout's order, and the sections turned off. */
 function applyLayout(): void {
     if (editing) return;
@@ -1113,6 +1133,7 @@ function applyLayout(): void {
         const key = el.dataset["key"];
         el.classList.toggle(offClass(key), !!key && layout.hidden.includes(key));
     }
+    placeStats();
     pumpSoon();
 }
 
@@ -1211,6 +1232,7 @@ function setEditing(on: boolean): void {
     const label = on ? "Done editing" : "Edit home page";
     btn.setAttribute("aria-label", label);
     btn.title = label;
+    placeStats();
     pumpSoon();
 }
 
