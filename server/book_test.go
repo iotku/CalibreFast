@@ -139,9 +139,9 @@ func TestBookPagePreviewButton(t *testing.T) {
 	}
 }
 
-// The list view's details pane (?view=pane) has its own layout: a small
-// cover that opens the popup, sections, and no cover column; "Read & sync"
-// only for a book with files.
+// The list view's details pane (?view=pane) has its own layout: the tags
+// and shelves on top, a small cover that opens the popup, sections, and no
+// cover column; "Read & sync" only for a book with files.
 func TestBookPaneView(t *testing.T) {
 	render := func(formats ...string) string {
 		t.Helper()
@@ -154,7 +154,7 @@ func TestBookPaneView(t *testing.T) {
 	}
 	html := render("epub", "mobi")
 	for _, want := range []string{`class="book-page book-pane-view"`, `data-pane-open`, `class="book-user-actions" data-uuid="u-1"`,
-		`pane-section-read`, `href="/read?uuid=u-1"`, `href="/download/u-1/mobi"`, `class="book-offline"`, `pane-section-shelves`, `Book 2 in`} {
+		`pane-section-read`, `href="/read?uuid=u-1"`, `href="/download/u-1/mobi"`, `class="book-offline"`, `class="book-page-footer pane-top"`, `class="book-shelves-slot"`, `Book 2 in`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("pane: missing %s", want)
 		}

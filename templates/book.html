@@ -34,8 +34,9 @@
             </div>
         </div>
         </div>
-        <!-- Tags and the user's shelves, at the bottom of the text side
-             (user.ts moves the shelves here from the controls it loads). -->
+        <!-- Tags and the user's shelves: under the text on the page, at the
+             top of the text side in the roomy popup (user.ts moves the
+             shelves here from the controls it loads). -->
         <div class="book-page-footer">
             {{ template "book-tag-links-row" . }}
             <div class="book-shelves-row">
@@ -263,11 +264,13 @@
 {{ end }}
 
 {{ define "book-tags-row" }}
-            <div class="meta-row more-list">
+            {{ if or .Languages .Tags }}
+            <div class="meta-row more-list book-tags">
                 {{ range .Languages }}<a href="/lang/{{ .Code }}" class="tag meta-link" title="{{ .Code }}">Language: {{ .Name }}</a>
                 {{ end }}
                 {{ template "book-tag-links" . }}
             </div>
+            {{ end }}
 {{ end }}
 
 {{/* The tags alone: the book page shows the languages in its details. */}}
@@ -364,6 +367,16 @@
      one fragment (/book/me), into their sections. */}}
 {{ define "book-pane-view" }}
 <div class="book-page book-pane-view">
+    <!-- Tags and shelves first, beside the list's sticky heading, so the
+         book itself starts level with the list's first row (book-pane.ts
+         sizes the band). user.ts moves the shelves into the slot. -->
+    <div class="book-page-footer pane-top">
+        {{ template "book-tags-row" . }}
+        <div class="book-shelves-row">
+            <span class="book-footer-label">Shelves</span>
+            <div class="book-shelves-slot"></div>
+        </div>
+    </div>
     <div class="pane-head">
         <a href="#book/{{ .UUID }}" class="pane-cover" data-pane-open title="Open the book's page" aria-label="Open the book's page">
             {{ template "book-cover-thumb" . }}
@@ -382,12 +395,12 @@
     {{ template "book-read-actions" . }}
     {{ template "book-offline" . }}
     {{ end }}
-    <h2 class="pane-section pane-section-shelves">Shelves</h2>
+    {{ if .Description }}
     <h2 class="pane-section pane-section-about">About</h2>
     <div class="book-page-info">
-        {{ template "book-tags-row" . }}
         {{ template "book-description" . }}
     </div>
+    {{ end }}
     {{ template "book-admin" . }}
 </div>
 {{ end }}

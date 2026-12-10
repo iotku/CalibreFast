@@ -93,10 +93,9 @@ async function loadControls(container: HTMLElement, fresh = false): Promise<void
 }
 
 /**
- * The book page keeps the shelves at the bottom of its text side, away
- * from the controls by the cover: they move into its slot (the list
- * view's pane has none, and lays them out where they come). bind() keeps
- * hold of them wherever they are.
+ * The book page, the popup and the list view's pane keep the shelves with
+ * the tags, away from the controls: they move into the page's slot.
+ * bind() keeps hold of them wherever they are.
  */
 function placeShelves(container: HTMLElement): void {
     const slot = container.closest(".book-page")?.querySelector<HTMLElement>(".book-shelves-slot");

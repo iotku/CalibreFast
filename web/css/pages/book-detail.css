@@ -248,9 +248,9 @@ body.book-standalone {
     text-transform: uppercase;
 }
 
-/* The tags and the user's shelves, under the text (in the popup, pinned
-   to the bottom of its text side: modal.css). In the page's grid it sits
-   under the info. */
+/* The tags and the user's shelves, under the text (in the roomy popup, a
+   row over its text side: modal.css; in the list view's pane, a band on
+   top: book-pane.css). In the page's grid it sits under the info. */
 .book-page-footer {
     grid-area: footer;
     min-width: 0;
@@ -313,8 +313,8 @@ body.book-standalone {
     display: none;
 }
 
-/* The shelves wait in the footer, not by the cover: no stand-in there. */
-.book-page:has(.book-shelves-slot) .book-page-side .book-shelves.user-ph {
+/* The shelves wait in the footer, not with the controls: no stand-in there. */
+.book-page:has(.book-shelves-slot) .book-user-actions > .book-shelves.user-ph {
     display: none;
 }
 
