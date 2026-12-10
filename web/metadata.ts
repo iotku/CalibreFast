@@ -1097,7 +1097,7 @@ function mountCommonLanguages(form: HTMLFormElement, chips: ChipInput): void {
       // "en" and "eng" are one language: their books count together.
       const byKey = new Map<string, { code: string; count: number }>();
       for (const v of values) {
-        if (!v.count || languageKey(v.value) === "und") continue;
+        if (!v.count || languageKey(v.value) === "und" || languageKey(v.value) === "c") continue;
         const k = languageKey(v.value);
         const c = byKey.get(k) ?? { code: preferredLanguageCode(v.value), count: 0 };
         c.count += v.count;
@@ -1146,8 +1146,9 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
       lang?: typeof languages;
     }[] = [
       { name: "subjects", placeholder: "Add tags (comma separated)…", category: "tag", placeholders: [] },
-      // "und" (undetermined) disappears as soon as a real language is added.
-      { name: "languages", placeholder: "e.g. eng, fra, deu", category: "language", placeholders: ["und"], lang: languages },
+      // "und" (undetermined) and "C" (the POSIX locale, which PDF tools often
+      // write) disappear as soon as a real language is added.
+      { name: "languages", placeholder: "e.g. eng, fra, deu", category: "language", placeholders: ["und", "c"], lang: languages },
     ];
     const chipInputs = chipFields
       .map(({ name, placeholder, category, placeholders, lang }) => {
