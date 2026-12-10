@@ -667,7 +667,8 @@ function cachedHome(): HomeAnswer | null {
 function showHome(h: HomeAnswer): void {
     byId("row-reading-device").hidden = true;
     seriesOf = h.series ?? {};
-    fillRow("row-reading", h.reading, { hint: true, all: h.reading_count > 0, compact: () => "reading" });
+    // "See all" only when the row isn't already all of them (it holds the most recent 20).
+    fillRow("row-reading", h.reading, { hint: true, all: h.reading_count > h.reading.length, compact: () => "reading" });
     showOnDeck(h.on_deck ?? [], h.wanted, h.wanted_count);
     for (const id of ACCOUNT_ROWS) byId(id).classList.remove("row-na");
     if (!editing) {
