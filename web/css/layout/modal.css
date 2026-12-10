@@ -481,16 +481,17 @@
         height: 100%;
     }
 
-    /* Cover side (cover, buttons, shelves; Admin under it) and text side
-       (title, details, description), each scrolling on its own. */
+    /* Cover side (Favorite, cover, buttons; Admin under it) and text side
+       (tags and shelves on top, then title, details, description), each
+       scrolling on its own. */
     .modal-content .book-page {
         height: 100%;
         grid-template-columns: 316px minmax(0, 1fr);
-        grid-template-rows: minmax(0, 1fr) auto auto;
+        grid-template-rows: auto minmax(0, 1fr) auto;
         grid-template-areas:
-            "cover main"
             "cover footer"
-            "admin footer";
+            "cover main"
+            "admin main";
         column-gap: 0;
         row-gap: 0;
         align-items: stretch;
@@ -529,8 +530,10 @@
         background: var(--bg-secondary);
     }
 
+    /* Under the tags and shelves by the Favorite row's margin, so the
+       title starts level with the cover. */
     .modal-content .book-header {
-        padding: 2rem 2.5rem 0 2.25rem;
+        padding: 0.75rem 2.5rem 0 2.25rem;
     }
 
     .modal-content .book-page-info {
@@ -542,26 +545,44 @@
         padding-right: 3.5rem;
     }
 
+    /* The end of the text clears the arrows at the bottom right. */
     .modal-content .book-page-info {
-        padding-bottom: 1.5rem;
+        padding-bottom: calc(1rem + 36px + 1.5rem);
     }
 
-    /* The tags and shelves: pinned under the text side's scroll, on the
-       row of the arrows at the bottom right. A long list scrolls itself. */
+    /* The tags and shelves: one row over the text side, as high as the
+       Favorite row beside it (from the same top), so the title below lines
+       up with the cover. Clear of the close button; a long list of shelves
+       wraps, and past 12rem scrolls itself. */
     .modal-content .book-page-footer {
+        flex-direction: row;
+        align-items: center;
+        gap: 0.5rem 1.75rem;
+        min-height: calc(1.75rem + var(--touch-target));
         max-height: 12rem;
         overflow-y: auto;
         overscroll-behavior: contain;
         scrollbar-width: thin;
         box-sizing: border-box;
-        padding: 0.9rem 2.5rem 1rem 2.25rem;
+        padding: 1.75rem 4.25rem 0 2.25rem;
+        border-top: none;
         background: var(--bg-secondary);
     }
 
-    /* Only the bottom row shares its line with the arrows. */
-    .modal-content .book-page-footer > :last-child {
-        min-height: 36px;
-        padding-right: calc(var(--nav-edge) + 2 * 36px + var(--nav-count-width) - 1rem);
+    .modal-content .book-page-footer > .book-tags {
+        flex: 1 1 0;
+        min-width: 8rem;
+    }
+
+    .modal-content .book-page-footer > .book-shelves-row {
+        flex: 0 1 auto;
+        max-width: 55%;
+        align-items: center;
+    }
+
+    /* The tags' one row, centred on the Favorite row's line. */
+    .modal-content .book-page-footer > .book-tags:not(.show-all) {
+        max-height: 1.85rem;
     }
 
     .modal-content {

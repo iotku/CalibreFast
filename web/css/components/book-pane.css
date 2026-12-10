@@ -82,6 +82,7 @@
     padding: 0;
 }
 
+.book-pane-view > .pane-top { order: 0; }
 .book-pane-view > .pane-head { order: 1; }
 .book-pane-view .book-user-row,
 .book-pane-view .book-user-actions > .throbber,
@@ -91,11 +92,35 @@
 .book-pane-view > .book-actions { order: 5; }
 .book-pane-view > .book-offline { order: 6; }
 .book-pane-view .book-hardcover { order: 7; }
-.book-pane-view > .pane-section-shelves { order: 8; }
-.book-pane-view .book-shelves { order: 9; }
 .book-pane-view > .pane-section-about { order: 10; }
 .book-pane-view > .book-page-info { order: 11; }
 .book-pane-view > .book-admin { order: 12; }
+
+/* The tags and shelves: a band across the top, down to the bottom edge
+   of the list's sticky heading (--pane-band, from book-pane.ts), so the
+   book's cover and title start level with the list's first row. It keeps
+   its height with nothing in it yet (the shelves load after). */
+.book-pane-view > .book-page-footer.pane-top {
+    display: flex;
+    align-self: stretch;
+    justify-content: center;
+    gap: 0.45rem;
+    box-sizing: border-box;
+    min-height: var(--pane-band, auto);
+    /* to the pane's edges, over its padding; the gap below as the list's
+       under its heading (with the column's 0.6rem) */
+    margin: -1rem -1.1rem 0.15rem;
+    padding: 0.5rem 1.1rem;
+    border-top: none;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+/* The page's pieces, in a flex column (.book-page lines them up at the
+   start): the text takes the column's width. It is a size container, so
+   sized to its content it would shrink to nothing. */
+.book-pane-view > .book-page-info {
+    align-self: stretch;
+}
 
 /* Header: a small cover (it opens the popup) beside the title, authors,
    rating and series. */
@@ -175,11 +200,6 @@
     text-transform: uppercase;
 }
 
-/* Signed out: no shelves to show. */
-.book-pane-view:has(.book-user-actions[data-expect~="out"], .book-user-controls > .user-signin-hint) > .pane-section-shelves {
-    display: none;
-}
-
 .book-pane-view .book-user-row,
 .book-pane-view .book-user-actions > .throbber,
 .book-pane-view .user-signin-hint {
@@ -192,18 +212,12 @@
 }
 
 .book-pane-view .book-offline,
-.book-pane-view .book-hardcover,
-.book-pane-view .book-shelves {
+.book-pane-view .book-hardcover {
     margin-top: 0;
 }
 
-.book-pane-view .book-page-info .meta-row {
-    margin-bottom: 0.6rem;
-    font-size: var(--font-size-small);
-}
-
 .book-pane-view .description {
-    margin-top: 0.9rem;
+    margin-top: 0;
     font-size: 0.92rem;
 }
 

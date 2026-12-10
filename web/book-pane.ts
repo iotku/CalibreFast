@@ -123,7 +123,33 @@ function openPopup(uuid: string): void {
 /** htmx 4's request events carry the request's context. */
 type HtmxCtxEvent = CustomEvent<{ ctx?: { target?: Element | null; title?: string; request?: { action?: string } } }>;
 
+/**
+ * The band of tags and shelves at the pane's top (book-pane.css) reaches
+ * down to the bottom edge of the list's sticky heading, so the book starts
+ * level with the list's first row. The heading rises a little as the page
+ * scrolls, until the top bar holds it; the band follows it.
+ */
+let bandPx = -1;
+let bandFrame = 0;
+function sizeBand(head: HTMLElement): void {
+    bandFrame = 0;
+    if (!pane) return;
+    const band = Math.round(head.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(pane).top) || 0));
+    if (band <= 0 || band === bandPx) return;
+    bandPx = band;
+    pane.style.setProperty("--pane-band", `${band}px`);
+}
+
 if (pane) {
+    const head = document.querySelector<HTMLElement>(".page-head");
+    if (head) {
+        const queue = (): void => {
+            if (!bandFrame) bandFrame = requestAnimationFrame(() => sizeBand(head));
+        };
+        new ResizeObserver(queue).observe(head);
+        window.addEventListener("resize", queue);
+        window.addEventListener("scroll", queue, { passive: true });
+    }
     // The fragment carries the book's <title>, which htmx would make the
     // tab's: the page stays "All books". And only the book last asked for goes
     // in, not one a quicker arrow press already passed.
