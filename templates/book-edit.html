@@ -204,11 +204,14 @@
                             {{ $ext := .Ext }}{{ $different := .Different }}
                             {{ range .Choices }}
                             <span class="merge-format-choice">
-                                <label><input type="radio" name="format-{{ $ext }}" data-format="{{ $ext }}" data-letter="{{ .Letter }}" data-hash="{{ .Hash }}" value="{{ .UUID }}"{{ if .Chosen }} checked{{ end }} /> {{ if eq .UUID $.Merge.Keep }}{{ if $.Merge.Incoming }}current{{ else }}{{ .Letter }}{{ end }}{{ else }}{{ .Letter }}{{ end }}{{ if .Size }} <span class="auth-muted">({{ .Size }})</span>{{ end }}</label>
+                                <label><input type="radio" name="format-{{ $ext }}" data-format="{{ $ext }}" data-letter="{{ .Letter }}" data-hash="{{ .Hash }}" value="{{ .UUID }}"{{ if .Chosen }} checked{{ end }} /> {{ if eq .UUID $.Merge.Keep }}{{ if $.Merge.Incoming }}current{{ else }}{{ .Letter }}{{ end }}{{ else }}{{ .Letter }}{{ end }}{{ if .Size }} <span class="auth-muted" title="{{ .Bytes }} bytes">({{ .Size }})</span>{{ end }}</label>
                                 {{ if $different }}{{ if .SameAs }}<span class="merge-same" title="Byte for byte the same file as {{ .SameAs }}'s">= {{ .SameAs }}</span>{{ else }}<a class="merge-download" href="{{ .Download }}" download title="Download {{ .Letter }}'s {{ $ext }} to compare">Download</a>{{ end }}{{ end }}
+                                {{ if .Compare }}<a class="merge-compare" href="{{ .Compare }}" target="_blank" title="What's different between {{ .Letter }}'s {{ $ext }} and {{ .Against }}'s (the one chosen), side by side">Compare with {{ .Against }}</a>{{ end }}
                             </span>
                             {{ end }}
                             {{ if .Identical }}<span class="merge-same" title="SHA-256 of every file is the same">identical files</span>{{ else if .Different }}<span class="merge-differ">files differ</span>{{ end }}
+                            <!-- How each EPUB differs from the one chosen (merge_compare.go) -->
+                            {{ range .Choices }}{{ with .Verdict }}<span class="merge-verdict">{{ . }}</span>{{ end }}{{ end }}
                             <!-- Whose readers' bookmarks and highlights follow the file chosen (filled in by the script below) -->
                             <span class="merge-readers-note auth-muted" aria-live="polite"></span>
                         </li>

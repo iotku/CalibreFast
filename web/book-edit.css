@@ -1671,7 +1671,8 @@ input[type="date"].meta-input::-webkit-calendar-picker-indicator:hover {
     color: var(--accent);
 }
 
-.merge-download {
+.merge-download,
+.merge-compare {
     padding: 1px 7px;
     border: 1px solid var(--border-light);
     border-radius: 4px;
@@ -1680,9 +1681,18 @@ input[type="date"].meta-input::-webkit-calendar-picker-indicator:hover {
     text-decoration: none;
 }
 
-.merge-download:hover {
+.merge-download:hover,
+.merge-compare:hover {
     border-color: var(--accent-dim);
 }
+
+/* How a file differs from the one chosen (merge_compare.go). */
+.merge-verdict {
+    flex-basis: 100%;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+}
+
 
 /* Series: the name, and the book's number in it. */
 .series-inputs {

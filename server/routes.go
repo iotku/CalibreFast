@@ -225,6 +225,10 @@ func registerMergeRoutes() {
 	http.HandleFunc("GET /book/merge", requireEditor(mergePage))
 	http.HandleFunc("GET /merge/metadata", requireEditor(mergeMetadataHandler))
 	http.HandleFunc("POST /merge/apply", requireEditor(afterBulkEdits(mergeApplyHandler)))
+	// Two copies of a file, compared (merge_compare.go)
+	http.HandleFunc("GET /book/merge/compare", requireEditor(comparePage))
+	http.HandleFunc("GET /book/merge/compare/cover", requireEditor(compareCoverHandler))
+	http.HandleFunc("POST /book/merge/compare/text", requireEditor(compareTextHandler))
 }
 
 func registerAddFormatRoutes() {

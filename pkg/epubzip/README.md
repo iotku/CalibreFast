@@ -11,6 +11,7 @@ Small helpers for reading inside an EPUB's zip archive.
 | `HrefPath(opfPath, href)` | Resolves a manifest `href` (percent-decoded, fragment dropped) against the OPF's directory. |
 | `CoverHref(opfPath, opfData)` | The zip path of the declared cover image: EPUB 3's `cover-image` item, else EPUB 2's `<meta name="cover">`, else an image item with id `cover` or `cover-image`. |
 | `CoverData(path, max)` | Opens an EPUB file and returns its cover image bytes. |
+| `XHTMLText(data)` | The visible text of an (X)HTML document, one block per line, whitespace collapsed; lenient with malformed markup. |
 
 ## Usage
 

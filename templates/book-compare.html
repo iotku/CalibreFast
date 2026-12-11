@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    {{ robotsMeta }}
+    {{ appHead }}
+    <title>Compare {{ .A.Book.Letter }} and {{ .B.Book.Letter }} — {{ .Title }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="{{ asset "style.css" }}">
+</head>
+<body class="auth-body">
+{{ $tb := topbar "Active" "" "Title" "Compare files" }}
+{{ template "topbar-start" $tb }}
+{{ template "topbar-end" $tb }}
+<!-- Two copies of a book's file, compared before a merge (merge_compare.go;
+     a PDF in the browser: web/book-compare.ts). All of it is the books' own
+     data, shown as text. -->
+<main class="auth-main bc-main" id="book-compare" data-format="{{ .Format }}" data-a="{{ .A.Download }}" data-b="{{ .B.Download }}" data-la="{{ .A.Book.Letter }}" data-lb="{{ .B.Book.Letter }}">
+    <section class="auth-card">
+        <h1>Compare {{ .FormatName }} files</h1>
+        <div class="bc-sides">
+            {{ range .Sides }}
+            <div class="bc-side">
+                <span class="bc-letter" aria-label="Book {{ .Book.Letter }}">{{ .Book.Letter }}</span>
+                <div class="bc-side-info">
+                    {{ if .Book.Incoming }}<span class="bc-side-title">{{ or .Book.Title "New files" }}</span>{{ else }}<a class="bc-side-title" href="{{ .Book.Link }}" target="_blank">{{ .Book.Title }}</a>{{ end }}
+                    <span class="auth-muted">{{ .Book.Authors }}</span>
+                    <span class="bc-facts">
+                        <span class="pill" title="{{ .Size }}">{{ .Bytes }} bytes</span>
+                        {{ with .Hash }}<span class="pill bc-mono" title="Start of the file's SHA-256">{{ . }}</span>{{ end }}
+                        <a class="bc-download" href="{{ .Download }}" download>Download</a>
+                    </span>
+                </div>
+            </div>
+            {{ end }}
+        </div>
+        {{ if .Identical }}
+        <p class="bc-verdict bc-same">The files are identical, byte for byte.</p>
+        {{ else if .Verdict }}
+        <p class="bc-verdict" role="status">{{ .Verdict }}</p>
+        {{ else if .Error }}
+        <p class="bc-verdict bc-error">Couldn't compare them: {{ .Error }}</p>
+        {{ else if eq .Format "pdf" }}
+        <p class="bc-verdict" id="bc-status" role="status">Reading both PDFs…</p>
+        {{ end }}
+    </section>
+
+    {{ with .EPUB }}
+    <section class="auth-card">
+        <h2>Cover</h2>
+        <p class="auth-muted">The cover image each file declares inside it, which readers show; the library's own cover may be another.{{ if $.CoverSame }} <strong>The same image in both.</strong>{{ end }}</p>
+        <div class="bc-covers">
+            <figure><figcaption>{{ $.A.Book.Letter }}</figcaption>{{ if .CoverA }}<img src="{{ $.A.Cover }}" alt="Cover inside {{ $.A.Book.Letter }}'s file" loading="lazy"><span class="bc-mono auth-muted">{{ .CoverA }}</span>{{ else }}<span class="auth-muted">No cover declared</span>{{ end }}</figure>
+            <figure><figcaption>{{ $.B.Book.Letter }}</figcaption>{{ if .CoverB }}<img src="{{ $.B.Cover }}" alt="Cover inside {{ $.B.Book.Letter }}'s file" loading="lazy"><span class="bc-mono auth-muted">{{ .CoverB }}</span>{{ else }}<span class="auth-muted">No cover declared</span>{{ end }}</figure>
+        </div>
+    </section>
+
+    <section class="auth-card">
+        <h2>Metadata inside the files</h2>
+        {{ if .Metadata }}
+        <table class="bc-table">
+            <thead><tr><th scope="col">Field</th><th scope="col">{{ $.A.Book.Letter }}</th><th scope="col">{{ $.B.Book.Letter }}</th></tr></thead>
+            <tbody>
+                {{ range .Metadata }}
+                <tr><th scope="row">{{ .Name }}</th><td class="bc-value">{{ .A }}</td><td class="bc-value">{{ .B }}</td></tr>
+                {{ end }}
+            </tbody>
+        </table>
+        {{ else }}
+        <p class="auth-muted">The same in both.</p>
+        {{ end }}
+    </section>
+
+    <section class="auth-card">
+        <h2>Files inside</h2>
+        <p class="auth-muted">{{ $.ChangedEntries }} of {{ len .Entries }} differ (by the size and checksum the EPUB records for each).</p>
+        <label class="bc-toggle"><input type="checkbox" id="bc-show-same"> Show the files that are the same</label>
+        <table class="bc-table bc-entries" id="bc-entries">
+            <thead><tr><th scope="col">File</th><th scope="col">Kind</th><th scope="col">{{ $.A.Book.Letter }}</th><th scope="col">{{ $.B.Book.Letter }}</th><th scope="col"></th></tr></thead>
+            <tbody>
+                {{ range .Entries }}
+                <tr class="bc-entry bc-{{ .State }}"{{ if eq .State "same" }} hidden{{ end }}>
+                    <td class="bc-mono">{{ .Name }}</td>
+                    <td><span class="pill bc-kind">{{ .Kind }}</span></td>
+                    <td class="bc-num">{{ if ge .SizeA 0 }}{{ .SizeA }}{{ else }}—{{ end }}</td>
+                    <td class="bc-num">{{ if ge .SizeB 0 }}{{ .SizeB }}{{ else }}—{{ end }}</td>
+                    <td>{{ $.StateLabel .State }}</td>
+                </tr>
+                {{ end }}
+            </tbody>
+        </table>
+    </section>
+
+    <section class="auth-card">
+        <h2>Text</h2>
+        {{ with .Text }}
+        {{ template "compare-text" (dict "T" . "LA" $.A.Book.Letter "LB" $.B.Book.Letter "Pct" $.TextPercent) }}
+        {{ else }}
+        <p class="auth-muted">Not compared: {{ .TextError }}</p>
+        {{ end }}
+    </section>
+    {{ end }}
+
+    {{ if and (eq .Format "pdf") (not .Identical) }}
+    <!-- Filled in by web/book-compare.ts -->
+    <section class="auth-card" id="bc-pdf-meta" hidden>
+        <h2>Document</h2>
+        <table class="bc-table"><thead><tr><th scope="col">Field</th><th scope="col">{{ .A.Book.Letter }}</th><th scope="col">{{ .B.Book.Letter }}</th></tr></thead><tbody></tbody></table>
+    </section>
+    <section class="auth-card" id="bc-pdf-text" hidden>
+        <h2>Text</h2>
+        <div class="bc-text-body"></div>
+    </section>
+    <section class="auth-card" id="bc-pdf-pages" hidden>
+        <h2>Pages</h2>
+        <p class="auth-muted">The first page, and pages whose text differs, side by side.</p>
+        <div class="bc-pages"></div>
+    </section>
+    {{ end }}
+</main>
+{{ if or .EPUB (and (eq .Format "pdf") (not .Identical)) }}<script type="module" src="{{ asset "book-compare.js" }}"></script>{{ end }}
+</body>
+</html>
+
+{{ define "compare-text" }}
+{{ $t := .T }}
+<p class="bc-text-summary">
+    {{ if $t.Same }}The same text, word for word{{ else if $t.TooDifferent }}Too different to compare word by word: about {{ .Pct }}% of the words are in common{{ else }}{{ $t.Changes }} {{ if eq $t.Changes 1 }}place differs{{ else }}places differ{{ end }}: <span class="bc-del">{{ $t.Deleted }} words only in {{ .LA }}</span>, <span class="bc-ins">{{ $t.Inserted }} only in {{ .LB }}</span>{{ end }}
+    <span class="auth-muted">({{ $t.WordsA }} words in {{ .LA }}, {{ $t.WordsB }} in {{ .LB }}; spacing, line breaks, ligatures and curly quotes ignored)</span>
+</p>
+{{ if $t.Hunks }}
+<ol class="bc-hunks">
+    {{ range $t.Hunks }}
+    <li class="bc-hunk">
+        <span class="bc-hunk-where bc-mono">{{ .LabelB }}{{ if ne .LabelA .LabelB }} ({{ .LabelA }} in {{ $.LA }}){{ end }}</span>
+        <p class="bc-hunk-text">{{ range .Ops }}{{ if eq .Kind "-" }}<del class="bc-del" title="Only in {{ $.LA }}">{{ .Text }}</del> {{ else if eq .Kind "+" }}<ins class="bc-ins" title="Only in {{ $.LB }}">{{ .Text }}</ins> {{ else }}{{ .Text }} {{ end }}{{ end }}</p>
+    </li>
+    {{ end }}
+</ol>
+{{ if $t.HunksCut }}<p class="auth-muted">Only the first {{ len $t.Hunks }} are shown.</p>{{ end }}
+{{ end }}
+{{ end }}
