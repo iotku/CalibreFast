@@ -239,6 +239,66 @@ func TestUnfinishKeepsEarlierYears(t *testing.T) {
 	}
 }
 
+// Not reading: the pages of the book's read no longer count; earlier reads,
+// other books, and books paused or dropped keep theirs.
+func TestNotReadingDropsPages(t *testing.T) {
+	u, books := setupLibraryAndUser(t, 3)
+	mux := statsMux()
+	now := time.Now()
+	today := now.Format(dayLayout)
+	earlier := time.Date(now.Year()-1, 6, 1, 12, 0, 0, 0, time.Local).Format(dayLayout)
+	add := func(uuid, day string, pages int) {
+		t.Helper()
+		if _, err := appDB.Exec(`INSERT INTO reading_activity (user_id, day, book_uuid, client_id, pages, seconds, updated_at)
+			VALUES (?, ?, ?, 'phone', ?, 60, 0)`, u.ID, day, uuid, pages); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pagesOf := func(uuid string) int {
+		return count(t, appDB, `SELECT COALESCE(SUM(pages), 0) FROM reading_activity WHERE user_id = ? AND book_uuid = ?`, u.ID, uuid)
+	}
+	for _, b := range books {
+		if _, err := setManualStatus(u.ID, b, "reading", nowMilli()); err != nil {
+			t.Fatal(err)
+		}
+		add(b, today, 10)
+	}
+	add(books[0], earlier, 7) // an earlier read
+
+	if _, err := setManualStatus(u.ID, books[0], "finished", nowMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := setManualStatus(u.ID, books[0], "", nowMilli()); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"paused", "dropped"} {
+		b := books[1]
+		if s == "dropped" {
+			b = books[2]
+		}
+		if _, err := setManualStatus(u.ID, b, s, nowMilli()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := pagesOf(books[0]); n != 7 {
+		t.Errorf("not reading: %d pages kept, want the earlier read's 7", n)
+	}
+	if a, b := pagesOf(books[1]), pagesOf(books[2]); a != 10 || b != 10 {
+		t.Errorf("paused %d, dropped %d pages; want 10 each", a, b)
+	}
+	if s := getStats(t, mux, u, today); s.TodayPages != 20 || s.Year.Finished != 0 {
+		t.Errorf("today %d pages, %d finished; want 20, 0", s.TodayPages, s.Year.Finished)
+	}
+
+	// Paused, then Not reading: dropped too.
+	if _, err := setManualStatus(u.ID, books[1], "", nowMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if n := pagesOf(books[1]); n != 0 {
+		t.Errorf("paused then not reading: %d pages, want 0", n)
+	}
+}
+
 func TestMergeMovesActivity(t *testing.T) {
 	u, books := setupLibraryAndUser(t, 2)
 	mux := statsMux()

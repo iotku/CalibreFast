@@ -106,7 +106,7 @@ let turning = false;
 function countPages(first: number, last: number): void {
     // Forward by a turn: the pages now on screen that come after those before
     // (each counts once, however often it's turned to).
-    if (turning && lastShown !== null && first > lastShown && first - lastShown <= 5) activity?.pagesRead(lastShown + 1, last);
+    if (turning && lastShown !== null && first > lastShown) activity?.pagesRead(lastShown + 1, last);
     else activity?.touch();
     lastShown = last;
     turning = false;

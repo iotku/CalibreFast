@@ -12,6 +12,9 @@ package main
 //   - reading_events: when books were started and finished, recorded as the
 //     status changes (setStatus, setManualStatus). KOReader's progress
 //     reaches these through setStatus.
+//   - A book set to Not reading takes its pages of this read out of
+//     reading_activity (recordStatusEvents); Paused, Dropped and Saved keep
+//     theirs.
 //   - KOReader's progress adds to reading_activity too (client "koreader",
 //     recordDeviceActivity): the pages between where the book was and where
 //     the device now is. It says where the reader is, not what was read
@@ -74,8 +77,15 @@ type queryExecer interface {
 // Finished other than to read it again (no status, or Saved) wasn't
 // finished after all: its last finish no longer counts, if it was this
 // year. Earlier years are settled: a book read last year and saved to read
-// again stays read last year.
+// again stays read last year. A book set to Not reading (no status) wasn't
+// read either, likely only flipped through: the pages of this read (since
+// it was last started, at most this year) no longer count (dropBookPages).
 func recordStatusEvents(q queryExecer, userID int64, uuid, prev, next string) error {
+	if prev != "" && next == "" {
+		if err := dropBookPages(q, userID, uuid); err != nil {
+			return err
+		}
+	}
 	if prev == "finished" && (next == "" || next == "wanted") {
 		_, err := q.Exec(`DELETE FROM reading_events WHERE user_id = ? AND book_uuid = ? AND kind = 'finished' AND at >= ?
 			AND at = (SELECT MAX(at) FROM reading_events WHERE user_id = ? AND book_uuid = ? AND kind = 'finished')`,
@@ -107,6 +117,26 @@ func recordStatusEvents(q queryExecer, userID int64, uuid, prev, next string) er
 		}
 	}
 	return nil
+}
+
+// dropBookPages forgets the reading activity of the user's read of uuid:
+// the days since it was last started, in the user's time zone, and this
+// year's at most (earlier years are settled, as for finishes).
+func dropBookPages(q queryExecer, userID int64, uuid string) error {
+	loc := userLocation(q, userID)
+	now := time.Now().In(loc)
+	since := yearStartUnix(now)
+	var started sql.NullInt64
+	if err := q.QueryRow(`SELECT MAX(at) FROM reading_events WHERE user_id = ? AND book_uuid = ? AND kind = 'started'`,
+		userID, uuid).Scan(&started); err != nil {
+		return err
+	}
+	if started.Valid && started.Int64 > since {
+		since = started.Int64
+	}
+	_, err := q.Exec(`DELETE FROM reading_activity WHERE user_id = ? AND book_uuid = ? AND day >= ?`,
+		userID, uuid, time.Unix(since, 0).In(loc).Format(dayLayout))
+	return err
 }
 
 // yearStartUnix: when now's year began, in now's time zone.
