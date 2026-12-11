@@ -1,13 +1,18 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/iotku/CalibreFast/pkg/bookdiff"
 )
 
 // compareTestEPUB is an EPUB's bytes with these spine documents.
@@ -57,6 +62,13 @@ func TestMergeCompare(t *testing.T) {
 	if !strings.HasPrefix(c.Verdict, "Text differs: 1 change") || c.Against != "A" || !strings.HasPrefix(c.Compare, "/book/merge/compare?") {
 		t.Errorf("B's epub: %+v", c)
 	}
+	var tags []string
+	for _, tg := range c.Tags {
+		tags = append(tags, tg.Text)
+	}
+	if strings.Join(tags, "|") != "Text differs from A" {
+		t.Errorf("B's epub tags %q", tags)
+	}
 	if pc := byExt["pdf"].Choices[1]; pc.Verdict != "" || pc.Compare == "" {
 		t.Errorf("B's pdf: %+v", pc)
 	}
@@ -73,7 +85,7 @@ func TestMergeCompare(t *testing.T) {
 		t.Fatalf("compare page: %d %s", rec.Code, rec.Body)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"Text differs: 1 change", `<del class="bc-del" title="Only in A">cold</del>`, `<ins class="bc-ins" title="Only in B">warm</ins>`, "&lt;script&gt;x"} {
+	for _, want := range []string{"Text differs: 1 change", `<del class="bc-del" title="Only in A">cold</del>`, `<ins class="bc-ins" title="Only in B">warm</ins>`, `<span class="pill diff-tag diff-tag--differs"`, "&lt;script&gt;x"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("compare page lacks %q", want)
 		}
@@ -117,6 +129,74 @@ func TestMergeCompare(t *testing.T) {
 	}
 	if rec := call(t, mux, editor, "GET", "/book/merge/compare/text", ""); rec.Code != http.StatusMethodNotAllowed {
 		t.Errorf("GET text: %d", rec.Code)
+	}
+}
+
+// withBookmarks is an EPUB's bytes with Calibre's viewer's bookmarks added.
+func withBookmarks(t *testing.T, epub string) string {
+	t.Helper()
+	zr, err := zip.NewReader(strings.NewReader(epub), int64(len(epub)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for _, f := range zr.File {
+		if err := zw.Copy(f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w, _ := zw.Create(bookdiff.CalibreBookmarks)
+	w.Write([]byte("encoding=json+base64:"))
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.String()
+}
+
+// The merge page starts with the EPUB without Calibre's bookmarks chosen,
+// when that's all that tells two apart.
+func TestMergePrefersNoBookmarks(t *testing.T) {
+	db := setupRecycleLibrary(t)
+	a := addOPFTestBook(t, db, "Alpha", []string{"Ann"}, nil, nil)
+	b := addOPFTestBook(t, db, "Alpha copy", []string{"Ann"}, nil, nil)
+	c := addOPFTestBook(t, db, "Alpha other", []string{"Ann"}, nil, nil)
+	clean := compareTestEPUB(t, "<p>It was a cold day.</p>")
+	setEPUB(t, a, "Alpha", withBookmarks(t, clean))
+	setEPUB(t, b, "Alpha copy", clean)
+	setEPUB(t, c, "Alpha other", compareTestEPUB(t, "<p>It was a warm day.</p>"))
+
+	chosen := func(ids ...string) (string, []string) {
+		books, err := loadMergeBooks(ids)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range newMergePageData(books, ids[0], "", nil).Formats {
+			if v.Ext != "epub" {
+				continue
+			}
+			var letter string
+			var tags []string
+			for _, ch := range v.Choices {
+				if ch.Chosen {
+					letter = ch.Letter
+				}
+				for _, tg := range ch.Tags {
+					tags = append(tags, ch.Letter+":"+tg.Text+"/"+tg.Kind)
+				}
+			}
+			return letter, tags
+		}
+		return "", nil
+	}
+	// A is kept, but B's EPUB, the same without bookmarks, is chosen.
+	letter, tags := chosen(a.uuid, b.uuid)
+	if letter != "B" || !slices.Contains(tags, "A:Calibre bookmarks/unwanted") {
+		t.Errorf("chosen %s, tags %q", letter, tags)
+	}
+	// Another text: the kept book's stays chosen.
+	if letter, _ := chosen(a.uuid, c.uuid); letter != "A" {
+		t.Errorf("different text: chosen %s", letter)
 	}
 }
 

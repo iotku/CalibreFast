@@ -16,13 +16,16 @@ package main
 // differs from the one chosen, and links here.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"math"
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -30,6 +33,8 @@ import (
 	"github.com/iotku/CalibreFast/pkg/bookdiff"
 	"github.com/iotku/CalibreFast/pkg/epubzip"
 	"github.com/iotku/CalibreFast/pkg/logsafe"
+	pdfapi "github.com/pdfcpu/pdfcpu/pkg/api"
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu"
 )
 
 // compareFormats are the formats the comparison page reads.
@@ -85,6 +90,7 @@ type compareSide struct {
 	Hash     string // the start of its SHA-256
 	Download string
 	Cover    string // EPUB: its own declared cover image
+	Tags     []bookdiff.Tag
 }
 
 type comparePageData struct {
@@ -199,6 +205,7 @@ func comparePage(w http.ResponseWriter, r *http.Request) {
 		} else {
 			d.EPUB = diff
 			d.Verdict = diff.Verdict(a.Letter, b.Letter)
+			d.A.Tags, d.B.Tags = diff.Tags(a.Letter, b.Letter)
 			for _, e := range diff.Entries {
 				if e.State != bookdiff.Same {
 					d.ChangedEntries++
@@ -298,16 +305,107 @@ func mergeVerdicts(books []*mergeBook, v *mergeFormatView) {
 		}
 		c.Compare = compareURL(ref, other, v.Ext, label(ref), label(other))
 		c.Against = label(ref)
-		if v.Ext != "epub" {
-			continue
+		var forRef, forOther []bookdiff.Tag
+		switch v.Ext {
+		case "epub":
+			d, err := bookdiff.EPUB(ref.Files["epub"], other.Files["epub"], bookdiff.QuickTextOptions)
+			if err != nil {
+				log.Printf("merge: comparing %s with %s: %v", logsafe.Text(ref.UUID), logsafe.Text(other.UUID), logsafe.Text(err))
+				continue
+			}
+			c.Verdict = d.Verdict(label(ref), label(other))
+			forRef, forOther = d.Tags(label(ref), label(other))
+		case "pdf":
+			forRef, forOther = pdfTags(ref.Files["pdf"], other.Files["pdf"], label(ref), label(other))
 		}
-		d, err := bookdiff.EPUB(ref.Files["epub"], other.Files["epub"], bookdiff.QuickTextOptions)
-		if err != nil {
-			log.Printf("merge: comparing %s with %s: %v", logsafe.Text(ref.UUID), logsafe.Text(other.UUID), logsafe.Text(err))
-			continue
+		c.Tags = forOther
+		if r := v.chosen(); r != nil {
+			for _, t := range forRef {
+				if !slices.ContainsFunc(r.Tags, func(x bookdiff.Tag) bool { return x.Text == t.Text }) {
+					r.Tags = append(r.Tags, t)
+				}
+			}
 		}
-		c.Verdict = d.Verdict(label(ref), label(other))
 	}
+}
+
+// preferWithoutBookmarks: where the EPUB picked is another book's but for
+// the bookmarks Calibre's viewer saved in it, the page starts with that
+// other one chosen instead (no reader but Calibre's uses them). Only the
+// zips' lists of files are read.
+func preferWithoutBookmarks(books []*mergeBook, picked map[string]*mergeBook) {
+	p := picked["epub"]
+	if p == nil {
+		return
+	}
+	for _, b := range books {
+		other, ok := b.Files["epub"]
+		if b == p || !ok {
+			continue
+		}
+		d, err := bookdiff.EPUB(p.Files["epub"], other, bookdiff.TextOptions{})
+		if err != nil {
+			continue
+		}
+		if inPicked, _ := d.BookmarksOnly(); inPicked {
+			picked["epub"] = b
+			return
+		}
+	}
+}
+
+// pdfTags: tags for two PDFs from their document info (pdfcpu reads no
+// text: the comparison page does, in the browser).
+func pdfTags(a, b, la, lb string) (forA, forB []bookdiff.Tag) {
+	ia, errA := pdfInfo(a)
+	ib, errB := pdfInfo(b)
+	if errA != nil || errB != nil {
+		return nil, nil
+	}
+	pages := func(n int, comparative string) string {
+		if n == 1 {
+			return "1 " + comparative + " page"
+		}
+		return fmt.Sprintf("%d %s pages", n, comparative)
+	}
+	switch n := ib.PageCount - ia.PageCount; {
+	case n > 0:
+		forB = append(forB, bookdiff.Tag{Text: pages(n, "more") + " than " + la, Kind: bookdiff.TagHas})
+		forA = append(forA, bookdiff.Tag{Text: pages(n, "fewer") + " than " + lb, Kind: bookdiff.TagDiffers})
+	case n < 0:
+		forB = append(forB, bookdiff.Tag{Text: pages(-n, "fewer") + " than " + la, Kind: bookdiff.TagDiffers})
+		forA = append(forA, bookdiff.Tag{Text: pages(-n, "more") + " than " + lb, Kind: bookdiff.TagHas})
+	default:
+		forB = append(forB, bookdiff.Tag{Text: "Same page count as " + la, Kind: bookdiff.TagSame, Title: fmt.Sprintf("%d pages each", ia.PageCount)})
+	}
+	for _, f := range []struct{ name, a, b string }{{"title", ia.Title, ib.Title}, {"author", ia.Author, ib.Author}} {
+		if strings.TrimSpace(f.a) != strings.TrimSpace(f.b) {
+			forB = append(forB, bookdiff.Tag{Text: "Different " + f.name, Kind: bookdiff.TagDiffers, Title: la + ": " + f.a + "\n" + lb + ": " + f.b})
+		}
+	}
+	return forA, forB
+}
+
+func pdfInfo(p string) (*pdfcpu.PDFInfo, error) {
+	f, err := os.Open(p)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	info, err := pdfapi.PDFInfo(context.Background(), f, filepath.Base(p), nil, false, nil)
+	if err != nil {
+		log.Printf("merge: reading %s: %v", logsafe.Text(filepath.Base(p)), logsafe.Text(err))
+	}
+	return info, err
+}
+
+func (v *mergeFormatView) chosen() *mergeFileView {
+	for i := range v.Choices {
+		if v.Choices[i].Chosen {
+			return &v.Choices[i]
+		}
+	}
+	return nil
 }
 
 func (v *mergeFormatView) chosenHash() string {

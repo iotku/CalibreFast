@@ -304,3 +304,85 @@ func TestMyersRandomised(t *testing.T) {
 		}
 	}
 }
+
+func tagTexts(tags []Tag) string {
+	var out []string
+	for _, t := range tags {
+		out = append(out, t.Text)
+	}
+	return strings.Join(out, " | ")
+}
+
+func TestEPUBTags(t *testing.T) {
+	bookmarks := baseBook()
+	bookmarks.extra = map[string]string{CalibreBookmarks: "x"}
+
+	longer := baseBook()
+	longer.chapters = append([]string(nil), longer.chapters...)
+	longer.chapters[2] += "<p>An extra line of four.</p>"
+	longer.css = "p { margin: 1em }"
+
+	cover := baseBook()
+	cover.cover = []byte("\x89PNG cover two")
+	cover.title = "Another"
+
+	repacked := baseBook()
+	repacked.store = true
+
+	cases := []struct {
+		name         string
+		a, b         testBook
+		wantA, wantB string
+	}{
+		{"bookmarks in B", baseBook(), bookmarks, "", "Same text as A | Calibre bookmarks"},
+		{"bookmarks in A", bookmarks, baseBook(), "Calibre bookmarks", "Same text as A"},
+		{"longer B", baseBook(), longer, "5 fewer words than B", "5 more words than A | Different styles"},
+		{"shorter B", longer, baseBook(), "5 more words than B", "5 fewer words than A | Different styles"},
+		{"cover and title", baseBook(), cover, "", "Same text as A | Different cover | Different title"},
+		{"repacked", baseBook(), repacked, "", "Same text as A | Repacked"},
+	}
+	for _, c := range cases {
+		forA, forB := compare(t, c.a, c.b).Tags("A", "B")
+		if got := tagTexts(forA); got != c.wantA {
+			t.Errorf("%s: A's tags %q, want %q", c.name, got, c.wantA)
+		}
+		if got := tagTexts(forB); got != c.wantB {
+			t.Errorf("%s: B's tags %q, want %q", c.name, got, c.wantB)
+		}
+	}
+	if wordCount(1204, "fewer") != "1,204 fewer words" || wordCount(1, "more") != "1 more word" {
+		t.Error("wordCount")
+	}
+}
+
+func TestBookmarksOnly(t *testing.T) {
+	bookmarks := baseBook()
+	bookmarks.extra = map[string]string{CalibreBookmarks: "x"}
+	other := baseBook()
+	other.extra = map[string]string{CalibreBookmarks: "y"}
+	styled := bookmarks
+	styled.css = "p { margin: 2em }"
+	for _, c := range []struct {
+		name     string
+		a, b     testBook
+		inA, inB bool
+	}{
+		{"in A", bookmarks, baseBook(), true, false},
+		{"in B", baseBook(), bookmarks, false, true},
+		{"in both", bookmarks, other, false, false},
+		{"and styles", baseBook(), styled, false, false},
+		{"none", baseBook(), baseBook(), false, false},
+	} {
+		d, err := EPUBReaders(c.a.zip(t), c.b.zip(t), TextOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if inA, inB := d.BookmarksOnly(); inA != c.inA || inB != c.inB {
+			t.Errorf("%s: %v %v", c.name, inA, inB)
+		}
+	}
+	_, forB := compare(t, baseBook(), bookmarks).Tags("A", "B")
+	if forB[1].Kind != TagUnwanted {
+		t.Errorf("bookmarks tag %+v", forB[1])
+	}
+}

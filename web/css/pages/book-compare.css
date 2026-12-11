@@ -59,6 +59,16 @@
     color: var(--text-secondary);
 }
 
+.bc-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+}
+
+.bc-tags:empty {
+    display: none;
+}
+
 .bc-download {
     padding: 1px 8px;
     border: 1px solid var(--border-light);

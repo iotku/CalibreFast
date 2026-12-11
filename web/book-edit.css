@@ -1686,11 +1686,8 @@ input[type="date"].meta-input::-webkit-calendar-picker-indicator:hover {
     border-color: var(--accent-dim);
 }
 
-/* How a file differs from the one chosen (merge_compare.go). */
-.merge-verdict {
-    flex-basis: 100%;
-    color: var(--text-muted);
-    font-size: 0.78rem;
+.merge-format-choice {
+    flex-wrap: wrap;
 }
 
 
