@@ -6,10 +6,12 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"mime/multipart"
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -440,5 +442,59 @@ func TestImportRechecksDuplicates(t *testing.T) {
 	}
 	if code, _ := ask("nope", "Dune", ""); code != 404 {
 		t.Errorf("unknown import: %d", code)
+	}
+}
+
+// Main titles match (before a ":"), but another edition or subtitle is
+// another book: in metadata.db and in the in-memory index alike.
+func TestDuplicatesBySubtitleAndEdition(t *testing.T) {
+	db := withTestLibrary(t)
+	for i, title := range []string{"Linnet: A Romance", "Dune (2nd Edition)", "Dune: Part One"} {
+		if res := uploadFiles(t, fmt.Sprintf("%d.epub", i), titledEPUB(t, title, "Frank Herbert", title), true); res.UUID == "" {
+			t.Fatalf("upload %q: %+v", title, res)
+		}
+	}
+	cat, err := buildCatalog(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	orig := libraryCatalog.Load()
+	libraryCatalog.Store(cat)
+	t.Cleanup(func() { libraryCatalog.Store(orig) })
+	idx := currentDupIndex()
+
+	for _, c := range []struct {
+		title string
+		want  []string // titles found as likely duplicates
+	}{
+		{"Linnet", []string{"Linnet: A Romance"}},
+		{"linnet: a romance", []string{"Linnet: A Romance"}},
+		{"Linnet: A Novel", nil},
+		{"Dune", []string{"Dune (2nd Edition)", "Dune: Part One"}},
+		{"Dune, Second Edition", []string{"Dune (2nd Edition)", "Dune: Part One"}},
+		{"Dune (3rd Edition)", []string{"Dune: Part One"}},
+		{"Dune: Part Two", []string{"Dune (2nd Edition)"}},
+		{"Dune Messiah", nil},
+	} {
+		sql, err := findDuplicates(db, baseDir, c.title, []string{"Frank Herbert"}, nil, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		mem, err := idx.find(baseDir, c.title, []string{"Frank Herbert"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, check := range map[string]*duplicateCheck{"metadata.db": sql, "index": mem} {
+			var got []string
+			for _, b := range check.Books {
+				if b.SameAuthors {
+					got = append(got, b.Title)
+				}
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, c.want) {
+				t.Errorf("%s: %q found %q, want %q", name, c.title, got, c.want)
+			}
+		}
 	}
 }
