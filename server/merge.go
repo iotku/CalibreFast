@@ -142,6 +142,12 @@ type mergeFileView struct {
 	// SameAs: the letter of an earlier book whose file this one is
 	// identical to, when not all of them are.
 	SameAs string
+	Bytes  int64 // exact size, as Size can't show a few bytes' difference
+	// Compare: the comparison page for this file and the chosen one
+	// (letter Against), for a file that differs from it (merge_compare.go).
+	Compare, Against string
+	// Verdict: how this EPUB differs from the chosen one, in a line.
+	Verdict string
 }
 
 // Different: several books have this format and the files aren't all the
@@ -339,16 +345,16 @@ func newMergePageData(books []*mergeBook, keep, ids string, chosen map[string]st
 			if !ok {
 				continue
 			}
-			size, hash := "", ""
+			size, hash, n := "", "", int64(0)
 			if st, err := os.Stat(p); err == nil {
-				size = humanSize(st.Size())
+				size, n = humanSize(st.Size()), st.Size()
 				hash = fileHash(p)
 			}
 			short := hash
 			if len(short) > 16 {
 				short = short[:16]
 			}
-			v.Choices = append(v.Choices, mergeFileView{Letter: b.Letter, UUID: b.UUID, Size: size, Download: b.DownloadURL(f), Hash: short, Chosen: picked[f] == b})
+			v.Choices = append(v.Choices, mergeFileView{Letter: b.Letter, UUID: b.UUID, Size: size, Download: b.DownloadURL(f), Hash: short, Chosen: picked[f] == b, Bytes: n})
 			hashes = append(hashes, hash)
 		}
 		if len(v.Choices) > 1 {
@@ -365,6 +371,7 @@ func newMergePageData(books []*mergeBook, keep, ids string, chosen map[string]st
 				}
 			}
 		}
+		mergeVerdicts(books, &v)
 		d.Formats = append(d.Formats, v)
 	}
 	return d

@@ -61,6 +61,19 @@ export interface Paragraph {
 
 export const textOf = (chars: Ch[]): string => chars.map((ch) => ch.c).join("");
 
+/** A page's text pieces from pdf.js, placed in the page's viewport (scale 1: PDF points). */
+export function textItems(raw: (PdfJS.TextItem | { type: string })[], vp: PdfJS.Viewport): PdfTextItem[] {
+    const items: PdfTextItem[] = [];
+    for (const t of raw) {
+        if (!("str" in t)) continue;
+        const size = Math.hypot(t.transform[2], t.transform[3]) || Math.abs(t.transform[3]) || 1;
+        const [x, y] = [t.transform[4], t.transform[5]];
+        const r = vp.convertToViewportRectangle([x, y - 0.2 * size, x + t.width, y + 0.8 * size]);
+        items.push({ str: t.str, x: Math.min(r[0], r[2]), top: Math.min(r[1], r[3]), w: Math.abs(r[2] - r[0]), h: Math.abs(r[3] - r[1]), eol: t.hasEOL });
+    }
+    return items;
+}
+
 const INVISIBLE = /[­​-‍⁠﻿]/g;
 const isSpace = (c: string | undefined): boolean => c !== undefined && /\s/.test(c);
 const median = (xs: number[]): number => {

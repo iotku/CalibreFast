@@ -205,7 +205,7 @@ declare namespace PdfJS {
         getDestination(id: string): Promise<unknown[] | null>;
         getPageIndex(ref: unknown): Promise<number>;
         /** metadata: the XMP packet, when there is one. */
-        getMetadata(): Promise<{ info?: { Title?: unknown; Author?: unknown }; metadata: { getRaw(): string } | null }>;
+        getMetadata(): Promise<{ info?: { Title?: unknown; Author?: unknown; [key: string]: unknown }; metadata: { getRaw(): string } | null }>;
         /** Stops loading and frees the worker's copy. */
         destroy(): Promise<void>;
         /** Resolves once the whole file has arrived (pdf.js fetches the rest in the background). */

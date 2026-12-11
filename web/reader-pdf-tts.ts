@@ -11,7 +11,7 @@
  * read when it's shown again.
  */
 
-import { continues, joined, linesOf, marginKeys, paragraphsOf, textOf, type Ch, type Line, type Paragraph, type PdfTextItem } from "./pdf-text.js";
+import { continues, joined, linesOf, marginKeys, paragraphsOf, textItems, textOf, type Ch, type Line, type Paragraph, type PdfTextItem } from "./pdf-text.js";
 import type { PdfView } from "./pdf-view.js";
 import { sentenceSpans, speakable } from "./sentences.js";
 import { setupReadAloudControls } from "./tts-controls.js";
@@ -70,18 +70,7 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
                 try {
                     const page = await pdf.getPage(n);
                     const vp = page.getViewport({ scale: 1 });
-                    const content = await page.getTextContent();
-                    const items: PdfTextItem[] = [];
-                    for (const raw of content.items) {
-                        if (!("str" in raw)) continue;
-                        const t = raw;
-                        const size = Math.hypot(t.transform[2], t.transform[3]) || Math.abs(t.transform[3]) || 1;
-                        const [x, y] = [t.transform[4], t.transform[5]];
-                        const r = vp.convertToViewportRectangle([x, y - 0.2 * size, x + t.width, y + 0.8 * size]);
-                        const left = Math.min(r[0], r[2]);
-                        const top = Math.min(r[1], r[3]);
-                        items.push({ str: t.str, x: left, top, w: Math.abs(r[2] - r[0]), h: Math.abs(r[3] - r[1]), eol: t.hasEOL });
-                    }
+                    const items = textItems((await page.getTextContent()).items, vp);
                     const sizeOfPage = { w: vp.width, h: vp.height };
                     const lines = linesOf(items, n);
                     return { items, lines, size: sizeOfPage, margins: marginKeys(lines, sizeOfPage.h) };

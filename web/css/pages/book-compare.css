@@ -1,0 +1,265 @@
+/* Two copies of a book's file, compared before a merge (book-compare.html,
+   web/book-compare.ts). */
+.auth-main.bc-main {
+    width: min(1100px, calc(100vw - 32px));
+}
+
+.bc-sides {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+}
+
+.bc-side {
+    display: flex;
+    gap: 0.75rem;
+    align-items: flex-start;
+    min-width: 0;
+}
+
+.bc-letter {
+    flex: none;
+    min-width: 1.6rem;
+    height: 1.6rem;
+    padding: 0 0.45rem;
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-round);
+    background: var(--accent);
+    color: var(--text-on-accent);
+    font-weight: 700;
+    font-size: 0.85rem;
+}
+
+.bc-side-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+}
+
+.bc-side-title {
+    font-weight: 600;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+
+.bc-facts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: 0.25rem;
+}
+
+.bc-facts .pill {
+    padding: 1px 8px;
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+}
+
+.bc-download {
+    padding: 1px 8px;
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-small);
+    color: var(--accent);
+    font-size: 0.78rem;
+    text-decoration: none;
+}
+
+.bc-download:hover {
+    border-color: var(--accent-dim);
+}
+
+.bc-mono {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    overflow-wrap: anywhere;
+}
+
+.bc-verdict {
+    margin: 1rem 0 0;
+    padding: 0.6rem 0.8rem;
+    border-radius: var(--radius-small);
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-line);
+    font-weight: 500;
+}
+
+.bc-verdict.bc-same {
+    background: var(--success-soft);
+    border-color: var(--success-line);
+}
+
+.bc-verdict.bc-error {
+    background: var(--danger-soft);
+    border-color: var(--danger-line);
+    color: var(--danger-text);
+}
+
+.bc-covers {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+}
+
+.bc-covers figure {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0;
+}
+
+.bc-covers figcaption {
+    font-weight: 600;
+}
+
+.bc-covers img {
+    max-width: 100%;
+    max-height: 260px;
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-small);
+}
+
+.bc-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+}
+
+.bc-table th,
+.bc-table td {
+    padding: 0.35rem 0.5rem;
+    border-bottom: 1px solid var(--border-subtle);
+    text-align: left;
+    vertical-align: top;
+}
+
+.bc-table thead th {
+    color: var(--text-muted);
+    font-weight: 500;
+}
+
+.bc-value {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-width: 40ch;
+}
+
+.bc-value.bc-differs {
+    background: var(--accent-faint);
+}
+
+.bc-num {
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.bc-kind {
+    padding: 0 8px;
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+}
+
+.bc-entry.bc-onlyA td:last-child,
+.bc-entry.bc-onlyB td:last-child,
+.bc-entry.bc-changed td:last-child {
+    color: var(--accent);
+}
+
+.bc-toggle {
+    display: inline-flex;
+    gap: 0.4rem;
+    align-items: center;
+    margin-bottom: 0.5rem;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}
+
+.bc-text-summary {
+    margin: 0 0 0.75rem;
+}
+
+.bc-hunks {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.bc-hunk {
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-small);
+    background: var(--bg-secondary);
+}
+
+.bc-hunk-where {
+    color: var(--text-muted);
+}
+
+.bc-hunk-text {
+    margin: 0.3rem 0 0;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+
+.bc-del {
+    background: var(--danger-soft);
+    color: var(--danger-text);
+    text-decoration: line-through;
+}
+
+.bc-ins {
+    background: var(--success-soft);
+    color: var(--success-text);
+    text-decoration: none;
+}
+
+.bc-text-summary .bc-del {
+    text-decoration: none;
+}
+
+.bc-pages {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.bc-page {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+}
+
+.bc-page h3 {
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: 0.9rem;
+}
+
+.bc-page figure {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+    margin: 0;
+}
+
+.bc-page canvas {
+    max-width: 100%;
+    border: 1px solid var(--border-light);
+    background: var(--bg-strong);
+}
+
+@media (max-width: 640px) {
+    .bc-sides,
+    .bc-covers,
+    .bc-page {
+        grid-template-columns: 1fr;
+    }
+}
