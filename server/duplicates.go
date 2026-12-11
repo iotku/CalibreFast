@@ -3,10 +3,12 @@ package main
 // Duplicate checks, before a book is added to the library (uploads and the
 // import queue) and for the metadata editor's warning.
 //
-// The library is searched for books with the same title (case aside). One
-// with the same authors too is a likely duplicate. One with only the title
-// is a duplicate only if it holds a file identical (SHA-256) to one of the
-// book's: two books can share a title. A likely duplicate can still be
+// The library is searched for books with the same main title (case aside,
+// before a ":"; title_match.go). One with the same authors too, and no
+// other subtitle or edition (a second edition isn't the first's duplicate),
+// is a likely duplicate. Otherwise a book is a duplicate only if it holds a
+// file identical (SHA-256) to one of the book's: two books can share a
+// title. A likely duplicate can still be
 // added if the admin says so (override); a file the library already holds,
 // byte for byte, can't be added again.
 
@@ -38,7 +40,7 @@ type duplicateBook struct {
 	UUID    string   `json:"uuid"`
 	Title   string   `json:"title"`
 	Authors []string `json:"authors"`
-	// SameAuthors: same title and authors. SameFile: it holds a file
+	// SameAuthors: same title (title_match.go: sameBook) and authors. SameFile: it holds a file
 	// identical to one of the checked book's. SameISBN: it has one of the
 	// ISBNs asked about (findDuplicatesISBN).
 	SameAuthors bool `json:"same_authors"`
@@ -140,6 +142,10 @@ func findDuplicatesISBN(db *sql.DB, libDir, title string, authors []string, file
 	}
 	var cands []*candidate
 	byID := map[int64]*candidate{}
+	want := splitTitle(title)
+	// sameTitle: a title query's row is one only if its main title is the
+	// same (its file may still be identical); sameBook says if it's the
+	// same book's title (title_match.go).
 	query := func(sameTitle bool, q string, args ...any) error {
 		rows, err := db.Query(q, args...)
 		if err != nil {
@@ -151,6 +157,12 @@ func findDuplicatesISBN(db *sql.DB, libDir, title string, authors []string, file
 			if err := rows.Scan(&c.id, &c.uuid, &c.title, &c.path); err != nil {
 				return err
 			}
+			var parts titleParts
+			if sameTitle {
+				if parts = splitTitle(c.title); parts.main != want.main {
+					continue
+				}
+			}
 			p := byID[c.id]
 			if p == nil {
 				p = &c
@@ -158,16 +170,17 @@ func findDuplicatesISBN(db *sql.DB, libDir, title string, authors []string, file
 				cands = append(cands, p)
 			}
 			if sameTitle {
-				p.sameTitle = true
+				p.sameTitle = parts.sameBook(want)
 			} else {
 				p.sameISBN = true
 			}
 		}
 		return rows.Err()
 	}
-	if title != "" {
-		// NOCASE: case aside (ASCII letters only, as Calibre's own title column).
-		if err := query(true, `SELECT id, COALESCE(uuid, ''), title, path FROM books WHERE trim(title) = ? COLLATE NOCASE AND COALESCE(uuid, '') != ?`, title, exclude); err != nil {
+	if like := likeTitlePattern(want); like != "" {
+		// LIKE: case aside (ASCII letters only, as Calibre's own title
+		// column); the rows are narrowed to the same main title above.
+		if err := query(true, `SELECT id, COALESCE(uuid, ''), title, path FROM books WHERE title LIKE ? AND COALESCE(uuid, '') != ?`, like, exclude); err != nil {
 			return nil, err
 		}
 	}
@@ -422,26 +435,13 @@ func importDuplicatesHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, check)
 }
 
-// titleKey is a title as findDuplicatesISBN matches it in SQL: spaces
-// trimmed (trim) and ASCII letters' case aside (COLLATE NOCASE). title is
-// already whitespace-collapsed by the caller where it is the one checked.
-func titleKey(title string) string {
-	b := []byte(strings.Trim(title, " "))
-	for i, c := range b {
-		if 'A' <= c && c <= 'Z' {
-			b[i] = c + ('a' - 'A')
-		}
-	}
-	return string(b)
-}
-
 // dupIndex finds library books by title in the catalog the server already
 // holds in memory, so checking the queue's books doesn't scan metadata.db's
 // books table once per book over its single connection. Nothing on disk is
 // read to build it.
 type dupIndex struct {
 	cat     *catalog
-	byTitle map[string][]int32 // titleKey -> slots in cat.books
+	byTitle map[string][]int32 // main title (splitTitle) -> slots in cat.books
 }
 
 var dupIndexCache struct {
@@ -464,8 +464,9 @@ func currentDupIndex() *dupIndex {
 	idx := &dupIndex{cat: cat, byTitle: make(map[string][]int32, len(cat.books))}
 	for i := range cat.books {
 		if b := &cat.books[i]; !b.Removed && b.UUID != "" {
-			k := titleKey(b.Title)
-			idx.byTitle[k] = append(idx.byTitle[k], int32(i))
+			if k := splitTitle(b.Title).main; k != "" {
+				idx.byTitle[k] = append(idx.byTitle[k], int32(i))
+			}
 		}
 	}
 	dupIndexCache.idx = idx
@@ -477,17 +478,17 @@ func currentDupIndex() *dupIndex {
 // id), and only their files of the same format and size are hashed.
 func (x *dupIndex) find(libDir, title string, authors []string, files []dupFile) (*duplicateCheck, error) {
 	check := &duplicateCheck{Books: []duplicateBook{}}
-	title = strings.Join(strings.Fields(title), " ")
-	if title == "" {
+	want := splitTitle(title)
+	if want.main == "" {
 		return check, nil
 	}
-	for _, i := range x.byTitle[titleKey(title)] {
+	for _, i := range x.byTitle[want.main] {
 		b := &x.cat.books[i]
 		names := make([]string, 0, len(b.AuthorIDs))
 		for _, id := range b.AuthorIDs {
 			names = append(names, x.cat.authorNames[id])
 		}
-		d := duplicateBook{UUID: b.UUID, Title: b.Title, Authors: names, SameAuthors: sameNames(names, authors)}
+		d := duplicateBook{UUID: b.UUID, Title: b.Title, Authors: names, SameAuthors: splitTitle(b.Title).sameBook(want) && sameNames(names, authors)}
 		var err error
 		if d.SameFiles, err = sameFiles(calibreDB, libDir, b.ID, b.Path, files); err != nil {
 			return nil, err

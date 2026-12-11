@@ -255,13 +255,48 @@ function compileFilter(raw: string): Test | null {
     return negate ? (v, items) => !test(v, items) : test;
 }
 
-/** Duplicate keys: books with the same key look like one book. */
+/**
+ * A title as duplicates are told apart (Go: splitTitle in title_match.go):
+ * its main title (before a ":", without a bracketed note like "(epub)" or
+ * a leading "The"), its subtitle and its edition ("2" for "2nd edition" or
+ * "Second Edition").
+ */
+interface DupTitle {
+    main: string;
+    subtitle: string;
+    edition: string;
+}
+const ORDINALS: Record<string, string> = {
+    first: "1", second: "2", third: "3", fourth: "4", fifth: "5", sixth: "6",
+    seventh: "7", eighth: "8", ninth: "9", tenth: "10", eleventh: "11", twelfth: "12",
+};
+function titleWords(s: string): string {
+    return fold(s).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+function dupTitle(title: string): DupTitle {
+    let edition = "";
+    const m = /(\d+(?:st|nd|rd|th)|[\p{L}']+)\s+(?:edition\b|ed\.)/iu.exec(title);
+    if (m?.[1]) {
+        const word = m[1].toLowerCase();
+        const n = /^(\d+)(?:st|nd|rd|th)$/.exec(word);
+        edition = n?.[1] ? n[1].replace(/^0+/, "") : (ORDINALS[word] ?? word);
+        title = `${title.slice(0, m.index)} ${title.slice(m.index + m[0].length)}`;
+    }
+    title = title.replace(/[([{][^)\]}]*[)\]}]/g, " "); // "(epub)", "[Retail]"
+    const colon = title.indexOf(":");
+    const words = titleWords(colon < 0 ? title : title.slice(0, colon));
+    const main = words.replace(/^(the|a|an) (?=.)/, "");
+    return { main, subtitle: colon < 0 ? "" : titleWords(title.slice(colon + 1)), edition };
+}
+/** Whether two titles with the same main title may be one book's: no other subtitle or edition. */
+function sameBook(a: DupTitle, b: DupTitle): boolean {
+    const compatible = (x: string, y: string): boolean => !x || !y || x === y;
+    return compatible(a.subtitle, b.subtitle) && compatible(a.edition, b.edition);
+}
+
+/** Duplicate keys: books with the same key may be one book (sameBook tells them apart). */
 function titleKey(title: string): string {
-    return fold(title)
-        .replace(/[([{][^)\]}]*[)\]}]/g, " ") // "(epub)", "[Retail]"
-        .replace(/[^\p{L}\p{N}]+/gu, " ")
-        .trim()
-        .replace(/^(the|a|an) /, "");
+    return dupTitle(title).main;
 }
 function authorsKey(authors: string): string {
     return authors
@@ -736,14 +771,25 @@ function applyFilters(): void {
     } else if (dupMode) {
         // Over the whole library: a book's duplicate may be filtered out.
         const members = new Map<string, string[]>();
+        const titles = new Map<string, DupTitle>(); // by uuid, in the title modes
         for (const r of rows) {
             r.dupKey = dupKeyOf(r.b, dupMode);
-            if (r.dupKey) members.set(r.dupKey, [...(members.get(r.dupKey) ?? []), r.b.uuid]);
+            if (!r.dupKey) continue;
+            members.set(r.dupKey, [...(members.get(r.dupKey) ?? []), r.b.uuid]);
+            if (dupMode !== "isbn") titles.set(r.b.uuid, dupTitle(r.b.title));
         }
         const sets = notDupSets.map((s) => new Set(s.uuids));
         // A group whose books were all marked as not duplicates of each other isn't one.
         const marked = (uuids: string[]): boolean => sets.some((s) => uuids.every((u) => s.has(u)));
-        groups = new Set([...members].filter(([, us]) => us.length > 1 && !marked(us)).map(([key]) => key));
+        // Nor one whose books are all other editions (or subtitles) of each other.
+        const alike = (uuids: string[]): boolean =>
+            dupMode === "isbn" ||
+            uuids.some((a, i) => uuids.slice(i + 1).some((b) => {
+                const ta = titles.get(a);
+                const tb = titles.get(b);
+                return !ta || !tb || sameBook(ta, tb);
+            }));
+        groups = new Set([...members].filter(([, us]) => us.length > 1 && !marked(us) && alike(us)).map(([key]) => key));
     }
 
     const tagTest = tagCheckTest();
