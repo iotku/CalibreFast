@@ -190,6 +190,7 @@ func registerImportRoutes() {
 	http.HandleFunc("POST /api/imports/bulk", requireEditor(importBulkHandler))
 	http.HandleFunc("GET /import/{id}", requireEditor(importReviewPage))
 	http.HandleFunc("GET /import/{id}/metadata", requireEditor(importMetadataHandler))
+	http.HandleFunc("GET /import/{id}/duplicates", requireEditor(importDuplicatesHandler)) // as it's edited (duplicates.go)
 	http.HandleFunc("POST /import/{id}/apply", requireEditor(importApplyHandler))
 	http.HandleFunc("POST /import/{id}/discard", requireEditor(importDiscardHandler))
 	http.HandleFunc("POST /api/imports/discard-existing", requireEditor(importDiscardExistingHandler))

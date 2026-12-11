@@ -1,9 +1,10 @@
-// The metadata editor's "Possible duplicate" note for a library book
-// (templates/book-edit.html): the server draws it for the book as it is,
-// and it's checked again here as its title or authors are edited
-// (GET /book/edit/{uuid}/duplicates, duplicates.go), so a change that makes
-// it another book's twin says so before it's applied. Ticked books can be
-// merged into this one.
+// The metadata editor's "Possible duplicate" note, for a library book or
+// one in the import queue (templates/book-edit.html): the server draws it
+// for the book as it is, and it's checked again here as its title or
+// authors are edited (GET /book/edit/{uuid}/duplicates or
+// /import/{id}/duplicates, duplicates.go), so a change that makes it
+// another book's twin says so before it's applied or added. A library
+// book's ticked duplicates can be merged into it.
 
 import { el } from "./dom.js";
 import type { DuplicateBook, DuplicateCheck } from "./types.js";
@@ -11,46 +12,65 @@ import type { DuplicateBook, DuplicateCheck } from "./types.js";
 /** How long typing pauses before the check runs. */
 const DEBOUNCE_MS = 400;
 
+/** The book the editor edits: in the library, or waiting in the import queue. */
+type Target = { uuid: string; importId?: undefined } | { uuid?: undefined; importId: string };
+
 function why(b: DuplicateBook): string {
   return b.same_file ? "identical file" : b.same_authors ? "same title & authors" : b.same_isbn ? "same ISBN" : "";
 }
 
-function bookItem(b: DuplicateBook): HTMLLIElement {
-  const box = el("input", { type: "checkbox", value: b.uuid, checked: b.same_file });
-  box.setAttribute("aria-label", `Merge “${b.title}” into this book`);
-  const link = el("a", { href: `/book/get/${encodeURIComponent(b.uuid)}`, target: "_blank" }, `“${b.title}”`);
-  return el(
-    "li",
-    {},
-    box,
-    " ",
-    link,
+function bookItem(b: DuplicateBook, pick: boolean): HTMLLIElement {
+  const li = el("li");
+  if (pick) {
+    const box = el("input", { type: "checkbox", value: b.uuid, checked: b.same_file });
+    box.setAttribute("aria-label", `Merge “${b.title}” into this book`);
+    li.append(box, " ");
+  }
+  li.append(
+    el("a", { href: `/book/get/${encodeURIComponent(b.uuid)}`, target: "_blank" }, `“${b.title}”`),
     b.authors?.length ? ` by ${b.authors.join(" & ")}` : "",
     " ",
     el("span", { className: "duplicate-why" }, why(b)),
   );
+  return li;
 }
 
-function render(note: HTMLElement, uuid: string, check: DuplicateCheck): void {
+/** The note's words, as the template has them for each case. */
+function message(target: Target, sameFile: boolean): HTMLParagraphElement {
+  if (target.importId) {
+    return sameFile
+      ? el("p", {}, el("strong", {}, "Already in the library."), " One of this book's files is identical to one in the library, so it can't be added again: discard it from the queue.")
+      : el("p", {}, el("strong", {}, "Possibly already in the library."), " A book with the same title and authors is there. You can still add this one; you'll be asked to confirm. (It's checked again with your changes when you add it.)");
+  }
+  return el(
+    "p",
+    {},
+    el("strong", {}, "Possible duplicate."),
+    sameFile ? " Another book in the library has an identical file." : " Another book in the library has the same title and authors.",
+  );
+}
+
+function render(note: HTMLElement, target: Target, check: DuplicateCheck): void {
   const books = check.books ?? [];
   const sameFile = books.some((b) => b.same_file);
   note.hidden = books.length === 0;
   note.classList.toggle("same-file", sameFile);
+  // Adding a file the library has can't work: the import's button says so.
+  if (target.importId) document.getElementById("btn-save")?.classList.toggle("btn-blocked", sameFile);
   if (!books.length) {
     note.replaceChildren();
     return;
   }
-  const list = el("ul", { id: "duplicate-list", className: "duplicate-pick" }, ...books.map(bookItem));
-  list.dataset.uuid = uuid;
+  const pick = !!target.uuid;
+  const list = el("ul", {}, ...books.map((b) => bookItem(b, pick)));
+  if (!pick) {
+    note.replaceChildren(message(target, sameFile), list);
+    return;
+  }
+  list.id = "duplicate-list";
+  list.className = "duplicate-pick";
   note.replaceChildren(
-    el(
-      "p",
-      {},
-      el("strong", {}, "Possible duplicate."),
-      sameFile
-        ? " Another book in the library has an identical file."
-        : " Another book in the library has the same title and authors.",
-    ),
+    message(target, sameFile),
     list,
     el("button", { type: "button", id: "duplicate-merge-selected", className: "btn-standard duplicate-merge-selected" }, "Merge Selected"),
   );
@@ -67,29 +87,37 @@ function syncMerge(note: HTMLElement): void {
 }
 
 /**
- * Wires the note up, if the editor has one (a library book, not an import
- * or a merge): Merge Selected at once, and the re-check by the returned
+ * Wires the note up, if the editor has one (a library book or an import,
+ * not a merge): Merge Selected at once, and the re-check by the returned
  * function, to call once the editor has filled in the book's values.
  */
 export function mountDuplicateNote(form: HTMLFormElement): () => void {
   const note = document.getElementById("duplicate-note");
-  const uuid = note?.dataset.uuid;
-  if (!note || !uuid) return () => {};
+  const { uuid, import: importId } = note?.dataset ?? {};
+  const target: Target | null = importId ? { importId } : uuid ? { uuid } : null;
+  if (!note || !target) return () => {};
 
-  note.addEventListener("change", () => syncMerge(note));
-  note.addEventListener("click", (e) => {
-    if (!(e.target instanceof Element) || !e.target.closest("#duplicate-merge-selected")) return;
-    const ids = [uuid, ...picked(note)].map(encodeURIComponent).join(",");
-    location.assign(`/book/merge?ids=${ids}&keep=${encodeURIComponent(uuid)}`);
-  });
-  syncMerge(note);
-  return () => watchFields(form, note, uuid);
+  if (target.uuid) {
+    const keep = target.uuid;
+    note.addEventListener("change", () => syncMerge(note));
+    note.addEventListener("click", (e) => {
+      if (!(e.target instanceof Element) || !e.target.closest("#duplicate-merge-selected")) return;
+      const ids = [keep, ...picked(note)].map(encodeURIComponent).join(",");
+      location.assign(`/book/merge?ids=${ids}&keep=${encodeURIComponent(keep)}`);
+    });
+    syncMerge(note);
+  }
+  return () => watchFields(form, note, target);
 }
 
-function watchFields(form: HTMLFormElement, note: HTMLElement, uuid: string): void {
+function watchFields(form: HTMLFormElement, note: HTMLElement, target: Target): void {
   const title = form.querySelector<HTMLInputElement>('[name="title"]');
   const creators = form.querySelector<HTMLInputElement>('[name="creators"]');
   if (!title || !creators) return;
+  const endpoint =
+    target.importId !== undefined
+      ? `/import/${encodeURIComponent(target.importId)}/duplicates`
+      : `/book/edit/${encodeURIComponent(target.uuid)}/duplicates`;
 
   // The fields hold the book's own values now, which the server has
   // already checked: only a change from those is checked again.
@@ -106,11 +134,11 @@ function watchFields(form: HTMLFormElement, note: HTMLElement, uuid: string): vo
     const ctrl = (pending = new AbortController());
     const params = new URLSearchParams({ title: title.value, creators: creators.value });
     try {
-      const res = await fetch(`/book/edit/${encodeURIComponent(uuid)}/duplicates?${params}`, { signal: ctrl.signal });
+      const res = await fetch(`${endpoint}?${params}`, { signal: ctrl.signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const result = (await res.json()) as DuplicateCheck;
       if (ctrl.signal.aborted) return;
-      render(note, uuid, result);
+      render(note, target, result);
     } catch (err) {
       if (ctrl.signal.aborted) return;
       last = ""; // try again on the next edit
