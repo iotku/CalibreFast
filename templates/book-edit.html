@@ -101,9 +101,15 @@
                 </div>
             </div>
 
+            {{ if not (or .Merge .Import) }}{{ if not (and .Duplicates .Duplicates.Books) }}
+            <!-- Filled in by edit-duplicates.ts if the title or authors are changed to another book's -->
+            <section id="duplicate-note" class="duplicate-note" aria-label="Possible duplicates" aria-live="polite" data-uuid="{{ .UUID }}" hidden></section>
+            {{ end }}{{ end }}
             {{ with .Duplicates }}{{ if .Books }}
-            <!-- Library books this one may duplicate (duplicates.go) -->
-            <section class="duplicate-note{{ if .SameFile }} same-file{{ end }}" aria-label="Possible duplicates">
+            {{ $pick := not (or $.Merge $.Import) }}
+            <!-- Library books this one may duplicate (duplicates.go). For a library book,
+                 edit-duplicates.ts redraws it as the title and authors are edited. -->
+            <section{{ if $pick }} id="duplicate-note" aria-live="polite" data-uuid="{{ $.UUID }}"{{ end }} class="duplicate-note{{ if .SameFile }} same-file{{ end }}" aria-label="Possible duplicates">
                 <p>
                     {{ if and $.Merge $.Merge.Incoming }}{{ if .SameFile }}
                     <strong>Already in the library as another book.</strong> One of the new files is identical to a file of a book below, so it can't be added here as well: merge that book into this one instead.
@@ -117,7 +123,6 @@
                     <strong>Possible duplicate.</strong> {{ if .SameFile }}Another book in the library has an identical file.{{ else }}Another book in the library has the same title and authors.{{ end }}
                     {{ end }}
                 </p>
-                {{ $pick := not (or $.Merge $.Import) }}
                 <ul{{ if $pick }} id="duplicate-list" class="duplicate-pick" data-uuid="{{ $.UUID }}"{{ end }}>
                     {{ range .Books }}
                     <li>{{ if $pick }}<input type="checkbox" value="{{ .UUID }}" aria-label="Merge “{{ .Title }}” into this book"{{ if .SameFile }} checked{{ end }}> {{ end }}<a href="/book/get/{{ .UUID }}" target="_blank">“{{ .Title }}”</a>{{ if .Authors }} by {{ join .Authors " & " }}{{ end }}
@@ -526,22 +531,12 @@ import { mountMetadataEditor } from {{ asset "metadata.js" }};
             import { mountCoverDialog } from {{ asset "cover-dialog.js" }};
             import { mountEditorPreview } from {{ asset "editor-preview.js" }};
             import { addFiles, libraryBook, mergeBooks, pendingImport } from {{ asset "book-target.js" }};
+            import { mountDuplicateNote } from {{ asset "edit-duplicates.js" }};
 
             const form = document.getElementById("metadata-form");
-            // Possible duplicates of a library book: merge the ones ticked into it.
-            const dupList = document.getElementById("duplicate-list");
-            const dupMerge = document.getElementById("duplicate-merge-selected");
-            if (dupList && dupMerge) {
-                const picked = () => [...dupList.querySelectorAll("input:checked")].map((c) => c.value);
-                const sync = () => { dupMerge.disabled = picked().length === 0; };
-                dupList.addEventListener("change", sync);
-                sync();
-                dupMerge.addEventListener("click", () => {
-                    const keep = dupList.dataset.uuid;
-                    const ids = [keep, ...picked()].map(encodeURIComponent).join(",");
-                    location.assign(`/book/merge?ids=${ids}&keep=${encodeURIComponent(keep)}`);
-                });
-            }
+            // Possible duplicates of a library book: merge the ones ticked
+            // into it; checked again as the title and authors are edited.
+            const watchDuplicates = mountDuplicateNote(form);
             const mergePanel = document.getElementById("merge-panel");
             // A book in the library, one waiting in the import queue, or
             // books being merged into one.
@@ -611,9 +606,11 @@ import { mountMetadataEditor } from {{ asset "metadata.js" }};
                     }
                 });
             }
-            mountMetadataEditor(book, form).catch((err) => {
-                console.error("Error mounting metadata editor:", err);
-            });
+            mountMetadataEditor(book, form)
+                .then(watchDuplicates) // once it has filled in the book's values
+                .catch((err) => {
+                    console.error("Error mounting metadata editor:", err);
+                });
 
             const coverBtn = document.getElementById("edit-cover-btn");
             const editStatus = document.getElementById("edit-status");
