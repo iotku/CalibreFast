@@ -76,6 +76,16 @@ export function validIsbn(value: string): boolean {
     return false;
 }
 
+/**
+ * The ISBN's page on WorldCat, as the book page links it (Go: identifierURL
+ * in book.go), or "" if it isn't an ISBN's shape. Only 10 or 13 digits
+ * (an X last) ever go into the path.
+ */
+export function worldcatIsbnUrl(value: string): string {
+    const d = value.replace(/[\s-]/g, "").toUpperCase();
+    return /^(?:[0-9]{9}[0-9X]|[0-9]{13})$/.test(d) ? `https://search.worldcat.org/isbn/${d}` : "";
+}
+
 /** An ISBN as 13 digits, so "0-13-419044-0" and "9780134190440" compare equal. */
 export function isbnDigits(value: string): string {
     const d = value.replace(/[^0-9Xx]/g, "").toUpperCase();

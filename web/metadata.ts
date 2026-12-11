@@ -5,7 +5,7 @@ import { importEditsKey, type BookTarget } from "./book-target.js";
 import { createDescriptionEditor } from "./description.js";
 import { mountTagCleanup } from "./tag-cleanup.js";
 import { closeOnBackdropClick, el as tag, errorMessage, maybeId } from "./dom.js";
-import { isbnDigits, mountIsbnTools } from "./isbn-tools.js";
+import { isbnDigits, mountIsbnTools, worldcatIsbnUrl } from "./isbn-tools.js";
 import { parseInert } from "./trusted.js";
 import { joinAuthors, splitAuthors, tidyAuthors } from "./authors.js";
 import { mountStarRating, ratingLabel } from "./rating.js";
@@ -1340,7 +1340,12 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
     const isbn = current?.Identifiers?.find((i) => i.Scheme.trim().toLowerCase() === "isbn" && i.Value.trim())?.Value.trim();
     const isbnBadge = headerIsbn?.querySelector(".uuid-badge");
     if (headerIsbn && isbnBadge && isbn) {
-      isbnBadge.textContent = isbn;
+      // A link to the ISBN on WorldCat, when it's an ISBN's shape.
+      const href = worldcatIsbnUrl(isbn);
+      const badge = href
+        ? tag("a", { className: "uuid-badge", href, target: "_blank", rel: "noopener noreferrer", title: "Look this ISBN up on WorldCat" }, isbn)
+        : tag("span", { className: "uuid-badge" }, isbn);
+      isbnBadge.replaceWith(badge);
       headerIsbn.hidden = false;
     }
 

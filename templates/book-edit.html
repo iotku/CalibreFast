@@ -101,15 +101,16 @@
                 </div>
             </div>
 
-            {{ if not (or .Merge .Import) }}{{ if not (and .Duplicates .Duplicates.Books) }}
+            {{ if not .Merge }}{{ if not (and .Duplicates .Duplicates.Books) }}
             <!-- Filled in by edit-duplicates.ts if the title or authors are changed to another book's -->
-            <section id="duplicate-note" class="duplicate-note" aria-label="Possible duplicates" aria-live="polite" data-uuid="{{ .UUID }}" hidden></section>
+            <section id="duplicate-note" class="duplicate-note" aria-label="Possible duplicates" aria-live="polite"{{ if .Import }} data-import="{{ .Import.ID }}"{{ else }} data-uuid="{{ .UUID }}"{{ end }} hidden></section>
             {{ end }}{{ end }}
             {{ with .Duplicates }}{{ if .Books }}
             {{ $pick := not (or $.Merge $.Import) }}
-            <!-- Library books this one may duplicate (duplicates.go). For a library book,
-                 edit-duplicates.ts redraws it as the title and authors are edited. -->
-            <section{{ if $pick }} id="duplicate-note" aria-live="polite" data-uuid="{{ $.UUID }}"{{ end }} class="duplicate-note{{ if .SameFile }} same-file{{ end }}" aria-label="Possible duplicates">
+            <!-- Library books this one may duplicate (duplicates.go). For a library book or
+                 one in the import queue, edit-duplicates.ts redraws it as the title and
+                 authors are edited. -->
+            <section{{ if not $.Merge }} id="duplicate-note" aria-live="polite"{{ if $.Import }} data-import="{{ $.Import.ID }}"{{ else }} data-uuid="{{ $.UUID }}"{{ end }}{{ end }} class="duplicate-note{{ if .SameFile }} same-file{{ end }}" aria-label="Possible duplicates">
                 <p>
                     {{ if and $.Merge $.Merge.Incoming }}{{ if .SameFile }}
                     <strong>Already in the library as another book.</strong> One of the new files is identical to a file of a book below, so it can't be added here as well: merge that book into this one instead.

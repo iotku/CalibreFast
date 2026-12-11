@@ -402,6 +402,26 @@ func bookDuplicatesHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, check)
 }
 
+// importDuplicatesHandler is bookDuplicatesHandler for a book in the
+// import queue, as its review page edits it: GET
+// /import/{id}/duplicates?title=…&creators=…. Against metadata.db, as
+// adding it checks; not kept for the queue's list, which shows the book as
+// its files say it is.
+func importDuplicatesHandler(w http.ResponseWriter, r *http.Request) {
+	it := importFromRequest(w, r)
+	if it == nil {
+		return
+	}
+	q := r.URL.Query()
+	check, err := findDuplicates(calibreDB, baseDir, q.Get("title"), splitAuthors(q.Get("creators")), imports.dupFiles(it), "")
+	if err != nil {
+		logErr(err, "imports: duplicate check for "+it.ID)
+		http.Error(w, "Couldn't check for duplicates", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, check)
+}
+
 // titleKey is a title as findDuplicatesISBN matches it in SQL: spaces
 // trimmed (trim) and ASCII letters' case aside (COLLATE NOCASE). title is
 // already whitespace-collapsed by the caller where it is the one checked.

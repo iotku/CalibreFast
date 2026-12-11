@@ -385,3 +385,60 @@ func TestEditorRechecksDuplicates(t *testing.T) {
 		t.Errorf("unknown book: %d", w.Code)
 	}
 }
+
+// An import's review page checks again as its title and authors are edited.
+func TestImportRechecksDuplicates(t *testing.T) {
+	withTestLibrary(t)
+	original := titledEPUB(t, "Dune", "Herbert, Frank", "first")
+	dune := uploadFiles(t, "Dune.epub", original, false)
+	w, dir := newTestWatcher(t)
+	writeTestFile(t, filepath.Join(dir, "Mystery.epub"), titledEPUB(t, "Mystery", "Nobody", "second"))
+	writeTestFile(t, filepath.Join(dir, "Copy.epub"), original)
+	w.scan()
+	w.scan()
+	origImports := imports
+	imports = w.inbox
+	t.Cleanup(func() { imports = origImports })
+	var mystery, copied *pendingImport
+	for _, it := range w.inbox.list() {
+		switch it.Merged.Title {
+		case "Mystery":
+			mystery = it
+		case "Dune":
+			copied = it
+		}
+	}
+	if mystery == nil || copied == nil {
+		t.Fatalf("queue: %+v", w.inbox.list())
+	}
+
+	ask := func(id, title, creators string) (int, duplicateCheck) {
+		t.Helper()
+		q := url.Values{"title": {title}, "creators": {creators}}
+		r := httptest.NewRequest("GET", "/import/"+id+"/duplicates?"+q.Encode(), nil)
+		r.SetPathValue("id", id)
+		rec := httptest.NewRecorder()
+		importDuplicatesHandler(rec, r)
+		var c duplicateCheck
+		if rec.Code == 200 {
+			if err := json.Unmarshal(rec.Body.Bytes(), &c); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return rec.Code, c
+	}
+
+	if code, c := ask(mystery.ID, "Mystery", "Nobody"); code != 200 || len(c.Books) != 0 {
+		t.Errorf("as its files say: %d %+v", code, c)
+	}
+	if code, c := ask(mystery.ID, "dune", "Herbert, Frank"); code != 200 || len(c.Books) != 1 || c.Books[0].UUID != dune.UUID || !c.Books[0].SameAuthors || c.Books[0].SameFile {
+		t.Errorf("edited to Dune: %d %+v", code, c)
+	}
+	// An identical file is found under the title it has in the library.
+	if code, c := ask(copied.ID, "Dune", "Someone Else"); code != 200 || len(c.Books) != 1 || !c.Books[0].SameFile {
+		t.Errorf("identical file: %d %+v", code, c)
+	}
+	if code, _ := ask("nope", "Dune", ""); code != 404 {
+		t.Errorf("unknown import: %d", code)
+	}
+}
