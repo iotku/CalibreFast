@@ -82,7 +82,15 @@ function takePrefetch(uuid: string): Promise<Response> | null {
 function load(uuid: string): void {
     if (!body || typeof htmx === "undefined" || uuid !== shown) return;
     const hit = takePrefetch(uuid);
-    htmx.ajax("GET", `${paneUrl(uuid)}?view=pane`, { target: "#book-pane-body", swap: "innerHTML", ...(hit ? { fetch: () => hit } : {}) })
+    // htmx queues requests per source and drops any past the one waiting
+    // (modal.ts loadBook): the book asked for last replaces one in flight.
+    body.setAttribute("hx-sync", "replace");
+    htmx.ajax("GET", `${paneUrl(uuid)}?view=pane`, {
+        source: body,
+        target: "#book-pane-body",
+        swap: "innerHTML",
+        ...(hit ? { fetch: () => hit } : {}),
+    })
         .then(() => {
             if (uuid !== shown) return;
             pane?.classList.remove("is-loading");
