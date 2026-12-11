@@ -203,6 +203,32 @@ export function addPages(runs: [number, number][], first: number, last: number):
     return Math.max(0, added);
 }
 
+/**
+ * Forget this browser's reading of book uuid (set to Not reading): its
+ * totals, so they aren't sent again (the server, keeping the larger of what
+ * it has and what it gets, would count them once more), and its pages
+ * counted, so reading it later counts them anew. The server drops its own
+ * (stats.go, dropBookPages).
+ */
+export function forgetBookActivity(user: string, uuid: string): void {
+    const key = localKey(user, ACTIVITY_RECORD);
+    const store = read(key);
+    let changed = false;
+    for (const books of Object.values(store.days)) {
+        if (books && uuid in books) {
+            delete books[uuid];
+            changed = true;
+        }
+    }
+    if (changed) write(key, store);
+    const pagesKey = localKey(user, READ_PAGES);
+    const pages = readPages(pagesKey);
+    const prefix = `${uuid}-`;
+    const formats = Object.keys(pages).filter((k) => k.startsWith(prefix));
+    for (const k of formats) delete pages[k];
+    if (formats.length) writePages(pagesKey, pages);
+}
+
 export interface ActivityTracker {
     /**
      * The reader read on (not a jump) over book pages first..last, inclusive.

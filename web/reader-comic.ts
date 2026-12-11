@@ -133,7 +133,7 @@ let lastShown: number | null = null;
 let turning = false;
 
 function countPages(first: number, last: number): void {
-    if (turning && lastShown !== null && first > lastShown && first - lastShown <= 5) activity?.pagesRead(lastShown + 1, last);
+    if (turning && lastShown !== null && first > lastShown) activity?.pagesRead(lastShown + 1, last);
     else activity?.touch();
     lastShown = last;
     turning = false;

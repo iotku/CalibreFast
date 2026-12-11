@@ -19,6 +19,7 @@
  * on its way; the server's answer, applied or not, is what then shows.
  */
 
+import { forgetBookActivity } from "./activity.js";
 import { localKey } from "./local-keys.js";
 import type { BookChange, Marks } from "./reading.js";
 
@@ -88,6 +89,8 @@ export function noteMark(user: string, uuid: string, change: MarkFields): void {
         p.at[f] = now;
     }
     write(key, p);
+    // Not reading: its pages read don't count (activity.ts).
+    if (change.status === "") forgetBookActivity(user, uuid);
     window.dispatchEvent(new CustomEvent("cf:sync")); // the sync button counts what's left
 }
 
