@@ -1,14 +1,15 @@
 // The metadata editor's ISBN tools and online lookup: find ISBNs in the
-// book's own files, and look the book up on Open Library. Both only offer
+// book's own files, and look the book up online. Both only offer
 // choices: a found ISBN goes into the form when the admin clicks Use, and
 // the matches the admin ticks become sources like
 // "current", picked field by field or all at once. Nothing is saved until
 // Apply.
 //
-// Lookups are kept to a minimum: one source per request, only on a click.
-// Open Library by ISBN (the bar's box, which follows the form's ISBN field
-// and fills it), or by title and author: a button each. Google Books only on
-// "Try Google Books".
+// Lookups only on a click: by ISBN (the bar's box, which follows the form's
+// ISBN field and fills it), or by title and author, a button each. One
+// search asks every source the server offers (Open Library, and Google
+// Books and Hardcover when they're set up) at once, each paced to its own
+// limits, and lists their matches as they come, grouped by source.
 
 import type { BookTarget } from "./book-target.js";
 import { api, closeOnBackdropClick, el, errorMessage, icon, lineIcon, maybeId } from "./dom.js";
@@ -277,21 +278,27 @@ function mountLookup(host: IsbnToolsHost): { lookUpIsbn(isbn: string): void; sug
     const isbnFormEl = maybeId("lookup-isbn-form", HTMLFormElement);
     const isbnBoxEl = maybeId("lookup-isbn", HTMLInputElement);
     const titleEl = maybeId("lookup-search-title", HTMLButtonElement);
-    const moreEl = maybeId("lookup-more");
     const listEl = maybeId("lookup-results");
     const dialogEl = maybeId("lookup-dialog", HTMLDialogElement);
-    if (!barEl || !statusEl || !isbnFormEl || !isbnBoxEl || !titleEl || !moreEl || !listEl || !dialogEl) return null;
+    if (!barEl || !statusEl || !isbnFormEl || !isbnBoxEl || !titleEl || !listEl || !dialogEl) return null;
     const bar: HTMLElement = barEl;
     const status: HTMLElement = statusEl;
     const isbnForm: HTMLFormElement = isbnFormEl;
     const isbnBox: HTMLInputElement = isbnBoxEl;
     const isbnBtn = isbnForm.querySelector<HTMLButtonElement>("button[type=submit]");
     const titleBtn: HTMLButtonElement = titleEl;
-    const more: HTMLElement = moreEl;
     const list: HTMLElement = listEl;
     const dialog: HTMLDialogElement = dialogEl;
-    const googleAllowed = bar.dataset["google"] === "1";
-    const hardcoverAllowed = bar.dataset["hardcover"] === "1";
+    /** The sources a search asks, in the order their matches are listed. */
+    const sources: Source[] = [
+        "openlibrary",
+        ...(bar.dataset["google"] === "1" ? (["google"] as const) : []),
+        ...(bar.dataset["hardcover"] === "1" ? (["hardcover"] as const) : []),
+    ];
+    const sourceNames = (): string => {
+        const names = sources.map((s) => SOURCE_NAMES[s]);
+        return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
+    };
 
     // ---- Queries -----------------------------------------------------------
 
@@ -306,10 +313,33 @@ function mountLookup(host: IsbnToolsHost): { lookUpIsbn(isbn: string): void; sug
     // typed in it stays until then.
     let formIsbn = host.currentIsbn();
     isbnBox.value = formIsbn;
+    // The box's ISBN on WorldCat, beside Search ISBN: shown while the box
+    // holds an ISBN's shape, opening in a new tab. Nothing is sent until
+    // it's clicked.
+    const worldcat = el("a", {
+        className: "btn-add-id lookup-search lookup-worldcat",
+        target: "_blank",
+        rel: "noopener noreferrer",
+        hidden: true,
+    }, "WorldCat", EXTERNAL_ICON());
+    isbnForm.append(worldcat);
+    const syncWorldcat = (): void => {
+        const isbn = isbnBox.value.trim();
+        const href = worldcatIsbnUrl(isbn);
+        worldcat.hidden = !href;
+        if (href) {
+            worldcat.href = href;
+            worldcat.title = `Open ISBN ${isbn} on WorldCat in a new tab`;
+        } else {
+            worldcat.removeAttribute("href");
+        }
+    };
+    syncWorldcat();
     const followForm = (): void => {
         const now = host.currentIsbn();
         if (now === formIsbn) return;
         formIsbn = isbnBox.value = now;
+        syncWorldcat();
     };
     const describe = (q: Query): string =>
         "isbn" in q ? `ISBN ${q.isbn}` : `“${q.title}”${q.author ? ` by ${q.author}` : ""}`;
@@ -371,9 +401,6 @@ function mountLookup(host: IsbnToolsHost): { lookUpIsbn(isbn: string): void; sug
     // ---- The bar -----------------------------------------------------------
 
     let busy = false;
-    let lastQuery: Query | null = null;
-    /** Sources asked for the last query, so "Try …" isn't offered twice. */
-    let asked = new Set<Source>();
     /** What the last search found, in words; empty before the first. */
     let found = "";
 
@@ -387,29 +414,15 @@ function mountLookup(host: IsbnToolsHost): { lookUpIsbn(isbn: string): void; sug
         if (busy) return;
         if (found) return say(found);
         // How it works is behind the bar's info button.
-        say("Look up on Open Library");
+        say(`Look up on ${sourceNames()}`);
     }
 
     function renderActions(): void {
         if (isbnBtn) isbnBtn.disabled = busy;
         titleBtn.disabled = busy;
         const t = byTitle();
-        titleBtn.title = t ? `Sends ${describe(t)} to Open Library` : "Needs a title";
-        const buttons: HTMLButtonElement[] = [];
-        const add = (label: string, title: string, run: () => void): void => {
-            const b = el("button", { type: "button", className: "meta-source-btn", title, disabled: busy }, label);
-            b.addEventListener("click", run);
-            buttons.push(b);
-        };
-        if (googleAllowed && lastQuery && !asked.has("google")) {
-            const g = lastQuery;
-            add("Try Google Books", `Sends ${describe(g)} to Google. Google Books often has a description.`, () => void askOther("google", g));
-        }
-        if (hardcoverAllowed && lastQuery && !asked.has("hardcover")) {
-            const h = lastQuery;
-            add("Try Hardcover", `Sends ${describe(h)} to Hardcover. Hardcover often has the series, genres and a cover.`, () => void askOther("hardcover", h));
-        }
-        more.replaceChildren(...buttons);
+        titleBtn.title = t ? `Sends ${describe(t)} to ${sourceNames()}` : "Needs a title";
+        if (isbnBtn) isbnBtn.title = `Sends the ISBN to ${sourceNames()}, and puts it in the ISBN field`;
     }
 
     /** The match's own page on the site it came from; "" when it has no id. */
@@ -485,42 +498,14 @@ function mountLookup(host: IsbnToolsHost): { lookUpIsbn(isbn: string): void; sug
     // The box and the buttons' titles follow the form.
     host.form.addEventListener("input", render);
     host.form.addEventListener("click", () => requestAnimationFrame(render));
-    isbnBox.addEventListener("input", renderStatus);
+    isbnBox.addEventListener("input", () => {
+        renderStatus();
+        syncWorldcat();
+    });
 
     // ---- Asking ------------------------------------------------------------
 
-    /** extra: more parameters, compared on the server (match_isbn), not sent on. */
-    async function ask(source: Source, q: Query, extra: Record<string, string> = {}): Promise<LookupResult> {
-        asked.add(source);
-        // Paced: past a source's burst it waits (and says so) rather than come back cut short.
-        return pacedLookup(source, { ...q, ...extra }, waitNotice(say, status, SOURCE_NAMES[source]));
-    }
-
-    /**
-     * Puts a source's matches in the list, after the ticked ones. Returns
-     * the answer's matches as listed (a ticked one stays as it was).
-     */
-    function show(source: Source, r: LookupResult, { replace }: { replace: boolean }): Match[] {
-        const keep = replace ? picked() : matches;
-        const byKey = new Map(keep.map((m) => [m.key, m]));
-        const fresh: Match[] = [];
-        const answer: Match[] = [];
-        for (const { option, cover } of r.matches ?? []) {
-            const key = matchKey(source, option);
-            let m = byKey.get(key);
-            if (!m) {
-                m = { key, source, meta: option, cover: cover ?? "", label: null };
-                byKey.set(key, m);
-                fresh.push(m);
-            }
-            if (!answer.includes(m)) answer.push(m);
-        }
-        matches = [...keep, ...fresh];
-        renderList();
-        return answer;
-    }
-
-    /** One lookup at a time; errors go to the bar. */
+    /** One lookup at a time (each asks every source); errors go to the bar. */
     async function run(work: () => Promise<void>): Promise<void> {
         if (busy) return;
         busy = true;
@@ -540,50 +525,79 @@ function mountLookup(host: IsbnToolsHost): { lookUpIsbn(isbn: string): void; sug
         n > 1 ? " Tick the right ones to offer their values under each field (the same value is one pill), or Compare one." : " Tick it to offer its values under each field, or Compare it.";
 
     /**
-     * Asks Open Library. The likely right match is ticked: the only one, or
-     * those of a title search with an edition of the form's ISBN.
+     * Asks every source at once. The ticked matches stay at the top of the
+     * list; each source's matches follow as they come, in source order. A
+     * source's likely right match is ticked: its only one, or those of a
+     * title search with an edition of the form's ISBN.
      */
     function search(q: Query): void {
         void run(async () => {
-            lastQuery = q;
-            asked = new Set();
-            say(`Searching Open Library for ${describe(q)}…`);
             const formIsbn = host.currentIsbn();
+            // Compared on the server, not sent on.
             const extra: Record<string, string> = !("isbn" in q) && validIsbn(formIsbn) ? { match_isbn: formIsbn } : {};
-            const r = await ask("openlibrary", q, extra);
-            const answer = show("openlibrary", r, { replace: true });
-            const n = answer.length;
-            const isbnKeys = new Set((r.matches ?? []).filter((x) => x.hasIsbn).map((x) => matchKey("openlibrary", x.option)));
-            const withIsbn = answer.filter((m) => isbnKeys.has(m.key));
-            const sure = n === 1 ? answer : withIsbn;
-            sure.forEach(pick); // a ticked one stays as it is
+            const kept = picked();
+            const keptKeys = new Map(kept.map((m) => [m.key, m]));
+            const bySource = new Map<Source, Match[]>();
+            /** Each source's answer in words, once it has answered. */
+            const answers = new Map<Source, { n: number; error: string }>();
+            let ticked = 0;
+            matches = kept;
+            renderList();
+
+            const progress = (): string =>
+                sources
+                    .map((s) => {
+                        const a = answers.get(s);
+                        const what = !a ? "searching…" : a.n ? `${a.n} found` : a.error || "no match";
+                        return `${SOURCE_NAMES[s]}: ${what}`;
+                    })
+                    .join(" · ");
+            say(`Searching for ${describe(q)}… ${progress()}`);
+
+            const place = (source: Source, r: LookupResult): void => {
+                const answer: Match[] = [];
+                for (const { option, cover } of r.matches ?? []) {
+                    const key = matchKey(source, option);
+                    const m = keptKeys.get(key) ?? answer.find((x) => x.key === key) ?? { key, source, meta: option, cover: cover ?? "", label: null };
+                    if (!answer.includes(m)) answer.push(m);
+                }
+                bySource.set(source, answer);
+                matches = [...kept, ...sources.flatMap((s) => (bySource.get(s) ?? []).filter((m) => !kept.includes(m)))];
+                renderList();
+                const isbnKeys = new Set((r.matches ?? []).filter((x) => x.hasIsbn).map((x) => matchKey(source, x.option)));
+                const sure = answer.length === 1 ? answer : answer.filter((m) => isbnKeys.has(m.key));
+                for (const m of sure) {
+                    if (!m.label) ticked++;
+                    pick(m); // a ticked one stays as it is
+                }
+            };
+
+            await Promise.all(
+                sources.map(async (source) => {
+                    let r: LookupResult;
+                    try {
+                        // Paced: past a source's burst it waits (and says so) rather than come back cut short.
+                        r = await pacedLookup(source, { ...q, ...extra }, waitNotice(say, status, SOURCE_NAMES[source]));
+                    } catch (err) {
+                        r = { source, error: errorMessage(err) };
+                    }
+                    place(source, r);
+                    answers.set(source, { n: bySource.get(source)?.length ?? 0, error: r.error ?? "" });
+                    if (answers.size < sources.length) say(`Searching for ${describe(q)}… ${progress()}`);
+                }),
+            );
+
+            const n = sources.reduce((sum, s) => sum + (bySource.get(s)?.length ?? 0), 0);
             if (n) {
                 let hint = tickHint(n);
-                if (n === 1) hint = " It's ticked: its values are under each field (untick it if it's the wrong book).";
-                else if (sure.length) hint = ` Ticked the one with ISBN ${formIsbn}; tick others to compare them too.`;
-                found = `Open Library found ${n === 1 ? "a book" : `${n} books`} for ${describe(q)}.${hint}`;
-            } else if (r.error) {
-                found = `Open Library: ${r.error}.`;
+                if (ticked && ticked === n) hint = ` ${n === 1 ? "It's" : "They're"} ticked: the values are under each field (untick a wrong book).`;
+                else if (ticked) hint = ` Ticked the likeliest (${ticked}); tick others to compare them too.`;
+                found = `Found ${n === 1 ? "a book" : `${n} books`} for ${describe(q)}. ${progress()}.${hint}`;
             } else {
-                found = "isbn" in q
-                    ? `Open Library doesn't know ISBN ${q.isbn}. Try Search by title & author.`
-                    : `Open Library: no match for ${describe(q)}.`;
+                found = `No match for ${describe(q)}. ${progress()}.`;
+                if ("isbn" in q) found += " Try Search title & author.";
             }
-            say(found, !!r.error && !n);
-        });
-    }
-
-    /** Asks Google Books or Hardcover; their matches go at the end of the list. */
-    async function askOther(source: Source, q: Query): Promise<void> {
-        const name = SOURCE_NAMES[source];
-        await run(async () => {
-            say(`Asking ${name} for ${describe(q)}…`);
-            const r = await ask(source, q);
-            const n = show(source, r, { replace: false }).length;
-            found = n
-                ? `${name} found ${n === 1 ? describe(q) : `${n} books for ${describe(q)}`}; ${n === 1 ? "it's" : "they're"} at the end of the list.`
-                : `${name}: ${r.error || "no match"}.`;
-            say(found, !!r.error && !n);
+            say(found, !n && [...answers.values()].every((a) => a.error));
         });
     }
 
@@ -610,7 +624,7 @@ function mountLookup(host: IsbnToolsHost): { lookUpIsbn(isbn: string): void; sug
     titleBtn.addEventListener("click", () => {
         const q = byTitle();
         if (q) search(q);
-        else say("Add a title to search Open Library by title and author.", true);
+        else say("Add a title to search by title and author.", true);
     });
 
     // ---- The dialog: one match vs the current metadata ----------------------
@@ -645,12 +659,15 @@ function mountLookup(host: IsbnToolsHost): { lookUpIsbn(isbn: string): void; sug
         lookUpIsbn(isbn) {
             bar.scrollIntoView({ behavior: "smooth", block: "nearest" });
             isbnBox.value = isbn;
+            syncWorldcat();
             search({ isbn });
         },
         // An ISBN found in the book's files, for a book whose ISBN field is
         // empty: ready to search, without searching. Never over what's typed.
         suggestIsbn(isbn) {
-            if (!host.currentIsbn() && !isbnBox.value.trim()) isbnBox.value = isbn;
+            if (host.currentIsbn() || isbnBox.value.trim()) return;
+            isbnBox.value = isbn;
+            syncWorldcat();
         },
     };
 }

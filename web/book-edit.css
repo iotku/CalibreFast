@@ -345,6 +345,11 @@ body {
     gap: 6px;
 }
 
+/* The ISBN on WorldCat: a link that looks like the bar's buttons */
+.lookup-worldcat {
+    text-decoration: none;
+}
+
 .lookup-bar .lookup-isbn {
     width: 150px;
     padding: 5px 8px;
