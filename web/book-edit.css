@@ -1626,21 +1626,31 @@ input[type="date"].meta-input::-webkit-calendar-picker-indicator:hover {
     gap: 4px;
 }
 
+/* A format: its name, then each book's file on a line of its own, radio
+   buttons lined up, then whether they differ and what that means. */
 .merge-format {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: 3.5em minmax(0, 1fr);
     align-items: center;
     gap: 4px 14px;
     font-size: 0.85rem;
 }
 
+.merge-format > * {
+    grid-column: 2;
+}
+
 .merge-format-name {
-    min-width: 3.5em;
+    grid-column: 1;
+    grid-row: 1;
     font: 500 0.75rem var(--font-mono);
 }
 
 .merge-format-choice {
-    cursor: pointer;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
 }
 
 .merge-format-choice input {
@@ -1649,12 +1659,6 @@ input[type="date"].meta-input::-webkit-calendar-picker-indicator:hover {
 
 .merge-panel .banner-hint a {
     color: var(--accent);
-}
-
-.merge-format-choice {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
 }
 
 .merge-format-choice label {
@@ -1684,10 +1688,6 @@ input[type="date"].meta-input::-webkit-calendar-picker-indicator:hover {
 .merge-download:hover,
 .merge-compare:hover {
     border-color: var(--accent-dim);
-}
-
-.merge-format-choice {
-    flex-wrap: wrap;
 }
 
 
@@ -1751,7 +1751,6 @@ input[type="date"].meta-input::-webkit-calendar-picker-indicator:hover {
 }
 
 .merge-readers-note {
-    flex-basis: 100%;
     font-size: 0.78rem;
 }
 
