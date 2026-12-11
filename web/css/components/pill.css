@@ -24,3 +24,35 @@
     font-size: 0.85rem;
     color: var(--text-secondary);
 }
+
+/* A tag on how one copy of a book's file differs from another: the merge
+   page's Files to keep (book-edit.html) and the comparison page
+   (book-compare.html). */
+.diff-tag {
+    padding: 0 8px;
+    font-size: 0.72rem;
+    line-height: 1.6;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+/* Something this copy has that the other doesn't. */
+.diff-tag--has {
+    border-color: var(--accent-line);
+    background: var(--accent-soft);
+    color: var(--accent-light);
+}
+
+/* Something it's better without (Calibre's viewer's bookmarks). */
+.diff-tag--unwanted {
+    border-color: var(--danger-line);
+    background: var(--danger-soft);
+    color: var(--danger-text);
+}
+
+/* Nothing to choose between them on this count. */
+.diff-tag--same {
+    border-color: var(--success-line);
+    background: var(--success-soft);
+    color: var(--success-text);
+}

@@ -111,6 +111,7 @@ async function comparePdfs(main: HTMLElement): Promise<void> {
         const diff = await api<TextDiff>("POST", "/book/merge/compare/text", { a: a.pages, b: b.pages });
         showText(diff, la, lb);
         say(verdict(diff, a, b, metaDiffers, la, lb));
+        showTags(pdfTags(diff, a, b, la, lb));
         await drawPages(a, b, diff, la, lb);
     } finally {
         void a.pdf.destroy();
@@ -188,6 +189,66 @@ function verdict(d: TextDiff, a: ReadPdf, b: ReadPdf, metaDiffers: boolean, la: 
     if (a.pdf.numPages !== b.pdf.numPages) parts.push(`${a.pdf.numPages} pages in ${la}, ${b.pdf.numPages} in ${lb}`);
     if (metaDiffers) parts.push("document info differs");
     return parts.join("; ");
+}
+
+/** pkg/bookdiff's Tag: a few words on how one copy differs from the other. */
+interface Tag {
+    text: string;
+    kind: "same" | "has" | "differs" | "unwanted";
+    title?: string;
+}
+
+const count = (n: number, one: string, many: string): string => `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
+
+/** Tags for A and B, as bookdiff gives an EPUB's: B's say how it differs from A; A's only what it has more of. */
+function pdfTags(d: TextDiff, a: ReadPdf, b: ReadPdf, la: string, lb: string): [Tag[], Tag[]] {
+    const forA: Tag[] = [];
+    const forB: Tag[] = [];
+    const more = (n: number, of: [string, string], tags: [Tag[], Tag[]], title?: string): void => {
+        // n > 0: B has n more; A n fewer.
+        const [one, many] = of;
+        if (n > 0) {
+            tags[1].push({ text: `${count(n, `more ${one}`, `more ${many}`)} than ${la}`, kind: "has", title });
+            tags[0].push({ text: `${count(n, `fewer ${one}`, `fewer ${many}`)} than ${lb}`, kind: "differs", title });
+        } else if (n < 0) {
+            tags[1].push({ text: `${count(-n, `fewer ${one}`, `fewer ${many}`)} than ${la}`, kind: "differs", title });
+            tags[0].push({ text: `${count(-n, `more ${one}`, `more ${many}`)} than ${lb}`, kind: "has", title });
+        }
+    };
+    if (d.same) forB.push({ text: `Same text as ${la}`, kind: "same", title: "The same words in the same order (running headers, page numbers, spacing, ligatures and quotes aside)" });
+    else {
+        const title = d.tooDifferent
+            ? `Too different to compare word by word: about ${Math.floor(d.common * 100)}% of the words are shared`
+            : `${count(d.changes, "place differs", "places differ")}: ${d.deleted} words only in ${la}, ${d.inserted} only in ${lb}`;
+        if (d.tooDifferent) forB.push({ text: "Mostly different text", kind: "differs", title });
+        if (d.wordsA !== d.wordsB) more(d.wordsB - d.wordsA, ["word", "words"], [forA, forB], title);
+        else if (!d.tooDifferent) forB.push({ text: `Text differs from ${la}`, kind: "differs", title });
+    }
+    if (a.pdf.numPages === b.pdf.numPages) forB.push({ text: `Same page count as ${la}`, kind: "same", title: count(a.pdf.numPages, "page", "pages") + " each" });
+    else more(b.pdf.numPages - a.pdf.numPages, ["page", "pages"], [forA, forB]);
+    for (const [key, name] of [
+        ["Title", "title"],
+        ["Author", "author"],
+    ]) {
+        const va = infoText(a.info[key]);
+        const vb = infoText(b.info[key]);
+        if (va.trim() !== vb.trim()) forB.push({ text: `Different ${name}`, kind: "differs", title: `${la}: ${va || "(none)"}\n${lb}: ${vb || "(none)"}` });
+    }
+    return [forA, forB];
+}
+
+/** Each side's tags, under its name. */
+function showTags(tags: [Tag[], Tag[]]): void {
+    tags.forEach((list, i) => {
+        const box = document.querySelector(`.bc-tags[data-side="${i}"]`);
+        box?.replaceChildren(
+            ...list.map((t) => {
+                const pill = el("span", { className: `pill diff-tag diff-tag--${t.kind}` }, t.text);
+                if (t.title) pill.title = t.title;
+                return pill;
+            }),
+        );
+    });
 }
 
 /** The text comparison: the counts, then each place they differ. */

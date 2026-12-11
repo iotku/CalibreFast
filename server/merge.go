@@ -43,6 +43,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iotku/CalibreFast/pkg/bookdiff"
 	"github.com/iotku/CalibreFast/pkg/filehash"
 	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/opf"
@@ -148,6 +149,9 @@ type mergeFileView struct {
 	Compare, Against string
 	// Verdict: how this EPUB differs from the chosen one, in a line.
 	Verdict string
+	// Tags: how it differs, in a few words each. The chosen file's say
+	// what it has that others don't (bookdiff.EPUBDiff.Tags).
+	Tags []bookdiff.Tag
 }
 
 // Different: several books have this format and the files aren't all the
@@ -332,6 +336,7 @@ func humanSize(n int64) string {
 func newMergePageData(books []*mergeBook, keep, ids string, chosen map[string]string) *mergePageData {
 	d := &mergePageData{Books: books, Keep: keep, IDs: ids}
 	picked := mergeFormats(books, keep, chosen)
+	preferWithoutBookmarks(books, picked)
 	exts := make([]string, 0, len(picked))
 	for f := range picked {
 		exts = append(exts, f)
