@@ -19,6 +19,14 @@
 .compact-card:has(.compact-hide) {
     grid-template-columns: 40px minmax(0, 1fr) var(--touch-target) 28px;
 }
+/* A book not in the library: dashed, like its grid card, and no start button. */
+.compact-card.compact-placeholder {
+    grid-template-columns: 40px minmax(0, 1fr);
+    border-style: dashed;
+}
+.compact-card.compact-placeholder:has(.compact-hide) {
+    grid-template-columns: 40px minmax(0, 1fr) 28px;
+}
 .compact-cover {
     display: block;
     border-radius: var(--radius-small);

@@ -217,8 +217,9 @@ function fillRow(
 /*
  * Compact cards: Continue reading and On deck / Saved show a book as a
  * small cover beside its title, author, series and (when read) how far
- * along, so a dozen fit on a screen. Series cards and placeholders (on a
- * Saved list) keep the grid's card.
+ * along, so a dozen fit on a screen. A book not in the library (a
+ * placeholder, on a Saved list or next in a series) gets one too, saying so,
+ * without the start button; series cards keep the grid's card.
  */
 type CompactKind = "reading" | "deck" | "saved";
 /** The series name of each book in Continue reading and On deck (/api/me/home's `series`). */
@@ -232,7 +233,8 @@ function seriesNumber(n: number): string {
 const PLAY_ICON = () => icon({ fill: "currentColor" }, "M7 4l13 8-13 8z");
 
 function compactCard(book: Book, kind: CompactKind): HTMLElement {
-    if (book.series_card || book.placeholder) return bookCard(book, loadedCovers.has(coverUrl(book)));
+    if (book.series_card) return bookCard(book, loadedCovers.has(coverUrl(book)));
+    if (book.placeholder) return compactPlaceholder(book, book.placeholder);
     const id = encodeURIComponent(book.uuid);
     const title = book.title || "Untitled";
     const link = (cls: string, ...kids: (Node | string)[]) => {
@@ -263,6 +265,29 @@ function compactCard(book: Book, kind: CompactKind): HTMLElement {
     go.title = kind === "reading" ? "Resume" : "Start reading";
     const card = el("div", { className: `compact-card compact-${kind}` }, cover, body, go);
     card.dataset["uuid"] = book.uuid;
+    return card;
+}
+
+/**
+ * A book not in the library as a compact card: its page instead of the
+ * popup, a "Not in library" line instead of the start button. data-placeholder,
+ * not data-uuid, as on the grid's card (utils.ts placeholderCard).
+ */
+function compactPlaceholder(book: Book, p: NonNullable<Book["placeholder"]>): HTMLElement {
+    const title = book.title || "Untitled";
+    const href = safeUrl(p.href);
+    const cover = el("a", { href, className: "compact-cover" }, compactCover(book));
+    cover.setAttribute("aria-label", title);
+    const note = `Not in ${p.mine ? "this" : "the"} library${p.number ? ` · #${p.number}` : ""}`;
+    const body = el(
+        "div",
+        { className: "compact-body" },
+        el("a", { href, className: "compact-title" }, el("h3", {}, title)),
+        el("p", { className: "compact-author" }, book.authors || "Unknown Author"),
+        el("p", { className: "compact-meta" }, note),
+    );
+    const card = el("div", { className: "compact-card compact-placeholder" }, cover, body);
+    card.dataset["placeholder"] = book.uuid;
     return card;
 }
 

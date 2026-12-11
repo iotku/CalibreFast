@@ -173,8 +173,14 @@ function coverWrapper(book: Pick<Book, "uuid">, ...children: (Node | string)[]):
     return w;
 }
 
-/** A compact card's cover: the same image and queue as a grid card's, in a small box. */
+/**
+ * A compact card's cover: the same image and queue as a grid card's, in a
+ * small box. A book not in the library shows its own picture, if it has one,
+ * or just the card's colour.
+ */
 export function compactCover(book: Book, coverReady = false): HTMLDivElement {
+    const p = book.placeholder;
+    if (p) return p.cover ? coverWrapper(book, el("img", { className: "book-cover loaded", src: safeUrl(p.cover), alt: "" })) : coverWrapper(book);
     return coverWrapper(book, coverImg(coverUrl(book), coverReady, book.uuid));
 }
 
