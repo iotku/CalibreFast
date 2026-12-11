@@ -37,7 +37,12 @@ function setBodyText(text: string): void {
 
 /** htmx 4's request events carry the request's context. */
 type HtmxCtxEvent = CustomEvent<{
-    ctx?: { target?: Element | null; status?: string; request?: { action?: string }; response?: { status: number } };
+    ctx?: {
+        target?: Element | null;
+        status?: string;
+        request?: { action?: string; signal?: AbortSignal };
+        response?: { status: number };
+    };
 }>;
 
 /* ------------------------------------------------------------------ */
@@ -318,8 +323,14 @@ export function loadBook(uuid: string): void {
     const hit = takePrefetch(uuid);
     // Otherwise the book's card (if on the page) as the source: htmx then
     // uses the card's hx-preload response, even one still in flight.
+    const source = (!hit && card?.querySelector<HTMLElement>(".book-link")) || bodyEl();
+    // htmx queues requests per source ("queue first"): while one runs, the
+    // next waits and any after that is dropped, with no event at all, which
+    // left the modal on its throbber for good (a quick run of arrows, or back
+    // from the reader). The book asked for last replaces any still in flight.
+    source?.setAttribute("hx-sync", "replace");
     htmx.ajax("GET", url, {
-        source: hit ? bodyEl() ?? undefined : card?.querySelector(".book-link") ?? undefined,
+        source: source ?? undefined,
         target: "#" + BODY_ID,
         swap: "innerHTML",
         ...(hit ? { fetch: () => hit } : {}),
@@ -733,11 +744,21 @@ export function setupModal(): void {
         const ctx = (e as HtmxCtxEvent).detail?.ctx;
         if (!ctx || ctx.target !== bodyEl() || loadingUrl === null) return;
         if (!samePath(ctx.request?.action ?? "", loadingUrl)) return;
+        // Replaced by a newer request (hx-sync above), maybe for the same
+        // book: that one answers. A timeout is a failure like any other.
+        const signal = ctx.request?.signal;
+        if (signal?.aborted && signal.reason !== "timeout") return;
         if (ctx.status !== "swapped" || (ctx.response?.status ?? 0) >= 400) {
             const status = ctx.response?.status;
             showFailed(shownUuid, isUnreachable(status ? { status } : null));
         }
         doneLoading();
+    });
+
+    // Back from another page (the reader) out of the bfcache: a book that
+    // was still loading when the page was frozen may never answer now.
+    window.addEventListener("pageshow", (e) => {
+        if (e.persisted && loadingUrl !== null && shownUuid && isModalOpen()) loadBook(shownUuid);
     });
 
     // Deep link on initial load
