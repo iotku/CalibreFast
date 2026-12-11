@@ -1,5 +1,4 @@
-/* Discover: Continue reading and On deck / Saved as compact cards (web/discover.ts compactCard),
-   and On deck as a side column beside the rows on wide screens. */
+/* Discover: Continue reading and On deck / Saved as compact cards (web/discover.ts compactCard). */
 
 /* A card: a small cover, then title, author, series and how far along. */
 .compact-card {
@@ -106,74 +105,20 @@
     height: 14px;
 }
 
-/* Continue reading wraps onto as many lines as it needs: no sideways scrolling. */
-#row-reading .row-books {
+/* Continue reading and On deck / Saved wrap onto as many lines as they need:
+   no sideways scrolling. */
+#row-reading .row-books,
+#row-wanted .row-books {
     grid-auto-flow: row;
     grid-template-columns: repeat(auto-fill, minmax(272px, 1fr));
     overflow: visible;
     padding-bottom: 0;
 }
-/* On deck / Saved, below the wide layout: a row that scrolls sideways. */
-#row-wanted .row-books {
-    grid-auto-columns: 300px;
-}
-
-@media (min-width: 1200px) {
-    /* On deck / Saved as a column beside the other rows, when it's shown and
-       the page isn't being rearranged. It starts at the top of the rows and
-       spans more tracks than there will ever be rows; tracks it spans that
-       are empty are zero tall, and the rows only stretch if it's taller than
-       all of them. */
-    body:not(.home-editing) .home-rows:not(.reordering):has(> #row-wanted:not([hidden]):not(.row-off)) {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) 360px;
-        column-gap: var(--gap-xlarge);
-        row-gap: 0;
-        align-items: start;
-    }
-    body:not(.home-editing) .home-rows:not(.reordering):has(> #row-wanted:not([hidden]):not(.row-off)) > :not(#row-wanted) {
-        grid-column: 1;
-        margin-bottom: var(--gap-xlarge);
-    }
-    body:not(.home-editing) .home-rows:not(.reordering) > #row-wanted:not([hidden]):not(.row-off) {
-        grid-column: 2;
-        grid-row: 1 / span 40;
-        /* Stays in view under the top bar, and scrolls inside itself. */
-        position: sticky;
-        top: calc(var(--topbar-bottom) + var(--gap-large));
-        display: flex;
-        flex-direction: column;
-        max-height: calc(100dvh - var(--topbar-bottom) - var(--gap-large) * 2);
-        padding: var(--gap-large);
-        background: var(--bg-secondary);
-        border: 1px solid var(--border-subtle);
-        border-radius: var(--radius-large);
-    }
-    /* The reading stats, moved here by placeStats (discover.ts): above the list. */
-    #row-wanted > .greeting-stats-slot {
-        flex: none;
-        max-width: none;
-        margin-bottom: var(--gap-large);
-    }
-    body:not(.home-editing) #row-wanted .row-books {
-        display: flex;
-        flex-direction: column;
-        gap: var(--gap-medium);
-        flex: 1 1 auto;
-        min-height: 0;
-        overflow-x: hidden;
-        overflow-y: auto;
-        padding-bottom: 0;
-    }
-    body:not(.home-editing) #row-wanted .compact-card {
-        flex: none;
-        background: var(--bg-surface);
-    }
-}
 
 @media (max-width: 640px) {
     /* A phone: one card per line. */
-    #row-reading .row-books {
+    #row-reading .row-books,
+    #row-wanted .row-books {
         grid-template-columns: minmax(0, 1fr);
     }
 }
