@@ -8,6 +8,7 @@ import (
 	"errors"
 	"mime/multipart"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -321,5 +322,66 @@ func TestImportQueueChecksDuplicatesInTheBackground(t *testing.T) {
 	libraryCatalog.Store(nil)
 	if c := w.inbox.recheckDuplicates(it); c == checked || !c.found() {
 		t.Errorf("recheck: %+v", c)
+	}
+}
+
+// The metadata editor checks again as the title and authors are edited:
+// changed to another book's, they're a possible duplicate before applying.
+func TestEditorRechecksDuplicates(t *testing.T) {
+	db := withTestLibrary(t)
+	dune := uploadFiles(t, "Dune.epub", titledEPUB(t, "Dune", "Herbert, Frank", "a"), false)
+	other := uploadFiles(t, "Other.epub", titledEPUB(t, "Something Else", "Someone", "b"), false)
+	if dune.UUID == "" || other.UUID == "" {
+		t.Fatalf("uploads: %+v %+v", dune, other)
+	}
+	var stored string
+	if err := db.QueryRow(`SELECT name FROM authors WHERE name LIKE 'Herbert%'`).Scan(&stored); err != nil || stored != "Herbert| Frank" {
+		t.Fatalf("author stored as %q (%v)", stored, err)
+	}
+
+	ask := func(title, creators string) (int, duplicateCheck) {
+		q := url.Values{"title": {title}, "creators": {creators}}
+		r := httptest.NewRequest("GET", "/book/edit/"+other.UUID+"/duplicates?"+q.Encode(), nil)
+		r.SetPathValue("uuid", other.UUID)
+		w := httptest.NewRecorder()
+		bookDuplicatesHandler(w, r)
+		var c duplicateCheck
+		if w.Code == 200 {
+			if err := json.Unmarshal(w.Body.Bytes(), &c); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return w.Code, c
+	}
+
+	// As it is: none.
+	if code, c := ask("Something Else", "Someone"); code != 200 || len(c.Books) != 0 {
+		t.Errorf("unchanged: %d %+v", code, c)
+	}
+	// Edited to Dune by the same author (the comma form, as the field holds it).
+	if code, c := ask(" dune ", "Herbert, Frank"); code != 200 || len(c.Books) != 1 || c.Books[0].UUID != dune.UUID || !c.Books[0].SameAuthors {
+		t.Errorf("edited to Dune: %d %+v", code, c)
+	} else if len(c.Books[0].Authors) != 1 || c.Books[0].Authors[0] != "Herbert, Frank" {
+		t.Errorf("authors shown as %q", c.Books[0].Authors)
+	}
+	// Same title, other author, different file: not a duplicate.
+	if code, c := ask("Dune", "Someone"); code != 200 || len(c.Books) != 0 {
+		t.Errorf("same title, other author: %d %+v", code, c)
+	}
+	// The book itself is never its own duplicate.
+	r := httptest.NewRequest("GET", "/book/edit/"+dune.UUID+"/duplicates?title=Dune&creators=Herbert%2C+Frank", nil)
+	r.SetPathValue("uuid", dune.UUID)
+	w := httptest.NewRecorder()
+	bookDuplicatesHandler(w, r)
+	if !strings.Contains(w.Body.String(), `"books":[]`) {
+		t.Errorf("own values: %s", w.Body.String())
+	}
+	// No such book.
+	r = httptest.NewRequest("GET", "/book/edit/nope/duplicates?title=Dune", nil)
+	r.SetPathValue("uuid", "nope")
+	w = httptest.NewRecorder()
+	bookDuplicatesHandler(w, r)
+	if w.Code != 404 {
+		t.Errorf("unknown book: %d", w.Code)
 	}
 }

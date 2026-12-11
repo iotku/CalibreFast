@@ -152,6 +152,8 @@ func registerBookEditRoutes() {
 
 	// Individual Book metadata editor
 	http.HandleFunc("/book/edit/{uuid}", requireEditor(bookEditPage))
+	// Its possible duplicates, as its title and authors are edited (duplicates.go)
+	http.HandleFunc("GET /book/edit/{uuid}/duplicates", requireEditor(bookDuplicatesHandler))
 
 	// Get metadata options for a book
 	http.HandleFunc("/metadata/{uuid}", afterBookEdits(GetOptionsForBook))

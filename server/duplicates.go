@@ -12,7 +12,9 @@ package main
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -351,20 +353,53 @@ func bookFiles(db *sql.DB, libDir string, bookID int64, bookPath string) ([]dupF
 // libraryBookDuplicates is findDuplicates for a book in the library: other
 // books like it, for the metadata editor's warning.
 func libraryBookDuplicates(db *sql.DB, libDir, uuid string) (*duplicateCheck, error) {
+	return libraryBookDuplicatesAs(db, libDir, uuid, nil, nil)
+}
+
+// libraryBookDuplicatesAs is libraryBookDuplicates as if the book had this
+// title and these authors (nil: its own), as the metadata editor's fields
+// say before they're applied.
+func libraryBookDuplicatesAs(db *sql.DB, libDir, uuid string, title *string, authors []string) (*duplicateCheck, error) {
 	var id int64
-	var title, path string
-	if err := db.QueryRow(`SELECT id, title, path FROM books WHERE uuid = ?`, uuid).Scan(&id, &title, &path); err != nil {
+	var ownTitle, path string
+	if err := db.QueryRow(`SELECT id, title, path FROM books WHERE uuid = ?`, uuid).Scan(&id, &ownTitle, &path); err != nil {
 		return nil, err
 	}
-	authors, err := bookAuthorNames(db, id)
-	if err != nil {
-		return nil, err
+	if title == nil {
+		title = &ownTitle
+	}
+	if authors == nil {
+		var err error
+		if authors, err = bookAuthorNames(db, id); err != nil {
+			return nil, err
+		}
 	}
 	files, err := bookFiles(db, libDir, id, path)
 	if err != nil {
 		return nil, err
 	}
-	return findDuplicates(db, libDir, title, authors, files, uuid)
+	return findDuplicates(db, libDir, *title, authors, files, uuid)
+}
+
+// bookDuplicatesHandler answers the metadata editor's re-check as its title
+// or authors change: GET /book/edit/{uuid}/duplicates?title=…&creators=…
+// ("A & B", as the authors field holds them).
+func bookDuplicatesHandler(w http.ResponseWriter, r *http.Request) {
+	uuid := r.PathValue("uuid")
+	q := r.URL.Query()
+	title := q.Get("title")
+	authors := splitAuthors(q.Get("creators"))
+	check, err := libraryBookDuplicatesAs(calibreDB, baseDir, uuid, &title, authors)
+	if errors.Is(err, sql.ErrNoRows) {
+		http.Error(w, "Book not found", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		logErr(err, "duplicate check for "+uuid)
+		http.Error(w, "Couldn't check for duplicates", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, check)
 }
 
 // titleKey is a title as findDuplicatesISBN matches it in SQL: spaces
