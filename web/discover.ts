@@ -46,7 +46,7 @@
 
 import { api, byId, el, icon, lineIcon, maybeId, random, safeUrl, type SvgShape } from "./dom.js";
 import type { Book } from "./types.js";
-import { bookCard, compactCover, coverUrl, setupCoverStates } from "./utils.js";
+import { bookCard, coverUrl, setupCoverStates } from "./utils.js";
 import { makeReorderable, type Reorderable } from "./reorder.js";
 import { setupSelection } from "./select-books.js";
 import { showEditing } from "./editing-tag.js";
@@ -192,17 +192,12 @@ const loadedCovers = new Set<string>(); // cover URLs the browser has: shown at 
  * layout is the same for everyone); without, it's hidden. all shows its
  * "See all" link.
  */
-function fillRow(
-    row: string | HTMLElement,
-    books: Book[],
-    { hint = false, all = false, compact }: { hint?: boolean; all?: boolean; compact?: (b: Book) => CompactKind } = {},
-): void {
+function fillRow(row: string | HTMLElement, books: Book[], { hint = false, all = false } = {}): void {
     const section = typeof row === "string" ? byId(row) : row;
     const list = section.querySelector<HTMLElement>(".row-books");
     if (!list) return;
-    list.replaceChildren(...books.map((b) => (compact ? compactCard(b, compact(b)) : bookCard(b, loadedCovers.has(coverUrl(b))))));
+    list.replaceChildren(...books.map((b) => bookCard(b, loadedCovers.has(coverUrl(b)))));
     for (const card of list.querySelectorAll<HTMLElement>(".book")) markCard(card, marks);
-    for (const card of list.querySelectorAll<HTMLElement>(".compact-card")) paintCompact(card);
     setupBookClickHandlers(list);
     const hintEl = section.querySelector<HTMLElement>(".row-hint");
     if (hintEl) hintEl.hidden = !(hint && books.length === 0);
@@ -211,116 +206,6 @@ function fillRow(
     if (allEl) allEl.hidden = !all;
     section.hidden = books.length === 0 && !hint;
     pumpAfterFill();
-}
-
-
-/*
- * Compact cards: Continue reading and On deck / Saved show a book as a
- * small cover beside its title, author, series and (when read) how far
- * along, so a dozen fit on a screen. A book not in the library (a
- * placeholder, on a Saved list or next in a series) gets one too, saying so,
- * without the start button; series cards keep the grid's card.
- */
-type CompactKind = "reading" | "deck" | "saved";
-/** The series name of each book in Continue reading and On deck (/api/me/home's `series`). */
-let seriesOf: Record<string, string> = {};
-
-/** A series position as people say it: 2, or 2.5. */
-function seriesNumber(n: number): string {
-    return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
-}
-
-const PLAY_ICON = () => icon({ fill: "currentColor" }, "M7 4l13 8-13 8z");
-
-function compactCard(book: Book, kind: CompactKind): HTMLElement {
-    if (book.series_card) return bookCard(book, loadedCovers.has(coverUrl(book)));
-    if (book.placeholder) return compactPlaceholder(book, book.placeholder);
-    const id = encodeURIComponent(book.uuid);
-    const title = book.title || "Untitled";
-    const link = (cls: string, ...kids: (Node | string)[]) => {
-        const a = el("a", { href: `#book/${id}`, className: `book-link ${cls}` }, ...kids);
-        a.setAttribute("hx-get", `/book/get/${id}`);
-        a.setAttribute("hx-trigger", "none");
-        a.setAttribute("hx-preload", "mouseover");
-        return a;
-    };
-    const cover = link("compact-cover", compactCover(book, loadedCovers.has(coverUrl(book))));
-    cover.setAttribute("aria-label", title);
-    const series = seriesOf[book.uuid];
-    const body = el(
-        "div",
-        { className: "compact-body" },
-        link("compact-title", el("h3", {}, title)),
-        el("p", { className: "compact-author" }, book.authors || "Unknown Author"),
-    );
-    if (series) body.append(el("p", { className: "compact-series" }, `${series} · Book ${seriesNumber(book.series_index)}`));
-    if (kind === "reading") {
-        body.append(
-            el("div", { className: "compact-progress" }, el("span")),
-            el("p", { className: "compact-meta" }),
-        );
-    }
-    const go = el("a", { href: `/read?uuid=${id}`, className: "compact-action" }, PLAY_ICON());
-    go.setAttribute("aria-label", `${kind === "reading" ? "Resume" : "Start"} ${title}`);
-    go.title = kind === "reading" ? "Resume" : "Start reading";
-    const card = el("div", { className: `compact-card compact-${kind}` }, cover, body, go);
-    card.dataset["uuid"] = book.uuid;
-    return card;
-}
-
-/**
- * A book not in the library as a compact card: its page instead of the
- * popup, a "Not in library" line instead of the start button. data-placeholder,
- * not data-uuid, as on the grid's card (utils.ts placeholderCard).
- */
-function compactPlaceholder(book: Book, p: NonNullable<Book["placeholder"]>): HTMLElement {
-    const title = book.title || "Untitled";
-    const href = safeUrl(p.href);
-    const cover = el("a", { href, className: "compact-cover" }, compactCover(book));
-    cover.setAttribute("aria-label", title);
-    const note = `Not in ${p.mine ? "this" : "the"} library${p.number ? ` · #${p.number}` : ""}`;
-    const body = el(
-        "div",
-        { className: "compact-body" },
-        el("a", { href, className: "compact-title" }, el("h3", {}, title)),
-        el("p", { className: "compact-author" }, book.authors || "Unknown Author"),
-        el("p", { className: "compact-meta" }, note),
-    );
-    const card = el("div", { className: "compact-card compact-placeholder" }, cover, body);
-    card.dataset["placeholder"] = book.uuid;
-    return card;
-}
-
-// The whole card opens the book's popup, not just its cover and title; the
-// resume (or start) button and ✕ do their own thing.
-root.addEventListener("click", (e) => {
-    const t = e.target;
-    if (!(t instanceof Element) || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    const card = t.closest<HTMLElement>(".compact-card");
-    if (!card || t.closest("a, button")) return;
-    card.querySelector<HTMLAnchorElement>(".compact-title")?.click();
-});
-
-/** A compact card's progress and resume link, from the marks. */
-function paintCompact(card: HTMLElement): void {
-    const uuid = card.dataset["uuid"];
-    if (!uuid) return;
-    const go = card.querySelector<HTMLAnchorElement>(".compact-action");
-    const resume = marks.resume.get(uuid);
-    if (go && resume) go.href = safeUrl(resume);
-    const bar = card.querySelector<HTMLElement>(".compact-progress");
-    if (!bar) return;
-    const done = marks.finished.has(uuid);
-    const frac = done ? 1 : marks.reading.get(uuid);
-    const pct = frac == null ? null : Math.round(frac * 100);
-    (bar.firstElementChild as HTMLElement).style.width = `${pct ?? 0}%`;
-    bar.setAttribute("role", "progressbar");
-    bar.setAttribute("aria-valuemin", "0");
-    bar.setAttribute("aria-valuemax", "100");
-    if (pct !== null) bar.setAttribute("aria-valuenow", String(pct));
-    else bar.removeAttribute("aria-valuenow");
-    const meta = card.querySelector<HTMLElement>(".compact-meta");
-    if (meta) meta.textContent = done ? "Finished" : pct === null ? "Started" : `${pct}% read`;
 }
 
 async function latestRow(): Promise<void> {
@@ -621,8 +506,6 @@ interface HomeAnswer {
     wanted: Book[];
     wanted_count: number;
     on_deck?: Book[];
-    /** Series name by book uuid, for Continue reading and On deck. */
-    series?: Record<string, string>;
     shelves?: HomeShelf[];
     more_shelves?: HomeShelf[];
     recommended?: RecBook[];
@@ -662,9 +545,6 @@ function repaintMarks(only?: string): void {
     for (const card of root.querySelectorAll<HTMLElement>(".book")) {
         if (!only || cardBook(card) === only) markCard(card, marks);
     }
-    for (const card of root.querySelectorAll<HTMLElement>(".compact-card")) {
-        if (!only || card.dataset["uuid"] === only) paintCompact(card);
-    }
 }
 
 /** Marks changed in place: keep them in the cached answer too. */
@@ -690,9 +570,8 @@ function cachedHome(): HomeAnswer | null {
 
 function showHome(h: HomeAnswer): void {
     byId("row-reading-device").hidden = true;
-    seriesOf = h.series ?? {};
     // "See all" only when the row isn't already all of them (it holds the most recent 20).
-    fillRow("row-reading", h.reading, { hint: true, all: h.reading_count > h.reading.length, compact: () => "reading" });
+    fillRow("row-reading", h.reading, { hint: true, all: h.reading_count > h.reading.length });
     showOnDeck(h.on_deck ?? [], h.wanted, h.wanted_count);
     for (const id of ACCOUNT_ROWS) byId(id).classList.remove("row-na");
     if (!editing) {
@@ -757,8 +636,7 @@ async function showGuest(): Promise<void> {
     }
     if (!editing) ({ layout, hiddenTags } = guestLayout());
     byId("row-reading-device").hidden = false;
-    seriesOf = {};
-    fillRow("row-reading", books, { compact: () => "reading" });
+    fillRow("row-reading", books);
     const shelves = await featured();
     if (!serverSignedIn) showShelves(shelves, false);
     showHiddenTags();
@@ -1282,13 +1160,13 @@ function showOnDeck(deck: Book[], saved: Book[], savedCount: number): void {
     const section = byId("row-wanted");
     const on = new Set(deck.map((b) => b.uuid));
     const books = [...deck, ...saved.filter((b) => !on.has(b.uuid))].slice(0, DECK_ROW_MAX);
-    fillRow(section, books, { hint: true, all: savedCount > 0, compact: (b) => (on.has(b.uuid) ? "deck" : "saved") });
+    fillRow(section, books, { hint: true, all: savedCount > 0 });
     deck.slice(0, DECK_ROW_MAX).forEach((b, i) => {
-        const card = section.querySelectorAll<HTMLElement>(".row-books > .book, .row-books > .compact-card")[i];
+        const card = section.querySelectorAll<HTMLElement>(".row-books > .book")[i];
         if (!card) return;
         const x = document.createElement("button");
         x.type = "button";
-        x.className = card.matches(".compact-card") ? "compact-hide" : "cover-action rec-hide";
+        x.className = "cover-action rec-hide";
         x.dataset["act"] = "deck-hide";
         x.title = "Remove from On deck";
         x.setAttribute("aria-label", `Remove ${b.title || "this book"} from On deck`);
@@ -1301,7 +1179,7 @@ function setupOnDeck(): void {
     const section = byId("row-wanted");
     section.addEventListener("click", (e) => {
         const btn = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('[data-act="deck-hide"]') : null;
-        const card = btn?.closest<HTMLElement>(".book, .compact-card");
+        const card = btn?.closest<HTMLElement>(".book");
         const uuid = card?.dataset["uuid"] ?? card?.dataset["placeholder"]; // a book, or one not in the library yet
         if (!btn || !card || !uuid) return;
         e.preventDefault();
@@ -1312,7 +1190,7 @@ function setupOnDeck(): void {
             h.on_deck = (h.on_deck ?? []).filter((b) => b.uuid !== uuid);
             store.set(HOME_KEY, JSON.stringify(h));
         }
-        if (!section.querySelector(".row-books > .book, .row-books > .compact-card")) fillRow(section, [], { hint: true });
+        if (!section.querySelector(".row-books > .book")) fillRow(section, [], { hint: true });
         // Then the download list again: a copy kept ahead of time goes, the next one comes.
         void api("DELETE", `/api/me/on-deck/${encodeURIComponent(uuid)}`)
             .then(() => syncBooks({ marks, force: true }))
