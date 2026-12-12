@@ -238,3 +238,9 @@
         padding-right: calc(var(--page-padding) + var(--book-pane-width));
     }
 }
+
+@media (prefers-reduced-motion: reduce) {
+    .pane-toggle svg {
+        transition: none;
+    }
+}

@@ -355,7 +355,7 @@
     height: 8px;
     border-radius: 50%;
     background: var(--text-muted);
-    animation: throbber-pulse 1s ease-in-out infinite;
+    animation: throbber-pulse var(--duration-pulse) ease-in-out infinite;
 }
 
 .throbber-dot:nth-child(2) { animation-delay: 0.15s; }

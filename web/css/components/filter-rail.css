@@ -304,7 +304,7 @@ body:has(.filter-rail) {
 .sort-dir svg {
     width: 0.8em;
     height: 0.8em;
-    transition: transform 0.15s;
+    transition: transform var(--duration-fast);
 }
 
 .sort-dir[aria-pressed="true"] svg {
@@ -495,5 +495,11 @@ body:has(.filter-rail) {
 
     body:has(.filter-rail:not(.is-folded)) {
         padding-left: calc(var(--page-padding) + var(--filter-rail-width));
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sort-dir svg {
+        transition: none;
     }
 }

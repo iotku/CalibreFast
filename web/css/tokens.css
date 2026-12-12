@@ -85,9 +85,22 @@
     --font-size-ui: 16px;
     --font-size-tiny: 13px;
 
-    /* ---- Motion ---- */
-    --transition-fast: 0.15s ease;
-    --transition-normal: 0.25s ease;
+    /* ---- Motion ---- (docs/DESIGN.md#motion)
+       Every duration in a transition or animation is one of these
+       (TestMotionUsesTokens). Motion explains a change and never holds it
+       up: the result is usable on the first frame. Exits use fast. */
+    --duration-fast: 120ms;    /* hover, press, fades, anything leaving */
+    --duration-normal: 200ms;  /* something arriving or moving into place */
+    --duration-slow: 400ms;    /* a loaded image or answer replacing its placeholder */
+    --duration-pulse: 1.2s;    /* one cycle of a looping busy indicator */
+    --duration-linger: 2.2s;   /* a flash that draws the eye, then fades by itself */
+    /* A dragged row springing back past its end; RECOIL_MS in
+       web/drag-scroll.ts waits this long, so change both together. */
+    --duration-recoil: 260ms;
+    /* Quick start, soft landing: things settling into place. */
+    --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --transition-fast: var(--duration-fast) ease;
+    --transition-normal: var(--duration-normal) ease;
 
     /* ---- Shape ---- */
     --radius-small: 4px;
