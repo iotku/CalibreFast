@@ -12,6 +12,7 @@ import (
 func sharedShelfMux() *http.ServeMux {
 	mux := pinMux()
 	mux.HandleFunc("POST /api/shelves/{id}/books", requireUser(shelfAddBooksHandler))
+	mux.HandleFunc("POST /api/shelves/{id}/books/remove", requireUser(shelfRemoveBooksHandler))
 	mux.HandleFunc("PUT /api/shelves/{id}/order", requireUser(shelfBookOrderHandler))
 	return mux
 }
@@ -163,6 +164,67 @@ func TestShelfBulkAdd(t *testing.T) {
 	}
 	if got, _ := getShelf(s.ID); got.Count != 3 {
 		t.Fatalf("shelf has %d entries, want 3", got.Count)
+	}
+}
+
+// The selection bar's Remove from shelf: several books at once, by whoever
+// may change the shelf; the page offers it to them whatever the sort.
+func TestShelfBulkRemove(t *testing.T) {
+	alice, books := setupLibraryAndUser(t, 3)
+	bob, _ := createUser("bob", "longenough-pw", false)
+	mux := sharedShelfMux()
+	var s Shelf
+	_ = json.Unmarshal(call(t, mux, alice, "POST", "/api/shelves", `{"name":"Many"}`).Body.Bytes(), &s)
+	if c := call(t, mux, alice, "PATCH", "/api/shelves/"+itoa(s.ID), `{"shared":true}`).Code; c != http.StatusOK {
+		t.Fatalf("share: %d", c)
+	}
+	js, _ := json.Marshal(map[string][]string{"uuids": books})
+	if c := call(t, mux, alice, "POST", "/api/shelves/"+itoa(s.ID)+"/books", string(js)).Code; c != http.StatusOK {
+		t.Fatalf("add: %d", c)
+	}
+	path := "/api/shelves/" + itoa(s.ID) + "/books/remove"
+	body := `{"uuids":["` + books[0] + `","` + books[2] + `","not-on-it"]}`
+	if c := call(t, mux, nil, "POST", path, body).Code; c != http.StatusUnauthorized {
+		t.Fatalf("signed out: %d", c)
+	}
+	if c := call(t, mux, alice, "GET", path, "").Code; c != http.StatusMethodNotAllowed {
+		t.Fatalf("GET: %d", c)
+	}
+	if c := call(t, mux, bob, "POST", path, body).Code; c != http.StatusForbidden {
+		t.Fatalf("not hers to change: %d", c)
+	}
+	if c := call(t, mux, alice, "POST", path, `{"uuids":[]}`).Code; c != http.StatusBadRequest {
+		t.Fatalf("none: %d", c)
+	}
+	page := func(who *User, sort string) string {
+		t.Helper()
+		return call(t, mux, who, "GET", "/shelf/"+itoa(s.ID)+"?sort="+sort, "").Body.String()
+	}
+	for _, sort := range []string{"arranged", "title"} {
+		if !strings.Contains(page(alice, sort), `data-shelf-books="/api/shelves/`+itoa(s.ID)+`/books"`) {
+			t.Fatalf("owner, sort %s: no Remove from shelf", sort)
+		}
+	}
+	if strings.Contains(page(bob, "title"), "data-shelf-books") {
+		t.Fatal("a reader is offered Remove from shelf")
+	}
+
+	rec := call(t, mux, alice, "POST", path, body)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("remove: %d %s", rec.Code, rec.Body)
+	}
+	var res struct{ Removed int }
+	_ = json.Unmarshal(rec.Body.Bytes(), &res)
+	if res.Removed != 2 {
+		t.Fatalf("removed %d, want 2", res.Removed)
+	}
+	if got, _ := getShelf(s.ID); got.Count != 1 {
+		t.Fatalf("shelf has %d entries, want 1", got.Count)
+	}
+	var left string
+	_ = appDB.QueryRow(`SELECT book_uuid FROM shelf_books WHERE shelf_id = ?`, s.ID).Scan(&left)
+	if left != books[1] {
+		t.Fatalf("left %q, want %q", left, books[1])
 	}
 }
 

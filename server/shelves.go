@@ -44,7 +44,7 @@ const (
 	maxShelfDesc      = 1000
 	maxShelvesPerUser = 200
 	maxBooksPerShelf  = 10000
-	maxBulkShelfAdd   = 500 // books per POST /api/shelves/{id}/books
+	maxBulkShelfAdd   = 500 // books per POST /api/shelves/{id}/books (and …/books/remove)
 )
 
 type Shelf struct {
@@ -869,6 +869,56 @@ func shelfAddBooksHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]int{"added": added})
 }
 
+// shelfRemoveBooksHandler: POST /api/shelves/{id}/books/remove, {"uuids": […]}
+// — takes the books chosen in the shelf's grid off it (select-books.ts), in
+// one go. Books not on the shelf are skipped; the answer counts the rest.
+func shelfRemoveBooksHandler(w http.ResponseWriter, r *http.Request) {
+	s, ok := shelfForBooks(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		UUIDs []string `json:"uuids"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
+		http.Error(w, "invalid JSON", http.StatusBadRequest)
+		return
+	}
+	if len(req.UUIDs) == 0 || len(req.UUIDs) > maxBulkShelfAdd {
+		http.Error(w, "choose 1–500 books", http.StatusBadRequest)
+		return
+	}
+	tx, err := appDB.Begin()
+	if err != nil {
+		http.Error(w, "could not remove", http.StatusInternalServerError)
+		return
+	}
+	defer tx.Rollback()
+	removed := 0
+	for _, u := range req.UUIDs {
+		res, err := tx.Exec(`DELETE FROM shelf_books WHERE shelf_id = ? AND book_uuid = ?`, s.ID, u)
+		if err != nil {
+			http.Error(w, "could not remove", http.StatusInternalServerError)
+			return
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			removed++
+		}
+	}
+	if removed > 0 {
+		if _, err := tx.Exec(`UPDATE shelves SET updated_at = ? WHERE id = ?`, nowUnix(), s.ID); err != nil {
+			http.Error(w, "could not remove", http.StatusInternalServerError)
+			return
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		http.Error(w, "could not remove", http.StatusInternalServerError)
+		return
+	}
+	shelfChanged(s)
+	writeJSON(w, http.StatusOK, map[string]int{"removed": removed})
+}
+
 func shelfRemoveBookHandler(w http.ResponseWriter, r *http.Request) {
 	s, ok := shelfForBooks(w, r)
 	if !ok {
@@ -991,6 +1041,8 @@ func shelfPageHandler(w http.ResponseWriter, r *http.Request) {
 				extra["Arrange"] = "/api/shelves/" + itoa(s.ID) + "/order"
 				extra["ShelfRemove"] = "/api/shelves/" + itoa(s.ID)
 			}
+			// The selection bar's Remove from shelf, whatever the sort.
+			extra["ShelfBooks"] = "/api/shelves/" + itoa(s.ID) + "/books"
 		}
 	}
 	hide := hidesPlaceholders(u)

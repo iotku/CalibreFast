@@ -18,6 +18,7 @@ import { showEditing } from "./editing-tag.js";
 import type { Book } from "./types.js";
 import { colorFromBook, coverUrl, seriesLabel } from "./utils.js";
 import { makeReorderable, type Reorderable } from "./reorder.js";
+import { confirmShelfRemove } from "./shelf-remove.js";
 
 const SAVE_DELAY_MS = 400; // moves in a row are one save
 
@@ -163,36 +164,8 @@ async function remove(li: HTMLElement, quiet = false): Promise<boolean> {
     }
 }
 
-/** Asks before taking several entries off the shelf at once. */
-function confirmRemove(lis: HTMLElement[]): Promise<boolean> {
-    return new Promise((resolve) => {
-        const n = lis.length;
-        const names = lis.map((li) => li.dataset["name"] ?? "");
-        const shown = names.slice(0, 5);
-        const list = el("ul", { className: "arrange-remove-list" }, ...shown.map((t) => el("li", {}, t)));
-        if (names.length > shown.length) list.append(el("li", {}, `and ${names.length - shown.length} more`));
-        const title = el("h2", { id: "arrange-remove-title" }, `Remove ${n} from this shelf?`);
-        const note = el("p", { className: "auth-muted" }, "They stay in the library; only this shelf loses them.");
-        const cancel = el("button", { type: "button", className: "btn-action" }, "Cancel");
-        const go = el("button", { type: "submit", className: "btn-action btn-danger" }, `Remove ${n}`);
-        const form = el("form", { method: "dialog" }, title, list, note, el("div", { className: "dialog-actions" }, cancel, go));
-        const dialog = el("dialog", { className: "dialog dialog--danger" }, form);
-        dialog.setAttribute("aria-labelledby", "arrange-remove-title");
-        let yes = false;
-        cancel.addEventListener("click", () => dialog.close());
-        form.addEventListener("submit", () => (yes = true));
-        dialog.addEventListener("close", () => {
-            dialog.remove();
-            resolve(yes);
-        });
-        document.body.append(dialog);
-        dialog.showModal();
-        cancel.focus(); // the safe answer is the default one
-    });
-}
-
 async function removeMany(lis: HTMLElement[]): Promise<void> {
-    if (!(await confirmRemove(lis))) return;
+    if (!(await confirmShelfRemove(lis.map((li) => ({ title: li.dataset["name"] ?? "" }))))) return;
     let gone = 0;
     for (const li of lis) if (await remove(li, true)) gone++;
     if (gone === lis.length) say(`Removed ${gone} from the shelf.`);

@@ -1,7 +1,8 @@
 // Choosing books in a grid (or the Discover page's rows): to put them on a shelf (anyone signed in), or
 // to merge, edit or remove them (editors, with -allow-writes). A Ctrl+click
 // on a card or a long press on one on a touch screen turns taps on cards into ticks; a bar at the bottom counts them and
-// offers Add to shelf (shelf-picker.ts) and, for editors, Merge (the
+// offers Add to shelf (shelf-picker.ts), on a shelf's own page that the viewer may change
+// Remove from shelf (shelf-remove.ts), and, for editors, Merge (the
 // metadata editor's merge mode, Go: merge.go), Edit in table (the bulk
 // editor, library-edit.ts), Update covers (library-covers.ts) and Remove (the confirmation, delete-books.ts). A placeholder (a book not in the library
 // yet, data-placeholder) can be picked too, to merge with the library books
@@ -9,9 +10,10 @@
 // choice survives scrolling: cards are marked again as they're re-rendered
 // (markSelected, from app-htmx.ts).
 
-import { el, modalOpen } from "./dom.js";
+import { el, errorMessage, modalOpen } from "./dom.js";
 import { deleteBooks, type BookToDelete } from "./delete-books.js";
 import { addToShelf } from "./shelf-picker.js";
+import { confirmShelfRemove, removeFromShelf } from "./shelf-remove.js";
 
 const LONG_PRESS_MS = 450; // before Android opens its link menu (~500 ms)
 const LONG_PRESS_SLOP_PX = 10; // a finger moving further is scrolling
@@ -26,6 +28,7 @@ let mergeBtn: HTMLAnchorElement | null = null;
 let tableBtn: HTMLButtonElement | null = null;
 let coversBtn: HTMLButtonElement | null = null;
 let shelfBtn: HTMLButtonElement | null = null;
+let unshelveBtn: HTMLButtonElement | null = null;
 
 /** At most this many books are merged at once (Go: mergeMaxBooks). */
 const MERGE_MAX = 20;
@@ -114,6 +117,11 @@ function update(): void {
         shelfBtn.disabled = nb === 0;
         shelfBtn.textContent = nb ? `Add ${nb} to shelf…` : "Add to shelf…";
     }
+    // Every entry chosen is on this shelf: placeholders too.
+    if (unshelveBtn) {
+        unshelveBtn.disabled = n === 0;
+        unshelveBtn.textContent = n ? `Remove ${n} from shelf…` : "Remove from shelf…";
+    }
 }
 
 function setSelecting(grid: HTMLElement, on: boolean): void {
@@ -199,6 +207,25 @@ export function setupSelection(grid: HTMLElement, { editing = true, watch = fals
         const clear = el("button", { type: "button", className: "btn-action" }, "Clear");
         shelfBtn = el("button", { type: "button", className: "btn-action btn-action-read", disabled: true, title: "Put the selected books on one of your shelves" }, "Add to shelf…");
         actions = el("span", { className: "select-bar-actions" }, clear, shelfBtn);
+        // A shelf's own page, for whoever may change the shelf (shelves.go: ShelfBooks).
+        const shelfBooks = grid.dataset["shelfBooks"];
+        if (shelfBooks) {
+            const btn = el("button", { type: "button", className: "btn-action", disabled: true, title: "Take the selected books off this shelf; they stay in the library" }, "Remove from shelf…");
+            unshelveBtn = btn;
+            actions.append(btn);
+            btn.addEventListener("click", async () => {
+                const picked = [...chosen.values()];
+                if (!(await confirmShelfRemove(picked))) return;
+                btn.disabled = true;
+                try {
+                    await removeFromShelf(shelfBooks, picked.map((b) => b.uuid));
+                    location.reload();
+                } catch (err) {
+                    alert(`Not removed: ${errorMessage(err)}`);
+                    location.reload(); // some may have gone: show the shelf as it is
+                }
+            });
+        }
         bar = el("div", { className: "select-bar", hidden: true }, countEl, actions);
         bar.setAttribute("aria-label", "Selected books");
         document.body.append(bar);
