@@ -1,0 +1,131 @@
+/* ============================================
+   Scales: every size, step and layer that isn't a color: layout, spacing,
+   type, motion, shape, stacking. tokens.css imports this file; so does the
+   reader (web/reader.css), which has its own colors but shares these.
+   Tests keep the other stylesheets on these steps (server/css_test.go).
+   ============================================ */
+:root {
+    /* ---- Layout & spacing ---- */
+    --topbar-height: 42px;
+    --topbar-padding: 6px;
+    --topbar-total: calc(var(--topbar-height) + var(--topbar-padding) * 2);
+    /* The system alerts' strip at the top of the page (system-alerts.ts sets
+       these): its height, and how much of it is still on screen, which is 0
+       once it has scrolled away. Content starts under the whole strip (html's
+       padding); the fixed bar sits under what's left of it on screen. */
+    --system-alerts-height: 0px;
+    --system-alerts-shown: 0px;
+    /* Where the bar ends on screen: fixed things hanging under it use this. */
+    --topbar-bottom: calc(var(--topbar-total) + var(--system-alerts-shown));
+    --page-padding: clamp(12px, 1.5vw, 32px);
+    /* How wide a page's content gets on a wide screen: the book grids,
+       Discover and the aggregate pages share it, so they line up. */
+    --content-max: 1600px;
+
+    /* Spacing: every gap, padding and margin is one of these steps, named
+       by its size in px. Pick the nearest; hairlines (1px) stay raw, and
+       em values that should grow with the text may stay em. */
+    --space-2: 2px;
+    --space-4: 4px;
+    --space-6: 6px;
+    --space-8: 8px;
+    --space-10: 10px;
+    --space-12: 12px;
+    --space-16: 16px;
+    --space-20: 20px;
+    --space-24: 24px;
+    --space-32: 32px;
+    --space-40: 40px;
+
+    /* ---- Typography ---- */
+    --font-family: sans-serif;
+    /* A book's title on its page: a system serif (no web fonts). */
+    --font-display: Georgia, "Times New Roman", serif;
+    /* Code-like text: identifiers, raw HTML, file names. */
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    /* Type scale: every font-size is one of these (TestFontSizeUsesTokens),
+       or an em size relative to its parent. */
+    --font-size-3xs: 0.65rem;  /* badges and counts on covers */
+    --font-size-2xs: 0.72rem;  /* uppercase labels, captions */
+    --font-size-xs: 0.8rem;    /* secondary text: authors under a title, hints */
+    --font-size-sm: 0.85rem;   /* most controls: buttons, menus, inputs in panels */
+    --font-size-md: 0.9rem;    /* body text in panels and lists */
+    --font-size-base: 1rem;
+    --font-size-lg: 1.1rem;    /* section headings */
+    --font-size-xl: 1.2rem;    /* page and dialog headings */
+    --font-size-2xl: 1.35rem;
+    --font-size-3xl: 1.6rem;   /* the home page greeting, index letters */
+    --font-size-hero: 2rem;
+    /* Not text: a symbol filling an icon button, and an initial standing in
+       for a missing photo. */
+    --font-size-glyph: 1.25rem;
+    --font-size-monogram: 2.6rem;
+    /* A book's title on its page: grows with the window. */
+    --font-size-title: clamp(1.45rem, 1rem + 1.1vw, 2rem);
+
+    /* Line height and letter spacing. */
+    --leading-tight: 1.25;     /* headings, titles on cards */
+    --leading-normal: 1.4;     /* UI text */
+    --leading-relaxed: 1.5;    /* paragraphs, descriptions */
+    --tracking-label: 0.06em;  /* small uppercase labels */
+    --tracking-eyebrow: 0.14em; /* the widest: field names over values */
+
+    /* ---- Motion ---- (docs/DESIGN.md#motion)
+       Every duration in a transition or animation is one of these
+       (TestMotionUsesTokens). Motion explains a change and never holds it
+       up: the result is usable on the first frame. Exits use fast. */
+    --duration-fast: 120ms;    /* hover, press, fades, anything leaving */
+    --duration-normal: 200ms;  /* something arriving or moving into place */
+    --duration-slow: 400ms;    /* a loaded image or answer replacing its placeholder */
+    --duration-pulse: 1.2s;    /* one cycle of a looping busy indicator */
+    --duration-linger: 2.2s;   /* a flash that draws the eye, then fades by itself */
+    /* A dragged row springing back past its end; RECOIL_MS in
+       web/drag-scroll.ts waits this long, so change both together. */
+    --duration-recoil: 260ms;
+    /* Quick start, soft landing: things settling into place. */
+    --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --transition-fast: var(--duration-fast) ease;
+    --transition-normal: var(--duration-normal) ease;
+
+    /* ---- Shape ---- */
+    /* Radius: these, 0, 50% (a circle) or inherit (TestRadiusUsesTokens). */
+    --radius-xs: 2px;          /* bars, small marks */
+    --radius-sm: 4px;          /* inputs, chips, small buttons */
+    --radius-md: 6px;          /* buttons, menu items */
+    --radius-lg: 8px;          /* cards, popovers, dialogs */
+    --radius-xl: 12px;         /* large panels, the book popup */
+    --radius-round: 999px;     /* pills */
+
+    /* ---- Stacking ----
+       Above the page, in this order (TestZIndexUsesLayers). Inside one
+       component, small raw values (0-10) are fine. The reader has its own
+       layers (--z-reader-*, web/reader.css). */
+    --z-tip: 20;               /* an ⓘ tip or help text opened in the page */
+    --z-popover: 30;           /* suggestions under a field, hover previews */
+    --z-sticky: 900;           /* sticky heads within the page, the editor's preview */
+    --z-pane: 950;             /* side panels: the book pane, Manage, series shelves */
+    --z-float: 1000;           /* fixed bars: the top bar, the filter rail, the
+                                  selection bar, a dragged item */
+    --z-menu: 1050;            /* menus hanging off a bar or page head */
+    --z-modal: 1100;           /* the book popup and its scrim */
+    --z-modal-controls: 1110;  /* arrows and close beside the popup */
+    --z-modal-status: 1120;    /* "Loading…" over the popup while it switches books */
+    --z-alerts: 1200;          /* the system alerts strip, over the popup too */
+    --z-notice: 2000;          /* a notice floating over everything (the guest offer) */
+
+    /* ---- States ---- */
+    --opacity-disabled: 0.45;
+    --focus-ring: 2px solid var(--accent);
+    --focus-offset: 2px;
+
+    /* ---- Interactive elements ---- */
+    --touch-target: 44px;
+    --input-padding: 0 12px;
+
+    /* Breakpoints (custom properties don't work in @media, so these are
+       for reference): use only these widths.
+       480px  phone, 640px  small tablet / large phone,
+       768px  the book popup goes full screen, 900px  tablet,
+       1200px  small desktop. min-width uses the next pixel (769px, 901px)
+       to pair with a max-width. TestBreakpointsOnScale checks. */
+}

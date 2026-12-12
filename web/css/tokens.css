@@ -14,8 +14,11 @@
 
    Imported by every entry stylesheet (style.css, auth.css, book-edit.css,
    library-edit.css, …); it names no classes, so the signed-out pages can
-   import it too.
+   import it too. Sizes, spacing, motion and layers are in scales.css,
+   which this file imports.
    ============================================ */
+@import "./scales.css";
+
 :root {
     /* ---- Palette ---- */
     --palette-black: #000;
@@ -52,71 +55,6 @@
     --palette-purple-400: #b08fd8;
     --palette-green-400: #5fbf7f;
 
-    /* ---- Layout & spacing ---- */
-    --topbar-height: 42px;
-    --topbar-padding: 6px;
-    --topbar-total: calc(var(--topbar-height) + var(--topbar-padding) * 2);
-    /* The system alerts' strip at the top of the page (system-alerts.ts sets
-       these): its height, and how much of it is still on screen, which is 0
-       once it has scrolled away. Content starts under the whole strip (html's
-       padding); the fixed bar sits under what's left of it on screen. */
-    --system-alerts-height: 0px;
-    --system-alerts-shown: 0px;
-    /* Where the bar ends on screen: fixed things hanging under it use this. */
-    --topbar-bottom: calc(var(--topbar-total) + var(--system-alerts-shown));
-    --page-padding: clamp(12px, 1.5vw, 32px);
-    /* How wide a page's content gets on a wide screen: the book grids,
-       Discover and the aggregate pages share it, so they line up. */
-    --content-max: 1600px;
-    --gap-small: 4px;
-    --gap-medium: 8px;
-    --gap-large: 12px;
-    --gap-xlarge: 24px;
-
-    /* ---- Typography ---- */
-    --font-family: sans-serif;
-    /* A book's title on its page: a system serif (no web fonts). */
-    --font-display: Georgia, "Times New Roman", serif;
-    /* Code-like text: identifiers, raw HTML, file names. */
-    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    --font-size-small: 0.8rem;
-    --font-size-normal: 1rem;
-    --font-size-large: 1.1rem;
-    --font-size-ui: 16px;
-    --font-size-tiny: 13px;
-
-    /* ---- Motion ---- (docs/DESIGN.md#motion)
-       Every duration in a transition or animation is one of these
-       (TestMotionUsesTokens). Motion explains a change and never holds it
-       up: the result is usable on the first frame. Exits use fast. */
-    --duration-fast: 120ms;    /* hover, press, fades, anything leaving */
-    --duration-normal: 200ms;  /* something arriving or moving into place */
-    --duration-slow: 400ms;    /* a loaded image or answer replacing its placeholder */
-    --duration-pulse: 1.2s;    /* one cycle of a looping busy indicator */
-    --duration-linger: 2.2s;   /* a flash that draws the eye, then fades by itself */
-    /* A dragged row springing back past its end; RECOIL_MS in
-       web/drag-scroll.ts waits this long, so change both together. */
-    --duration-recoil: 260ms;
-    /* Quick start, soft landing: things settling into place. */
-    --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-    --transition-fast: var(--duration-fast) ease;
-    --transition-normal: var(--duration-normal) ease;
-
-    /* ---- Shape ---- */
-    --radius-small: 4px;
-    --radius-medium: 8px;
-    --radius-large: 12px;
-    --radius-round: 999px;
-
-    /* ---- Interactive elements ---- */
-    --touch-target: 44px;
-    --input-padding: 0 12px;
-
-    /* Breakpoints (custom properties don't work in @media, so these are
-       for reference): use only these widths.
-       480px  phone, 640px  small tablet / large phone,
-       768px  the book popup goes full screen, 900px  tablet,
-       1200px  small desktop. */
 }
 
 /* ---- Semantic tokens: the dark theme (the default) ---- */
@@ -231,9 +169,15 @@
     --format-djvu: #8a784a;
     --format-other: #505050;
 
-    --shadow-small: 0 2px 8px rgba(0, 0, 0, 0.35);
-    --shadow-medium: 0 6px 18px rgba(0, 0, 0, 0.45);
-    --shadow-large: 0 2px 6px rgba(0, 0, 0, 0.35);
+    /* Elevation, lowest to highest. */
+    --shadow-1: 0 2px 6px rgba(0, 0, 0, 0.35);   /* a raised control */
+    --shadow-2: 0 2px 8px rgba(0, 0, 0, 0.35);   /* a card or badge over covers */
+    --shadow-3: 0 6px 18px rgba(0, 0, 0, 0.45);  /* menus, popovers, dialogs */
+    --shadow-4: 0 8px 24px rgba(0, 0, 0, 0.45);  /* side panels, large floating panels */
+    /* A book cover lifted off the page: the same in any theme, since it
+       sits on the cover's own colors as much as on the page. */
+    --shadow-cover: 0 2px 8px var(--scrim-45);
+    --shadow-cover-raised: 0 8px 24px var(--scrim-45);
 }
 
 /* ---- Semantic tokens: the light theme ----
@@ -303,7 +247,8 @@
 
     --chart-muted: #a5a5a5;
 
-    --shadow-small: 0 2px 8px rgba(0, 0, 0, 0.12);
-    --shadow-medium: 0 6px 18px rgba(0, 0, 0, 0.16);
-    --shadow-large: 0 2px 6px rgba(0, 0, 0, 0.14);
+    --shadow-1: 0 2px 6px rgba(0, 0, 0, 0.14);
+    --shadow-2: 0 2px 8px rgba(0, 0, 0, 0.12);
+    --shadow-3: 0 6px 18px rgba(0, 0, 0, 0.16);
+    --shadow-4: 0 8px 24px rgba(0, 0, 0, 0.18);
 }

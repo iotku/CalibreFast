@@ -35,7 +35,7 @@
     width: 48px;
     height: 68px;
     object-fit: cover;
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
     background: var(--bg-surface);
 }
 .notification-head {

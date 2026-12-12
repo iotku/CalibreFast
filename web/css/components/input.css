@@ -8,13 +8,13 @@ input[type="number"],
 .input-search,
 .input-page {
     height: var(--touch-target);
-    font-size: var(--font-size-ui);
+    font-size: var(--font-size-base);
     padding: var(--input-padding);
     border: 1px solid var(--border-medium);
     background: var(--bg-surface);
     color: var(--text-primary);
     font-family: var(--font-family);
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
 }
 
 .input-search {
@@ -31,7 +31,7 @@ input[type="number"],
 }
 
 .clearable input {
-    padding-right: 30px;
+    padding-right: var(--space-32);
 }
 
 .clearable input::-webkit-search-cancel-button {
@@ -49,7 +49,7 @@ input[type="number"],
     border-radius: 50%;
     background: transparent;
     color: var(--text-muted);
-    font-size: 0.75rem;
+    font-size: var(--font-size-2xs);
     line-height: 1;
     cursor: pointer;
 }

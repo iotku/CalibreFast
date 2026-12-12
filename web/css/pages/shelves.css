@@ -2,7 +2,7 @@
    Bookshelves page
    ============================================ */
 .shelf-list {
-    margin: 0 0 1rem;
+    margin: 0 0 var(--space-16);
     padding: 0;
     list-style: none;
 }
@@ -12,8 +12,8 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem 1rem;
-    padding: 0.6rem 0;
+    gap: var(--space-8) var(--space-16);
+    padding: var(--space-10) 0;
     border-bottom: 1px solid var(--border-medium);
 }
 
@@ -21,7 +21,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 0.25rem 0.6rem;
+    gap: var(--space-4) var(--space-10);
     min-width: 0;
     color: inherit;
     text-decoration: none;
@@ -36,13 +36,13 @@
 }
 
 .shelf-count {
-    font-size: 0.8rem;
+    font-size: var(--font-size-xs);
     color: var(--text-muted);
 }
 
 .shelf-badge {
-    font-size: 0.75rem;
-    padding: 0 0.4rem;
+    font-size: var(--font-size-2xs);
+    padding: 0 var(--space-6);
     border: 1px solid var(--border-medium);
     border-radius: var(--radius-round);
     color: var(--text-muted);
@@ -59,19 +59,19 @@
 
 .shelf-desc {
     width: 100%;
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
     color: var(--text-muted);
 }
 
 .shelf-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.4rem;
+    gap: var(--space-6);
 }
 
 .shelf-create {
     display: flex;
-    gap: 0.5rem;
+    gap: var(--space-8);
 }
 
 .shelf-create input {
@@ -97,7 +97,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 1rem;
+    gap: var(--space-16);
 }
 
 .shelves-section-head h2 {
@@ -107,8 +107,8 @@
 .shelf-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
-    gap: 1rem;
-    margin: 0.75rem 0 1rem;
+    gap: var(--space-16);
+    margin: var(--space-12) 0 var(--space-16);
     padding: 0;
     list-style: none;
 }
@@ -120,12 +120,12 @@
 .shelf-card {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: var(--space-8);
     min-width: 0;
-    padding: 0.6rem;
+    padding: var(--space-10);
     background: var(--bg-primary);
     border: 1px solid var(--border-light);
-    border-radius: var(--radius-medium);
+    border-radius: var(--radius-lg);
 }
 
 .shelf-card[hidden] {
@@ -135,7 +135,7 @@
 .shelf-card-link {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: var(--space-8);
     min-width: 0;
     color: inherit;
     text-decoration: none;
@@ -150,11 +150,11 @@
 .shelf-mosaic {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 4px;
+    gap: var(--space-4);
     aspect-ratio: 2 / 1;
-    padding: 6px;
+    padding: var(--space-6);
     background: var(--bg-secondary);
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
     overflow: hidden;
 }
 
@@ -162,21 +162,21 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    border-radius: 2px;
-    box-shadow: var(--shadow-small);
+    border-radius: var(--radius-xs);
+    box-shadow: var(--shadow-2);
 }
 
 .shelf-mosaic-0::after {
     content: "";
     grid-column: 1 / -1;
     border: 1px dashed var(--border-light);
-    border-radius: 2px;
+    border-radius: var(--radius-xs);
 }
 
 .shelf-card-body {
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
+    gap: var(--space-4);
     min-width: 0;
 }
 
@@ -187,7 +187,7 @@
 .shelf-badges {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.3rem;
+    gap: var(--space-4);
     align-items: center;
 }
 
@@ -196,7 +196,7 @@
 }
 
 .shelf-owner {
-    font-size: 0.8rem;
+    font-size: var(--font-size-xs);
     color: var(--text-muted);
     overflow-wrap: anywhere;
 }
@@ -215,8 +215,8 @@
 }
 
 .shelf-card .shelf-actions .btn-standard {
-    padding: 0 0.6rem;
-    font-size: 0.8rem;
+    padding: 0 var(--space-10);
+    font-size: var(--font-size-xs);
 }
 
 /* Arranging your shelves: the cards stay where they are, to drag about
@@ -235,21 +235,21 @@
 .shelf-edit-field {
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
-    margin-bottom: 0.75rem;
-    font-size: 0.9rem;
+    gap: var(--space-4);
+    margin-bottom: var(--space-12);
+    font-size: var(--font-size-md);
 }
 
 .shelf-edit-field input,
 .shelf-edit-field textarea {
     width: 100%;
     box-sizing: border-box;
-    padding: 0.4rem 0.5rem;
+    padding: var(--space-6) var(--space-8);
     font: inherit;
     color: var(--text-primary);
     background: var(--bg-primary);
     border: 1px solid var(--border-medium);
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
 }
 
 .shelf-edit-field textarea {
@@ -258,15 +258,15 @@
 
 .shelf-edit-check {
     display: flex;
-    gap: 0.5rem;
+    gap: var(--space-8);
     align-items: flex-start;
-    margin-bottom: 0.75rem;
-    font-size: 0.9rem;
+    margin-bottom: var(--space-12);
+    font-size: var(--font-size-md);
 }
 
 .shelf-edit-check small {
     display: block;
-    margin-top: 0.15rem;
+    margin-top: var(--space-2);
 }
 
 .shelf-edit-spacer {
@@ -277,36 +277,36 @@
 .links-expiry {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    margin: 0 0 1rem;
-    font-size: 0.85rem;
+    gap: var(--space-8);
+    margin: 0 0 var(--space-16);
+    font-size: var(--font-size-sm);
     color: var(--text-muted);
 }
 
 .links-expiry select {
     height: 36px;
-    padding: 0 0.5rem;
+    padding: 0 var(--space-8);
     color: var(--text-primary);
     background: var(--bg-surface);
     border: 1px solid var(--border-medium);
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
 }
 
 .link-output {
-    margin-top: 1rem;
-    padding: 0.75rem;
+    margin-top: var(--space-16);
+    padding: var(--space-12);
     border: 1px dashed var(--border-medium);
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
 }
 
 .link-output p {
-    margin: 0 0 0.5rem;
+    margin: 0 0 var(--space-8);
 }
 
 .link-copy-row {
     display: flex;
-    gap: 0.5rem;
-    margin-bottom: 0.5rem;
+    gap: var(--space-8);
+    margin-bottom: var(--space-8);
 }
 
 .link-copy-row input {
@@ -314,12 +314,12 @@
     min-width: 0;
     width: auto;
     font-family: var(--font-mono);
-    font-size: 0.8rem;
+    font-size: var(--font-size-xs);
 }
 
 .auth-card h3 {
-    margin: 1.25rem 0 0.5rem;
-    font-size: 0.95rem;
+    margin: var(--space-20) 0 var(--space-8);
+    font-size: var(--font-size-base);
 }
 
 .link-list {
@@ -333,10 +333,10 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
-    padding: 0.4rem 0;
+    gap: var(--space-8);
+    padding: var(--space-6) 0;
     border-bottom: 1px solid var(--border-medium);
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
 }
 
 /* Loading placeholder for the per-user controls: it holds the button row's
@@ -345,9 +345,9 @@
 .throbber {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-6);
     height: 44px;
-    padding: 0 4px;
+    padding: 0 var(--space-4);
 }
 
 .throbber-dot {

@@ -9,12 +9,12 @@
 .arrange {
     max-width: var(--content-max);
     margin: var(--topbar-total) auto 0;
-    padding: var(--gap-medium);
+    padding: var(--space-8);
 }
 /* Under the page's heading, as close as the grid it stands in for
    (layout/grid.css): the heading already clears the top bar. */
 .page-head ~ .arrange {
-    margin-top: 0.75rem;
+    margin-top: var(--space-12);
     padding-top: 0;
 }
 /* "Changes are saved as you go." with how the last save went beside it. */
@@ -22,8 +22,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 0 var(--gap-medium);
-    margin: 0 0 var(--gap-medium);
+    gap: 0 var(--space-8);
+    margin: 0 0 var(--space-8);
 }
 .arrange-hint {
     margin: 0;
@@ -42,7 +42,7 @@
 }
 .arrange-status {
     margin: 0;
-    font-size: var(--font-size-small);
+    font-size: var(--font-size-xs);
     color: var(--text-muted);
 }
 .arrange-status.error {
@@ -51,7 +51,7 @@
 .arrange-list {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-    gap: var(--gap-medium);
+    gap: var(--space-8);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -59,10 +59,10 @@
 .arrange-item {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-6);
     min-width: 0;
-    padding: 6px;
-    border-radius: var(--radius-medium);
+    padding: var(--space-6);
+    border-radius: var(--radius-lg);
 }
 /* The cover, with ⋯ on its corner. */
 .arrange-art {
@@ -74,9 +74,9 @@
     width: 100%;
     aspect-ratio: var(--card-cover-ratio, 2 / 3);
     object-fit: cover;
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
     background: var(--bg-elevated);
-    box-shadow: var(--shadow-small);
+    box-shadow: var(--shadow-2);
 }
 .arrange-text {
     display: flex;
@@ -90,21 +90,21 @@
     line-clamp: 2;
     overflow: hidden;
     overflow-wrap: anywhere;
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
     font-weight: 600;
-    line-height: 1.25;
+    line-height: var(--leading-tight);
 }
 .arrange-author {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 0.75rem;
+    font-size: var(--font-size-2xs);
     color: var(--text-secondary);
 }
 /* A whole series on a shelf (shelf_series.go): a stack of covers. */
 .arrange-series {
     font-weight: 600;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-label);
     text-transform: uppercase;
     color: var(--accent);
 }
@@ -131,12 +131,12 @@
 .shelf-remove-list {
     max-height: 30vh;
     overflow: auto;
-    margin: 0 0 var(--gap-small);
-    padding: 0.5rem 0.75rem 0.5rem 1.75rem;
+    margin: 0 0 var(--space-4);
+    padding: var(--space-8) var(--space-12) var(--space-8) var(--space-32);
     background: var(--bg-primary);
     border: 1px solid var(--border-light);
-    border-radius: var(--radius-small);
-    font-size: 0.9rem;
+    border-radius: var(--radius-sm);
+    font-size: var(--font-size-md);
     overflow-wrap: anywhere;
 }
 
@@ -154,7 +154,7 @@
 @media (max-width: 480px) {
     .arrange-list {
         grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
-        gap: var(--gap-small);
+        gap: var(--space-4);
     }
 }
 /* Only where there's a pointer that hovers: on a phone the last tile

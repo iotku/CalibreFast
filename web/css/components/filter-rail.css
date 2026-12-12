@@ -18,7 +18,7 @@ body:has(.filter-rail) {
     top: var(--topbar-bottom);
     left: 0;
     bottom: 0;
-    z-index: 1000; /* over the sticky page head; under dialogs */
+    z-index: var(--z-float); /* over the sticky page head; under dialogs */
     display: none;
     flex-direction: column;
     width: min(var(--filter-rail-width), 88vw);
@@ -36,19 +36,19 @@ body:has(.filter-rail) {
     flex: none;
     display: flex;
     align-items: center;
-    gap: var(--gap-medium);
-    padding: 10px 10px 6px 1rem;
+    gap: var(--space-8);
+    padding: var(--space-10) var(--space-10) var(--space-6) var(--space-16);
 }
 
 .filter-rail-head h2 {
     flex: 1;
     margin: 0;
-    font-size: 1rem;
+    font-size: var(--font-size-base);
     font-weight: 600;
 }
 
 .filter-rail-clear {
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
     color: var(--text-muted);
 }
 
@@ -61,7 +61,7 @@ body:has(.filter-rail) {
     height: 32px;
     padding: 0;
     border: 0;
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
     background: none;
     color: var(--text-muted);
     cursor: pointer;
@@ -74,20 +74,20 @@ body:has(.filter-rail) {
 
 .filter-rail-search {
     flex: none;
-    padding: 0 10px 8px 1rem;
+    padding: 0 var(--space-10) var(--space-8) var(--space-16);
 }
 
 .filter-rail-search .input-search {
     width: 100%;
     height: 36px;
     box-sizing: border-box;
-    border-radius: var(--radius-medium);
+    border-radius: var(--radius-lg);
 }
 
 /* The drawer's Show N books (filter-rail.ts): its choices wait until it closes. */
 .filter-rail-foot {
     flex: none;
-    padding: 10px 1rem calc(10px + env(safe-area-inset-bottom, 0px));
+    padding: var(--space-10) var(--space-16) calc(var(--space-10) + env(safe-area-inset-bottom, 0px));
     border-top: 1px solid var(--border-subtle);
 }
 
@@ -100,33 +100,33 @@ body:has(.filter-rail) {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 0 6px 1rem 0.5rem;
+    padding: 0 var(--space-6) var(--space-16) var(--space-8);
     border-top: 1px solid var(--border-subtle);
 }
 
 .filter-rail-note {
-    padding: 0 0.5rem;
+    padding: 0 var(--space-8);
     color: var(--text-muted);
-    font-size: 0.9rem;
+    font-size: var(--font-size-md);
 }
 
 /* One facet: a foldable section of values. */
 .facet {
     border-bottom: 1px solid var(--border-subtle);
-    padding: 4px 0 8px;
+    padding: var(--space-4) 0 var(--space-8);
 }
 
 .facet summary {
     display: flex;
     align-items: center;
-    gap: var(--gap-medium);
-    padding: 6px 0.5rem;
-    font-size: 0.85rem;
+    gap: var(--space-8);
+    padding: var(--space-6) var(--space-8);
+    font-size: var(--font-size-sm);
     font-weight: 600;
     letter-spacing: 0.02em;
     color: var(--text-secondary);
     cursor: pointer;
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
 }
 
 .facet summary:hover {
@@ -136,8 +136,8 @@ body:has(.filter-rail) {
 .facet-chosen {
     min-width: 1.4em;
     padding: 0 0.35em;
-    font-size: 0.75rem;
-    line-height: 1.4;
+    font-size: var(--font-size-2xs);
+    line-height: var(--leading-normal);
     text-align: center;
     color: var(--text-primary);
     background: var(--accent-soft);
@@ -148,24 +148,24 @@ body:has(.filter-rail) {
     display: block;
     width: calc(100% - 1rem);
     box-sizing: border-box;
-    margin: 2px 0.5rem 4px;
+    margin: var(--space-2) var(--space-8) var(--space-4);
     height: 30px;
-    padding: 0 8px;
+    padding: 0 var(--space-8);
     font: inherit;
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
     color: var(--text-primary);
     background: var(--bg-surface);
     border: 1px solid var(--border-medium);
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
 }
 
 .facet-row {
     display: flex;
     align-items: center;
-    gap: var(--gap-medium);
-    padding: 3px 0.5rem;
-    font-size: 0.9rem;
-    border-radius: var(--radius-small);
+    gap: var(--space-8);
+    padding: var(--space-4) var(--space-8);
+    font-size: var(--font-size-md);
+    border-radius: var(--radius-sm);
     cursor: pointer;
 }
 
@@ -193,7 +193,7 @@ body:has(.filter-rail) {
 
 .facet-count {
     flex: none;
-    font-size: 0.8rem;
+    font-size: var(--font-size-xs);
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
 }
@@ -216,8 +216,8 @@ body:has(.filter-rail) {
 }
 
 .facet-more {
-    margin: 4px 0.5rem 0;
-    font-size: 0.85rem;
+    margin: var(--space-4) var(--space-8) 0;
+    font-size: var(--font-size-sm);
     color: var(--text-muted);
 }
 
@@ -230,7 +230,7 @@ body:has(.filter-rail) {
    view at the end, so they stay at hand down the list. */
 .page-head-row:has(.grid-sort--browse) {
     flex-wrap: wrap;
-    row-gap: 6px;
+    row-gap: var(--space-6);
 }
 
 .grid-sort--browse {
@@ -240,7 +240,7 @@ body:has(.filter-rail) {
     margin: 0;
     justify-content: flex-start;
     align-items: center;
-    gap: var(--gap-large);
+    gap: var(--space-12);
 }
 
 .grid-sort--browse .grid-sort-end {
@@ -259,7 +259,7 @@ body:has(.filter-rail) {
     justify-content: flex-start;
     align-items: center;
     flex-wrap: wrap;
-    gap: 6px var(--gap-large);
+    gap: var(--space-6) var(--space-12);
 }
 
 .grid-sort--rail .grid-sort-end {
@@ -275,7 +275,7 @@ body:has(.filter-rail) {
     flex: none;
     display: inline-flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-2);
     overflow: visible;
     color: var(--text-primary); /* not the sort row's muted text */
 }
@@ -283,7 +283,7 @@ body:has(.filter-rail) {
 .sort-heading-pick {
     position: relative;
     padding: 0 0.3em;
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
 }
 
 .sort-dir {
@@ -294,7 +294,7 @@ body:has(.filter-rail) {
     height: 1.4em;
     padding: 0;
     border: 0;
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
     background: none;
     color: var(--text-muted);
     font: inherit;
@@ -317,7 +317,7 @@ body:has(.filter-rail) {
 }
 
 .sort-dir:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--focus-ring);
     outline-offset: 1px;
 }
 
@@ -327,7 +327,7 @@ body:has(.filter-rail) {
     width: 100%;
     margin: 0;
     padding: 0;
-    font-size: var(--font-size-normal); /* the options' list */
+    font-size: var(--font-size-base); /* the options' list */
     opacity: 0;
     cursor: pointer;
 }
@@ -338,14 +338,14 @@ body:has(.filter-rail) {
 }
 
 .sort-heading-pick:has(.grid-sort-select:focus-visible) {
-    outline: 2px solid var(--accent);
+    outline: var(--focus-ring);
     outline-offset: 1px;
 }
 
 .grid-sort-end {
     display: flex;
     align-items: center;
-    gap: var(--gap-large);
+    gap: var(--space-12);
     flex: none;
 }
 
@@ -353,17 +353,17 @@ body:has(.filter-rail) {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--space-6);
     min-width: 0;
 }
 
 .filter-rail-toggle {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-6);
     height: 32px;
-    padding: 0 0.75rem;
-    font-size: 0.85rem;
+    padding: 0 var(--space-12);
+    font-size: var(--font-size-sm);
 }
 
 .filter-rail-icon {
@@ -375,8 +375,8 @@ body:has(.filter-rail) {
 .filter-rail-count {
     min-width: 1.4em;
     padding: 0 0.35em;
-    font-size: 0.75rem;
-    line-height: 1.5;
+    font-size: var(--font-size-2xs);
+    line-height: var(--leading-relaxed);
     text-align: center;
     color: var(--text-primary);
     background: var(--accent-soft);
@@ -392,10 +392,10 @@ body:has(.filter-rail) {
 }
 
 .filter-chip {
-    gap: 2px;
+    gap: var(--space-2);
     max-width: 18rem;
-    padding: 2px 2px 2px 10px;
-    font-size: 0.85rem;
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-10);
+    font-size: var(--font-size-sm);
     color: var(--text-primary);
 }
 
@@ -414,7 +414,7 @@ body:has(.filter-rail) {
     border-radius: var(--radius-round);
     background: none;
     color: var(--text-muted);
-    font-size: 0.7rem;
+    font-size: var(--font-size-2xs);
     cursor: pointer;
 }
 
@@ -424,7 +424,7 @@ body:has(.filter-rail) {
 }
 
 .filter-chips-clear {
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
     color: var(--text-muted);
 }
 
@@ -434,7 +434,7 @@ body:has(.filter-rail) {
    the page for a reload or Back. */
 @media (max-width: 640px) {
     .page-head .sort-heading {
-        font-size: 1.15rem;
+        font-size: var(--font-size-xl);
     }
 
     .page-head-row:has(.grid-sort--browse) .page-pager {
@@ -445,8 +445,8 @@ body:has(.filter-rail) {
        row of their own below, which scrolls sideways when they don't fit. */
     .grid-sort--browse {
         flex-wrap: wrap;
-        row-gap: 6px;
-        gap: 8px;
+        row-gap: var(--space-6);
+        gap: var(--space-8);
     }
 
     .grid-sort--browse .browse-bar:has(.filter-chip) {
@@ -463,7 +463,7 @@ body:has(.filter-rail) {
     }
 
     .filter-rail-toggle {
-        padding: 0 8px;
+        padding: 0 var(--space-8);
     }
 
     .filter-rail-label {

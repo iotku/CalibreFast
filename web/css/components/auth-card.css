@@ -11,43 +11,43 @@
 .auth-main {
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
+    gap: var(--space-20);
     width: min(440px, calc(100vw - 32px));
-    margin: calc(var(--topbar-total) + 2rem) auto 3rem;
+    margin: calc(var(--topbar-total) + var(--space-32)) auto 3rem;
 }
 
 /* The sign-in page has no top bar. */
 .auth-main.auth-bare {
-    margin-top: max(2rem, 12vh);
+    margin-top: max(var(--space-32), 12vh);
 }
 
 .auth-card {
-    padding: 1.5rem;
+    padding: var(--space-24);
     background: var(--bg-surface);
     border: 1px solid var(--border-medium);
-    border-radius: var(--radius-medium);
+    border-radius: var(--radius-lg);
 }
 
 .auth-card h1,
 .auth-card h2 {
-    margin: 0 0 1rem;
+    margin: 0 0 var(--space-16);
 }
 
-.auth-card h1 { font-size: 1.4rem; }
+.auth-card h1 { font-size: var(--font-size-2xl); }
 
-.auth-card h2 { font-size: 1.1rem; }
+.auth-card h2 { font-size: var(--font-size-lg); }
 
 .auth-form {
     display: flex;
     flex-direction: column;
-    gap: 0.85rem;
+    gap: var(--space-12);
 }
 
 .auth-form label {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
-    font-size: 0.85rem;
+    gap: var(--space-6);
+    font-size: var(--font-size-sm);
     color: var(--text-muted);
 }
 
@@ -71,16 +71,16 @@
 .auth-providers {
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
+    gap: var(--space-10);
 }
 
 .auth-divider {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    margin: 1rem 0;
+    gap: var(--space-12);
+    margin: var(--space-16) 0;
     color: var(--text-muted);
-    font-size: 0.8rem;
+    font-size: var(--font-size-xs);
 }
 
 .auth-divider::before,
@@ -92,10 +92,10 @@
 
 .auth-error,
 .auth-notice {
-    margin: 0 0 1rem;
-    padding: 0.6rem 0.8rem;
-    border-radius: var(--radius-small);
-    font-size: 0.9rem;
+    margin: 0 0 var(--space-16);
+    padding: var(--space-10) var(--space-12);
+    border-radius: var(--radius-sm);
+    font-size: var(--font-size-md);
 }
 
 .auth-error {
@@ -112,5 +112,5 @@
 
 .auth-muted {
     color: var(--text-muted);
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
 }

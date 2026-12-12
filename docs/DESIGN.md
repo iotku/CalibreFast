@@ -34,7 +34,7 @@ Motion is for explaining a change (where a thing came from, where it went, what 
 
 - **The result is usable on the first frame.** A click on a moving thing works; input is never locked until an animation ends; nothing waits for `transitionend` before doing its job.
 - **Animate `transform` and `opacity`.** They run on the compositor and stay smooth while the page works. Don't animate `width`, `height`, `top`/`left` or `margin` (a progress bar's width is the exception). Avoid `transition: all`.
-- **Durations come from the tokens** in `web/css/tokens.css`; `TestMotionUsesTokens` fails on a raw one:
+- **Durations come from the tokens** in `web/css/scales.css`; `TestMotionUsesTokens` fails on a raw one:
 
   | Token | Value | For |
   |---|---|---|
@@ -68,6 +68,7 @@ Motion is for explaining a change (where a thing came from, where it went, what 
 
 - **Covers carry the page.** Chrome is thin and quiet: muted text, subtle borders, the accent kept for what's actionable or current.
 - **Dense by default**, on every screen size; the phone layout earns room by stacking and going full screen (the book popup at 768 px), not by adding whitespace.
+- **Sizes come from the scales** in `web/css/scales.css`: spacing, type, radius, stacking, line height. A screen built from the same few steps looks deliberate; a 0.78rem next to a 0.8rem looks like a mistake. Pick the nearest step.
 - **Reuse before inventing.** The shared components and breakpoints are listed in CLAUDE.md (CSS). A new look for an existing kind of thing needs a reason.
 - **Both themes.** Colors only from the semantic tokens, so the light theme follows for free.
 

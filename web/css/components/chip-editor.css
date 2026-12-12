@@ -6,28 +6,28 @@
 .chip-input {
     background: var(--bg-secondary);
     border: 1px solid var(--border-light);
-    border-radius: 6px;
-    padding: 6px;
+    border-radius: var(--radius-md);
+    padding: var(--space-6);
 }
 
 .chip-list {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--space-6);
     align-items: center;
 }
 
 .chip {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-2);
     max-width: 100%;
     box-sizing: border-box;
-    padding: 3px 3px 3px 10px;
-    font-size: 0.85rem;
+    padding: var(--space-4) var(--space-4) var(--space-4) var(--space-10);
+    font-size: var(--font-size-sm);
     background: var(--tint-faint);
     border: 1px solid var(--border-light);
-    border-radius: 14px; /* stays tidy when long text wraps */
+    border-radius: var(--radius-xl); /* stays tidy when long text wraps */
 }
 
 .chip-label {
@@ -49,15 +49,15 @@
 .chip.editing {
     flex: 1 1 100%;
     border-color: var(--accent);
-    border-radius: 10px;
+    border-radius: var(--radius-xl);
 }
 
 .chip-edit {
     flex: 1;
     min-width: 0;
-    padding: 2px;
+    padding: var(--space-2);
     font: inherit;
-    line-height: 1.35;
+    line-height: var(--leading-normal);
     color: var(--text-primary);
     background: transparent;
     border: none;
@@ -75,12 +75,12 @@
 .chip-btn {
     min-width: 30px;
     height: 28px;
-    padding: 0 6px;
-    font-size: 0.72rem;
+    padding: 0 var(--space-6);
+    font-size: var(--font-size-2xs);
     color: var(--text-muted);
     background: transparent;
     border: none;
-    border-radius: 999px;
+    border-radius: var(--radius-round);
     cursor: pointer;
     flex-shrink: 0;
 }
@@ -98,7 +98,7 @@
 .chip-entry {
     display: flex;
     align-items: stretch; /* Add button matches the text box height */
-    gap: 6px;
+    gap: var(--space-6);
 }
 
 /* beats the global input[type="text"] height from style.css */
@@ -110,12 +110,12 @@
     flex: 1;
     min-width: 0;
     height: 34px;
-    padding: 0 10px;
+    padding: 0 var(--space-10);
     font: inherit;
     color: var(--text-primary);
     background: var(--tint-faint);
     border: 1px solid var(--border-light);
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     outline: none;
 }
 
@@ -126,12 +126,12 @@
 .chip-add-btn {
     flex-shrink: 0;
     height: auto;
-    padding: 0 14px;
-    font-size: 0.75rem;
+    padding: 0 var(--space-16);
+    font-size: var(--font-size-2xs);
     color: var(--accent);
     background: var(--accent-soft);
     border: 1px solid var(--accent-dim);
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     cursor: pointer;
 }
 
@@ -140,7 +140,7 @@
 }
 
 .chip-list {
-    margin-top: 8px;
+    margin-top: var(--space-8);
 }
 
 .chip-list[hidden] {
@@ -153,13 +153,13 @@
 }
 
 .chip-tool-btn {
-    margin-top: 6px;
-    padding: 4px 10px;
-    font-size: 0.72rem;
+    margin-top: var(--space-6);
+    padding: var(--space-4) var(--space-10);
+    font-size: var(--font-size-2xs);
     color: var(--accent);
     background: var(--accent-soft);
     border: 1px dashed var(--accent-dim);
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     cursor: pointer;
 }
 
@@ -187,7 +187,7 @@
     top: calc(100% + 2px);
     left: 0;
     right: 0;
-    z-index: 20;
+    z-index: var(--z-popover);
     max-height: 260px;
     overflow-y: auto;
     margin: 0;
@@ -200,7 +200,7 @@
 }
 
 .suggest-sub {
-    margin-left: 6px;
-    font-size: 0.75rem;
+    margin-left: var(--space-6);
+    font-size: var(--font-size-2xs);
     color: var(--text-muted);
 }

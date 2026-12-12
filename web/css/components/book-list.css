@@ -59,7 +59,7 @@ body.list-wide #books > .book-row {
     height: 28px;
     padding: 0;
     border: 1px solid var(--border-medium);
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
 }
 
 .book-list-head .list-columns-btn:hover,
@@ -70,13 +70,13 @@ body.list-wide #books > .book-row {
 /* Placed under its button by book-list.ts: outside the heads, which may scroll. */
 .list-columns-menu {
     position: fixed;
-    z-index: 1001;
+    z-index: var(--z-menu);
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-2);
     width: 15rem;
-    padding: 8px 10px;
-    font-size: 0.9rem;
+    padding: var(--space-8) var(--space-10);
+    font-size: var(--font-size-md);
     white-space: normal; /* not the heads' one line */
     text-align: left;
 }
@@ -86,27 +86,27 @@ body.list-wide #books > .book-row {
 }
 
 .list-columns-note {
-    margin: 0 0 6px;
-    font-size: var(--font-size-small);
+    margin: 0 0 var(--space-6);
+    font-size: var(--font-size-xs);
     color: var(--text-muted);
 }
 
 .list-columns-item {
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 3px 0;
+    gap: var(--space-6);
+    padding: var(--space-4) 0;
     color: var(--text-primary);
 }
 
 /* The switch above the grid */
 .view-switch {
     display: inline-flex;
-    padding: 2px;
-    gap: 2px;
+    padding: var(--space-2);
+    gap: var(--space-2);
     background: var(--bg-secondary);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-medium);
+    border-radius: var(--radius-lg);
 }
 
 .view-switch-btn {
@@ -116,7 +116,7 @@ body.list-wide #books > .book-row {
     height: 26px;
     padding: 0;
     border: 0;
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
     background: none;
     color: var(--text-muted);
     cursor: pointer;
@@ -140,11 +140,11 @@ body.view-list .book-list-head {
     display: grid;
     grid-template-columns: var(--bl-cols);
     align-items: center;
-    column-gap: 12px;
-    padding: 0 10px;
-    margin: 6px auto 0;
+    column-gap: var(--space-12);
+    padding: 0 var(--space-10);
+    margin: var(--space-6) auto 0;
     max-width: var(--content-max);
-    font-size: 0.8rem;
+    font-size: var(--font-size-xs);
     color: var(--text-muted);
 }
 
@@ -156,7 +156,7 @@ body.view-list .book-list-head {
 }
 
 .book-list-head button {
-    padding: 2px 0;
+    padding: var(--space-2) 0;
     border: 0;
     background: none;
     color: inherit;
@@ -209,9 +209,9 @@ body.view-list #books > .grid-spacer {
     display: grid;
     grid-template-columns: var(--bl-cols);
     align-items: center;
-    column-gap: 12px;
-    padding: 0 10px;
-    font-size: 0.9rem;
+    column-gap: var(--space-12);
+    padding: 0 var(--space-10);
+    font-size: var(--font-size-md);
 }
 
 body.view-list #books > .book-row:hover {
@@ -252,14 +252,14 @@ body.view-list.selecting #books > .book-row.selected {
 .book-row .bl-added,
 .book-row .bl-published,
 .book-row .bl-formats {
-    font-size: 0.8rem;
+    font-size: var(--font-size-xs);
     font-variant-numeric: tabular-nums;
 }
 
 .book-row .bl-rating {
     color: var(--accent);
     letter-spacing: 1px;
-    font-size: 0.8rem;
+    font-size: var(--font-size-xs);
 }
 
 .book-row .bl-cover {
@@ -267,7 +267,7 @@ body.view-list.selecting #books > .book-row.selected {
     display: block;
     width: 28px;
     height: 40px;
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
     overflow: hidden;
     background: var(--bg-surface);
 }

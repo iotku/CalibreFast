@@ -4,38 +4,38 @@
 .search-intro {
     max-width: var(--content-max);
     margin: var(--topbar-total) auto 0;
-    font-size: 0.9rem;
+    font-size: var(--font-size-md);
 }
 
 .search-intro + #books {
-    margin-top: 0.75rem;
+    margin-top: var(--space-12);
 }
 
 .search-intro p {
-    margin: 0.25rem 0;
+    margin: var(--space-4) 0;
 }
 
 .search-links {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 0.4rem 0.35rem;
-    margin: 0.4rem 0;
+    gap: var(--space-6) var(--space-6);
+    margin: var(--space-6) 0;
 }
 
 .search-links-label {
     min-width: 4.5rem;
-    margin-right: 0.15rem;
+    margin-right: var(--space-2);
 }
 
 .search-links a,
 .search-links-more {
     color: var(--text-primary);
-    padding: 0.15rem 0.6rem;
-    border-radius: 999px;
+    padding: var(--space-2) var(--space-10);
+    border-radius: var(--radius-round);
     background: var(--bg-secondary);
     text-decoration: none;
-    line-height: 1.4;
+    line-height: var(--leading-normal);
     max-width: 100%;
     overflow-wrap: anywhere;
 }

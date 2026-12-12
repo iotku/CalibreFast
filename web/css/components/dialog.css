@@ -6,12 +6,12 @@
 .dialog {
     width: min(520px, calc(100vw - 32px));
     max-height: calc(100vh - 32px);
-    padding: 1.25rem 1.5rem;
+    padding: var(--space-20) var(--space-24);
     background: var(--bg-surface);
     color: var(--text-primary);
     border: 1px solid var(--border-medium);
-    border-radius: var(--radius-medium);
-    box-shadow: var(--shadow-medium);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-3);
 }
 
 .dialog::backdrop {
@@ -19,8 +19,8 @@
 }
 
 .dialog h2 {
-    margin: 0 0 0.75rem;
-    font-size: 1.15rem;
+    margin: 0 0 var(--space-12);
+    font-size: var(--font-size-xl);
     overflow-wrap: anywhere;
 }
 
@@ -34,6 +34,6 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
-    gap: 8px;
-    margin-top: 0.75rem;
+    gap: var(--space-8);
+    margin-top: var(--space-12);
 }

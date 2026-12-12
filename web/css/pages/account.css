@@ -14,11 +14,11 @@
 .auth-col {
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
+    gap: var(--space-20);
     min-width: 0;
 }
 
-@media (min-width: 960px) {
+@media (min-width: 900px) {
     .auth-main.auth-columns {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -34,34 +34,34 @@
 .auth-form label.auth-check {
     flex-direction: row;
     align-items: center;
-    gap: 0.5rem;
+    gap: var(--space-8);
 }
 
 .auth-badge {
-    font-size: 0.7rem;
-    padding: 2px 8px;
+    font-size: var(--font-size-2xs);
+    padding: var(--space-2) var(--space-8);
     vertical-align: middle;
     border: 1px solid var(--border-medium);
-    border-radius: 999px;
+    border-radius: var(--radius-round);
     color: var(--text-muted);
 }
 
 .auth-links {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem 1rem;
+    gap: var(--space-8) var(--space-16);
     margin: 0;
 }
 
 .sync-intro,
 .sync-steps {
-    margin: 0.75rem 0;
-    font-size: 0.9rem;
-    line-height: 1.5;
+    margin: var(--space-12) 0;
+    font-size: var(--font-size-md);
+    line-height: var(--leading-relaxed);
 }
 
 .sync-steps {
-    padding-left: 1.25rem;
+    padding-left: var(--space-20);
 }
 
 .sync-intro a,
@@ -70,17 +70,17 @@
 }
 
 .sync-steps li + li {
-    margin-top: 0.35rem;
+    margin-top: var(--space-6);
 }
 
 .sync-steps .sync-key {
-    margin: 0.4rem 0;
+    margin: var(--space-6) 0;
 }
 
 .book-hardcover-note {
     display: block;
     color: var(--text-muted);
-    font-size: 0.78rem;
+    font-size: var(--font-size-xs);
 }
 
 .book-hardcover-problem {
@@ -88,17 +88,17 @@
 }
 
 .book-hardcover-status .btn-link {
-    font-size: 0.8rem;
+    font-size: var(--font-size-xs);
 }
 
 .book-hardcover-pick {
-    margin-top: 0.5rem;
+    margin-top: var(--space-8);
     max-width: 32rem;
 }
 
 .book-hardcover-picker {
     display: flex;
-    gap: 0.4rem;
+    gap: var(--space-6);
 }
 
 .book-hardcover-q {
@@ -107,18 +107,18 @@
 }
 
 .book-hardcover-results {
-    margin: 0.4rem 0;
+    margin: var(--space-6) 0;
     padding: 0;
     list-style: none;
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
 }
 
 .book-hardcover-results li {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.3rem;
-    padding: 0.25rem 0;
+    gap: var(--space-4);
+    padding: var(--space-4) 0;
 }
 
 .book-hardcover-results .btn-standard {
@@ -126,33 +126,33 @@
 }
 
 .sync-share fieldset {
-    margin: 0 0 0.75rem;
+    margin: 0 0 var(--space-12);
     padding: 0;
     border: 0;
-    font-size: 0.9rem;
+    font-size: var(--font-size-md);
 }
 
 .sync-share legend {
-    margin-bottom: 0.3rem;
+    margin-bottom: var(--space-4);
     font-weight: 600;
 }
 
 .sync-share label {
     display: flex;
-    gap: 0.5rem;
+    gap: var(--space-8);
     align-items: baseline;
-    margin: 0.25rem 0;
+    margin: var(--space-4) 0;
 }
 
 .sync-shared {
-    margin: 0.5rem 0;
-    padding-left: 1.25rem;
-    line-height: 1.6;
+    margin: var(--space-8) 0;
+    padding-left: var(--space-20);
+    line-height: var(--leading-relaxed);
 }
 
 .sync-details {
-    margin: 0 0 1rem;
-    font-size: 0.9rem;
+    margin: 0 0 var(--space-16);
+    font-size: var(--font-size-md);
 }
 
 .sync-details summary {
@@ -163,9 +163,9 @@
 .sync-facts {
     display: grid;
     grid-template-columns: max-content 1fr;
-    gap: 0.4rem 1rem;
-    margin: 1rem 0;
-    font-size: 0.9rem;
+    gap: var(--space-6) var(--space-16);
+    margin: var(--space-16) 0;
+    font-size: var(--font-size-md);
 }
 
 .sync-facts dt {
@@ -178,33 +178,33 @@
 }
 
 .sync-new-key {
-    margin: 1rem 0;
-    padding: 0.75rem;
+    margin: var(--space-16) 0;
+    padding: var(--space-12);
     border: 1px solid var(--border-medium);
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
 }
 
 .sync-new-key p {
-    margin: 0 0 0.5rem;
+    margin: 0 0 var(--space-8);
 }
 
 .sync-key {
     display: block;
-    margin-bottom: 0.5rem;
-    font-size: 1.3rem;
-    letter-spacing: 0.15em;
+    margin-bottom: var(--space-8);
+    font-size: var(--font-size-2xl);
+    letter-spacing: var(--tracking-eyebrow);
     user-select: all;
 }
 
 .sync-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-bottom: 1rem;
+    gap: var(--space-8);
+    margin-bottom: var(--space-16);
 }
 
 .auth-identities {
-    margin: 0 0 1rem;
+    margin: 0 0 var(--space-16);
     padding: 0;
     list-style: none;
 }
@@ -213,30 +213,30 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 1rem;
-    padding: 0.4rem 0;
+    gap: var(--space-16);
+    padding: var(--space-6) 0;
 }
 
 /* Library repairs (templates/library-repairs.html) */
 .repair-list {
     max-height: 22rem;
     overflow: auto;
-    margin: 0.75rem 0;
-    padding-left: 1.25rem;
+    margin: var(--space-12) 0;
+    padding-left: var(--space-20);
     overflow-wrap: anywhere;
 }
-.repair-list li { margin: 0.2rem 0; }
+.repair-list li { margin: var(--space-4) 0; }
 .repair-list a { color: var(--text-primary); }
 
 .admin-users {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.9rem;
+    font-size: var(--font-size-md);
 }
 
 .admin-users th,
 .admin-users td {
-    padding: 0.5rem;
+    padding: var(--space-8);
     text-align: left;
     border-bottom: 1px solid var(--border-medium);
 }
@@ -244,9 +244,9 @@
 .activity-filter {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: var(--space-8);
     align-items: center;
-    margin: 0.75rem 0;
+    margin: var(--space-12) 0;
 }
 
 .activity-scroll {
@@ -260,6 +260,6 @@
 .admin-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.4rem;
+    gap: var(--space-6);
     justify-content: flex-end;
 }

@@ -4,12 +4,12 @@
     grid-area: admin;
     width: 280px;
     min-width: 0;
-    font-size: 0.9rem;
+    font-size: var(--font-size-md);
 }
 
 /* sit just under the shelves, not a whole grid gap below */
 .book-page > .book-admin {
-    margin-top: -0.75rem;
+    margin-top: calc(-1 * var(--space-12));
 }
 
 .book-admin .btn-action-add-file {
@@ -19,25 +19,25 @@
 .book-admin summary {
     cursor: pointer;
     color: var(--text-muted);
-    padding: 0.35rem 0;
+    padding: var(--space-6) 0;
 }
 
 .book-admin-actions {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 0.5rem;
-    margin: 0.25rem 0 0.75rem;
+    gap: var(--space-8);
+    margin: var(--space-4) 0 var(--space-12);
 }
 
 .delete-list {
     max-height: 30vh;
     overflow: auto;
-    margin: 0 0 0.75rem;
-    padding: 0.5rem 0.75rem 0.5rem 1.75rem;
+    margin: 0 0 var(--space-12);
+    padding: var(--space-8) var(--space-12) var(--space-8) var(--space-32);
     background: var(--bg-primary);
     border: 1px solid var(--border-light);
-    border-radius: var(--radius-small);
-    font-size: 0.9rem;
+    border-radius: var(--radius-sm);
+    font-size: var(--font-size-md);
     overflow-wrap: anywhere;
 }
 
@@ -46,9 +46,9 @@
 }
 
 .delete-warning p {
-    margin: 0 0 0.6rem;
-    font-size: 0.9rem;
-    line-height: 1.45;
+    margin: 0 0 var(--space-10);
+    font-size: var(--font-size-md);
+    line-height: var(--leading-relaxed);
     color: var(--text-secondary);
 }
 
@@ -56,9 +56,9 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem;
-    margin: 0.75rem 0;
-    font-size: 0.9rem;
+    gap: var(--space-6);
+    margin: var(--space-12) 0;
+    font-size: var(--font-size-md);
 }
 
 .delete-confirm input {

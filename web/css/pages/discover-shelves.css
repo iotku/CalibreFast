@@ -8,20 +8,20 @@
     overscroll-behavior-x: contain;
     scrollbar-width: thin;
     scrollbar-color: var(--border-medium) transparent;
-    padding-bottom: 10px;
+    padding-bottom: var(--space-10);
 }
 
 .home-shelf-card {
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
+    gap: var(--space-4);
     min-width: 0;
-    padding: 0.5rem;
+    padding: var(--space-8);
     color: inherit;
     text-decoration: none;
     background: var(--bg-secondary);
     border: 1px solid var(--border-light);
-    border-radius: var(--radius-medium);
+    border-radius: var(--radius-lg);
 }
 
 .home-shelf-card:hover .shelf-name,

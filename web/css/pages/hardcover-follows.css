@@ -1,23 +1,23 @@
 /* Authors followed on Hardcover (account.html, internal/hardcoversync/follows.go) */
 #hardcover-follows {
-    margin: 1.25rem 0 0.5rem;
-    font-size: 1rem;
+    margin: var(--space-20) 0 var(--space-8);
+    font-size: var(--font-size-base);
 }
 
 .follow-confirm {
     list-style: none;
-    margin: 0.5rem 0 1rem;
+    margin: var(--space-8) 0 var(--space-16);
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
+    gap: var(--space-10);
 }
 
 .follow-confirm li {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem;
+    gap: var(--space-6);
 }
 
 .follow-confirm form,
@@ -26,8 +26,8 @@
 }
 
 .follow-list {
-    margin: 0.5rem 0 0;
-    padding-left: 1.2rem;
+    margin: var(--space-8) 0 0;
+    padding-left: var(--space-20);
 }
 
 .follow-list .btn-link {
@@ -36,24 +36,24 @@
 
 /* Taking the star off an author followed on Hardcover (aggregate-fav.ts) */
 .unstar-dialog h2 {
-    font-size: 1.1rem;
+    font-size: var(--font-size-lg);
 }
 
 .unstar-hardcover {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: var(--space-8);
     font-weight: 600;
 }
 
 .unstar-dialog .auth-muted {
-    margin: 0.4rem 0 1rem;
+    margin: var(--space-6) 0 var(--space-16);
 }
 
 .follow-settings {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 0.5rem;
-    margin: 1rem 0 0.5rem;
+    gap: var(--space-8);
+    margin: var(--space-16) 0 var(--space-8);
 }
