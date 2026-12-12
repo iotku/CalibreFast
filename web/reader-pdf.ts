@@ -11,6 +11,7 @@ import { syncGuestBook } from "./guest-sync.js";
 import { noteFormatOpened } from "./last-format.js";
 import { keepCover } from "./offline-books.js";
 import { coverPath } from "./tts-media.js";
+import { readAloudPlace } from "./tts-place.js";
 import { offerSignIn, setupChrome } from "./reader-chrome.js";
 import { keepsHistory, leaveReader, previewSync, readerBook, type ReaderBook } from "./reader-preview.js";
 import { getSettings } from "./reader-settings.js";
@@ -131,6 +132,17 @@ function onShown(first: number, last: number): void {
     }
 }
 
+// Read on with the screen locked, the page stays put: the page read to is
+// kept from here, so a reload (the phone dropping the page after an alarm
+// took the audio) comes back to it, not to where reading began.
+const readAloudAt = readAloudPlace<number>(
+    (page) => history.replaceState({ depth: state().depth ?? 0, page } satisfies PdfState, ""),
+    (page) => {
+        openingPage = -1; // moved on, by ear
+        sync.saveProgress(page, page / Math.max(1, numPages()));
+    },
+);
+
 // Read aloud (reader-pdf-tts.ts).
 const readAloud = setupPdfReadAloud({
     view: () => view,
@@ -140,8 +152,12 @@ const readAloud = setupPdfReadAloud({
     lang: () => "",
     mediaInfo: () => ({ title: bookTitle() || document.title, author: pdfAuthor, cover: coverPath(uuid) }),
     toast: chrome.toast,
-    onPlaying: (on) => activity?.listening(on),
+    onPlaying: (on) => {
+        activity?.listening(on);
+        if (!on) readAloudAt.flush();
+    },
     onHeard: (page) => activity?.listenedTo(page),
+    onReadOffScreen: (page) => readAloudAt.heard(page),
 });
 /** The PDF's own author, for the lock screen while reading aloud. */
 let pdfAuthor = "";
