@@ -12,9 +12,9 @@
 
 .hc-row {
     display: flex;
-    gap: 0.6rem;
+    gap: var(--space-10);
     align-items: baseline;
-    padding: 0.45rem 0;
+    padding: var(--space-8) 0;
 }
 
 .hc-row .hc-tick {
@@ -29,7 +29,7 @@
 .hc-body {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.25rem 0.6rem;
+    gap: var(--space-4) var(--space-10);
     align-items: baseline;
     min-width: 0;
     overflow-wrap: anywhere;
@@ -38,7 +38,7 @@
 /* The library book a Hardcover book was matched to, under it */
 .hc-lib {
     flex-basis: 100%;
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
     color: var(--text-muted);
 }
 
@@ -48,19 +48,19 @@
 
 .hc-badge {
     font-size: 0.8em;
-    padding: 0.05rem 0.4rem;
-    border-radius: var(--radius-small);
+    padding: 0.05rem var(--space-6);
+    border-radius: var(--radius-sm);
     border: 1px solid var(--border-medium);
     color: var(--text-muted);
 }
 
 .hc-complete {
     display: inline-block;
-    font-size: 0.75rem;
+    font-size: var(--font-size-2xs);
     font-weight: 600;
     vertical-align: middle;
-    padding: 0.1rem 0.5rem;
-    border-radius: 999px;
+    padding: var(--space-2) var(--space-8);
+    border-radius: var(--radius-round);
     color: var(--text-on-color);
     background: var(--success);
 }
@@ -69,8 +69,8 @@
     margin-left: auto;
     flex: 0 0 auto;
     min-height: 0;
-    padding: 0.2rem 0.6rem;
-    font-size: 0.8rem;
+    padding: var(--space-4) var(--space-10);
+    font-size: var(--font-size-xs);
 }
 
 /* A row's buttons, stacked at its end */
@@ -80,7 +80,7 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 0.3rem;
+    gap: var(--space-4);
 }
 
 .hc-row-btns .hc-row-btn {
@@ -104,10 +104,10 @@
 
 .hc-job {
     display: flex;
-    gap: 0.6rem;
+    gap: var(--space-10);
     align-items: baseline;
     flex-wrap: wrap;
-    padding: 0.4rem 0;
+    padding: var(--space-6) 0;
 }
 
 .hc-job .hc-cancel {
@@ -116,14 +116,14 @@
 
 .hc-candidates > li {
     display: flex;
-    gap: 0.6rem;
+    gap: var(--space-10);
     align-items: baseline;
     flex-wrap: wrap;
-    padding: 0.45rem 0;
+    padding: var(--space-8) 0;
 }
 
 .hc-candidates .hc-member {
-    padding-left: 1.6rem;
+    padding-left: var(--space-24);
 }
 
 .hc-candidates .hc-group {
@@ -132,7 +132,7 @@
 
 .hc-parts summary {
     cursor: pointer;
-    margin-bottom: 0.5rem;
+    margin-bottom: var(--space-8);
 }
 
 #hc-link-row[hidden] {

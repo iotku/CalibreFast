@@ -11,5 +11,5 @@
 .result-item {
     background: var(--bg-secondary);
     border: 1px solid var(--border-light);
-    border-radius: var(--radius-medium);
+    border-radius: var(--radius-lg);
 }

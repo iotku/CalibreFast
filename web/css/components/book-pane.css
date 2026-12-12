@@ -18,7 +18,7 @@
     top: var(--topbar-bottom);
     right: 0;
     bottom: 0;
-    z-index: 999;
+    z-index: var(--z-pane);
     flex-direction: column;
     width: var(--book-pane-width);
     box-sizing: border-box;
@@ -31,7 +31,7 @@
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 1rem 1.1rem 2rem;
+    padding: var(--space-16) var(--space-16) var(--space-32);
     transition: opacity var(--transition-fast);
 }
 
@@ -40,10 +40,10 @@
 }
 
 .book-pane-empty {
-    margin: 1rem 0;
+    margin: var(--space-16) 0;
     color: var(--text-muted);
-    font-size: 0.9rem;
-    line-height: 1.5;
+    font-size: var(--font-size-md);
+    line-height: var(--leading-relaxed);
 }
 
 /* The chevron: as tall as the view switch beside it. ‹ while closed (the
@@ -55,7 +55,7 @@
     padding: 0;
     background: var(--bg-secondary);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-medium);
+    border-radius: var(--radius-lg);
     color: var(--text-muted);
     cursor: pointer;
 }
@@ -78,7 +78,7 @@
 .book-pane-view {
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
+    gap: var(--space-10);
     padding: 0;
 }
 
@@ -104,13 +104,13 @@
     display: flex;
     align-self: stretch;
     justify-content: center;
-    gap: 0.45rem;
+    gap: var(--space-8);
     box-sizing: border-box;
     min-height: var(--pane-band, auto);
     /* to the pane's edges, over its padding; the gap below as the list's
        under its heading (with the column's 0.6rem) */
-    margin: -1rem -1.1rem 0.15rem;
-    padding: 0.5rem 1.1rem;
+    margin: calc(-1 * var(--space-16)) calc(-1 * var(--space-16)) var(--space-2);
+    padding: var(--space-8) var(--space-16);
     border-top: none;
     border-bottom: 1px solid var(--border-subtle);
 }
@@ -127,14 +127,14 @@
 .pane-head {
     display: flex;
     align-items: flex-start;
-    gap: 0.9rem;
-    margin-bottom: 0.2rem;
+    gap: var(--space-16);
+    margin-bottom: var(--space-4);
 }
 
 .pane-cover {
     flex: none;
     width: 72px;
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
 }
 
 .pane-cover .cover-stack {
@@ -149,17 +149,17 @@
     max-width: none;
     height: auto;
     object-fit: cover;
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
 }
 
 .pane-cover .cover-stack > .cover-placeholder {
-    padding: 6px;
+    padding: var(--space-6);
 }
 
 .pane-cover .cover-placeholder-title {
     -webkit-line-clamp: 3;
-    margin-bottom: 2px;
-    font-size: 0.6rem;
+    margin-bottom: var(--space-2);
+    font-size: var(--font-size-3xs);
 }
 
 .pane-cover .cover-placeholder-author {
@@ -169,7 +169,7 @@
 .pane-cover:hover .cover-stack {
     outline: 2px solid var(--text-link);
     outline-offset: 2px;
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
 }
 
 .book-pane-view .book-header {
@@ -178,25 +178,25 @@
 }
 
 .book-pane-view .title-row h1 {
-    font-size: 1.2rem;
-    line-height: 1.3;
+    font-size: var(--font-size-xl);
+    line-height: var(--leading-tight);
     word-break: break-word;
 }
 
 .book-pane-view .book-header .meta-row {
-    margin: 0.35rem 0 0;
-    font-size: var(--font-size-small);
+    margin: var(--space-6) 0 0;
+    font-size: var(--font-size-xs);
 }
 
 /* Section heads: small, quiet, a rule above. */
 .pane-section {
-    margin: 0.6rem 0 0;
-    padding-top: 0.8rem;
+    margin: var(--space-10) 0 0;
+    padding-top: var(--space-12);
     border-top: 1px solid var(--border-subtle);
     color: var(--text-muted);
-    font-size: 0.72rem;
+    font-size: var(--font-size-2xs);
     font-weight: 600;
-    letter-spacing: 0.06em;
+    letter-spacing: var(--tracking-label);
     text-transform: uppercase;
 }
 
@@ -207,7 +207,7 @@
 }
 
 .book-pane-view .book-status-note {
-    margin-top: -0.3rem;
+    margin-top: calc(-1 * var(--space-4));
     text-align: left;
 }
 
@@ -218,11 +218,11 @@
 
 .book-pane-view .description {
     margin-top: 0;
-    font-size: 0.92rem;
+    font-size: var(--font-size-md);
 }
 
 .book-pane-view > .book-admin {
-    margin-top: 0.6rem;
+    margin-top: var(--space-10);
 }
 
 @media (min-width: 1200px) {

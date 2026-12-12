@@ -1,5 +1,18 @@
 /* The EPUB and PDF readers (templates/reader*.html, web/reader-chrome.ts).
-   Their own stylesheet: the readers share nothing with the library pages. */
+   Their own stylesheet: the readers share only the scales (sizes, spacing,
+   motion) with the library pages, not their colors. */
+@import "./css/scales.css";
+
+/* The reader's layers, lowest first (its own: it shares no page with the
+   library's --z-* layers). */
+:root {
+    --z-reader-loupe: 20;      /* the PDF magnifier */
+    --z-reader-sidebar: 25;    /* contents and bookmarks */
+    --z-reader-bar: 30;        /* the top and bottom bars */
+    --z-reader-panel: 40;      /* settings sheet, read-aloud controls */
+    --z-reader-annot: 45;      /* the highlight / note popup */
+    --z-reader-toast: 50;      /* messages, over everything */
+}
 
 /* ============================================
    Themes. --page-* colour the book, --chrome-* the bars and panels.
@@ -121,8 +134,8 @@ input {
 }
 
 :focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-offset);
 }
 
 .r-sprite {
@@ -149,13 +162,13 @@ input {
     position: fixed;
     left: 0;
     right: 0;
-    z-index: 30;
+    z-index: var(--z-reader-bar);
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-2);
     box-sizing: border-box;
-    padding-left: max(4px, var(--safe-left));
-    padding-right: max(4px, var(--safe-right));
+    padding-left: max(var(--space-4), var(--safe-left));
+    padding-right: max(var(--space-4), var(--safe-right));
     background: var(--chrome-bg);
     /* How far out the bar is, 0..1: 1 when shown, 0 when hidden, in between while
        a mouse nears its edge (web/reader-chrome.ts sets it then). */
@@ -179,9 +192,9 @@ input {
 
 .r-bottom {
     bottom: 0;
-    padding-top: 4px;
+    padding-top: var(--space-4);
     /* Room for the position text, which hangs below the slider. */
-    padding-bottom: calc(10px + var(--safe-bottom));
+    padding-bottom: calc(var(--space-10) + var(--safe-bottom));
     border-top: 1px solid var(--chrome-border);
     transform: translateY(calc((1 - var(--show)) * 100%));
 }
@@ -232,7 +245,7 @@ input {
         top: 50%;
         width: 24px;
         height: 3px;
-        border-radius: 2px;
+        border-radius: var(--radius-xs);
         background: currentColor;
         opacity: 0.6;
         transform: translate(-50%, -50%);
@@ -246,13 +259,13 @@ input {
     .r-top .r-handle {
         top: 100%;
         border-top: 0;
-        border-radius: 0 0 8px 8px;
+        border-radius: 0 0 var(--radius-lg) var(--radius-lg);
     }
 
     .r-bottom .r-handle {
         bottom: 100%;
         border-bottom: 0;
-        border-radius: 8px 8px 0 0;
+        border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     }
 
     /* Clear of the handle. */
@@ -270,7 +283,7 @@ input {
     height: var(--tap);
     padding: 0;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     background: none;
     cursor: pointer;
 }
@@ -286,12 +299,12 @@ input {
 }
 
 .r-btn:disabled {
-    opacity: 0.4;
+    opacity: var(--opacity-disabled);
     cursor: default;
 }
 
 .r-btn-text {
-    font-size: 17px;
+    font-size: var(--font-size-lg);
     font-weight: 600;
 }
 
@@ -299,8 +312,8 @@ input {
    a button, as wide as its word. */
 .r-signin {
     width: auto;
-    padding: 0 10px;
-    font-size: 14px;
+    padding: 0 var(--space-10);
+    font-size: var(--font-size-md);
     white-space: nowrap;
     text-decoration: none;
     color: inherit;
@@ -316,8 +329,8 @@ input {
     display: flex;
     flex-direction: column;
     justify-content: center;
-    padding: 0 6px;
-    line-height: 1.25;
+    padding: 0 var(--space-6);
+    line-height: var(--leading-tight);
 }
 
 .r-title span {
@@ -327,12 +340,12 @@ input {
 }
 
 #book-title {
-    font-size: 14px;
+    font-size: var(--font-size-md);
     font-weight: 600;
 }
 
 #chapter-title {
-    font-size: 12px;
+    font-size: var(--font-size-2xs);
     color: var(--chrome-muted);
 }
 
@@ -340,12 +353,12 @@ input {
    no bookmarks or notes to offer (web/reader-preview.ts). */
 .r-preview {
     flex-shrink: 0;
-    padding: 2px 8px;
+    padding: var(--space-2) var(--space-8);
     border: 1px solid currentColor;
-    border-radius: 999px;
-    font-size: 11px;
+    border-radius: var(--radius-round);
+    font-size: var(--font-size-2xs);
     font-weight: 600;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-label);
     text-transform: uppercase;
     color: var(--chrome-muted);
 }
@@ -364,7 +377,7 @@ body[data-preview] #tab-notes {
     min-width: 0;
     display: flex;
     align-items: center;
-    padding: 0 6px;
+    padding: 0 var(--space-6);
 }
 
 .r-scrub input[type="range"] {
@@ -380,7 +393,7 @@ body[data-preview] #tab-notes {
     top: 100%;
     left: 6px;
     right: 6px;
-    font-size: 12px;
+    font-size: var(--font-size-2xs);
     line-height: 16px;
     color: var(--chrome-muted);
     text-align: center;
@@ -399,7 +412,7 @@ body[data-preview] #tab-notes {
     z-index: 5;
     height: 24px;
     line-height: 24px;
-    font-size: 11px;
+    font-size: var(--font-size-2xs);
     text-align: center;
     color: var(--page-fg);
     opacity: 0.55;
@@ -414,14 +427,14 @@ body[data-preview] #tab-notes {
     position: fixed;
     left: 50%;
     bottom: calc(var(--bar-bottom, 72px) + 12px);
-    z-index: 50;
+    z-index: var(--z-reader-toast);
     transform: translateX(-50%);
     max-width: 80vw;
-    padding: 8px 14px;
-    border-radius: 6px;
+    padding: var(--space-8) var(--space-16);
+    border-radius: var(--radius-md);
     background: var(--chrome-fg);
     color: var(--chrome-bg);
-    font-size: 13px;
+    font-size: var(--font-size-xs);
     opacity: 0;
     visibility: hidden;
     transition:
@@ -443,18 +456,18 @@ body[data-preview] #tab-notes {
     position: absolute;
     left: 50%;
     bottom: calc(100% + 10px);
-    z-index: 40;
+    z-index: var(--z-reader-panel);
     transform: translateX(-50%);
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-2);
     max-width: calc(100vw - 16px);
     box-sizing: border-box;
-    padding: 4px 6px;
+    padding: var(--space-4) var(--space-6);
     background: var(--chrome-bg);
     color: var(--chrome-fg);
     border: 1px solid var(--chrome-border);
-    border-radius: 999px;
+    border-radius: var(--radius-round);
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
 }
 
@@ -464,13 +477,13 @@ body[data-preview] #tab-notes {
 
 .r-tts-select {
     height: 32px;
-    padding: 0 6px;
+    padding: 0 var(--space-6);
     border: 1px solid var(--chrome-border);
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     background: transparent;
     color: inherit;
     font: inherit;
-    font-size: 13px;
+    font-size: var(--font-size-xs);
 }
 
 .r-tts-voice {
@@ -491,7 +504,7 @@ body[data-preview] #tab-notes {
     top: var(--bar-top, var(--bar-h));
     right: 0;
     bottom: 0;
-    z-index: 25;
+    z-index: var(--z-reader-sidebar);
     width: min(340px, 88vw);
     box-sizing: border-box;
     display: flex;
@@ -524,12 +537,12 @@ body[data-preview] #tab-notes {
 .r-tabs [role="tab"] {
     flex: 1;
     height: var(--tap);
-    padding: 0 4px;
+    padding: 0 var(--space-4);
     border: 0;
     border-bottom: 2px solid transparent;
     background: none;
     color: var(--chrome-muted);
-    font-size: 13px;
+    font-size: var(--font-size-xs);
     font-weight: 600;
     cursor: pointer;
 }
@@ -552,7 +565,7 @@ body[data-preview] #tab-notes {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 8px 8px calc(24px + var(--safe-bottom));
+    padding: var(--space-8) var(--space-8) calc(var(--space-24) + var(--safe-bottom));
 }
 
 .toc-list,
@@ -563,7 +576,7 @@ body[data-preview] #tab-notes {
 }
 
 .toc-list ul {
-    padding-left: 14px;
+    padding-left: var(--space-16);
 }
 
 .toc-list ul a {
@@ -572,10 +585,10 @@ body[data-preview] #tab-notes {
 
 .toc-list a {
     display: block;
-    padding: 9px 12px;
-    border-radius: 4px;
+    padding: var(--space-10) var(--space-12);
+    border-radius: var(--radius-sm);
     color: var(--chrome-fg);
-    line-height: 1.3;
+    line-height: var(--leading-tight);
     text-decoration: none;
     overflow-wrap: anywhere;
 }
@@ -596,7 +609,7 @@ body[data-preview] #tab-notes {
 .bookmark-item {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-4);
 }
 
 .bookmark-item a {
@@ -609,10 +622,10 @@ body[data-preview] #tab-notes {
     width: 36px;
     height: 36px;
     border: 0;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: none;
     color: var(--chrome-muted);
-    font-size: 18px;
+    font-size: var(--font-size-lg);
     cursor: pointer;
 }
 
@@ -624,9 +637,9 @@ body[data-preview] #tab-notes {
 .toc-empty,
 .bookmark-empty {
     margin: 0;
-    padding: 8px 12px;
+    padding: var(--space-8) var(--space-12);
     color: var(--chrome-muted);
-    font-size: 13px;
+    font-size: var(--font-size-xs);
 }
 
 .toc-empty:empty {
@@ -637,23 +650,23 @@ body[data-preview] #tab-notes {
     width: 100%;
     height: 40px;
     box-sizing: border-box;
-    padding: 0 12px;
+    padding: 0 var(--space-12);
     border: 1px solid var(--chrome-border);
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     background: var(--page-bg);
     color: var(--page-fg);
-    font-size: 16px; /* smaller makes iOS zoom the page on focus */
+    font-size: var(--font-size-base); /* smaller makes iOS zoom the page on focus */
 }
 
 .search-results a {
-    font-size: 13px;
+    font-size: var(--font-size-xs);
 }
 
 .search-results .hit-where {
     display: block;
-    margin-bottom: 2px;
+    margin-bottom: var(--space-2);
     color: var(--chrome-muted);
-    font-size: 11px;
+    font-size: var(--font-size-2xs);
 }
 
 .search-results mark {
@@ -667,11 +680,11 @@ body[data-preview] #tab-notes {
    ============================================ */
 .r-annot {
     position: fixed;
-    z-index: 45;
-    padding: 4px 6px;
+    z-index: var(--z-reader-annot);
+    padding: var(--space-4) var(--space-6);
     background: var(--chrome-bg);
     border: 1px solid var(--chrome-border);
-    border-radius: 8px;
+    border-radius: var(--radius-lg);
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
 }
 
@@ -682,7 +695,7 @@ body[data-preview] #tab-notes {
 .r-annot-tools {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-2);
 }
 
 /* An existing highlight's note, above its tools. Sized to the tools' width
@@ -693,13 +706,13 @@ body[data-preview] #tab-notes {
     box-sizing: border-box;
     max-height: 30vh;
     overflow-y: auto;
-    margin: 0 0 4px;
-    padding: 6px 4px;
+    margin: 0 0 var(--space-4);
+    padding: var(--space-6) var(--space-4);
     border-bottom: 1px solid var(--chrome-border);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    font-size: 0.9rem;
-    line-height: 1.4;
+    font-size: var(--font-size-md);
+    line-height: var(--leading-normal);
     user-select: text;
 }
 
@@ -737,9 +750,9 @@ body[data-preview] #tab-notes {
 .r-dialog {
     width: min(460px, calc(100vw - 32px));
     box-sizing: border-box;
-    padding: 16px;
+    padding: var(--space-16);
     border: 1px solid var(--chrome-border);
-    border-radius: 8px;
+    border-radius: var(--radius-lg);
     background: var(--chrome-bg);
     color: var(--chrome-fg);
     box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
@@ -752,10 +765,10 @@ body[data-preview] #tab-notes {
 .r-dialog blockquote {
     max-height: 5.6em;
     overflow: auto;
-    margin: 0 0 12px;
-    padding: 2px 0 2px 10px;
+    margin: 0 0 var(--space-12);
+    padding: var(--space-2) 0 var(--space-2) var(--space-10);
     border-left: 4px solid var(--hl);
-    font-size: 13px;
+    font-size: var(--font-size-xs);
     color: var(--chrome-muted);
 }
 
@@ -763,29 +776,29 @@ body[data-preview] #tab-notes {
     display: block;
     width: 100%;
     box-sizing: border-box;
-    padding: 8px 10px;
+    padding: var(--space-8) var(--space-10);
     border: 1px solid var(--chrome-border);
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     background: var(--page-bg);
     color: var(--page-fg);
     font: inherit;
-    font-size: 16px; /* smaller makes iOS zoom the page on focus */
+    font-size: var(--font-size-base); /* smaller makes iOS zoom the page on focus */
     resize: vertical;
 }
 
 .r-dialog-actions {
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
-    margin-top: 12px;
+    gap: var(--space-8);
+    margin-top: var(--space-12);
 }
 
 .r-dialog-actions button {
     min-width: 84px;
     min-height: 40px;
-    padding: 0 14px;
+    padding: 0 var(--space-16);
     border: 1px solid var(--chrome-border);
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     background: none;
     cursor: pointer;
 }
@@ -806,10 +819,10 @@ body[data-preview] #tab-notes {
 }
 
 .toc-list a.annot-go {
-    padding-left: 10px;
+    padding-left: var(--space-10);
     border-left: 4px solid var(--hl);
-    border-radius: 0 4px 4px 0;
-    font-size: 13px;
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    font-size: var(--font-size-xs);
 }
 
 .annot-text {
@@ -822,7 +835,7 @@ body[data-preview] #tab-notes {
 
 .annot-note {
     display: block;
-    margin-top: 4px;
+    margin-top: var(--space-4);
     font-style: italic;
     color: var(--chrome-muted);
     white-space: pre-wrap;
@@ -830,20 +843,20 @@ body[data-preview] #tab-notes {
 
 /* Export and import, under the list. */
 .r-tools {
-    margin: 16px 4px 0;
-    padding: 12px 8px 0;
+    margin: var(--space-16) var(--space-4) 0;
+    padding: var(--space-12) var(--space-8) 0;
     border-top: 1px solid var(--chrome-border);
 }
 
 .r-tools h3 {
-    margin: 0 0 8px;
-    font-size: 12px;
+    margin: 0 0 var(--space-8);
+    font-size: var(--font-size-2xs);
     font-weight: 600;
     color: var(--chrome-muted);
 }
 
 .r-tools .toc-empty {
-    padding: 8px 0 0;
+    padding: var(--space-8) 0 0;
 }
 
 /* A PDF page's highlights: under the text layer, so text stays selectable.
@@ -858,7 +871,7 @@ body[data-preview] #tab-notes {
 
 .pdf-tts div {
     position: absolute;
-    border-radius: 2px;
+    border-radius: var(--radius-xs);
     background: var(--accent);
     opacity: 0.3;
     mix-blend-mode: multiply;
@@ -882,16 +895,16 @@ body[data-preview] #tab-notes {
     position: fixed;
     top: calc(var(--bar-top, var(--bar-h)) + 6px);
     right: max(8px, var(--safe-right));
-    z-index: 40;
+    z-index: var(--z-reader-panel);
     width: min(360px, calc(100vw - 16px));
     max-height: calc(100dvh - var(--bar-top, var(--bar-h)) - 20px);
     box-sizing: border-box;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 6px 14px 10px;
+    padding: var(--space-6) var(--space-16) var(--space-10);
     background: var(--chrome-bg);
     border: 1px solid var(--chrome-border);
-    border-radius: 8px;
+    border-radius: var(--radius-lg);
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25);
     opacity: 0;
     visibility: hidden;
@@ -910,7 +923,7 @@ body[data-preview] #tab-notes {
         visibility 0s;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
     .r-sheet {
         top: auto;
         right: 0;
@@ -918,9 +931,9 @@ body[data-preview] #tab-notes {
         bottom: 0;
         width: auto;
         max-height: 72dvh;
-        padding-bottom: calc(10px + var(--safe-bottom));
+        padding-bottom: calc(var(--space-10) + var(--safe-bottom));
         border-width: 1px 0 0;
-        border-radius: 10px 10px 0 0;
+        border-radius: var(--radius-xl) var(--radius-xl) 0 0;
         transform: translateY(100%);
     }
 
@@ -936,15 +949,15 @@ body[data-preview] #tab-notes {
         bottom: auto;
         width: min(320px, calc(100vw - 16px));
         max-height: calc(100dvh - var(--bar-top, var(--bar-h)) - 20px);
-        padding-bottom: 10px;
+        padding-bottom: var(--space-10);
         border-width: 1px;
-        border-radius: 8px;
+        border-radius: var(--radius-lg);
         transform: none;
     }
 }
 
 .r-group {
-    padding: 10px 0;
+    padding: var(--space-10) 0;
     border-bottom: 1px solid var(--chrome-border);
 }
 
@@ -953,8 +966,8 @@ body[data-preview] #tab-notes {
 }
 
 .r-group h3 {
-    margin: 0 0 8px;
-    font-size: 12px;
+    margin: 0 0 var(--space-8);
+    font-size: var(--font-size-2xs);
     font-weight: 600;
     color: var(--chrome-muted);
 }
@@ -974,17 +987,17 @@ body[data-preview] #tab-notes {
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: 1fr;
-    gap: 6px;
+    gap: var(--space-6);
 }
 
 .r-seg button,
 .r-stepper button {
     min-height: 40px;
-    padding: 0 4px;
+    padding: 0 var(--space-4);
     border: 1px solid var(--chrome-border);
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     background: none;
-    font-size: 13px;
+    font-size: var(--font-size-xs);
     cursor: pointer;
 }
 
@@ -1000,7 +1013,7 @@ body[data-preview] #tab-notes {
 }
 
 .r-stepper button:disabled {
-    opacity: 0.4;
+    opacity: var(--opacity-disabled);
     cursor: default;
 }
 
@@ -1050,7 +1063,7 @@ body[data-preview] #tab-notes {
 .r-stepper {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
 }
 
 .r-stepper button {
@@ -1063,29 +1076,29 @@ body[data-preview] #tab-notes {
 .r-stepper output {
     min-width: 52px;
     text-align: center;
-    font-size: 13px;
+    font-size: var(--font-size-xs);
     font-variant-numeric: tabular-nums;
 }
 
 .r-small-a {
-    font-size: 13px !important;
+    font-size: var(--font-size-xs) !important;
 }
 
 .r-big-a {
-    font-size: 20px !important;
+    font-size: var(--font-size-glyph) !important;
 }
 
 .r-check {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-10);
     min-height: 40px;
-    font-size: 14px;
+    font-size: var(--font-size-md);
     cursor: pointer;
 }
 
 .r-seg + .r-check {
-    margin-top: 6px;
+    margin-top: var(--space-6);
 }
 
 .r-check input {
@@ -1096,9 +1109,9 @@ body[data-preview] #tab-notes {
 }
 
 .r-sheet-foot {
-    margin: 8px 0 0;
+    margin: var(--space-8) 0 0;
     min-height: 16px;
-    font-size: 12px;
+    font-size: var(--font-size-2xs);
     color: var(--chrome-muted);
 }
 
@@ -1146,13 +1159,13 @@ body[data-margin="wide"] #reader-container {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
     max-width: min(320px, 80vw);
-    padding: 16px 20px;
+    padding: var(--space-16) var(--space-20);
     border: 1px dashed var(--chrome-border);
-    border-radius: 10px;
+    border-radius: var(--radius-xl);
     color: var(--chrome-muted);
-    font-size: 14px;
+    font-size: var(--font-size-md);
     text-align: center;
 }
 
@@ -1166,9 +1179,9 @@ body[data-margin="wide"] #reader-container {
 
 .r-blank-btn {
     min-height: 32px;
-    padding: 4px 14px;
+    padding: var(--space-4) var(--space-16);
     border: 1px solid var(--chrome-border);
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     background: var(--chrome-bg);
     color: var(--chrome-fg);
     font: inherit;
@@ -1184,7 +1197,7 @@ body[data-margin="wide"] #reader-container {
     border: 0;
     background: none;
     color: var(--accent);
-    font-size: 13px;
+    font-size: var(--font-size-xs);
 }
 
 .r-blank-link:hover {
@@ -1197,7 +1210,7 @@ body[data-margin="wide"] #reader-container {
 }
 
 .reader-message {
-    padding: 72px 16px;
+    padding: 72px var(--space-16);
     text-align: center;
     color: var(--page-fg);
 }
@@ -1224,7 +1237,7 @@ body[data-margin="wide"] #reader-container {
 .pdf-spread {
     flex: none;
     display: flex;
-    gap: 4px;
+    gap: var(--space-4);
     margin: auto;
 }
 
@@ -1267,7 +1280,7 @@ body[data-margin="wide"] #reader-container {
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 16px;
+    padding: var(--space-16);
     text-align: center;
     color: var(--page-fg);
     background: var(--surround);
@@ -1281,7 +1294,7 @@ body[data-margin="wide"] #reader-container {
 .pdf-links a {
     position: absolute;
     z-index: 2;
-    border-radius: 2px;
+    border-radius: var(--radius-xs);
 }
 
 .pdf-links a:hover,
@@ -1361,10 +1374,10 @@ body[data-margin="wide"] #reader-container {
 /* The magnifier (web/pdf-loupe.ts) */
 .pdf-loupe {
     position: fixed;
-    z-index: 20;
+    z-index: var(--z-reader-loupe);
     overflow: hidden;
     border: 2px solid var(--chrome-fg);
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     background: #fff;
     box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
     pointer-events: none;
@@ -1391,15 +1404,15 @@ body[data-margin="wide"] #reader-container {
 }
 
 .r-under {
-    margin-top: 8px;
+    margin-top: var(--space-8);
 }
 
 .r-indent {
-    padding-left: 28px;
+    padding-left: var(--space-32);
 }
 
 .r-check:has(input:disabled) {
-    opacity: 0.5;
+    opacity: var(--opacity-disabled);
     cursor: default;
 }
 
@@ -1409,8 +1422,8 @@ body[data-margin="wide"] #reader-container {
     right: auto;
     bottom: calc(var(--safe-bottom) + 8px);
     transform: translateX(-50%);
-    padding: 0 10px;
-    border-radius: 4px;
+    padding: 0 var(--space-10);
+    border-radius: var(--radius-sm);
     background: var(--chrome-bg);
     color: var(--chrome-fg);
     opacity: 0;
@@ -1490,17 +1503,17 @@ body[data-margin="wide"] #reader-container {
     width: min(320px, calc(100vw - 16px));
 }
 .r-sync-head {
-    margin: 10px 0 2px;
-    font-size: 12px;
+    margin: var(--space-10) 0 var(--space-2);
+    font-size: var(--font-size-2xs);
     font-weight: 600;
     letter-spacing: 0.02em;
     text-transform: uppercase;
     color: var(--chrome-muted);
 }
 .r-sync-text {
-    margin: 0 0 6px;
-    font-size: 14px;
-    line-height: 1.45;
+    margin: 0 0 var(--space-6);
+    font-size: var(--font-size-md);
+    line-height: var(--leading-relaxed);
 }
 .r-sync-text a {
     color: var(--accent);

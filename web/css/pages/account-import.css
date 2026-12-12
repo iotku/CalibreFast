@@ -4,31 +4,31 @@
 }
 .import-list {
     list-style: none;
-    margin: var(--gap-large) 0;
+    margin: var(--space-12) 0;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--gap-medium);
+    gap: var(--space-8);
 }
 .import-book {
     display: grid;
     grid-template-columns: auto 56px minmax(0, 1fr);
-    gap: var(--gap-large);
+    gap: var(--space-12);
     align-items: start;
-    padding: var(--gap-medium);
+    padding: var(--space-8);
     background: var(--bg-surface);
-    border-radius: var(--radius-medium);
+    border-radius: var(--radius-lg);
 }
 .import-include input {
     width: 20px;
     height: 20px;
-    margin-top: 4px;
+    margin-top: var(--space-4);
 }
 .import-cover {
     width: 56px;
     aspect-ratio: 1 / 1.4;
     object-fit: cover;
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
     background: var(--bg-elevated);
 }
 .import-cover.missing {
@@ -40,17 +40,17 @@
 .import-author,
 .import-line {
     color: var(--text-secondary);
-    font-size: var(--font-size-small);
+    font-size: var(--font-size-xs);
 }
 .import-choice {
     border: 1px solid var(--border-light);
-    border-radius: var(--radius-small);
-    margin: var(--gap-small) 0;
-    padding: var(--gap-small) var(--gap-medium);
-    font-size: var(--font-size-small);
+    border-radius: var(--radius-sm);
+    margin: var(--space-4) 0;
+    padding: var(--space-4) var(--space-8);
+    font-size: var(--font-size-xs);
     display: flex;
     flex-direction: column;
-    gap: var(--gap-small);
+    gap: var(--space-4);
 }
 .import-choice legend {
     color: var(--status-reading);
@@ -58,7 +58,7 @@
 .import-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--gap-medium);
+    gap: var(--space-8);
 }
 .import-actions[hidden] {
     display: none;
@@ -70,8 +70,8 @@
 
 .group-status,
 .group-error {
-    margin: 0 0 0.5rem;
-    font-size: 0.8rem;
+    margin: 0 0 var(--space-8);
+    font-size: var(--font-size-xs);
     min-height: 1em;
 }
 
@@ -118,7 +118,7 @@
 }
 
 .group-suggest .suggest-sub {
-    margin-left: 6px;
-    font-size: 0.75rem;
+    margin-left: var(--space-6);
+    font-size: var(--font-size-2xs);
     color: var(--text-muted);
 }

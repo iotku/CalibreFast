@@ -7,12 +7,12 @@
 .bc-sides {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 1rem;
+    gap: var(--space-16);
 }
 
 .bc-side {
     display: flex;
-    gap: 0.75rem;
+    gap: var(--space-12);
     align-items: flex-start;
     min-width: 0;
 }
@@ -21,7 +21,7 @@
     flex: none;
     min-width: 1.6rem;
     height: 1.6rem;
-    padding: 0 0.45rem;
+    padding: 0 var(--space-8);
     box-sizing: border-box;
     display: grid;
     place-items: center;
@@ -29,13 +29,13 @@
     background: var(--accent);
     color: var(--text-on-accent);
     font-weight: 700;
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
 }
 
 .bc-side-info {
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
+    gap: var(--space-4);
     min-width: 0;
 }
 
@@ -49,20 +49,20 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem;
-    margin-top: 0.25rem;
+    gap: var(--space-6);
+    margin-top: var(--space-4);
 }
 
 .bc-facts .pill {
-    padding: 1px 8px;
-    font-size: 0.78rem;
+    padding: 1px var(--space-8);
+    font-size: var(--font-size-xs);
     color: var(--text-secondary);
 }
 
 .bc-tags {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.3rem;
+    gap: var(--space-4);
 }
 
 .bc-tags:empty {
@@ -70,11 +70,11 @@
 }
 
 .bc-download {
-    padding: 1px 8px;
+    padding: 1px var(--space-8);
     border: 1px solid var(--border-light);
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
     color: var(--accent);
-    font-size: 0.78rem;
+    font-size: var(--font-size-xs);
     text-decoration: none;
 }
 
@@ -84,14 +84,14 @@
 
 .bc-mono {
     font-family: var(--font-mono);
-    font-size: 0.78rem;
+    font-size: var(--font-size-xs);
     overflow-wrap: anywhere;
 }
 
 .bc-verdict {
-    margin: 1rem 0 0;
-    padding: 0.6rem 0.8rem;
-    border-radius: var(--radius-small);
+    margin: var(--space-16) 0 0;
+    padding: var(--space-10) var(--space-12);
+    border-radius: var(--radius-sm);
     background: var(--accent-soft);
     border: 1px solid var(--accent-line);
     font-weight: 500;
@@ -111,14 +111,14 @@
 .bc-covers {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 1rem;
+    gap: var(--space-16);
 }
 
 .bc-covers figure {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.4rem;
+    gap: var(--space-6);
     margin: 0;
 }
 
@@ -130,18 +130,18 @@
     max-width: 100%;
     max-height: 260px;
     border: 1px solid var(--border-light);
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
 }
 
 .bc-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
 }
 
 .bc-table th,
 .bc-table td {
-    padding: 0.35rem 0.5rem;
+    padding: var(--space-6) var(--space-8);
     border-bottom: 1px solid var(--border-subtle);
     text-align: left;
     vertical-align: top;
@@ -168,8 +168,8 @@
 }
 
 .bc-kind {
-    padding: 0 8px;
-    font-size: 0.72rem;
+    padding: 0 var(--space-8);
+    font-size: var(--font-size-2xs);
     color: var(--text-secondary);
 }
 
@@ -181,30 +181,30 @@
 
 .bc-toggle {
     display: inline-flex;
-    gap: 0.4rem;
+    gap: var(--space-6);
     align-items: center;
-    margin-bottom: 0.5rem;
-    font-size: 0.85rem;
+    margin-bottom: var(--space-8);
+    font-size: var(--font-size-sm);
     color: var(--text-muted);
 }
 
 .bc-text-summary {
-    margin: 0 0 0.75rem;
+    margin: 0 0 var(--space-12);
 }
 
 .bc-hunks {
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
+    gap: var(--space-10);
     margin: 0;
     padding: 0;
     list-style: none;
 }
 
 .bc-hunk {
-    padding: 0.5rem 0.75rem;
+    padding: var(--space-8) var(--space-12);
     border: 1px solid var(--border-light);
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
     background: var(--bg-secondary);
 }
 
@@ -213,8 +213,8 @@
 }
 
 .bc-hunk-text {
-    margin: 0.3rem 0 0;
-    line-height: 1.6;
+    margin: var(--space-4) 0 0;
+    line-height: var(--leading-relaxed);
     overflow-wrap: anywhere;
 }
 
@@ -237,26 +237,26 @@
 .bc-pages {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: var(--space-16);
 }
 
 .bc-page {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 0.75rem;
+    gap: var(--space-12);
 }
 
 .bc-page h3 {
     grid-column: 1 / -1;
     margin: 0;
-    font-size: 0.9rem;
+    font-size: var(--font-size-md);
 }
 
 .bc-page figure {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.3rem;
+    gap: var(--space-4);
     margin: 0;
 }
 

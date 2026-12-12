@@ -1,7 +1,7 @@
 /* Calibre's rating in the book popup (templates/book.html) */
 .book-rating {
-    font-size: 1.1rem;
-    letter-spacing: 0.1em;
+    font-size: var(--font-size-lg);
+    letter-spacing: var(--tracking-label);
     line-height: 1;
 }
 

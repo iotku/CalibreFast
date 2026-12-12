@@ -9,6 +9,14 @@ body {
     color: var(--text-primary);
 }
 
+/* One focus ring for everything reached by keyboard; a component may
+   change the offset or draw its own, but not remove it without a
+   replacement. */
+:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-offset);
+}
+
 /* Placeholders: the theme's muted text, not the browser's own gray, which
    is too faint on the light theme's fields. */
 ::placeholder {
@@ -34,7 +42,7 @@ body.no-scroll {
 }
 
 h1 {
-    margin-bottom: var(--gap-xlarge);
+    margin-bottom: var(--space-24);
 }
 
 /* A link in running text: underlined by a rule, not the font. */

@@ -10,22 +10,22 @@
     margin: var(--topbar-total) auto 0;
     display: flex;
     flex-direction: column;
-    gap: var(--gap-xlarge);
+    gap: var(--space-24);
 }
 
 /* The greeting: the user's name and the quote of the day. */
 .greeting {
     display: flex;
     flex-direction: column;
-    gap: var(--gap-medium);
-    padding: var(--gap-medium) 0 0;
+    gap: var(--space-8);
+    padding: var(--space-8) 0 0;
 }
 .greeting-head {
     margin: 0;
 }
 .greeting-hello {
     margin: 0;
-    font-size: 1.6rem;
+    font-size: var(--font-size-3xl);
     font-weight: 600;
 }
 .greeting-quote {
@@ -39,12 +39,12 @@
 .greeting-quote p {
     margin: 0;
     font-style: italic;
-    line-height: 1.5;
+    line-height: var(--leading-relaxed);
 }
 .greeting-quote figcaption {
-    margin-top: var(--gap-small);
+    margin-top: var(--space-4);
     color: var(--text-muted);
-    font-size: var(--font-size-small);
+    font-size: var(--font-size-xs);
 }
 /* Signed out: what an account is for and the way to one, as a card where
    the reading stats would be (beside the quote; under it on narrow screens). */
@@ -52,14 +52,14 @@
     flex: 0 1 360px;
     display: flex;
     flex-direction: column;
-    gap: var(--gap-medium);
-    padding: var(--gap-medium) var(--gap-large);
+    gap: var(--space-8);
+    padding: var(--space-8) var(--space-12);
     color: var(--text-secondary);
-    font-size: var(--font-size-small);
-    line-height: 1.5;
+    font-size: var(--font-size-xs);
+    line-height: var(--leading-relaxed);
     background: var(--bg-surface);
     border: 1px solid var(--border-light);
-    border-radius: var(--radius-medium);
+    border-radius: var(--radius-lg);
 }
 .intro-account[hidden] {
     display: none;
@@ -70,7 +70,7 @@
 .intro-account-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--gap-small);
+    gap: var(--space-4);
 }
 .intro-account-actions .btn-standard {
     flex: 1 1 auto;
@@ -81,12 +81,12 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: var(--gap-large);
-    margin-bottom: var(--gap-medium);
+    gap: var(--space-12);
+    margin-bottom: var(--space-8);
 }
 .row-head h2 {
     margin: 0;
-    font-size: var(--font-size-large);
+    font-size: var(--font-size-lg);
 }
 .row-head a {
     color: var(--text-link);
@@ -95,31 +95,31 @@
 .row-sub {
     font-weight: normal;
     color: var(--text-muted);
-    font-size: var(--font-size-normal);
+    font-size: var(--font-size-base);
 }
 .row-hint {
     margin: 0;
-    padding: var(--gap-large);
+    padding: var(--space-12);
     border: 1px dashed var(--border-light);
-    border-radius: var(--radius-large);
+    border-radius: var(--radius-xl);
     color: var(--text-muted);
 }
 .row-tools {
     display: flex;
-    gap: var(--gap-medium);
+    gap: var(--space-8);
 }
 .row-btn {
     display: inline-flex;
     align-items: center;
-    gap: var(--gap-small);
+    gap: var(--space-4);
     min-height: 32px;
-    padding: 0 var(--gap-large);
+    padding: 0 var(--space-12);
     background: var(--bg-surface);
     color: var(--text-primary);
     border: 1px solid var(--border-light);
     border-radius: var(--radius-round);
     font: inherit;
-    font-size: var(--font-size-small);
+    font-size: var(--font-size-xs);
     cursor: pointer;
 }
 .row-btn[hidden] {
@@ -140,7 +140,7 @@
     color: var(--text-link);
 }
 .row-btn:disabled {
-    opacity: 0.4;
+    opacity: var(--opacity-disabled);
     cursor: default;
 }
 
@@ -159,7 +159,7 @@
        taking space of their own, and the cards (stacking contexts of their
        own) can paint over them: the padding keeps the bar clear of the
        covers, at its widest (hovered) size too. */
-    padding-bottom: 14px;
+    padding-bottom: var(--space-16);
 }
 .row-books[hidden] {
     display: none;
@@ -238,7 +238,7 @@
 .tag-list {
     display: flex;
     flex-direction: column;
-    gap: var(--gap-xlarge);
+    gap: var(--space-24);
 }
 .tag-rows[hidden] {
     display: none;
@@ -247,7 +247,7 @@
 .row-head h2 {
     display: flex;
     align-items: center;
-    gap: var(--gap-small);
+    gap: var(--space-4);
     min-width: 0;
 }
 .row-icon {
@@ -257,11 +257,11 @@
     flex: none;
     width: 32px;
     height: 32px;
-    margin-left: -6px;
+    margin-left: calc(-1 * var(--space-6));
     padding: 0;
     background: none;
     border: 1px solid transparent;
-    border-radius: var(--radius-medium);
+    border-radius: var(--radius-lg);
     color: var(--text-secondary) !important;
     cursor: pointer;
 }
@@ -310,7 +310,7 @@ button.row-icon:hover {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--gap-small);
+    gap: var(--space-4);
     color: var(--text-muted);
 }
 
@@ -339,7 +339,7 @@ button.row-icon:hover {
     display: none !important;
 }
 .home-rows.reordering {
-    gap: var(--gap-medium);
+    gap: var(--space-8);
 }
 .home-rows.reordering > .home-row[hidden]:not(.row-na) {
     display: block;
@@ -352,9 +352,9 @@ button.row-icon:hover {
     display: none;
 }
 .home-rows.reordering > .home-row {
-    padding: var(--gap-small) var(--gap-medium);
+    padding: var(--space-4) var(--space-8);
     border: 1px solid var(--border-light);
-    border-radius: var(--radius-large);
+    border-radius: var(--radius-xl);
     background: var(--bg-surface);
 }
 .home-rows.reordering .row-head {
@@ -367,13 +367,13 @@ button.row-icon:hover {
     flex: 1;
 }
 .home-rows.reordering .hidden-tags {
-    padding: var(--gap-small) 0 var(--gap-small) var(--gap-medium);
+    padding: var(--space-4) 0 var(--space-4) var(--space-8);
 }
 .row-toggle {
     display: inline-flex;
     align-items: center;
-    gap: var(--gap-small);
-    font-size: var(--font-size-small);
+    gap: var(--space-4);
+    font-size: var(--font-size-xs);
     color: var(--text-secondary);
     cursor: pointer;
 }
@@ -408,7 +408,7 @@ body:not(.home-editing) .greeting-off:not(:has(.greeting-stats-slot:not([hidden]
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--gap-small) var(--gap-large);
+    gap: var(--space-4) var(--space-12);
 }
 /* The greeting's switches together at the end: Show (the greeting) and
    Reading stats (the summary beside the quote), each with its words, as
@@ -447,7 +447,7 @@ body:not(.home-editing) .greeting-off:not(:has(.greeting-stats-slot:not([hidden]
         display: none;
     }
     .hidden-tags .row-btn {
-        padding: 0 var(--gap-medium);
+        padding: 0 var(--space-8);
     }
 
     .discover {

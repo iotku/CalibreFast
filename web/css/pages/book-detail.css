@@ -2,7 +2,7 @@
    Component - Book Detail Page
    ============================================ */
 body.book-standalone {
-    padding-top: calc(var(--topbar-total) + 1.5rem);
+    padding-top: calc(var(--topbar-total) + var(--space-24));
 }
 
 /* The book's own page (/book/get/{uuid}) is as wide as the library's
@@ -25,11 +25,11 @@ body.book-standalone .book-page {
         "cover footer"
         "cover ."
         "admin .";
-    column-gap: 2.5rem;
-    row-gap: 1.25rem;
+    column-gap: var(--space-40);
+    row-gap: var(--space-20);
     max-width: 1080px;
     margin: auto;
-    padding: 2rem;
+    padding: var(--space-32);
     box-sizing: border-box;
     align-items: start;
 }
@@ -49,9 +49,9 @@ body.book-standalone .book-page {
    authors with the rating beside them. (The list view's pane has its own,
    smaller header.) */
 .book-series-kicker {
-    margin-bottom: 0.4rem;
+    margin-bottom: var(--space-6);
     color: var(--accent);
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
     letter-spacing: 0.03em;
 }
 
@@ -67,8 +67,8 @@ body.book-standalone .book-page {
 .book-page-main .title-row h1 {
     font-family: var(--font-display);
     font-weight: 400;
-    font-size: clamp(1.45rem, 1rem + 1.1vw, 2rem);
-    line-height: 1.12;
+    font-size: var(--font-size-title);
+    line-height: var(--leading-tight);
     letter-spacing: -0.01em;
     color: var(--text-strong);
     text-wrap: balance;
@@ -78,10 +78,10 @@ body.book-standalone .book-page {
 /* "Name: Subheading": the subheading on its own line, smaller. */
 .book-subtitle {
     display: block;
-    margin-top: 0.3rem;
+    margin-top: var(--space-4);
     color: var(--text-secondary);
     font-size: 0.62em;
-    line-height: 1.25;
+    line-height: var(--leading-tight);
     letter-spacing: 0;
 }
 
@@ -89,8 +89,8 @@ body.book-standalone .book-page {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem 1rem;
-    margin-top: 0.65rem;
+    gap: var(--space-6) var(--space-16);
+    margin-top: var(--space-10);
     color: var(--text-secondary);
 }
 
@@ -118,8 +118,8 @@ body.book-standalone .book-page {
     width: 100%;
     max-width: 280px;
     height: auto;
-    border-radius: var(--radius-large);
-    box-shadow: var(--shadow-medium);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-3);
     display: block;
 }
 
@@ -147,10 +147,10 @@ body.book-standalone .book-page {
     width: 100%;
     max-width: 280px;
     aspect-ratio: var(--cover-ratio, 2 / 3); /* the cover's own shape when known (book.html) */
-    padding: 18px;
+    padding: var(--space-20);
     overflow: hidden;
-    border-radius: var(--radius-large);
-    box-shadow: var(--shadow-medium);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-3);
     color: var(--text-on-color);
     overflow-wrap: anywhere;
     background:
@@ -178,15 +178,15 @@ body.book-standalone .book-page {
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 5;
     overflow: hidden;
-    margin-bottom: 8px;
-    font-size: var(--font-size-large);
+    margin-bottom: var(--space-8);
+    font-size: var(--font-size-lg);
     font-weight: 600;
-    line-height: 1.2;
+    line-height: var(--leading-tight);
 }
 
 .cover-placeholder-author {
     color: color-mix(in srgb, var(--text-on-color) 80%, transparent);
-    font-size: var(--font-size-small);
+    font-size: var(--font-size-xs);
 }
 
 .book-page-cover img.cover-full {
@@ -204,8 +204,8 @@ body.book-standalone .book-page {
 .book-info-body {
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
-    margin-top: 1.25rem;
+    gap: var(--space-20);
+    margin-top: var(--space-20);
 }
 
 .book-about .description {
@@ -216,22 +216,22 @@ body.book-standalone .book-page {
     order: -1;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.75rem 1.25rem;
+    gap: var(--space-12) var(--space-20);
     margin: 0;
-    padding: 0.85rem 0;
+    padding: var(--space-12) 0;
     border-block: 1px solid var(--border-subtle);
-    font-size: 0.9rem;
+    font-size: var(--font-size-md);
 }
 
 .book-details dt {
     color: var(--text-muted);
-    font-size: 0.7rem;
-    letter-spacing: 0.14em;
+    font-size: var(--font-size-2xs);
+    letter-spacing: var(--tracking-eyebrow);
     text-transform: uppercase;
 }
 
 .book-details dd {
-    margin: 0.15rem 0 0;
+    margin: var(--space-2) 0 0;
     color: var(--text-primary);
     overflow-wrap: anywhere;
 }
@@ -243,16 +243,16 @@ body.book-standalone .book-page {
 /* An ISBN or other identifier: code-like text. */
 .book-details-id {
     font-family: var(--font-mono);
-    font-size: 0.82rem;
+    font-size: var(--font-size-xs);
 }
 
 /* A section's small heading ("About"), like the details' labels. */
 .book-section-heading {
-    margin: 0 0 0.6rem;
+    margin: 0 0 var(--space-10);
     color: var(--text-muted);
-    font-size: 0.7rem;
+    font-size: var(--font-size-2xs);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-eyebrow);
     text-transform: uppercase;
 }
 
@@ -266,8 +266,8 @@ body.book-standalone .book-page {
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
-    padding-top: 1rem;
+    gap: var(--space-10);
+    padding-top: var(--space-16);
     border-top: 1px solid var(--border-subtle);
 }
 
@@ -280,14 +280,14 @@ body.book-standalone .book-page {
 }
 
 .book-page-footer .tag {
-    margin-bottom: 0.25rem;
+    margin-bottom: var(--space-4);
 }
 
 /* Shelves: a label, then the pills and "+ Add" in one row. */
 .book-shelves-row {
     display: flex;
     align-items: flex-start;
-    gap: 0.75rem;
+    gap: var(--space-12);
 }
 
 .book-shelves-row:not(:has(.book-shelves)) {
@@ -298,9 +298,9 @@ body.book-standalone .book-page {
     flex: none;
     line-height: 1.6rem; /* on the first row's line, when the list opens under it */
     color: var(--text-muted);
-    font-size: 0.7rem;
+    font-size: var(--font-size-2xs);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--tracking-eyebrow);
     text-transform: uppercase;
 }
 
@@ -337,24 +337,24 @@ body.book-standalone .book-page {
 .cover-link {
     display: block;
     position: relative;
-    border-radius: var(--radius-large);
+    border-radius: var(--radius-xl);
     overflow: hidden;
     cursor: pointer;
     text-decoration: none;
-    box-shadow: var(--shadow-medium);
+    box-shadow: var(--shadow-3);
     transition: transform var(--transition-fast), box-shadow var(--transition-fast);
 }
 
 .cover-link:hover {
     transform: translateY(-2px);
-    box-shadow: 0 8px 24px var(--scrim-45);
+    box-shadow: var(--shadow-cover-raised);
 }
 
 .cover-link img {
     display: block;
     width: 100%;
     height: auto;
-    border-radius: var(--radius-large);
+    border-radius: var(--radius-xl);
 }
 
 .cover-read-hint {
@@ -364,17 +364,17 @@ body.book-standalone .book-page {
     transform: translateX(-50%) translateY(4px);
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 6px 14px;
+    gap: var(--space-6);
+    padding: var(--space-6) var(--space-16);
     background: var(--bg-topbar);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
     color: var(--accent);
     border: 1px solid var(--accent-line);
     border-radius: var(--radius-round);
-    font-size: 0.75rem;
+    font-size: var(--font-size-2xs);
     font-weight: 600;
-    letter-spacing: 0.05em;
+    letter-spacing: var(--tracking-label);
     text-transform: uppercase;
     opacity: 0;
     transition: opacity var(--transition-fast), transform var(--transition-fast);
@@ -410,7 +410,7 @@ body.book-standalone .book-page {
     .book-info-body {
         flex-direction: row;
         align-items: flex-start;
-        gap: 2.25rem;
+        gap: var(--space-40);
     }
 
     .book-info-body > .book-about {
@@ -424,8 +424,8 @@ body.book-standalone .book-page {
         flex: 1 0 13rem;
         grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
         align-content: start;
-        gap: 0.9rem 1.5rem;
-        padding: 0 0 0 1.75rem;
+        gap: var(--space-16) var(--space-24);
+        padding: 0 0 0 var(--space-32);
         border-block: none;
         border-left: 1px solid var(--border-subtle);
     }
@@ -434,7 +434,7 @@ body.book-standalone .book-page {
     .book-info-body > .book-details:only-child {
         flex: 1;
         grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
-        gap: 0.9rem 1.5rem;
+        gap: var(--space-16) var(--space-24);
         padding: 0;
         border-left: none;
     }
@@ -448,7 +448,7 @@ body.book-standalone .book-page {
     .book-page-footer {
         flex-direction: row;
         align-items: center;
-        gap: 0.5rem 1.75rem;
+        gap: var(--space-8) var(--space-32);
     }
 
     .book-page-footer > .book-tags {
@@ -482,7 +482,7 @@ body.book-standalone .book-page {
 
     body.book-standalone .book-page-footer {
         min-height: var(--touch-target);
-        margin-bottom: calc(0.75rem - 1.25rem);
+        margin-bottom: calc(var(--space-12) - var(--space-20));
         padding-top: 0;
         border-top: none;
     }

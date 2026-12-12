@@ -4,17 +4,17 @@
    each user's facts as .pill. Also the admin user page's import allowance. */
 .user-ph-members {
     list-style: none;
-    margin: 0 0 var(--gap-medium);
+    margin: 0 0 var(--space-8);
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--gap-small);
+    gap: var(--space-4);
 }
 .user-ph-member {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--gap-small);
+    gap: var(--space-4);
 }
 .user-ph-name {
     font-weight: 600;
@@ -23,8 +23,8 @@
 .user-ph-facts {
     display: grid;
     grid-template-columns: max-content 1fr;
-    gap: var(--gap-small) var(--gap-medium);
-    margin: 0 0 var(--gap-medium);
+    gap: var(--space-4) var(--space-8);
+    margin: 0 0 var(--space-8);
 }
 .user-ph-facts dt {
     color: var(--text-muted);
@@ -35,28 +35,28 @@
 }
 .user-ph-notes {
     list-style: none;
-    margin: 0 0 var(--gap-medium);
+    margin: 0 0 var(--space-8);
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--gap-medium);
+    gap: var(--space-8);
 }
 .user-ph-notes li {
     overflow-wrap: anywhere;
 }
 .user-ph-quote {
-    margin: 0 0 var(--gap-small);
-    padding-left: var(--gap-medium);
+    margin: 0 0 var(--space-4);
+    padding-left: var(--space-8);
     border-left: 3px solid var(--accent-line);
     white-space: pre-wrap;
 }
 .user-ph-note {
-    margin: 0 0 var(--gap-small);
+    margin: 0 0 var(--space-4);
     white-space: pre-wrap;
 }
 .user-ph-code {
     font-family: var(--font-mono);
-    font-size: var(--font-size-small);
+    font-size: var(--font-size-xs);
     color: var(--text-muted);
     overflow-wrap: anywhere;
 }
@@ -67,9 +67,9 @@
 @media (max-width: 480px) {
     .user-ph-facts {
         grid-template-columns: 1fr;
-        gap: 2px;
+        gap: var(--space-2);
     }
     .user-ph-facts dd {
-        margin-bottom: var(--gap-small);
+        margin-bottom: var(--space-4);
     }
 }

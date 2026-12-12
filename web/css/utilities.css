@@ -3,7 +3,7 @@
    ============================================ */
 .status-message {
     text-align: center;
-    padding: 2rem 0;
+    padding: var(--space-32) 0;
 }
 
 /* Read by screen readers, not shown. */

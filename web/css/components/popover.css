@@ -15,20 +15,20 @@
 .lt-help-body,
 .info-tip-body,
 .shelf-menu {
-    padding: 6px;
+    padding: var(--space-6);
     background: var(--bg-elevated);
     color: var(--text-primary);
     border: 1px solid var(--border-medium);
-    border-radius: var(--radius-medium);
-    box-shadow: var(--shadow-medium);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-3);
 }
 
 /* A choice in a suggestion list (web/suggest.ts, account-import.ts). */
 .suggest-list li,
 .group-suggest li {
-    padding: 6px 10px;
-    font-size: 0.9rem;
-    border-radius: var(--radius-small);
+    padding: var(--space-6) var(--space-10);
+    font-size: var(--font-size-md);
+    border-radius: var(--radius-sm);
     cursor: pointer;
     overflow-wrap: anywhere;
 }

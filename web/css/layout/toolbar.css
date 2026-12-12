@@ -5,15 +5,15 @@
 .top-bar {
     position: fixed;
     inset: var(--system-alerts-shown) 0 auto; /* under what's on screen of the system alerts */
-    z-index: 1000;
+    z-index: var(--z-float);
 
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--gap-large);
+    gap: var(--space-12);
 
     min-height: var(--topbar-height);
-    padding: 6px 20px;
+    padding: var(--space-6) var(--space-20);
     box-sizing: border-box;
 
     background: var(--bg-topbar);
@@ -33,7 +33,7 @@
     min-width: 0;
     height: 38px;
     box-sizing: border-box;
-    border-radius: var(--radius-medium);
+    border-radius: var(--radius-lg);
 }
 
 
@@ -50,7 +50,7 @@
 
     #books {
         grid-template-columns: repeat(4, 1fr);
-        gap: 6px;
+        gap: var(--space-6);
     }
 }
 

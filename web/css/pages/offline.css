@@ -8,7 +8,7 @@
 .offline-main {
     max-width: var(--content-max);
     margin: var(--topbar-total) auto 0;
-    padding-top: 0.75rem;
+    padding-top: var(--space-12);
 }
 
 .offline-bar .tb-title {
@@ -19,13 +19,13 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem 0.75rem;
-    margin: 0 0 1rem;
-    padding: 0.6rem 0.85rem;
+    gap: var(--space-8) var(--space-12);
+    margin: 0 0 var(--space-16);
+    padding: var(--space-10) var(--space-12);
     border: 1px solid var(--border-medium);
-    border-radius: var(--radius-medium);
+    border-radius: var(--radius-lg);
     background: var(--bg-elevated);
-    font-size: var(--font-size-small);
+    font-size: var(--font-size-xs);
     color: var(--text-secondary);
 }
 
@@ -42,8 +42,8 @@
 }
 
 .offline-heading {
-    margin: 1.25rem 0 0.6rem;
-    font-size: 1rem;
+    margin: var(--space-20) 0 var(--space-10);
+    font-size: var(--font-size-base);
     font-weight: 600;
     color: var(--text-secondary);
 }
@@ -51,7 +51,7 @@
 .offline-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 10px;
+    gap: var(--space-10);
 }
 
 .offline-grid .book-link {
@@ -66,17 +66,17 @@
 
 /* A list's books not kept here, folded away (offline.ts). */
 .offline-more {
-    margin-top: 0.75rem;
+    margin-top: var(--space-12);
 }
 
 .offline-more > summary {
     cursor: pointer;
     width: fit-content;
-    padding: 0.35rem 0.75rem;
-    border-radius: var(--radius-medium);
+    padding: var(--space-6) var(--space-12);
+    border-radius: var(--radius-lg);
     background: var(--bg-elevated);
     color: var(--text-secondary);
-    font-size: var(--font-size-small);
+    font-size: var(--font-size-xs);
 }
 
 .offline-more > summary:hover {
@@ -84,36 +84,36 @@
 }
 
 .offline-more[open] > summary {
-    margin-bottom: 0.6rem;
+    margin-bottom: var(--space-10);
 }
 
 .offline-badge {
     position: absolute;
     inset: 0.5rem 0.5rem auto auto;
     z-index: 3;
-    padding: 2px 8px;
-    border-radius: 999px;
+    padding: var(--space-2) var(--space-8);
+    border-radius: var(--radius-round);
     background: var(--scrim-80);
     color: var(--text-on-color);
-    font-size: 11px;
+    font-size: var(--font-size-2xs);
 }
 
 .offline-none {
-    margin-top: 1.5rem;
+    margin-top: var(--space-24);
 }
 
 /* ── Import queue (templates/imports.html, web/imports.ts) ── */
 .import-list {
     list-style: none;
-    margin: 1rem 0 0;
+    margin: var(--space-16) 0 0;
     padding: 0;
 }
 
 .import-row {
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 12px 0;
+    gap: var(--space-16);
+    padding: var(--space-12) 0;
     border-top: 1px solid var(--border-subtle);
 }
 
@@ -129,15 +129,15 @@
     object-fit: cover;
     background: var(--bg-primary);
     border: 1px solid var(--border-light);
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
 }
 
 .import-cover-none {
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.65rem;
-    letter-spacing: 0.08em;
+    font-size: var(--font-size-3xs);
+    letter-spacing: var(--tracking-label);
     text-transform: uppercase;
     color: var(--text-muted);
 }
@@ -149,7 +149,7 @@
 
 .import-title {
     display: block;
-    font-size: 1rem;
+    font-size: var(--font-size-base);
     color: var(--text-primary);
     text-decoration: none;
     overflow-wrap: anywhere;
@@ -160,8 +160,8 @@
 }
 
 .import-authors {
-    margin: 2px 0 4px;
-    font-size: 0.9rem;
+    margin: var(--space-2) 0 var(--space-4);
+    font-size: var(--font-size-md);
     color: var(--text-secondary);
 }
 
@@ -172,13 +172,13 @@
 }
 
 .import-duplicate {
-    margin-top: 6px;
-    padding: 4px 8px;
-    font-size: 0.85rem;
+    margin-top: var(--space-6);
+    padding: var(--space-4) var(--space-8);
+    font-size: var(--font-size-sm);
     color: var(--accent-light);
     background: var(--accent-soft);
     border: 1px solid var(--accent-line);
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
 }
 
 .import-duplicate.import-duplicate-same {
@@ -193,7 +193,7 @@
 }
 
 .import-progress {
-    margin: 12px 0;
+    margin: var(--space-12) 0;
 }
 
 .import-progress progress {
@@ -206,9 +206,9 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    margin-top: 6px;
-    font-size: 0.85rem;
+    gap: var(--space-12);
+    margin-top: var(--space-6);
+    font-size: var(--font-size-sm);
 }
 
 .import-progress-row span {
@@ -219,15 +219,15 @@
 }
 
 .import-info .duplicate-note {
-    margin-top: 6px;
-    font-size: 0.85rem;
+    margin-top: var(--space-6);
+    font-size: var(--font-size-sm);
     color: var(--accent-light);
 }
 
 .import-actions {
     display: flex;
     flex-shrink: 0;
-    gap: 8px;
+    gap: var(--space-8);
 }
 
 @media (max-width: 640px) {
@@ -259,6 +259,6 @@
 }
 
 .btn-action:disabled {
-    opacity: 0.45;
+    opacity: var(--opacity-disabled);
     cursor: not-allowed;
 }

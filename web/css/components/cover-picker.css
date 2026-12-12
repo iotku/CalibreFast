@@ -2,34 +2,34 @@
    Component - Cover Picker
    ============================================ */
 .cover-picker {
-    margin-top: 0.75rem;
-    padding: 0.85rem 1rem;
+    margin-top: var(--space-12);
+    padding: var(--space-12) var(--space-16);
     background: var(--accent-faint);
     border: 1px solid var(--border-light);
-    border-radius: var(--radius-medium);
+    border-radius: var(--radius-lg);
 }
 .cover-picker-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 0.6rem;
+    margin-bottom: var(--space-10);
 }
 .cover-picker-header h3 {
     font-family: var(--font-mono);
-    font-size: 0.72rem;
+    font-size: var(--font-size-2xs);
     font-weight: 500;
     color: var(--text-muted);
-    letter-spacing: 0.1em;
+    letter-spacing: var(--tracking-label);
     text-transform: uppercase;
     margin: 0;
 }
 .cover-picker-done {
     font-family: var(--font-mono);
-    font-size: 0.68rem;
+    font-size: var(--font-size-3xs);
     color: var(--success);
     display: none;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-4);
 }
 .cover-picker-done.visible {
     display: inline-flex;
@@ -37,17 +37,17 @@
 
 .cover-picker-actions {
     display: flex;
-    gap: 0.5rem;
+    gap: var(--space-8);
     align-items: center;
     flex-wrap: wrap;
 }
 .cover-picker-actions label,
 .cover-picker-actions button {
     font-family: var(--font-mono);
-    font-size: 0.72rem;
-    letter-spacing: 0.06em;
-    padding: 0.45rem 0.9rem;
-    border-radius: var(--radius-medium);
+    font-size: var(--font-size-2xs);
+    letter-spacing: var(--tracking-label);
+    padding: var(--space-8) var(--space-16);
+    border-radius: var(--radius-lg);
     cursor: pointer;
     border: 1px solid var(--border-light);
     background: var(--bg-secondary);
@@ -71,21 +71,21 @@
 
 .cover-pages {
     display: none;
-    margin-top: 0.75rem;
+    margin-top: var(--space-12);
 }
 .cover-pages.visible {
     display: block;
 }
 .cover-pages-strip {
     display: flex;
-    gap: 8px;
+    gap: var(--space-8);
     overflow-x: auto;
-    padding: 4px 0 8px;
+    padding: var(--space-4) 0 var(--space-8);
 }
 .cover-pages-strip img {
     height: 180px;
     border: 2px solid transparent;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     cursor: pointer;
     transition:
         border-color var(--duration-fast),
@@ -102,27 +102,27 @@
 }
 .cover-pages-status {
     font-family: var(--font-mono);
-    font-size: 0.68rem;
+    font-size: var(--font-size-3xs);
     color: var(--text-muted);
-    margin-top: 0.4rem;
+    margin-top: var(--space-6);
 }
 
 .result-cover-thumb {
     width: 52px;
     height: 74px;
     object-fit: cover;
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
     border: 1px solid var(--border-light);
     background: var(--bg-secondary);
     flex-shrink: 0;
-    box-shadow: var(--shadow-large);
+    box-shadow: var(--shadow-1);
 }
 
 .result-item-container {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: var(--gap-medium);
+    gap: var(--space-8);
 }
 
 .result-thumb-hidden {
@@ -132,6 +132,6 @@
     max-width: 64px;
     max-height: 92px;
     object-fit: cover;
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
     flex-shrink: 0;
 }

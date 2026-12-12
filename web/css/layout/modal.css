@@ -7,11 +7,11 @@
     inset: 0;
     background: var(--bg-modal-overlay);
     /* Above the top bar (1000): with a tie, only DOM order decides. */
-    z-index: 1010;
+    z-index: var(--z-modal);
     align-items: center;
     justify-content: center;
     /* Clear the top bar; otherwise the popup may run to near the bottom. */
-    padding: calc(var(--topbar-total) + 1rem) 1.5rem 1rem;
+    padding: calc(var(--topbar-total) + var(--space-16)) var(--space-24) var(--space-16);
     box-sizing: border-box;
 }
 
@@ -31,7 +31,7 @@
     position: fixed;
     top: 50%;
     transform: translateY(-50%);
-    z-index: 1011;
+    z-index: var(--z-modal-controls);
     width: 44px;
     height: 44px;
     display: flex;
@@ -96,7 +96,7 @@
     width: var(--nav-width);
     height: min(70%, 16rem);
     min-height: 88px;
-    border-radius: 999px;
+    border-radius: var(--radius-round);
 }
 
 .book-page-cover > .modal-nav-prev {
@@ -124,12 +124,12 @@
     top: max(1rem, env(safe-area-inset-top));
     left: 50%;
     transform: translateX(-50%);
-    z-index: 1012;
-    padding: 8px 12px;
-    border-radius: 999px;
+    z-index: var(--z-modal-status);
+    padding: var(--space-8) var(--space-12);
+    border-radius: var(--radius-round);
     background: var(--bg-topbar);
     border: 1px solid var(--border-medium);
-    box-shadow: var(--shadow-small);
+    box-shadow: var(--shadow-2);
 }
 
 .modal-switching[hidden] {
@@ -155,11 +155,11 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 0.5rem;
+    gap: var(--space-8);
     min-height: 16rem;
     max-width: 28rem;
     margin: 0 auto;
-    padding: 1rem;
+    padding: var(--space-16);
     text-align: center;
 }
 
@@ -174,7 +174,7 @@
 .modal-failed-wait {
     display: flex;
     align-items: center;
-    gap: 0.25rem;
+    gap: var(--space-4);
     color: var(--text-muted);
 }
 
@@ -182,9 +182,9 @@
     background-color: var(--bg-modal);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
-    border-radius: var(--radius-large);
+    border-radius: var(--radius-xl);
     border: 1px solid var(--border-medium);
-    padding: 2.25rem 2.5rem;
+    padding: var(--space-40) var(--space-40);
     max-width: 1080px;
     width: min(1080px, 90vw);
     position: relative;
@@ -203,7 +203,7 @@
 
 /* Long titles must not run under the close button */
 .modal-content .title-row {
-    padding-right: 2.5rem;
+    padding-right: var(--space-40);
 }
 
 #modal-close {
@@ -219,7 +219,7 @@
     background: var(--bg-glass);
     border: 1px solid var(--border-light);
     border-radius: var(--radius-round);
-    font-size: 1.2rem;
+    font-size: var(--font-size-xl);
     cursor: pointer;
     z-index: 10;
     transition:
@@ -248,11 +248,11 @@
         max-height: 100dvh;
         border-radius: 0;
         border: none;
-        padding: 1.25rem 1rem 2rem 1rem;
-        padding-top: max(1.25rem, calc(0.75rem + env(safe-area-inset-top)));
-        padding-bottom: max(2rem, calc(1.5rem + env(safe-area-inset-bottom)));
-        padding-left: max(1rem, calc(0.75rem + env(safe-area-inset-left)));
-        padding-right: max(1rem, calc(0.75rem + env(safe-area-inset-right)));
+        padding: var(--space-20) var(--space-16) var(--space-32) var(--space-16);
+        padding-top: max(var(--space-20), calc(var(--space-12) + env(safe-area-inset-top)));
+        padding-bottom: max(var(--space-32), calc(var(--space-24) + env(safe-area-inset-bottom)));
+        padding-left: max(var(--space-16), calc(var(--space-12) + env(safe-area-inset-left)));
+        padding-right: max(var(--space-16), calc(var(--space-12) + env(safe-area-inset-right)));
     }
 
     .modal-nav {
@@ -261,7 +261,7 @@
         bottom: max(0.75rem, env(safe-area-inset-bottom));
         background: var(--bg-topbar);
         border: 1px solid var(--border-medium);
-        box-shadow: var(--shadow-small);
+        box-shadow: var(--shadow-2);
     }
 
     .modal-nav-prev {
@@ -276,21 +276,21 @@
         position: fixed;
         top: max(0.75rem, env(safe-area-inset-top));
         right: max(0.75rem, env(safe-area-inset-right));
-        z-index: 1011;
+        z-index: var(--z-modal-controls);
         width: 44px;
         height: 44px;
-        font-size: 1.3rem;
+        font-size: var(--font-size-2xl);
         background: var(--bg-topbar);
         border: 1px solid var(--border-medium);
-        box-shadow: var(--shadow-small);
+        box-shadow: var(--shadow-2);
     }
 
     .book-page {
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 1.25rem;
-        padding: 1rem 0;
+        gap: var(--space-20);
+        padding: var(--space-16) 0;
     }
 
     .modal-content .book-page {
@@ -304,7 +304,7 @@
     }
 
     .title-row {
-        gap: 0.5rem;
+        gap: var(--space-8);
     }
 
     /* clear the fixed (44px) close button */
@@ -313,18 +313,18 @@
     }
 
     .title-row h1 {
-        font-size: 1.35rem;
-        line-height: 1.3;
+        font-size: var(--font-size-2xl);
+        line-height: var(--leading-tight);
         word-break: break-word;
     }
 
     .icon-link {
         min-width: 36px;
         min-height: 36px;
-        padding: 6px;
+        padding: var(--space-6);
         box-sizing: border-box;
         /* keep the 36px touch target without growing the line box */
-        margin: -9px 0;
+        margin: calc(-1 * var(--space-10)) 0;
     }
 
 
@@ -332,8 +332,8 @@
         justify-content: center;
         min-height: var(--touch-target);
         height: 44px;
-        padding: 0.6rem 0.75rem;
-        font-size: var(--font-size-small);
+        padding: var(--space-10) var(--space-12);
+        font-size: var(--font-size-xs);
     }
 
     /* 2. Cover, with the read/download actions under it. The column is
@@ -369,21 +369,14 @@
     }
 
     .meta-row {
-        margin-bottom: 0.75rem;
-        font-size: var(--font-size-small);
+        margin-bottom: var(--space-12);
+        font-size: var(--font-size-xs);
     }
 
     .description {
-        margin-top: 1.25rem;
-        font-size: 0.95rem;
+        margin-top: var(--space-20);
+        font-size: var(--font-size-base);
     }
-}
-
-@media (max-width: 380px) {
-    .title-row h1 {
-        font-size: 1.2rem;
-    }
-
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
@@ -399,8 +392,8 @@
             "cover footer"
             "cover ."
             "admin .";
-        column-gap: 1.25rem;
-        row-gap: 1rem;
+        column-gap: var(--space-20);
+        row-gap: var(--space-16);
     }
 
     .book-page-side {
@@ -415,7 +408,7 @@
 
     /* the 160px column: Favorite and Save each fill a line */
     .book-user-row .btn-action {
-        padding: 0 0.5rem;
+        padding: 0 var(--space-8);
     }
 
     .btn-favorite,
@@ -427,12 +420,12 @@
     .book-actions {
         --side: 44px;
         --pad: 0.5rem;
-        margin-top: 0.75rem;
+        margin-top: var(--space-12);
     }
 
     /* the 160px column: Read's label alone fits beside Download */
     .sync-split .btn-sync {
-        padding: 0 0.5rem;
+        padding: 0 var(--space-8);
     }
 
 
@@ -504,13 +497,13 @@
         overscroll-behavior: contain;
         scrollbar-width: thin;
         box-sizing: border-box;
-        padding: 1.75rem;
+        padding: var(--space-32);
     }
 
     .modal-content .book-page > .book-admin {
         width: auto;
         margin: 0;
-        padding: 0 1.75rem 1.25rem;
+        padding: 0 var(--space-32) var(--space-20);
     }
 
     .modal-content .book-page-side,
@@ -533,11 +526,11 @@
     /* Under the tags and shelves by the Favorite row's margin, so the
        title starts level with the cover. */
     .modal-content .book-header {
-        padding: 0.75rem 2.5rem 0 2.25rem;
+        padding: var(--space-12) var(--space-40) 0 var(--space-40);
     }
 
     .modal-content .book-page-info {
-        padding: 1.25rem 2.5rem 2rem 2.25rem;
+        padding: var(--space-20) var(--space-40) var(--space-32) var(--space-40);
     }
 
     /* Only the close button at the top: the title has the width. */
@@ -547,7 +540,7 @@
 
     /* The end of the text clears the arrows at the bottom right. */
     .modal-content .book-page-info {
-        padding-bottom: calc(1rem + 36px + 1.5rem);
+        padding-bottom: calc(var(--space-16) + 36px + var(--space-24));
     }
 
     /* The tags and shelves (laid out as one row by book-detail.css, as on
@@ -562,7 +555,7 @@
         overscroll-behavior: contain;
         scrollbar-width: thin;
         box-sizing: border-box;
-        padding: 1.75rem 4.25rem 0 2.25rem;
+        padding: var(--space-32) 4.25rem 0 var(--space-40);
         border-top: none;
         background: var(--bg-secondary);
     }
@@ -598,14 +591,14 @@
         width: max-content;
         min-width: 5rem;
         max-width: 16rem;
-        padding: 0 0.9rem;
+        padding: 0 var(--space-16);
         overflow: hidden;
         text-overflow: ellipsis;
         display: flex;
         align-items: center;
         justify-content: center;
         color: var(--text-muted);
-        font-size: var(--font-size-small);
+        font-size: var(--font-size-xs);
         font-variant-numeric: tabular-nums;
         /* over the text side, which scrolls under it */
         box-sizing: border-box;

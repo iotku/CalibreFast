@@ -3,7 +3,7 @@
    ============================================ */
 /* The body's padding at the sides, as the book grids have. */
 #aggregate-page {
-    padding: calc(var(--topbar-total) + 1rem) 0 2rem;
+    padding: calc(var(--topbar-total) + var(--space-16)) 0 var(--space-32);
     max-width: var(--content-max);
     margin: 0 auto;
 }
@@ -12,8 +12,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 2px 4px;
-    line-height: 1.25;
+    gap: var(--space-2) var(--space-4);
+    line-height: var(--leading-tight);
 }
 
 /* A remembered A–Z or Shuffle waits for every entry (web/aggregate.ts). */
@@ -39,9 +39,9 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px 12px;
+    gap: var(--space-8) var(--space-12);
     min-height: 32px;
-    margin: 0 0 0.6rem;
+    margin: 0 0 var(--space-10);
 }
 
 .agg-section-head .agg-heading {
@@ -49,29 +49,29 @@
 }
 
 .agg-discover {
-    margin: 0 0 1.75rem;
+    margin: 0 0 var(--space-32);
 }
 
 /* Small rounded buttons: the cloud's order and Discover's "Show more" */
 .agg-order,
 .agg-filter {
     display: inline-flex;
-    padding: 2px;
-    gap: 2px;
+    padding: var(--space-2);
+    gap: var(--space-2);
     background: var(--bg-surface);
     border: 1px solid var(--border-medium);
-    border-radius: 999px;
+    border-radius: var(--radius-round);
 }
 
 .agg-pill {
     min-height: 32px;
-    padding: 0 12px;
+    padding: 0 var(--space-12);
     font: inherit;
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
     color: var(--text-secondary);
     background: transparent;
     border: 1px solid transparent;
-    border-radius: 999px;
+    border-radius: var(--radius-round);
     cursor: pointer;
 }
 
@@ -123,7 +123,7 @@
 }
 
 .agg-header-status {
-    margin: 0 0 0.5rem;
+    margin: 0 0 var(--space-8);
     color: var(--text-muted);
 }
 
@@ -131,19 +131,19 @@
 .agg-chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-8);
 }
 
 .agg-header-series {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-8);
 }
 
 .agg-chip {
     align-items: baseline;
-    gap: 6px;
-    padding: 6px 12px;
+    gap: var(--space-6);
+    padding: var(--space-6) var(--space-12);
     color: var(--text-primary);
     text-decoration: none;
     transition: border-color var(--duration-fast);
@@ -161,9 +161,9 @@
     z-index: 2;
     display: flex;
     flex-wrap: wrap;
-    gap: 2px;
-    margin: 0 0 0.75rem;
-    padding: 6px 0;
+    gap: var(--space-2);
+    margin: 0 0 var(--space-12);
+    padding: var(--space-6) 0;
     background: var(--bg-primary);
     touch-action: none; /* dragging scrubs letters (aggregate.ts), not the page */
     -webkit-user-select: none;
@@ -172,12 +172,12 @@
 
 .agg-letters a {
     min-width: 28px;
-    padding: 4px 6px;
+    padding: var(--space-4) var(--space-6);
     text-align: center;
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
     color: var(--text-secondary);
     text-decoration: none;
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
 }
 
 .agg-letters a {
@@ -200,28 +200,28 @@
    (aggregate.ts places it). Over the top bar (1000): the bar's first row sits right under it. */
 .agg-letter-bubble {
     position: fixed;
-    z-index: 1100;
+    z-index: var(--z-menu);
     display: grid;
     place-items: center;
     width: 56px;
     height: 56px;
-    font-size: 1.75rem;
+    font-size: var(--font-size-3xl);
     font-weight: 600;
     color: var(--text-primary);
     background: var(--bg-surface);
     border: 1px solid var(--border-medium);
-    border-radius: var(--radius-medium);
-    box-shadow: var(--shadow-small);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-2);
     pointer-events: none;
 }
 
 .agg-letter {
     flex-basis: 100%;
-    margin: 0.9rem 0 0.2rem;
-    padding-bottom: 2px;
-    font-size: 0.8rem;
+    margin: var(--space-16) 0 var(--space-4);
+    padding-bottom: var(--space-2);
+    font-size: var(--font-size-xs);
     font-weight: 600;
-    letter-spacing: 0.06em;
+    letter-spacing: var(--tracking-label);
     color: var(--accent);
     border-bottom: 1px solid var(--border-subtle);
     scroll-margin-top: calc(var(--topbar-total) + 56px);
@@ -233,16 +233,16 @@
 
 /* Hover preview: a few of the entry's covers */
 .agg-preview {
-    padding: 10px 12px;
+    padding: var(--space-10) var(--space-12);
     position: fixed;
-    z-index: 50;
+    z-index: var(--z-popover);
     max-width: min(360px, calc(100vw - 16px));
     pointer-events: none;
 }
 
 .agg-preview-head {
-    margin-bottom: 8px;
-    font-size: 0.85rem;
+    margin-bottom: var(--space-8);
+    font-size: var(--font-size-sm);
     color: var(--text-secondary);
     overflow-wrap: anywhere;
 }
@@ -253,7 +253,7 @@
 
 .agg-preview-covers {
     display: flex;
-    gap: 6px;
+    gap: var(--space-6);
 }
 
 .agg-preview-cover {
@@ -264,7 +264,7 @@
     height: 90px;
     flex: none;
     overflow: hidden;
-    border-radius: 3px;
+    border-radius: var(--radius-sm);
 }
 
 .agg-preview-cover img {
@@ -274,9 +274,9 @@
 }
 
 .agg-preview-title {
-    padding: 4px;
-    font-size: 0.65rem;
-    line-height: 1.2;
+    padding: var(--space-4);
+    font-size: var(--font-size-3xs);
+    line-height: var(--leading-tight);
     text-align: center;
     color: var(--text-on-color);
     overflow: hidden;
@@ -287,13 +287,13 @@
 }
 
 .agg-preview-more {
-    margin-top: 6px;
-    font-size: 0.8rem;
+    margin-top: var(--space-6);
+    font-size: var(--font-size-xs);
     color: var(--text-muted);
 }
 
 .agg-search {
-    margin: 0 0 1rem;
+    margin: 0 0 var(--space-16);
 }
 
 .agg-search .clearable {
@@ -310,19 +310,19 @@
 
 .agg-more {
     color: var(--text-muted);
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
 }
 
 /* Featured entries (aggregate_meta.go): cards above the cloud */
 .agg-featured {
-    margin: 0 0 1.5rem;
+    margin: 0 0 var(--space-24);
 }
 
 .agg-heading {
-    margin: 0 0 0.6rem;
-    font-size: 0.8rem;
+    margin: 0 0 var(--space-10);
+    font-size: var(--font-size-xs);
     font-weight: 600;
-    letter-spacing: 0.06em;
+    letter-spacing: var(--tracking-label);
     text-transform: uppercase;
     color: var(--text-muted);
 }
@@ -330,7 +330,7 @@
 .agg-cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 12px;
+    gap: var(--space-12);
 }
 
 .agg-card {
@@ -341,7 +341,7 @@
     text-decoration: none;
     background: var(--bg-surface);
     border: 1px solid var(--border-medium);
-    border-radius: var(--radius-medium);
+    border-radius: var(--radius-lg);
     transition: border-color var(--duration-fast);
 }
 
@@ -359,8 +359,8 @@
 .agg-card-body {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    padding: 0.6rem 0.75rem 0.75rem;
+    gap: var(--space-2);
+    padding: var(--space-10) var(--space-12) var(--space-12);
     min-width: 0;
 }
 
@@ -370,14 +370,14 @@
 }
 
 .agg-card-count {
-    font-size: 0.8rem;
+    font-size: var(--font-size-xs);
     color: var(--text-muted);
 }
 
 .agg-card-desc {
-    margin-top: 4px;
-    font-size: 0.85rem;
-    line-height: 1.4;
+    margin-top: var(--space-4);
+    font-size: var(--font-size-sm);
+    line-height: var(--leading-normal);
     color: var(--text-secondary);
     display: -webkit-box;
     -webkit-line-clamp: 3;
@@ -394,15 +394,15 @@
 .agg-header {
     display: flex;
     flex-wrap: wrap;
-    gap: 1rem 2rem;
+    gap: var(--space-16) var(--space-32);
     align-items: flex-start;
     max-width: var(--content-max);
-    margin: calc(var(--topbar-total) + 1rem) auto 1rem;
+    margin: calc(var(--topbar-total) + var(--space-16)) auto var(--space-16);
 }
 
 .agg-header-main {
     display: flex;
-    gap: 1rem;
+    gap: var(--space-16);
     align-items: flex-start;
     flex: 0 1 auto;
     min-width: 0;
@@ -426,14 +426,14 @@
     width: 160px;
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: var(--space-6);
 }
 
 .agg-header-img {
     width: 160px;
     max-height: 160px;
     object-fit: cover;
-    border-radius: var(--radius-medium);
+    border-radius: var(--radius-lg);
     flex: none;
 }
 
@@ -442,7 +442,7 @@
     flex-direction: column;
     text-align: center;
     font-size: 0.85em;
-    line-height: 1.35;
+    line-height: var(--leading-normal);
 }
 
 .agg-header-age {
@@ -453,13 +453,13 @@
 .agg-header-body {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: var(--space-12);
     min-width: 0;
 }
 
 .agg-header-desc {
     margin: 0;
-    line-height: 1.5;
+    line-height: var(--leading-relaxed);
     color: var(--text-secondary);
     overflow-wrap: anywhere;
     max-width: 75ch;
@@ -474,12 +474,12 @@
     cursor: pointer;
     color: var(--text-primary);
     font-size: 0.9em;
-    margin-top: 0.35rem;
+    margin-top: var(--space-6);
     white-space: normal;
 }
 
 .agg-header-more[open] > summary {
-    margin-bottom: 0.5rem;
+    margin-bottom: var(--space-8);
 }
 
 /* An author's years and where their profile came from (author_profile.go) */
@@ -494,7 +494,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.75rem;
+    gap: var(--space-12);
     font-size: 0.85em;
     color: var(--text-secondary);
 }
@@ -515,7 +515,7 @@
 
 .agg-header-source button:disabled {
     cursor: progress;
-    opacity: 0.6;
+    opacity: var(--opacity-disabled);
 }
 
 .agg-header-more-narrow {
@@ -533,7 +533,7 @@
 
     .agg-header,
     .agg-header-main {
-        gap: 0.75rem;
+        gap: var(--space-12);
     }
 
     .agg-header > .agg-header-series {
@@ -551,7 +551,7 @@
     }
 
     .agg-header-body {
-        gap: 0.5rem;
+        gap: var(--space-8);
     }
 
     .agg-header-desc > p:first-child {
@@ -587,10 +587,10 @@
 /* A cloud entry. Five sizes by rank (Go: aggregateTiers); the smallest
    stays readable, so the long tail isn't lost in faint 12px text. */
 .agg-item {
-    padding: 3px 8px;
+    padding: var(--space-4) var(--space-8);
     color: var(--text-primary);
     text-decoration: none;
-    border-radius: var(--radius-small);
+    border-radius: var(--radius-sm);
     transition: background-color var(--duration-fast), color var(--duration-fast);
 }
 
@@ -600,15 +600,15 @@
     color: var(--accent-hover);
 }
 
-.agg-t1 { font-size: 0.95rem; color: var(--text-secondary); }
-.agg-t2 { font-size: 1.08rem; }
-.agg-t3 { font-size: 1.25rem; }
-.agg-t4 { font-size: 1.5rem; font-weight: 500; }
-.agg-t5 { font-size: 1.9rem; font-weight: 600; }
+.agg-t1 { font-size: var(--font-size-base); color: var(--text-secondary); }
+.agg-t2 { font-size: var(--font-size-lg); }
+.agg-t3 { font-size: var(--font-size-xl); }
+.agg-t4 { font-size: var(--font-size-3xl); font-weight: 500; }
+.agg-t5 { font-size: var(--font-size-hero); font-weight: 600; }
 
 .agg-count {
     margin-left: 0.3em;
-    font-size: 0.7rem;
+    font-size: var(--font-size-2xs);
     font-weight: 400;
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
@@ -621,7 +621,7 @@
 .title-row {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: var(--space-8);
     flex-wrap: wrap;
 }
 
@@ -632,8 +632,8 @@
 /* The book's title (popup and page), wide as on phones. */
 @media (min-width: 769px) {
     .title-row h1 {
-        font-size: 1.35rem;
-        line-height: 1.3;
+        font-size: var(--font-size-2xl);
+        line-height: var(--leading-tight);
     }
 }
 
@@ -656,14 +656,14 @@
 }
 
 .more-toggle.tag {
-    font-size: var(--font-size-tiny);
+    font-size: var(--font-size-xs);
     border: 1px dashed var(--border-medium);
     color: var(--text-muted);
 }
 
 .more-toggle-text {
     padding: 0;
-    margin-left: 0.25rem;
+    margin-left: var(--space-4);
     background: none;
     border: none;
     color: var(--text-muted);
@@ -677,7 +677,7 @@
 }
 
 .book-authors {
-    margin-top: 0.35rem;
+    margin-top: var(--space-6);
 }
 
 .icon-link:hover {

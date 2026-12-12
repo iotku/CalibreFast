@@ -3,18 +3,18 @@
 .move-pick {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    margin: var(--gap-medium) 0;
+    gap: var(--space-4);
+    margin: var(--space-8) 0;
     color: var(--text-muted);
-    font-size: 0.9rem;
+    font-size: var(--font-size-md);
 }
 .move-preview {
-    margin-top: var(--gap-medium);
+    margin-top: var(--space-8);
 }
 .move-pills {
     display: inline-flex;
     flex-wrap: wrap;
-    gap: var(--gap-small);
+    gap: var(--space-4);
 }
 .move-pill-refused {
     color: var(--danger-text);
@@ -23,33 +23,33 @@
 .move-books,
 .move-refused {
     list-style: none;
-    margin: var(--gap-medium) 0 0;
+    margin: var(--space-8) 0 0;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--gap-small);
+    gap: var(--space-4);
 }
 .move-refused {
-    margin-top: var(--gap-small);
+    margin-top: var(--space-4);
     color: var(--text-muted);
-    font-size: 0.9rem;
+    font-size: var(--font-size-md);
 }
 .move-part {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--gap-small) var(--gap-medium);
+    gap: var(--space-4) var(--space-8);
 }
 .move-part-name {
     font-family: var(--font-mono);
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
     overflow-wrap: anywhere;
 }
 .move-book-head {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: var(--gap-small) var(--gap-medium);
+    gap: var(--space-4) var(--space-8);
 }
 .move-book-title {
     font-weight: 600;
@@ -59,25 +59,25 @@
 .move-book-authors,
 .move-book-meta {
     color: var(--text-muted);
-    font-size: 0.9rem;
+    font-size: var(--font-size-md);
     overflow-wrap: anywhere;
 }
 .move-choice {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--gap-small);
-    margin-top: var(--gap-small);
+    gap: var(--space-4);
+    margin-top: var(--space-4);
 }
 .move-choice select {
     max-width: 100%;
 }
 .move-actions {
-    margin-top: var(--gap-large);
+    margin-top: var(--space-12);
 }
 .move-disclaimer {
-    margin-bottom: var(--gap-large);
+    margin-bottom: var(--space-12);
 }
 .move-actions .btn-primary {
-    margin-top: var(--gap-small);
+    margin-top: var(--space-4);
 }

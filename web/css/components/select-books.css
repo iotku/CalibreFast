@@ -47,7 +47,7 @@ body.selecting .book.selected .cover-wrapper::after {
     border-color: var(--danger);
     color: var(--text-on-color);
     font-weight: 700;
-    font-size: 14px;
+    font-size: var(--font-size-md);
 }
 
 body.selecting .book.selected .cover-wrapper {
@@ -60,25 +60,24 @@ body.selecting .book.selected .cover-wrapper {
     left: 50%;
     bottom: max(16px, env(safe-area-inset-bottom));
     transform: translateX(-50%);
-    z-index: 900;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 10px 16px;
+    gap: var(--space-10) var(--space-16);
     width: max-content;
     max-width: calc(100vw - 32px);
-    padding: 10px 14px;
+    padding: var(--space-10) var(--space-16);
     background: var(--bg-elevated);
     border: 1px solid var(--border-medium);
-    border-radius: var(--radius-medium);
-    box-shadow: var(--shadow-medium);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-3);
 }
 
 /* Over the Manage sidebar where it covers the page; beside it, centred
    in what's left of the page, where it doesn't. */
 .select-bar {
-    z-index: 1000;
+    z-index: var(--z-float);
 }
 
 body:has(.manage-panel:not([hidden])) .select-bar {
@@ -100,10 +99,10 @@ body:has(.manage-panel:not([hidden])) .select-bar {
 .select-bar-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-8);
 }
 
 .select-count {
-    font-size: 0.9rem;
+    font-size: var(--font-size-md);
     color: var(--text-secondary);
 }
