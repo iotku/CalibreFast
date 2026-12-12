@@ -8,15 +8,10 @@
     --filter-rail-width: 272px;
 }
 
-/* Beside the rail, All books takes the whole width: more columns, not bigger covers. */
-body:has(.filter-rail) {
-    --content-max: none;
-}
-
 .filter-rail {
     position: fixed;
     top: var(--topbar-bottom);
-    left: 0;
+    left: var(--gutter);
     bottom: 0;
     z-index: var(--z-float); /* over the sticky page head; under dialogs */
     display: none;
@@ -494,7 +489,7 @@ body:has(.filter-rail) {
     }
 
     body:has(.filter-rail:not(.is-folded)) {
-        padding-left: calc(var(--page-padding) + var(--filter-rail-width));
+        padding-left: calc(var(--page-inset) + var(--filter-rail-width));
     }
 }
 

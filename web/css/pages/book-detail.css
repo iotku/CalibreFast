@@ -9,7 +9,7 @@ body.book-standalone {
    other pages; the body's padding is its margin at the sides. The cover
    column grows with it (the @media block at the end). */
 body.book-standalone .book-page {
-    max-width: var(--content-max);
+    max-width: none;
     padding-inline: 0;
 }
 

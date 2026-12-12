@@ -16,7 +16,7 @@
 .book-pane {
     position: fixed;
     top: var(--topbar-bottom);
-    right: 0;
+    right: var(--gutter);
     bottom: 0;
     z-index: var(--z-pane);
     flex-direction: column;
@@ -235,7 +235,7 @@
     }
 
     body.view-list.pane-open {
-        padding-right: calc(var(--page-padding) + var(--book-pane-width));
+        padding-right: calc(var(--page-inset) + var(--book-pane-width));
     }
 }
 

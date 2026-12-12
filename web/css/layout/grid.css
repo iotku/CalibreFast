@@ -1,29 +1,28 @@
 /* ============================================
    Layout - Books Grid
    ============================================ */
-/* Six across up to --grid-six-max (the old content width), then as many
-   more of that width as fit: a wide screen (or a page that lifts
-   --content-max, as All books does beside its filter rail) shows more books
-   rather than bigger covers. The 1px keeps rounding from losing the sixth. */
+/* Six across up to --grid-six-max, then as many more of that width as fit:
+   a wide screen shows more books rather than bigger covers. The 1px keeps
+   rounding from losing the sixth. */
 #books {
-    --grid-six-max: 1600px;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(calc((min(100%, var(--grid-six-max)) - 50px) / 6 - 1px), 1fr));
     gap: var(--space-10);
-    max-width: var(--content-max);
-    margin: var(--topbar-total) auto 0;
+    margin: var(--topbar-total) 0 0;
 }
 
 /* A page's name (All books, Authors, an author, a series, a shelf, …),
    above its description, held under the top bar as the page scrolls. app-htmx.ts
-   counts it in the header's height. Lined up with the grid's left edge,
-   as the description below it is. */
+   counts it in the header's height. Its background spans the window; its
+   row lines up with the grid's left edge, as the description below it is. */
 .page-head {
     position: sticky;
     top: var(--topbar-total);
     z-index: var(--z-sticky); /* under the bar's menus and the Manage sidebar */
-    margin: var(--topbar-total) calc(-1 * var(--page-padding)) 0;
-    padding: var(--space-8) var(--page-padding) var(--space-12); /* room above the progress line */
+    /* Where it sticks from the start: under the bar, not the body's
+       padding below it, so scrolling moves the page and never the head. */
+    margin: calc(var(--topbar-total) - var(--page-padding)) calc(-1 * var(--page-inset)) 0;
+    padding: var(--space-8) var(--page-inset) var(--space-12); /* room above the progress line */
     background: var(--bg-primary);
     border-bottom: 1px solid var(--border-subtle);
 }
@@ -45,8 +44,6 @@
 }
 
 .page-head-row {
-    max-width: var(--content-max); /* the grid's: lined up with its left edge */
-    margin: 0 auto;
     display: flex;
     align-items: center;
     gap: var(--space-16);

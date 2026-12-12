@@ -3,7 +3,7 @@
    ============================================ */
 body {
     margin: 0;
-    padding: var(--page-padding);
+    padding: var(--page-padding) var(--page-inset);
     font-family: var(--font-family);
     background: var(--bg-primary);
     color: var(--text-primary);

@@ -18,9 +18,21 @@
     /* Where the bar ends on screen: fixed things hanging under it use this. */
     --topbar-bottom: calc(var(--topbar-total) + var(--system-alerts-shown));
     --page-padding: clamp(12px, 1.5vw, 32px);
-    /* How wide a page's content gets on a wide screen: the book grids,
-       Discover and the aggregate pages share it, so they line up. */
-    --content-max: 1600px;
+    /* One width for every page's layout (docs/DESIGN.md#layout): the filter
+       rail, the content and the side panels together. A wider window
+       centres it, with --gutter of empty space each side; the body's
+       padding, the top bar and the fixed rail and panels all take it in,
+       so their edges line up on every page. */
+    --layout-max: 2200px;
+    --gutter: max(0px, (100vw - var(--layout-max)) / 2);
+    /* From the window's edge to the page's content. */
+    --page-inset: calc(var(--page-padding) + var(--gutter));
+    /* Six covers across fit in this; a wider page shows more columns of
+       that size rather than bigger covers (the grid and Discover's rows). */
+    --grid-six-max: 1600px;
+    /* The sticky page head (.page-head): its padding, row and rule. Things
+       that stick under it add this to --topbar-total. */
+    --page-head-height: calc(var(--space-8) + 36px + var(--space-12) + 1px);
 
     /* Spacing: every gap, padding and margin is one of these steps, named
        by its size in px. Pick the nearest; hairlines (1px) stay raw, and

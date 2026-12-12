@@ -2,7 +2,6 @@
    Sort select above a grid (templates/grid-sort.html)
    ============================================ */
 .grid-sort {
-    max-width: var(--content-max);
     margin: var(--topbar-total) auto 0;
     display: flex;
     justify-content: flex-end;

@@ -4,7 +4,6 @@
 /* The body's padding at the sides, as the book grids have. */
 #aggregate-page {
     padding: calc(var(--topbar-total) + var(--space-16)) 0 var(--space-32);
-    max-width: var(--content-max);
     margin: 0 auto;
 }
 
@@ -154,10 +153,11 @@
     border-color: var(--accent);
 }
 
-/* A–Z: a letter before each run, and a bar to jump between them */
+/* A–Z: a letter before each run, and a bar to jump between them, held
+   under the page's sticky name (not behind it). */
 .agg-letters {
     position: sticky;
-    top: var(--topbar-total);
+    top: calc(var(--topbar-total) + var(--page-head-height));
     z-index: 2;
     display: flex;
     flex-wrap: wrap;
@@ -224,7 +224,7 @@
     letter-spacing: var(--tracking-label);
     color: var(--accent);
     border-bottom: 1px solid var(--border-subtle);
-    scroll-margin-top: calc(var(--topbar-total) + 56px);
+    scroll-margin-top: calc(var(--topbar-total) + var(--page-head-height) + 56px); /* under the head and the letters */
 }
 
 .agg-letter:first-child {
@@ -396,7 +396,6 @@
     flex-wrap: wrap;
     gap: var(--space-16) var(--space-32);
     align-items: flex-start;
-    max-width: var(--content-max);
     margin: calc(var(--topbar-total) + var(--space-16)) auto var(--space-16);
 }
 

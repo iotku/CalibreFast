@@ -82,7 +82,7 @@ body.selecting .book.selected .cover-wrapper {
 
 body:has(.manage-panel:not([hidden])) .select-bar {
     left: calc((100vw - var(--manage-panel-width)) / 2);
-    max-width: calc(100vw - var(--manage-panel-width) - 32px);
+    max-width: calc(100vw - 2 * var(--gutter) - var(--manage-panel-width) - 32px);
 }
 
 @media (max-width: 640px) {

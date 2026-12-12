@@ -143,7 +143,6 @@ body.view-list .book-list-head {
     column-gap: var(--space-12);
     padding: 0 var(--space-10);
     margin: var(--space-6) auto 0;
-    max-width: var(--content-max);
     font-size: var(--font-size-xs);
     color: var(--text-muted);
 }
