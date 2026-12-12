@@ -6,7 +6,6 @@
 .discover {
     --row-gap: 10px;
     --row-cols: 6;
-    max-width: var(--content-max);
     margin: var(--topbar-total) auto 0;
     display: flex;
     flex-direction: column;
@@ -148,7 +147,7 @@
     display: grid;
     grid-auto-flow: column;
     /* The grid's card width at this window size. */
-    grid-auto-columns: calc((100% - (var(--row-cols) - 1) * var(--row-gap)) / var(--row-cols));
+    grid-auto-columns: calc((min(100%, var(--grid-six-max)) - (var(--row-cols) - 1) * var(--row-gap)) / var(--row-cols));
     gap: var(--row-gap);
     overflow-x: auto;
     overscroll-behavior-x: contain;

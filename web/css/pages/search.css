@@ -2,7 +2,6 @@
    Page-Specific - Search
    ============================================ */
 .search-intro {
-    max-width: var(--content-max);
     margin: var(--topbar-total) auto 0;
     font-size: var(--font-size-md);
 }

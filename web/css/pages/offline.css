@@ -6,7 +6,6 @@
    reached: the Reading list's cards, as in the library (.book), with the
    books not kept on this device as placeholders. */
 .offline-main {
-    max-width: var(--content-max);
     margin: var(--topbar-total) auto 0;
     padding-top: var(--space-12);
 }

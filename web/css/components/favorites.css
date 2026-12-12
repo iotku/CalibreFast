@@ -59,7 +59,6 @@
 /* The favorites sections hold to the grid's column, as the page's title
    and the grid do. */
 .fav-sections {
-    max-width: var(--content-max);
     margin: var(--space-12) auto 0;
 }
 
@@ -78,15 +77,15 @@
     --row-gap: 10px;
     --row-cols: 6;
     /* .row-books' width, over .fav-aggs-row's fixed one */
-    grid-auto-columns: calc((100% - (var(--row-cols) - 1) * var(--row-gap)) / var(--row-cols));
+    grid-auto-columns: calc((min(100%, var(--grid-six-max)) - (var(--row-cols) - 1) * var(--row-gap)) / var(--row-cols));
     gap: var(--row-gap);
     padding-bottom: var(--space-16);
 }
 
-/* Shown whole: the grid's columns (#books). */
+/* Shown whole: the grid's columns (#books): six, then more of that size. */
 .fav-books-row.fav-aggs-wrap {
     grid-auto-flow: row;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(auto-fill, minmax(calc((min(100%, var(--grid-six-max)) - 5 * var(--row-gap)) / 6 - 1px), 1fr));
 }
 
 /* /me/favorites: a favorite not in this library (brought by an account

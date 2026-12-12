@@ -235,7 +235,7 @@
 .manage-panel {
     position: fixed;
     top: var(--topbar-bottom);
-    right: 0;
+    right: var(--gutter);
     bottom: 0;
     z-index: var(--z-pane);
     display: flex;
@@ -258,7 +258,7 @@
 }
 
 body:has(.manage-panel:not([hidden])) {
-    padding-right: calc(var(--page-padding) + var(--manage-panel-width));
+    padding-right: calc(var(--page-inset) + var(--manage-panel-width));
 }
 
 .manage-panel-head {
@@ -453,7 +453,6 @@ body:has(.manage-panel:not([hidden])) {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-6);
-    max-width: var(--content-max);
     margin: var(--space-12) auto 0;
 }
 

@@ -363,11 +363,10 @@ const sortColumn = ((): string | null => {
 function layout(pins = pinned()): void {
     if (!listMode) return;
     // The room the page gives the list: the window less the body's padding
-    // (the docked rail and the pane are in it), not the body's own width,
-    // which the pinned columns stretch (book-list.css).
+    // (the layout's gutters, the docked rail and the pane are in it), not
+    // the body's own width, which the pinned columns stretch (book-list.css).
     const css = getComputedStyle(document.body);
-    const content = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--content-max")) || Infinity;
-    const room = Math.min(document.documentElement.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight), content);
+    const room = document.documentElement.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
     const shown = new Set(pins);
     if (sortColumn) shown.add(sortColumn);
     let need = FIXED_MIN + PADDING + GAP * (FIXED_TRACKS.length - 1);

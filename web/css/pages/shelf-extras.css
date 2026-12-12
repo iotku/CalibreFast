@@ -1,7 +1,7 @@
 /* A shelf's description, under its name (templates/filtered.html). */
 .shelf-page-desc {
-    max-width: var(--content-max);
-    margin: var(--space-12) auto 0;
+    max-width: 75ch; /* a readable line, however wide the page */
+    margin: var(--space-12) 0 0;
     padding: 0;
     color: var(--text-secondary);
     white-space: pre-line;

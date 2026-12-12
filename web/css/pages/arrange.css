@@ -7,7 +7,6 @@
     display: none !important;
 }
 .arrange {
-    max-width: var(--content-max);
     margin: var(--topbar-total) auto 0;
     padding: var(--space-8);
 }
@@ -38,7 +37,7 @@
 .page-head .arrange-help .info-tip-body {
     top: 100%;
     left: auto;
-    right: var(--page-padding);
+    right: var(--page-inset);
 }
 .arrange-status {
     margin: 0;

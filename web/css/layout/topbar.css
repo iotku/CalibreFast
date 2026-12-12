@@ -16,7 +16,7 @@
     font-family: var(--font-family);
     font-weight: 400;
     height: var(--topbar-total);
-    padding: 0 var(--page-padding);
+    padding: 0 var(--page-inset);
     gap: var(--space-10);
     justify-content: flex-start;
     flex-wrap: nowrap;
@@ -431,7 +431,7 @@
     display: none;
     position: absolute;
     top: calc(100% + 4px);
-    left: var(--page-padding);
+    left: var(--page-inset);
     flex-direction: column; /* as wide as its longest item */
     align-items: stretch;
     gap: var(--space-2);
