@@ -126,10 +126,18 @@
     outline-offset: -2px;
 }
 
-/* Removing several from a shelf: what the dialog asks about. */
-.arrange-remove-list {
+/* Removing several from a shelf (shelf-remove.ts): every entry the dialog
+   asks about, scrolling when there are many. */
+.shelf-remove-list {
+    max-height: 30vh;
+    overflow: auto;
     margin: 0 0 var(--gap-small);
-    padding-left: 1.2em;
+    padding: 0.5rem 0.75rem 0.5rem 1.75rem;
+    background: var(--bg-primary);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-small);
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
 }
 
 /* Favorites with fewer than two books: only their favorite authors,

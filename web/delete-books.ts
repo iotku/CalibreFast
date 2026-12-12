@@ -31,7 +31,6 @@ window.addEventListener("pageshow", (e) => {
     if (location.hash.startsWith("#book/")) location.replace(location.pathname + location.search);
     else location.reload();
 });
-const LISTED = 50; // titles shown; the rest are counted
 
 function plural(n: number, one: string, many = `${one}s`): string {
     return `${n} ${n === 1 ? one : many}`;
@@ -55,8 +54,8 @@ export function deleteBooks(books: BookToDelete[], { note = "" }: { note?: strin
         const list = el(
             "ul",
             { className: "delete-list" },
-            ...books.slice(0, LISTED).map((b) => el("li", {}, el("strong", {}, b.title || "Untitled"), b.authors ? ` — ${b.authors}` : "")),
-            ...(n > LISTED ? [el("li", { className: "auth-muted" }, `…and ${plural(n - LISTED, "more book")}`)] : []),
+            // Every book, the list scrolling: one missing would look like it was left out.
+            ...books.map((b) => el("li", {}, el("strong", {}, b.title || "Untitled"), b.authors ? ` — ${b.authors}` : "")),
         );
         const warning = el(
             "div",
