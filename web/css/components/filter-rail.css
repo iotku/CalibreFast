@@ -491,6 +491,12 @@
     body:has(.filter-rail:not(.is-folded)) {
         padding-left: calc(var(--page-inset) + var(--filter-rail-width));
     }
+
+    /* The top bar's name over the rail's: "Library" starts where "Filters"
+       does, not further in than the rail beneath it. */
+    body:has(.filter-rail:not(.is-folded)) .site-bar {
+        padding-left: calc(var(--gutter) + var(--space-16));
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
