@@ -307,3 +307,9 @@
     background: var(--bg-strong);
     color: var(--text-strong);
 }
+
+@media (prefers-reduced-motion: reduce) {
+    .btn-action:active {
+        transform: none;
+    }
+}

@@ -1,9 +1,19 @@
 # CalibreFast: notes for AI assistants
 
-Go server (`server/*.go`, one `package main`, run from the repository root; `html/template` in `templates/`) and TypeScript in `web/`, bundled into the committed `static/dist/` by `go generate`. Read `docs/ARCHITECTURE.md` before larger changes and `docs/SECURITY.md` before touching anything that handles user or book data.
+Go server (`server/*.go`, one `package main`, run from the repository root; `html/template` in `templates/`) and TypeScript in `web/`, bundled into the committed `static/dist/` by `go generate`. Read `docs/ARCHITECTURE.md` before larger changes, `docs/SECURITY.md` before touching anything that handles user or book data, and `docs/DESIGN.md` before changing the interface.
 
 - Run `go generate ./...` after editing `web/`. `TestTypeScriptUpToDate` fails when `static/dist/` is stale. Never edit `static/dist/` by hand.
 - Tests: `go test -tags sqlite_fts5 ./...`.
+
+## Design (docs/DESIGN.md)
+
+Conflicts resolve as safety > perceived speed > fewer clicks > looks. The hard rules:
+
+- Every click or key responds within 100 ms; a throbber only after 100 ms. State changes are optimistic (paint first, send after, roll back with a message on failure). Reserve space so nothing jumps.
+- Motion explains a change and never blocks input. Animate `transform`/`opacity` only, with the duration tokens (`--duration-*`, `--transition-*`); `TestMotionUsesTokens` fails on a raw duration. A stylesheet that moves things has a `prefers-reduced-motion: reduce` block (`TestReducedMotionCovered`): movement off, fades may stay.
+- Frequent book actions are one click from the card or popup, never a page load. Single destructive actions act and offer Undo; a `.dialog--danger` confirm is for batches, other people's data, or what Undo can't restore.
+- Shortcuts (hover, swipe, keys) need a visible, touch-friendly path too. No new vendored library or per-page request without asking.
+- UI PRs answer the checklist at the end of docs/DESIGN.md.
 
 ## CSS
 

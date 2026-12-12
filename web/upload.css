@@ -42,8 +42,8 @@ h1 {
     text-align: center;
     cursor: pointer;
     transition:
-        border-color 0.15s,
-        background 0.15s;
+        border-color var(--duration-fast),
+        background var(--duration-fast);
     position: relative;
     overflow: hidden;
 }
@@ -74,7 +74,7 @@ h1 {
     height: 48px;
     margin: 0 auto 1.2rem;
     opacity: 0.35;
-    transition: opacity 0.15s;
+    transition: opacity var(--duration-fast);
 }
 
 #drop-zone.drag-over .drop-icon {
@@ -227,8 +227,8 @@ h1 {
     flex-shrink: 0;
     opacity: 0.4;
     transition:
-        opacity 0.1s,
-        color 0.1s;
+        opacity var(--duration-fast),
+        color var(--duration-fast);
 }
 
 .file-remove:hover {
@@ -270,7 +270,7 @@ h1 {
     height: 100%;
     background: var(--accent);
     width: 0%;
-    transition: width 0.3s ease;
+    transition: width var(--transition-normal);
 }
 
 /* ── Results ── */
@@ -297,7 +297,7 @@ h1 {
     gap: 0.75rem;
     padding: 0.9rem 1rem;
     margin-bottom: 2px;
-    animation: slide-in 0.2s ease;
+    animation: slide-in var(--transition-normal);
 }
 
 @keyframes slide-in {
@@ -403,7 +403,7 @@ h1 {
     text-decoration: none;
     align-self: center;
     opacity: 0.7;
-    transition: opacity 0.1s;
+    transition: opacity var(--duration-fast);
     white-space: nowrap;
 }
 
@@ -486,7 +486,7 @@ h1 {
     border: 1px solid var(--border-light);
     background: var(--bg-secondary);
     color: var(--text-primary);
-    transition: border-color 0.15s, background 0.15s;
+    transition: border-color var(--duration-fast), background var(--duration-fast);
 }
 
 .cover-picker-actions label:hover,
@@ -530,7 +530,7 @@ h1 {
     border: 2px solid transparent;
     border-radius: 3px;
     cursor: pointer;
-    transition: border-color 0.15s, box-shadow 0.15s;
+    transition: border-color var(--duration-fast), box-shadow var(--duration-fast);
     flex-shrink: 0;
     background: var(--bg-surface);
 }
@@ -563,4 +563,12 @@ h1 {
     background: var(--bg-secondary);
     flex-shrink: 0;
     box-shadow: 0 2px 8px var(--scrim-45);
+}
+
+/* Reduced motion: results fade in without sliding. */
+@media (prefers-reduced-motion: reduce) {
+    @keyframes slide-in {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
 }

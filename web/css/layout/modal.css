@@ -112,7 +112,7 @@
 /* Changing books: the current one stays, dimmed, until the next arrives
    (modal.ts), so nothing jumps and the arrows stay under the finger. */
 #modal-body > .book-page {
-    transition: opacity 0.15s ease;
+    transition: opacity var(--transition-fast);
 }
 
 #book-modal.switching #modal-body > .book-page {

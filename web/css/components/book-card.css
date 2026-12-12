@@ -83,8 +83,8 @@
     opacity: 0;
     transform: translateY(8px);
     transition:
-        opacity 250ms ease,
-        transform 250ms ease;
+        opacity var(--transition-normal),
+        transform var(--transition-normal);
 
     pointer-events: none;
 }
@@ -234,7 +234,7 @@
    which always shows so favorites stand out in the grid. */
 .cover-action {
     opacity: 0;
-    transition: opacity 150ms ease;
+    transition: opacity var(--transition-fast);
 }
 
 .book:hover .cover-action,

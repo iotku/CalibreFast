@@ -53,8 +53,8 @@
     background: var(--bg-secondary);
     color: var(--text-primary);
     transition:
-        border-color 0.15s,
-        background 0.15s;
+        border-color var(--duration-fast),
+        background var(--duration-fast);
 }
 .cover-picker-actions label:hover,
 .cover-picker-actions button:hover {
@@ -88,8 +88,8 @@
     border-radius: 4px;
     cursor: pointer;
     transition:
-        border-color 0.15s,
-        box-shadow 0.15s;
+        border-color var(--duration-fast),
+        box-shadow var(--duration-fast);
     flex-shrink: 0;
     background: var(--bg-surface);
 }

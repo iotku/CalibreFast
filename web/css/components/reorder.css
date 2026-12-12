@@ -47,7 +47,7 @@ body:has(.reorder-bar:not([hidden])) {
 /* A finger holding an item, before it lifts. */
 .reorder-pressing {
     scale: 0.97;
-    transition: scale 250ms ease-out;
+    transition: scale var(--duration-normal) ease-out;
 }
 
 /* Being dragged: the copy under the pointer, and the place it leaves open. */
@@ -60,7 +60,7 @@ body:has(.reorder-bar:not([hidden])) {
     opacity: 0.95;
     box-shadow: var(--shadow-medium);
     pointer-events: none;
-    transition: scale 120ms ease-out;
+    transition: scale var(--duration-fast) ease-out;
 }
 /* How many items the drag carries. */
 .reorder-count {

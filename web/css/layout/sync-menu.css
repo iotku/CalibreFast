@@ -279,7 +279,7 @@
 }
 .tb-sync-bar.is-unknown .tb-sync-fill {
     width: 30% !important;
-    animation: tb-sync-slide 1.2s ease-in-out infinite;
+    animation: tb-sync-slide var(--duration-pulse) ease-in-out infinite;
 }
 @keyframes tb-sync-slide {
     from { transform: translateX(-100%); }

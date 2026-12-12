@@ -259,20 +259,20 @@
     .greeting-stats-skeleton .greeting-stats-text > span,
     .greeting-stats-skeleton .greeting-stat > span,
     .greeting-stats-skeleton .stats-strip {
-        animation: stats-skeleton-pulse 1.4s ease-in-out infinite;
+        animation: stats-skeleton-pulse var(--duration-pulse) ease-in-out infinite;
     }
     /* The answer, where the skeleton was: words fade in, the ring winds
        round to today's pages, the last two weeks light up left to right. */
     .greeting-stats-reveal strong,
     .greeting-stats-reveal .greeting-stats-text > span,
     .greeting-stats-reveal .greeting-stat > span {
-        animation: stats-reveal-text 0.4s ease-out both;
+        animation: stats-reveal-text var(--duration-slow) ease-out both;
     }
     .greeting-stats-reveal .stats-ring-fill {
-        animation: stats-reveal-ring 0.7s cubic-bezier(0.3, 0.7, 0.3, 1) 0.1s both;
+        animation: stats-reveal-ring var(--duration-slow) var(--ease-out) var(--duration-fast) both;
     }
     .greeting-stats-reveal .stats-heat-cell {
-        animation: stats-reveal-cell 0.3s ease-out both;
+        animation: stats-reveal-cell var(--duration-normal) ease-out both;
         animation-delay: calc(var(--i, 0) * 25ms + 0.1s);
     }
 }

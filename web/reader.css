@@ -164,8 +164,8 @@ input {
     opacity: calc(var(--show) * 2);
     /* Visible at once (so a control can take focus); hidden only after sliding away. */
     transition:
-        transform 0.2s ease-out,
-        opacity 0.2s ease-out,
+        transform var(--duration-normal) ease-out,
+        opacity var(--duration-normal) ease-out,
         visibility 0s;
 }
 
@@ -190,9 +190,9 @@ input {
     --show: 0;
     visibility: hidden;
     transition:
-        transform 0.2s ease-out,
-        opacity 0.2s ease-out,
-        visibility 0s 0.2s;
+        transform var(--duration-normal) ease-out,
+        opacity var(--duration-normal) ease-out,
+        visibility 0s var(--duration-normal);
 }
 
 /* A tab on a bar's inner edge that puts it away (mouse only: the bars come out
@@ -214,7 +214,7 @@ input {
         color: var(--chrome-muted);
         cursor: pointer;
         transform: translateX(-50%);
-        transition: opacity 0.15s ease-out;
+        transition: opacity var(--duration-fast) ease-out;
     }
 
     /* Only once the bar is all the way out: it's on the bar's leading edge, and
@@ -425,8 +425,8 @@ body[data-preview] #tab-notes {
     opacity: 0;
     visibility: hidden;
     transition:
-        opacity 0.2s,
-        visibility 0.2s;
+        opacity var(--duration-normal),
+        visibility var(--duration-normal);
     pointer-events: none;
 }
 
@@ -503,15 +503,15 @@ body[data-preview] #tab-notes {
     transform: translateX(100%);
     visibility: hidden;
     transition:
-        transform 0.18s ease,
-        visibility 0s 0.18s;
+        transform var(--transition-normal),
+        visibility 0s var(--duration-normal);
 }
 
 .r-sidebar.open {
     transform: none;
     visibility: visible;
     transition:
-        transform 0.18s ease,
+        transform var(--transition-normal),
         visibility 0s;
 }
 
@@ -896,17 +896,17 @@ body[data-preview] #tab-notes {
     opacity: 0;
     visibility: hidden;
     transition:
-        opacity 0.15s,
-        transform 0.2s ease,
-        visibility 0s 0.2s;
+        opacity var(--duration-fast),
+        transform var(--transition-normal),
+        visibility 0s var(--duration-normal);
 }
 
 .r-sheet.open {
     opacity: 1;
     visibility: visible;
     transition:
-        opacity 0.15s,
-        transform 0.2s ease,
+        opacity var(--duration-fast),
+        transform var(--transition-normal),
         visibility 0s;
 }
 
@@ -1417,7 +1417,7 @@ body[data-margin="wide"] #reader-container {
 }
 
 .reader-pdf.bars-hidden .r-mini.flash {
-    animation: mini-flash 2.2s ease-out;
+    animation: mini-flash var(--duration-linger) ease-out;
 }
 
 @keyframes mini-flash {
@@ -1470,7 +1470,7 @@ body[data-margin="wide"] #reader-container {
     stroke: var(--accent);
     stroke-width: 2.5;
     stroke-linecap: round;
-    transition: stroke-dasharray 0.25s ease;
+    transition: stroke-dasharray var(--transition-normal);
 }
 .r-sync-kept {
     display: none;

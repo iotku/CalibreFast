@@ -146,7 +146,7 @@
     padding: 6px 12px;
     color: var(--text-primary);
     text-decoration: none;
-    transition: border-color 0.15s;
+    transition: border-color var(--duration-fast);
 }
 
 .agg-chip:hover,
@@ -342,7 +342,7 @@
     background: var(--bg-surface);
     border: 1px solid var(--border-medium);
     border-radius: var(--radius-medium);
-    transition: border-color 0.15s;
+    transition: border-color var(--duration-fast);
 }
 
 .agg-card:hover {
@@ -591,7 +591,7 @@
     color: var(--text-primary);
     text-decoration: none;
     border-radius: var(--radius-small);
-    transition: background-color 0.15s, color 0.15s;
+    transition: background-color var(--duration-fast), color var(--duration-fast);
 }
 
 .agg-item:hover,

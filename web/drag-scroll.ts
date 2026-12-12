@@ -36,7 +36,7 @@
  */
 
 const DRAG_SLOP = 6; // px before a press becomes a drag
-const RECOIL_MS = 260;
+const RECOIL_MS = 260; // --duration-recoil in web/css/tokens.css
 
 // Flicks (speeds in px/ms).
 const FLICK_MIN = 0.35; // slower than this at release: no flick
