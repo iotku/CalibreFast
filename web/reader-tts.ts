@@ -49,6 +49,11 @@ export interface ReadAloudDeps {
     onPlaying?: (playing: boolean) => void;
     /** A sentence at cfi is being read aloud, on screen or not (the reading stats). */
     onHeard?: (cfi: string) => void;
+    /**
+     * A sentence at cfi is being read that the page doesn't show (the screen
+     * locked): the reader's place, which no page turn saves.
+     */
+    onReadOffScreen?: (cfi: string) => void;
 }
 
 const HIGHLIGHT = "cf-tts";
@@ -364,12 +369,16 @@ export function setupReadAloud(deps: ReadAloudDeps): void {
         lang,
         startHere,
         onChunk: async (s): Promise<void> => {
-            if (deps.onHeard && narrator?.playing) {
+            const offScreen = document.hidden || !!detached;
+            if (narrator?.playing && (deps.onHeard || (offScreen && deps.onReadOffScreen))) {
                 const cfi = cfiOf(s);
-                if (cfi) deps.onHeard(cfi);
+                if (cfi) {
+                    deps.onHeard?.(cfi);
+                    if (offScreen) deps.onReadOffScreen?.(cfi);
+                }
             }
             // Hidden, or the page is following: it moves when it's shown.
-            if (document.hidden || detached || following) return;
+            if (offScreen || following) return;
             // Rendered again since (resumed after a resize): this sentence in the chapter as it is now.
             if (stale() && narrator) return follow(narrator, false);
             highlight(s);

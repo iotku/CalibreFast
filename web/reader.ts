@@ -19,6 +19,7 @@ import { noteFormatOpened } from "./last-format.js";
 import { createActivityTracker } from "./activity.js";
 import { setupReadAloud } from "./reader-tts.js";
 import { coverPath } from "./tts-media.js";
+import { readAloudPlace } from "./tts-place.js";
 import { createReadingSync, renderBookmarks, type Bookmark, type BookmarkHandlers } from "./reading-sync.js";
 
 const found = readerBook();
@@ -723,6 +724,16 @@ let lastLocation: EpubJS.Location | null = null;
 rendition.on("relocated", (loc) => {
     if (loc?.start?.cfi) lastLocation = loc;
 });
+// Read on with the screen locked, the page stays put: the place read to is
+// kept from here, so a reload (the phone dropping the page after an alarm
+// took the audio) comes back to it, not to where reading began.
+const readAloudAt = readAloudPlace<string>(
+    (cfi) => history.replaceState({ depth: state().depth ?? 0, cfi } satisfies ReaderState, ""),
+    (cfi) => {
+        openingCfi = ""; // moved on, by ear
+        sync.saveProgress(cfi, (locationsReady && book.locations.percentageFromCfi(cfi)) || currentPercent);
+    },
+);
 setupReadAloud({
     rendition,
     book,
@@ -736,11 +747,15 @@ setupReadAloud({
         }),
     onRelayout: (cb) => relayoutListeners.push(cb),
     toast: chrome.toast,
-    onPlaying: (on) => activity?.listening(on),
+    onPlaying: (on) => {
+        activity?.listening(on);
+        if (!on) readAloudAt.flush();
+    },
     onHeard: (cfi) => {
         const n = pageAt(cfi)?.n;
         if (n) activity?.listenedTo(n);
     },
+    onReadOffScreen: (cfi) => readAloudAt.heard(cfi),
 });
 
 function onKey(e: KeyboardEvent): void {

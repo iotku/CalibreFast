@@ -39,6 +39,8 @@ export interface PdfReadAloudDeps {
     onPlaying?: (playing: boolean) => void;
     /** A sentence on page n is being read aloud, on screen or not (the reading stats). */
     onHeard?: (page: number) => void;
+    /** A sentence on page n is being read that isn't on screen (the screen locked): the reader's place, which no page turn saves. */
+    onReadOffScreen?: (page: number) => void;
 }
 
 interface PageText {
@@ -281,9 +283,13 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
             return true;
         },
         onChunk: async (s) => {
-            if (narrator?.playing) deps.onHeard?.(s.page);
+            const hidden = document.hidden || offScreen;
+            if (narrator?.playing) {
+                deps.onHeard?.(s.page);
+                if (hidden) deps.onReadOffScreen?.(s.page);
+            }
             // Hidden, or the page is catching up: it moves when it's shown.
-            if (document.hidden || offScreen || catchingUp) return;
+            if (hidden || catchingUp) return;
             const view = deps.view();
             if (view && s.page > view.last) await turn();
             await highlight(s);
