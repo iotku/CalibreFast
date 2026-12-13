@@ -129,3 +129,56 @@ func TestRecommend(t *testing.T) {
 		t.Fatalf("excluded tag scored: %q", tags)
 	}
 }
+
+func TestBecauseRows(t *testing.T) {
+	db := catalogFixture(t)
+	setupTestAppDB(t)
+	t.Chdir(t.TempDir())
+	n := 0
+	add := func(title string, tags ...string) string {
+		n++
+		return addTestBook(t, db, title, []string{"Author " + strconv.Itoa(n)}, tags, "", "epub")
+	}
+	dune := add("Dune", "Desert")
+	emma := add("Emma", "Regency")
+	saved := add("Saved One", "Pirates")
+	var desert, pirates []string
+	for i := range 6 {
+		desert = append(desert, add("Desert "+strconv.Itoa(i), "Desert"))
+		pirates = append(pirates, add("Pirates "+strconv.Itoa(i), "Pirates"))
+	}
+	add("Regency 1", "Regency")
+	add("Regency 2", "Regency")
+	for i := range 20 {
+		add("Filler "+strconv.Itoa(i), "Filler")
+	}
+	if err := writeLibraryPages(); err != nil {
+		t.Fatal(err)
+	}
+	m := readingMarks{Reading: map[string]*float64{}, Finished: []string{dune, emma}, Wanted: []string{saved}}
+	l, _ := rankRecs(m, nil, nil, rand.New(rand.NewPCG(1, 2)))
+	read := map[string]bool{dune: true, emma: true}
+
+	rows := l.becauseRows(read, map[string]bool{desert[0]: true})
+	// Dune has enough for a row; Emma (2) doesn't; the saved book isn't read.
+	if len(rows) != 1 || rows[0].Seed != "Dune" || rows[0].SeedUUID != dune {
+		t.Fatalf("rows %+v", rows)
+	}
+	var got []string
+	for _, r := range rows[0].Books {
+		got = append(got, r.Book.UUID)
+		if r.Because != "Dune" {
+			t.Errorf("because %q", r.Because)
+		}
+	}
+	slices.Sort(got)
+	want := slices.Clone(desert[1:]) // desert[0] is in the Recommended row
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("books %v, want %v", got, want)
+	}
+	if rows := l.becauseRows(nil, nil); len(rows) != 0 {
+		t.Errorf("nothing read: %+v", rows)
+	}
+	_ = pirates
+}

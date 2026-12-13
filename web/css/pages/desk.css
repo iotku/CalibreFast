@@ -1,0 +1,506 @@
+/* ============================================
+   Discover: the heading's stats line and the reading desk
+   (templates/discover.html, web/discover-desk.ts)
+   The desk is the page's one loud thing: the book read last, large, over
+   its own cover blurred, so every book tints the page its own way. The
+   rest stays as quiet as the other rows.
+   ============================================ */
+
+/* The heading: the greeting, and the reading stats on its right. */
+.head-stats {
+    flex: none;
+    margin-left: auto;
+    min-width: 0;
+}
+.head-stats[hidden] {
+    display: none;
+}
+.head-stats-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4) var(--space-16);
+    color: var(--text-secondary);
+    font-size: var(--font-size-sm);
+    text-decoration: none;
+    font-variant-numeric: tabular-nums;
+}
+.head-stats-line:hover,
+.head-stats-line:focus-visible {
+    color: var(--text-primary);
+}
+.head-stat {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-6);
+    white-space: nowrap;
+}
+.stats-ring-track,
+.stats-ring-fill {
+    fill: none;
+    stroke-width: 3;
+}
+.stats-ring-track {
+    stroke: var(--heat-0);
+}
+.stats-ring-fill {
+    stroke: var(--status-reading);
+    stroke-linecap: round;
+}
+.stats-ring-done {
+    stroke: var(--status-finished);
+}
+/* Before /api/me/stats answers: the last line's shape, its words blanked. */
+.head-stats-skeleton .head-stat {
+    color: transparent;
+    background: var(--bg-skeleton);
+    border-radius: var(--radius-sm);
+}
+.head-stats-skeleton .stats-ring {
+    visibility: hidden;
+}
+/* The page's switches while editing, in the heading: the stats line's. */
+.page-head-row .row-toggle {
+    flex: none;
+}
+
+/* The desk: the spread, and Up next (or the sign-in line) beside it. */
+/* Side by side, the spread is as tall as Up next (and the other way round):
+   no gap under the shorter one. */
+.desk {
+    display: flex;
+    align-items: stretch;
+    gap: var(--space-24);
+}
+.desk > [hidden] {
+    display: none;
+}
+.desk > .up-next,
+.desk > .intro-account {
+    flex: 0 0 clamp(280px, 24vw, 26rem);
+    min-width: 0;
+}
+.desk > .intro-account {
+    align-self: flex-start; /* a card: as tall as its words */
+}
+
+.spread {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-16);
+    container: spread / inline-size; /* wide enough: the others go inside it (below) */
+}
+.spread-stage {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-16);
+}
+/* The spread takes what height there is; its cover and words stay in its middle. */
+.spread-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+.spread-main[hidden],
+.spread-hint[hidden],
+.spread-also[hidden] {
+    display: none;
+}
+
+.spread-book {
+    flex: 1;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    gap: var(--space-24);
+    padding: var(--space-20);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-xl);
+    background: var(--bg-surface);
+}
+/* The book's own cover, blurred out to the edges, under a veil of the
+   page's colour so the words stay readable in either theme. */
+.spread-backdrop {
+    position: absolute;
+    inset: calc(-1 * var(--space-40));
+    z-index: -2;
+    width: calc(100% + 2 * var(--space-40));
+    height: calc(100% + 2 * var(--space-40));
+    object-fit: cover;
+    filter: blur(var(--space-40)) saturate(1.5);
+    pointer-events: none;
+}
+.spread-backdrop.is-missing {
+    display: none;
+}
+.spread-book::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--desk-veil);
+    pointer-events: none;
+}
+
+.spread-cover {
+    flex: none;
+    width: clamp(132px, 11vw, 220px);
+    aspect-ratio: 0.65; /* the cards' shape (book-card.css --card-cover-ratio) */
+    overflow: hidden;
+    border-radius: var(--radius-md);
+    background: var(--bg-skeleton);
+    box-shadow: var(--shadow-cover-raised);
+}
+.spread-cover-img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.spread-cover-img.is-missing {
+    visibility: hidden;
+}
+
+/* The words beside the cover, level with its middle. */
+/* One column as wide as its widest line (title, Last read, the buttons):
+   the progress bar has no width of its own, so it spans just that. */
+.spread-text {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, max-content);
+    align-content: center;
+    gap: var(--space-8);
+}
+.spread-title {
+    margin: 0;
+    font-size: var(--font-size-3xl);
+    font-weight: 650;
+    line-height: var(--leading-tight);
+    text-wrap: balance;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+.spread-title-link {
+    color: var(--text-primary);
+    text-decoration: none;
+}
+.spread-title-link:hover {
+    text-decoration: underline;
+}
+.spread-author {
+    margin: 0;
+    font-size: var(--font-size-md);
+    color: var(--text-secondary);
+}
+.spread-progress {
+    display: flex;
+    align-items: center;
+    gap: var(--space-12);
+    max-width: 30rem;
+    margin-top: var(--space-8);
+}
+.spread-bar {
+    flex: 1;
+    height: 6px;
+    overflow: hidden;
+    border-radius: var(--radius-round);
+    background: var(--bg-strong);
+}
+.spread-bar > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--status-reading);
+}
+.spread-pct {
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+.spread-when {
+    margin: 0;
+    font-size: var(--font-size-xs);
+    color: var(--text-muted);
+}
+.spread-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+    margin-top: var(--space-8);
+}
+.spread-actions .btn-standard {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-6);
+    min-height: var(--touch-target);
+    text-decoration: none;
+}
+
+/* The others being read: small cards under the spread. */
+.spread-also {
+    --row-cols: 9;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-8) var(--space-12);
+}
+.spread-also-title {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+.spread-also > .row-books {
+    grid-column: 1 / -1;
+}
+.spread-all[hidden] {
+    display: none;
+}
+.spread .row-btn {
+    text-decoration: none;
+    color: var(--text-primary);
+}
+
+/* Up next: a short queue, in the order the books will be read in. */
+.up-next {
+    display: flex;
+    flex-direction: column;
+}
+.next-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.next-list[hidden],
+.next-all[hidden],
+.up-next .row-hint[hidden] {
+    display: none;
+}
+.next-item {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-12);
+    padding: var(--space-6) var(--space-8);
+    border-radius: var(--radius-lg);
+}
+.next-item:hover {
+    background: var(--bg-surface);
+}
+.next-cover {
+    display: block;
+    width: 48px;
+    aspect-ratio: 0.65;
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    background: var(--bg-skeleton);
+    box-shadow: var(--shadow-cover);
+}
+.next-cover-img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.next-cover-img.is-missing {
+    visibility: hidden;
+}
+.next-text {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+}
+.next-title {
+    color: var(--text-primary);
+    font-size: var(--font-size-md);
+    font-weight: 600;
+    line-height: var(--leading-tight);
+    text-decoration: none;
+    overflow-wrap: anywhere; /* the whole title, however long */
+}
+.next-title:hover {
+    text-decoration: underline;
+}
+.next-author,
+.next-why {
+    overflow-wrap: anywhere;
+}
+.next-author {
+    font-size: var(--font-size-xs);
+    color: var(--text-secondary);
+}
+.next-why {
+    font-size: var(--font-size-2xs);
+    color: var(--text-muted);
+}
+.next-tools {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+}
+.up-next a.row-btn {
+    color: var(--text-primary);
+    text-decoration: none;
+}
+.next-all {
+    align-self: flex-start;
+    margin-top: var(--space-8);
+}
+/* Arranging (Edit): the saved books drag; reading and On deck's ✕ wait. */
+.next-list.is-arranging .next-x {
+    display: none;
+}
+.next-list.is-arranging :is(.next-cover, .next-title) {
+    pointer-events: none;
+}
+.next-list.is-arranging .is-deck {
+    opacity: var(--opacity-disabled);
+}
+.next-list.is-arranging > .next-item.is-saved {
+    cursor: grab;
+}
+
+/* Recommended: why each book is there, on its cover, always (hover shows
+   the title and author in its place). */
+.book-why {
+    position: absolute;
+    left: var(--space-8);
+    right: var(--space-8);
+    bottom: var(--space-8);
+    z-index: 3;
+    width: fit-content;
+    max-width: calc(100% - 2 * var(--space-8));
+    margin: 0;
+    padding: var(--space-2) var(--space-8);
+    border-radius: var(--radius-round);
+    background: var(--scrim-60);
+    color: var(--text-on-color);
+    font-size: var(--font-size-2xs);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
+    transition: opacity var(--transition-fast);
+}
+.book:hover .book-why,
+.book:focus-within .book-why,
+.book:not(:has(.book-cover.loaded)) .book-why {
+    opacity: 0;
+}
+@media (hover: none) {
+    .book:hover .book-why {
+        opacity: 1;
+    }
+}
+
+/* Because you read X: the rows one under another, like the tag rows. */
+.because-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-24);
+}
+.because-rows[hidden] {
+    display: none;
+}
+
+/* A wide spread (big screens): the others being read move inside it, on
+   its right, level with its words, instead of a row under it. The
+   spread keeps room for them (--also-w), so its words never run under. */
+@container spread (min-width: 900px) {
+    .spread-stage.has-also {
+        /* Big enough to read a cover's title: fewer show, whole ones only
+           (the room rounds down to a card), and the rest go under the
+           spread (discover-desk.ts splitAlso). */
+        --also-card: clamp(150px, 13cqi, 210px);
+        --also-w: min(
+            round(down, 50cqi + var(--row-gap), var(--also-card) + var(--row-gap)) - var(--row-gap),
+            calc(var(--also-n, 1) * var(--also-card) + (var(--also-n, 1) - 1) * var(--row-gap))
+        );
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .spread-stage.has-also > .spread-main {
+        grid-area: 1 / 1 / 2 / 3;
+    }
+    .spread-stage.has-also .spread-book {
+        padding-right: calc(var(--also-w) + 2 * var(--space-24));
+    }
+    .spread-stage.has-also > .spread-also {
+        grid-area: 1 / 2;
+        align-self: center;
+        z-index: 1;
+        width: var(--also-w);
+        margin: 0 var(--space-24) 0 0;
+    }
+    /* Only the ones that fit are here (splitAlso): nothing to scroll. */
+    .spread-stage.has-also .spread-also > .row-books {
+        grid-auto-columns: var(--also-card);
+        overflow: visible;
+        padding-bottom: 0;
+    }
+    /* A divider between the book and the others. */
+    .spread-stage.has-also .spread-text {
+        padding-right: var(--space-24);
+        border-right: 1px solid var(--border-subtle);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .book-why {
+        transition: none;
+    }
+}
+
+@media (max-width: 900px) {
+    .desk {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .desk > .up-next,
+    .desk > .intro-account {
+        flex-basis: auto;
+    }
+    .spread-also {
+        --row-cols: 6;
+    }
+}
+
+@media (max-width: 640px) {
+    .page-head-row:has(> .head-stats:not([hidden])) {
+        flex-wrap: wrap;
+        row-gap: var(--space-4);
+    }
+    .head-stats {
+        flex-basis: 100%;
+        margin-left: 0;
+    }
+    .spread-book {
+        gap: var(--space-16);
+        padding: var(--space-12);
+    }
+    .spread-cover {
+        width: 96px;
+    }
+    .spread-title {
+        font-size: var(--font-size-xl);
+    }
+    .spread-actions .btn-standard {
+        flex: 1 1 auto;
+        justify-content: center;
+    }
+    .spread-also {
+        --row-cols: 3.4;
+    }
+}

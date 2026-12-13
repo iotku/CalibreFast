@@ -58,6 +58,14 @@ const (
 	recSeriesMax    = 6
 	recAuthorPerRow = 2 // books by one author in a row, at most
 
+	// "Because you read X" rows (becauseRows): at most this many, of at
+	// most becauseRowMax books, a seed needing becauseMin to get one, from
+	// the first becauseScan tag candidates of the list.
+	becauseRowsMax = 2
+	becauseRowMax  = 12
+	becauseMin     = 4
+	becauseScan    = 240
+
 	recWReading  = 3
 	recWPaused   = 2
 	recWFinished = 1.5
@@ -803,4 +811,100 @@ func because(ix *recIndex, b *catalogBook, seeds []recSeed) string {
 		}
 	}
 	return title
+}
+
+// becauseRow: Discover's "Because you read <seed>" row.
+type becauseRow struct {
+	Seed     string    `json:"seed"`
+	SeedUUID string    `json:"seed_uuid"`
+	Books    []recBook `json:"books"`
+}
+
+// becauseRows groups the list's tag candidates by the book that brought
+// them (the seed sharing the most tags, among the books read: read), at
+// most becauseRowsMax rows, the seeds with the most books first; a seed
+// with fewer than becauseMin gets none. skip: books shown elsewhere (the
+// Recommended row). Each row keeps the author cap.
+func (l recList) becauseRows(read, skip map[string]bool) []becauseRow {
+	out := []becauseRow{}
+	if len(read) == 0 {
+		return out
+	}
+	type group struct {
+		s      *recSeed
+		idx    []int
+		counts rowAuthors
+	}
+	groups := map[string]*group{}
+	var order []*group
+	scanned := 0
+	for i, it := range l.items {
+		if scanned >= becauseScan {
+			break
+		}
+		if it.kind != "tags" {
+			continue
+		}
+		scanned++
+		if skip[l.uuid(i)] {
+			continue
+		}
+		s := becauseSeed(l.ix, &l.cat.books[it.slot], l.seeds, read)
+		if s == nil {
+			continue
+		}
+		g := groups[s.b.UUID]
+		if g == nil {
+			g = &group{s: s, counts: rowAuthors{}}
+			groups[s.b.UUID] = g
+			order = append(order, g)
+		}
+		if len(g.idx) >= becauseRowMax || !g.counts.fits(it.authors) {
+			continue
+		}
+		g.counts.add(it.authors)
+		g.idx = append(g.idx, i)
+	}
+	slices.SortStableFunc(order, func(a, b *group) int {
+		if len(a.idx) != len(b.idx) {
+			return cmp.Compare(len(b.idx), len(a.idx))
+		}
+		return cmp.Compare(a.s.b.Title, b.s.b.Title)
+	})
+	for _, g := range order {
+		if len(out) >= becauseRowsMax || len(g.idx) < becauseMin {
+			break
+		}
+		row := becauseRow{Seed: g.s.b.Title, SeedUUID: g.s.b.UUID, Books: make([]recBook, 0, len(g.idx))}
+		for _, i := range g.idx {
+			b := &l.cat.books[l.items[i].slot]
+			row.Books = append(row.Books, recBook{Book: b.Book, Kind: "tags", Because: g.s.b.Title})
+		}
+		out = append(out, row)
+	}
+	return out
+}
+
+// becauseSeed: like because, among the seeds read only; nil when none
+// shares a tag with b.
+func becauseSeed(ix *recIndex, b *catalogBook, seeds []recSeed, read map[string]bool) *recSeed {
+	bt := ix.bookTags(b)
+	var best *recSeed
+	bestN := 0
+	for i := range seeds {
+		s := &seeds[i]
+		if !read[s.b.UUID] {
+			continue
+		}
+		n := 0
+		for _, t := range s.tags {
+			if slices.Contains(bt, t) {
+				n++
+			}
+		}
+		if n > bestN || (n == bestN && n > 0 && s.w > best.w) {
+			bestN, best = n, s
+		}
+	}
+	return best
 }

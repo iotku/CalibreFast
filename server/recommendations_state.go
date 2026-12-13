@@ -150,18 +150,18 @@ func settleRow(c *catalog, shown []recShown, l recList, page int, m readingMarks
 
 // userRecommend: the user's row, and their tags. The row stays as it was
 // last shown, but for books that can't stay: each is replaced in its place.
-func userRecommend(u *User, marks readingMarks) (recs []recBook, tags []string, err error) {
+func userRecommend(u *User, marks readingMarks) (recs []recBook, tags []string, rows []becauseRow, err error) {
 	seed, page, shown, err := recState(u)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	hide, err := recHide(u, marks) // series_pins.go: not interested, and On Deck
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	favs, err := userRecFavs(u) // aggregate_favorites.go
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	l, tags := rankRecs(marks, favs, hide, rand.New(rand.NewPCG(seed, 0)))
 	changed := true
@@ -174,7 +174,23 @@ func userRecommend(u *User, marks readingMarks) (recs []recBook, tags []string, 
 		err = saveRecState(u, seed, page, recs)
 	}
 	go warmThumbs(l.pageUUIDs(page + 1)...) // what Next shows
-	return recs, tags, err
+	// "Because you read X": from books read (reading, paused, finished,
+	// starred), not ones only saved; none of the row's books.
+	read := map[string]bool{}
+	for uuid := range marks.Reading {
+		read[uuid] = true
+	}
+	for _, list := range [][]string{marks.Paused, marks.Finished, marks.Favorites} {
+		for _, uuid := range list {
+			read[uuid] = true
+		}
+	}
+	inRow := map[string]bool{}
+	for _, r := range recs {
+		inRow[r.Book.UUID] = true
+	}
+	rows = l.becauseRows(read, inRow)
+	return recs, tags, rows, err
 }
 
 type recNextAnswer struct {

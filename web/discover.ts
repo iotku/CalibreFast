@@ -15,9 +15,15 @@
  *     Shuffle and Previous, like the "More in" rows. A pinned series shows
  *     its books in order, without the ones the user finished unless they
  *     turn on the row's Show finished.
- *   - On deck / Saved for later (signed in), one row from /api/me/home: the
- *     next book of each series the user finished one of (a card's ✕ takes
- *     it off for good), then the Saved books, oldest first.
+ *   - The reading desk (discover-desk.ts), first: the book read last,
+ *     large, with the others being read under it, and Up next beside it
+ *     (signed in): the next book of each series the user finished one of
+ *     (✕ takes it off for good), then Saved in its order, arranged with
+ *     Edit. For a signed-out visitor, what was read on this device.
+ *   - Finish what you started (signed in): paused books, and books being
+ *     read that haven't been opened for a while.
+ *   - Because you read X (signed in): suggestions grouped by the book that
+ *     brought them in (/api/me/home's because).
  *   - Recommended for you (signed in): from /api/me/home, next in series
  *     first, each with what it follows or is like. It stays the same until
  *     the user asks for more (Refresh: the next page of their list, from
@@ -29,8 +35,8 @@
  *     /api/tag-strip as it nears the screen and walked a strip at a time
  *     with its own Shuffle and Previous, like the Shuffle row.
  *   - Recently added: the start of pages/page1.json.
- *   - The greeting: the user's name and a quote of the day; for signed-out
- *     visitors, the sign-in line.
+ *   - The heading: a greeting and a line of the user's reading stats; for
+ *     signed-out visitors, the sign-in line beside the desk.
  *
  * The rows are one list, in the order the user arranged it with Edit (in
  * the top bar): drag or Move up / Move down, and every section but
@@ -71,7 +77,8 @@ import { maxCovers } from "./cover-limits.js";
 import { setupDragScroll, setupPageDragScroll } from "./drag-scroll.js";
 import "./offline-marks.js"; // the "on this device" badge on cards
 import { startBookSync, syncBooks } from "./book-sync.js";
-import { fetchStats, keepStats, revealStats, statsSkeleton, statsSummary } from "./stats-data.js";
+import { fetchStats, keepStats, statsLine, statsSkeleton } from "./stats-data.js";
+import { arrangeQueue, showDesk, splitIdle, type HomeProgress, type QueueBook } from "./discover-desk.js";
 
 const STRIP = 12; // books in a row
 const PIN_STRIP = 24; // books in a pinned tag's row (Go: shelfRowBooks)
@@ -506,15 +513,30 @@ interface HomeAnswer {
     wanted: Book[];
     wanted_count: number;
     on_deck?: Book[];
+    /** Where each book being read or paused is up to (Go: homeProgress). */
+    progress?: Record<string, HomeProgress>;
+    /** A reader link for each book of Up next. */
+    start?: Record<string, string>;
+    paused?: Book[];
+    paused_count?: number;
+    because?: BecauseRow[];
     shelves?: HomeShelf[];
     more_shelves?: HomeShelf[];
     recommended?: RecBook[];
     tags?: string[];
-    /** New from authors you follow, and whether the user has favorite authors. */
+    /** New from what you follow (favorite authors and series), why each, and whether the user follows any. */
     followed?: Book[];
+    followed_why?: Record<string, "author" | "series">;
     following?: boolean;
     layout?: Layout;
     hidden_tags?: string[];
+}
+
+/** A "Because you read" row (Go: becauseRow). */
+interface BecauseRow {
+    seed: string;
+    seed_uuid: string;
+    books: RecBook[];
 }
 
 /** A recommendation (Go: recBook). */
@@ -568,11 +590,35 @@ function cachedHome(): HomeAnswer | null {
     return null;
 }
 
+/** Up next's books: On deck, then Saved (without any already On deck). */
+function upNext(h: HomeAnswer): QueueBook[] {
+    const deck = h.on_deck ?? [];
+    const on = new Set(deck.map((b) => b.uuid));
+    return [
+        ...deck.map((book) => ({ book, deck: true, start: h.start?.[book.uuid] })),
+        ...h.wanted.filter((b) => !on.has(b.uuid)).map((book) => ({ book, deck: false, start: h.start?.[book.uuid] })),
+    ];
+}
+
 function showHome(h: HomeAnswer): void {
-    byId("row-reading-device").hidden = true;
-    // "See all" only when the row isn't already all of them (it holds the most recent 20).
-    fillRow("row-reading", h.reading, { hint: true, all: h.reading_count > h.reading.length });
-    showOnDeck(h.on_deck ?? [], h.wanted, h.wanted_count);
+    const progress = h.progress ?? {};
+    const { active, idle } = splitIdle(h.reading, progress);
+    showDesk(
+        {
+            reading: active,
+            readingCount: h.reading_count - idle.length,
+            progress,
+            resume: (uuid) => marks.resume.get(uuid),
+            queue: upNext(h),
+            savedCount: h.wanted_count,
+            guest: false,
+        },
+        (row, books) => fillRow(row, books),
+    );
+    // Finish what you started: the idle ones, then the paused, most recent first.
+    const unfinished = [...idle, ...(h.paused ?? [])];
+    fillRow("row-unfinished", unfinished);
+    showBecause(h.because ?? []);
     for (const id of ACCOUNT_ROWS) byId(id).classList.remove("row-na");
     if (!editing) {
         layout = cleanLayout(h.layout);
@@ -581,9 +627,14 @@ function showHome(h: HomeAnswer): void {
     showShelves(h.shelves ?? [], true);
     showMoreShelves(h.more_shelves ?? []);
     showRecommended(h.recommended ?? []);
-    // With no favorite authors, the row says how to get some; with some
-    // whose books are all read, it's hidden.
+    // Following nothing, the row says how to; following only what's all
+    // read, it's hidden.
     fillRow("row-followed", h.followed ?? [], { hint: !h.following, all: !!h.following });
+    const followed = byId("row-followed").querySelectorAll<HTMLElement>(".row-books > .book");
+    (h.followed ?? []).forEach((b, i) => {
+        const why = h.followed_why?.[b.uuid];
+        if (followed[i] && why) addWhy(followed[i], why === "series" ? "Favorite series" : "Favorite author");
+    });
     affinityTags = (h.tags ?? []).map((t) => t.toLowerCase());
     showHiddenTags();
     recheckTagRows();
@@ -635,8 +686,15 @@ async function showGuest(): Promise<void> {
         byId(id).classList.add("row-na");
     }
     if (!editing) ({ layout, hiddenTags } = guestLayout());
-    byId("row-reading-device").hidden = false;
-    fillRow("row-reading", books);
+    const progress: Record<string, HomeProgress> = {};
+    for (const b of books) {
+        const e = index[b.uuid];
+        if (e) progress[b.uuid] = { percent: e.percent, at: e.updatedAt, format: e.format };
+    }
+    showDesk(
+        { reading: books, readingCount: books.length, progress, resume: (uuid) => marks.resume.get(uuid), queue: [], savedCount: 0, guest: true },
+        (row, list) => fillRow(row, list),
+    );
     const shelves = await featured();
     if (!serverSignedIn) showShelves(shelves, false);
     showHiddenTags();
@@ -685,33 +743,30 @@ async function refreshHome(): Promise<void> {
 }
 
 /**
- * The reading stats summary's frame, before the server answers: a skeleton
- * the size of the last card, for whoever the top bar says is signed in
- * (none if they had stats off), so the card doesn't push the page about.
+ * The reading stats line's frame, before the server answers: a skeleton
+ * the size of the last line, for whoever the top bar says is signed in
+ * (none if they had stats off), so the line doesn't push the heading about.
  */
 function showStatsSkeleton(): void {
     const user = topBarMe()?.username;
-    const card = user ? statsSkeleton(user) : null;
+    const line = user ? statsSkeleton(user) : null;
     const slot = byId("greeting-stats");
-    slot.replaceChildren(...(card ? [card] : []));
-    slot.hidden = !card;
+    slot.replaceChildren(...(line ? [line] : []));
+    slot.hidden = !line;
 }
 
-/** The reading stats summary in the greeting (stats-data.ts): signed in, keeping stats. */
+/** The reading stats line in the heading (stats-data.ts): signed in, keeping stats. */
 async function showStatsCard(): Promise<void> {
     const slot = byId("greeting-stats");
     try {
         const stats = await fetchStats();
         if (marks.user) keepStats(marks.user, stats);
-        const card = statsSummary(stats);
-        // Filled in once, where the skeleton was (or nothing was): later answers just replace it.
-        const first = !slot.querySelector(".greeting-stats:not(.greeting-stats-skeleton)");
-        if (card && first) revealStats(card);
-        slot.replaceChildren(...(card ? [card] : []));
-        slot.hidden = !card;
+        const line = statsLine(stats);
+        slot.replaceChildren(...(line ? [line] : []));
+        slot.hidden = !line;
     } catch {
         /* offline, or signed out meanwhile: as it was (a skeleton goes) */
-        if (slot.querySelector(".greeting-stats-skeleton")) slot.hidden = true;
+        if (slot.querySelector(".head-stats-skeleton")) slot.hidden = true;
     }
 }
 
@@ -908,11 +963,11 @@ interface Layout {
 }
 
 /** The rows' order by default; "pins" stands for the pinned rows. */
-const DEFAULT_ORDER = ["k:reading", "k:wanted", "pins", "k:recommended", "k:followed", "k:shuffle", "k:latest", "k:shelves", "k:tags"];
-/** Sections that can be turned off (Go: homeSections). */
-const TOGGLEABLE = ["greeting", "stats", "wanted", "recommended", "followed", "shuffle", "latest", "tags", "shelves"];
+const DEFAULT_ORDER = ["k:unfinished", "k:followed", "k:because", "k:recommended", "pins", "k:shuffle", "k:latest", "k:shelves", "k:tags"];
+/** Sections that can be turned off (Go: homeSections; "greeting" is the heading now, which stays). */
+const TOGGLEABLE = ["stats", "wanted", "recommended", "followed", "shuffle", "latest", "tags", "shelves", "unfinished", "because"];
 /** Rows only a signed-in user has. */
-const ACCOUNT_ROWS = ["row-wanted", "row-recommended", "row-followed", "row-more-shelves"];
+const ACCOUNT_ROWS = ["row-unfinished", "because-rows", "row-recommended", "row-followed", "row-more-shelves"];
 
 let layout: Layout = { order: [], hidden: [] };
 /** Tags the user wants no "More in" rows for. */
@@ -993,14 +1048,6 @@ function mergeOrder(saved: string[], fixed: string[], pins: string[]): string[] 
     return out;
 }
 
-/**
- * The class a section turned off gets. The greeting's own (the name, the
- * quote, the sign-in line) go without the section: the reading stats
- * summary is in it and has a switch of its own.
- */
-function offClass(key: string | undefined): string {
-    return key === "greeting" ? "greeting-off" : "row-off";
-}
 
 /** The rows in the layout's order, and the sections turned off. */
 function applyLayout(): void {
@@ -1023,9 +1070,9 @@ function applyLayout(): void {
         }
         prev = el;
     }
-    for (const el of [byId("greeting"), byId("greeting-stats"), ...rows.values()]) {
+    for (const el of [byId("greeting-stats"), byId("up-next"), ...rows.values()]) {
         const key = el.dataset["key"];
-        el.classList.toggle(offClass(key), !!key && layout.hidden.includes(key));
+        el.classList.toggle("row-off", !!key && layout.hidden.includes(key));
     }
     pumpSoon();
 }
@@ -1056,7 +1103,7 @@ let editing: Reorderable | null = null;
 
 /**
  * A section's Show switch, while editing: in its own heading, or in head
- * (the reading stats summary's, in the greeting's) with its own text.
+ * (the reading stats line's, in the page's heading) with its own text.
  */
 function addToggle(row: HTMLElement, head = row.querySelector<HTMLElement>(":scope > .row-head"), text = "Show"): void {
     const key = row.dataset["key"];
@@ -1071,7 +1118,7 @@ function addToggle(row: HTMLElement, head = row.querySelector<HTMLElement>(":sco
     box.addEventListener("change", () => {
         layout.hidden = layout.hidden.filter((k) => k !== key);
         if (!box.checked) layout.hidden.push(key);
-        row.classList.toggle(offClass(key), !box.checked);
+        row.classList.toggle("row-off", !box.checked);
         saveLayout();
     });
     head.append(label);
@@ -1107,13 +1154,17 @@ function setEditing(on: boolean): void {
                 }).catch(() => {});
             },
         });
-        for (const el of [byId("greeting"), ...list.querySelectorAll<HTMLElement>(":scope > .home-row")]) addToggle(el);
-        // The reading stats summary: signed in only (it's empty for a guest).
-        const stats = byId("greeting-stats");
-        if (isOwn()) addToggle(stats, byId("greeting").querySelector<HTMLElement>(":scope > .row-head"), "Reading stats");
+        for (const el of list.querySelectorAll<HTMLElement>(":scope > .home-row")) addToggle(el);
+        // The reading stats line and Up next: signed in only (a guest has neither).
+        if (isOwn()) {
+            addToggle(byId("greeting-stats"), document.querySelector<HTMLElement>(".page-head-row"), "Reading stats");
+            addToggle(byId("up-next"));
+            arrangeQueue(true, saveQueueOrder);
+        }
     } else {
         editing?.stop();
         editing = null;
+        arrangeQueue(false, saveQueueOrder);
         for (const t of document.querySelectorAll(".row-toggle")) t.remove();
         applyLayout();
         void refreshHome();
@@ -1148,54 +1199,72 @@ function finishedToggle(name: string, on: boolean, n: number): HTMLButtonElement
     );
 }
 
-/** The most books in the On deck / Saved for later row (Go: homeRowMax). */
-const DECK_ROW_MAX = 20;
-
 /**
- * On deck / Saved for later, one row: the next book of the series the user
- * is reading through (each with ✕), then Saved, oldest first. A series'
- * next book is often a long way off, so the row is mostly Saved.
+ * Up next's saved books, as arranged (discover-desk.ts arrangeQueue): the
+ * head of Saved, the rest keeping their order after them. Kept in the cached
+ * answer at once; the server's answer puts it right if the change fails.
  */
-function showOnDeck(deck: Book[], saved: Book[], savedCount: number): void {
-    const section = byId("row-wanted");
-    const on = new Set(deck.map((b) => b.uuid));
-    const books = [...deck, ...saved.filter((b) => !on.has(b.uuid))].slice(0, DECK_ROW_MAX);
-    fillRow(section, books, { hint: true, all: savedCount > 0 });
-    deck.slice(0, DECK_ROW_MAX).forEach((b, i) => {
-        const card = section.querySelectorAll<HTMLElement>(".row-books > .book")[i];
-        if (!card) return;
-        const x = document.createElement("button");
-        x.type = "button";
-        x.className = "cover-action rec-hide";
-        x.dataset["act"] = "deck-hide";
-        x.title = "Remove from On deck";
-        x.setAttribute("aria-label", `Remove ${b.title || "this book"} from On deck`);
-        x.append(HIDE_ICON());
-        card.append(x);
-    });
+function saveQueueOrder(order: string[]): void {
+    const h = cachedHome();
+    if (h) {
+        const at = new Map(order.map((u, i) => [u, i]));
+        const head = h.wanted.filter((b) => at.has(b.uuid)).sort((x, y) => at.get(x.uuid)! - at.get(y.uuid)!);
+        h.wanted = [...head, ...h.wanted.filter((b) => !at.has(b.uuid))];
+        store.set(HOME_KEY, JSON.stringify(h));
+    }
+    void api("PUT", "/api/me/lists/wanted/order", { order, head: true })
+        .then(() => (listChanged = true))
+        .catch(() => void refreshHome());
 }
 
 function setupOnDeck(): void {
-    const section = byId("row-wanted");
+    const section = byId("up-next");
+    byId("up-next-arrange").addEventListener("click", () => {
+        setEditing(true);
+        section.querySelector<HTMLElement>(".next-item.is-saved")?.focus();
+    });
     section.addEventListener("click", (e) => {
         const btn = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('[data-act="deck-hide"]') : null;
-        const card = btn?.closest<HTMLElement>(".book");
-        const uuid = card?.dataset["uuid"] ?? card?.dataset["placeholder"]; // a book, or one not in the library yet
-        if (!btn || !card || !uuid) return;
+        const item = btn?.closest<HTMLElement>(".next-item");
+        const uuid = item?.dataset["id"];
+        if (!btn || !item || !uuid) return;
         e.preventDefault();
-        // Off the row at once; for good on the server.
-        card.remove();
+        // Off Up next at once; for good on the server.
         const h = cachedHome();
         if (h) {
             h.on_deck = (h.on_deck ?? []).filter((b) => b.uuid !== uuid);
             store.set(HOME_KEY, JSON.stringify(h));
-        }
-        if (!section.querySelector(".row-books > .book")) fillRow(section, [], { hint: true });
+            showHome(h);
+        } else item.remove();
         // Then the download list again: a copy kept ahead of time goes, the next one comes.
         void api("DELETE", `/api/me/on-deck/${encodeURIComponent(uuid)}`)
             .then(() => syncBooks({ marks, force: true }))
             .catch(() => void refreshHome());
     });
+}
+
+/** Because you read X: a row for each of the user's books with enough suggestions. */
+function showBecause(rows: BecauseRow[]): void {
+    const wrap = byId("because-rows");
+    const list = byId("because-list");
+    list.replaceChildren(
+        ...rows.map((r, i) => {
+            const id = `because-${i}`;
+            const seed = el("a", { href: `#book/${encodeURIComponent(r.seed_uuid)}`, className: "row-title-link" }, r.seed);
+            const section = el(
+                "section",
+                { className: "row because-row" },
+                el("header", { className: "row-head" }, el("h2", { id }, "Because you read ", seed)),
+                el("div", { className: "row-books" }),
+            );
+            section.setAttribute("aria-labelledby", id);
+            fillRow(section, r.books.map((b) => b.book));
+            return section;
+        }),
+    );
+    wrap.hidden = rows.length === 0;
+    // With rows of its own, Recommended is what's left: More for you.
+    byId("rec-title").textContent = rows.length ? "More for you" : "Recommended for you";
 }
 
 /** Recommended for you, each card saying why, with Not interested. */
@@ -1214,14 +1283,16 @@ function showRecommended(recs: RecBook[]): void {
         hide.setAttribute("aria-label", `Not interested in ${r.book.title || "this book"}`);
         hide.append(HIDE_ICON());
         card.append(hide);
-        const info = card.querySelector(".book-info");
-        if (!info || (!r.because && r.kind !== "discover")) return;
-        const why = document.createElement("div");
-        why.className = "book-because";
-        why.textContent =
-            r.kind === "discover" ? "Something different" : r.kind === "series" ? `Next after ${r.because}` : `Like ${r.because}`;
-        info.append(why);
+        if (!r.because && r.kind !== "discover") return;
+        addWhy(card, r.kind === "discover" ? "Something different" : r.kind === "series" ? `Next after ${r.because}` : `Like ${r.because}`);
     });
+}
+
+/** On a card's cover, always shown: why it's in its row. */
+function addWhy(card: HTMLElement, text: string): void {
+    const why = el("p", { className: "book-why" }, text);
+    why.title = text;
+    card.append(why);
 }
 
 /** The cached answer's Recommended row, changed in place. */
@@ -1667,50 +1738,19 @@ function showAccountLine(): void {
     if (line) line.hidden = signedIn() !== false;
 }
 
-/** Quotes about reading, one a day (all long out of copyright). */
-const QUOTES: [string, string][] = [
-    ["I declare after all there is no enjoyment like reading!", "Jane Austen"],
-    ["There is no frigate like a book to take us lands away.", "Emily Dickinson"],
-    ["Some books are to be tasted, others to be swallowed, and some few to be chewed and digested.", "Francis Bacon"],
-    ["Reading is to the mind what exercise is to the body.", "Richard Steele"],
-    ["If you have a garden and a library, you have everything you need.", "Cicero"],
-    ["Books are the quietest and most constant of friends.", "Charles W. Eliot"],
-    ["The reading of all good books is like a conversation with the finest minds of past centuries.", "René Descartes"],
-    ["A good book is the precious life-blood of a master spirit.", "John Milton"],
-    ["Many a man has dated a new era in his life from the reading of a book.", "Henry David Thoreau"],
-    ["Books are the treasured wealth of the world and the fit inheritance of generations and nations.", "Henry David Thoreau"],
-    ["I cannot live without books.", "Thomas Jefferson"],
-    ["When I get a little money I buy books; and if any is left I buy food and clothes.", "Erasmus"],
-    ["No entertainment is so cheap as reading, nor any pleasure so lasting.", "Mary Wortley Montagu"],
-    ["A house without books is like a room without windows.", "Horace Mann"],
-    ["In books lies the soul of the whole past time.", "Thomas Carlyle"],
-    ["Reading maketh a full man; conference a ready man; and writing an exact man.", "Francis Bacon"],
-    ["'Tis the good reader that makes the good book.", "Ralph Waldo Emerson"],
-    ["One must be an inventor to read well.", "Ralph Waldo Emerson"],
-    ["Literature is my Utopia.", "Helen Keller"],
-    ["Wear the old coat and buy the new book.", "Austin Phelps"],
-    ["The best of a book is not the thought which it contains, but the thought which it suggests.", "Oliver Wendell Holmes Sr."],
-    ["Except a living man, there is nothing more wonderful than a book.", "Charles Kingsley"],
-    ["Books are the bees which carry the quickening pollen from one to another mind.", "James Russell Lowell"],
-    ["It is a great thing to start life with a small number of really good books which are your very own.", "Arthur Conan Doyle"],
-    ["A book must be the axe for the frozen sea within us.", "Franz Kafka"],
-    ["Books, the children of the brain.", "Jonathan Swift"],
-];
+/** "Good morning", "Good afternoon", "Good evening", by the visitor's clock. */
+function partOfDay(): string {
+    const h = new Date().getHours();
+    return h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+}
 
 function showGreeting(): void {
     const name = topBarMe()?.username ?? marks.user;
-    byId("greeting-hello").textContent = name ? `Welcome, ${name}!` : "Welcome!";
+    byId("greeting-hello").textContent = name ? `${partOfDay()}, ${name}` : "Welcome";
     showAccountLine();
 }
 
 function setupGreeting(): void {
-    // The same quote all day (the visitor's day), the next one tomorrow.
-    const day = Math.floor((Date.now() - new Date().getTimezoneOffset() * 60_000) / 86_400_000);
-    const [text, who] = QUOTES[day % QUOTES.length]!;
-    const fig = byId("greeting-quote");
-    fig.querySelector("p")!.textContent = `“${text}”`;
-    fig.querySelector("figcaption")!.textContent = `— ${who}`;
-    fig.hidden = false;
     showGreeting();
     document.addEventListener("cf:me", showGreeting);
 }

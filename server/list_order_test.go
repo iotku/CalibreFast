@@ -103,6 +103,17 @@ func TestListOrder(t *testing.T) {
 	if got := listUUIDs(t, mux, alice, "/me/saved"); !slices.Equal(got, []string{c, a}) {
 		t.Fatalf("wanted after finishing one: %v", got)
 	}
+	// Up next arranges only the head of Saved: the rest keep their order after it.
+	call(t, mux, alice, "PUT", "/api/me/books/"+d+"/status", `{"status":"wanted"}`)
+	if got := listUUIDs(t, mux, alice, "/me/saved"); !slices.Equal(got, []string{c, a, d}) {
+		t.Fatalf("wanted with a new one: %v", got)
+	}
+	if rec := call(t, mux, alice, "PUT", "/api/me/lists/wanted/order", `{"order":["`+d+`"],"head":true}`); rec.Code != http.StatusNoContent {
+		t.Fatalf("head order: %d %s", rec.Code, rec.Body)
+	}
+	if got := listUUIDs(t, mux, alice, "/me/saved"); !slices.Equal(got, []string{d, c, a}) {
+		t.Fatalf("after head order: %v", got)
+	}
 	// The grid page offers Edit.
 	if rec := call(t, mux, alice, "GET", "/me/saved", ""); !strings.Contains(rec.Body.String(), `id="list-edit"`) {
 		t.Errorf("no Edit button on Want to read")

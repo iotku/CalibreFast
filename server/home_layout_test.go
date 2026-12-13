@@ -36,6 +36,11 @@ func TestHomeLayout(t *testing.T) {
 			t.Errorf("%s: status %d, want 400", bad, code)
 		}
 	}
+	// The reading desk's neighbours can be turned off, and a layout saved
+	// before the greeting became the heading still saves.
+	if code := put(`{"order": [], "hidden": ["unfinished", "because", "greeting"]}`); code != http.StatusNoContent {
+		t.Fatalf("new sections: status %d", code)
+	}
 	if code := put(`{"order": ["k:shuffle", "s:7", "t:Space Opera", "k:reading"], "hidden": ["tags", "recommended", "stats"]}`); code != http.StatusNoContent {
 		t.Fatalf("status %d", code)
 	}

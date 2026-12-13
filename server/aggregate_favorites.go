@@ -386,35 +386,60 @@ func addFavSections(u *User, extra map[string]any) error {
 	return nil
 }
 
-// followedBooks: Discover's "New from authors you follow" (home.go): the
-// newest added books by u's favorite authors (after groups), up to n,
-// leaving out those u finished or dropped; and whether u has any favorite
-// authors in the library at all. From the catalog: no library read.
-func followedBooks(u *User, m readingMarks, n int) (books []Book, following bool, err error) {
+// followedBooks: Discover's "New from what you follow" (home.go): the
+// newest added books by u's favorite authors and in u's favorite series
+// (after groups), the things u is told about (aggregate_favorites_notify.go),
+// up to n, leaving out those u finished or dropped; why each is there,
+// "series" or "author" (the series first, as the notifications do); and
+// whether u follows any author or series in the library at all. From the
+// catalog: no library read.
+func followedBooks(u *User, m readingMarks, n int) (books []Book, why map[string]string, following bool, err error) {
 	favs, err := userRecFavs(u)
 	if err != nil {
-		return nil, false, err
+		return nil, nil, false, err
 	}
 	ix := currentRecIndex() // their books, indexed (recommend.go)
 	c := ix.cat
 	authors := ix.favIDs(favs, "author")
-	books = []Book{}
-	if len(authors) == 0 {
-		return books, false, nil
+	series := ix.favIDs(favs, "series")
+	books, why = []Book{}, map[string]string{}
+	if len(authors) == 0 && len(series) == 0 {
+		return books, why, false, nil
 	}
 	done := map[string]bool{}
 	for _, uuid := range slices.Concat(m.Finished, m.Dropped) {
 		done[uuid] = true
 	}
-	for _, slot := range ix.favBooks(authors, nil, ix.latestPos) { // newest added first
+	slots := ix.favBooks(authors, nil, ix.latestPos) // newest added first
+	seen := map[int32]bool{}
+	for _, s := range slots {
+		seen[s] = true
+	}
+	for sid := range series {
+		for _, s := range ix.series[sid] {
+			if !seen[s] {
+				seen[s] = true
+				slots = append(slots, s)
+			}
+		}
+	}
+	slices.SortFunc(slots, func(a, b int32) int { return cmp.Compare(ix.latestPos[a], ix.latestPos[b]) })
+	for _, slot := range slots {
 		if len(books) >= n {
 			break
 		}
-		if b := &c.books[slot]; !done[b.UUID] {
-			books = append(books, b.Book)
+		b := &c.books[slot]
+		if done[b.UUID] {
+			continue
+		}
+		books = append(books, b.Book)
+		if series[b.Series] {
+			why[b.UUID] = "series"
+		} else {
+			why[b.UUID] = "author"
 		}
 	}
-	return books, true, nil
+	return books, why, true, nil
 }
 
 // favsChanged: when u's favorites last changed (unix ms), for /api/me.
