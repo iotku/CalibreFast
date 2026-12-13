@@ -25,18 +25,36 @@ function fitRow(list: HTMLElement): void {
     }
     const tags = [...list.querySelectorAll<HTMLElement>(":scope > .tag:not(.more-toggle)")];
     tags.forEach((t) => t.classList.remove("more-extra"));
+    list.style.removeProperty("--tag-first-max");
     toggle.hidden = true;
     if (tags.length === 0 || list.offsetParent === null) return; // not laid out (yet)
 
-    const top = tags[0]!.offsetTop;
+    const first = tags[0]!;
+    const top = first.offsetTop;
     const onRow = (n: HTMLElement): boolean => n.offsetTop <= top + 2;
-    if (onRow(tags[tags.length - 1]!)) return; // all fit
+    // A tag too long for the row is cut short with an ellipsis (CSS):
+    // "Show all" brings back its whole name.
+    const cut = (t: HTMLElement): boolean => t.scrollWidth > t.clientWidth + 1;
+    if (onRow(tags[tags.length - 1]!) && !tags.some(cut)) return; // all fit
 
     toggle.hidden = false;
     let hidden = 0;
     const label = (): void => {
-        toggle.textContent = `+${hidden} more`;
+        toggle.textContent = hidden > 0 ? `+${hidden} more` : "Show all";
     };
+    label();
+    // The first tag alone (always shown) may be wider than the row: make
+    // room for the toggle beside it rather than leave it on the hidden line.
+    const squeeze = (): void => {
+        if (onRow(toggle)) return;
+        const gap = parseFloat(getComputedStyle(first).marginRight) + parseFloat(getComputedStyle(toggle).marginRight);
+        const room = list.clientWidth - toggle.getBoundingClientRect().width - gap - 1;
+        list.style.setProperty("--tag-first-max", `${Math.max(0, Math.floor(room))}px`);
+    };
+    if (tags.length === 1) {
+        squeeze();
+        return;
+    }
     // Hide from the end until "+N more" itself fits on the first row
     // (always leaving the first tag).
     for (let i = tags.length - 1; i > 0; i--) {
@@ -45,6 +63,7 @@ function fitRow(list: HTMLElement): void {
         label();
         if (onRow(toggle) && (i === 1 || onRow(tags[i - 1]!))) break;
     }
+    squeeze();
 }
 
 /** Start fitting the tag rows under `root` (a book page or popup that arrived). */
