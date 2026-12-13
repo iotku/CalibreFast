@@ -1,52 +1,109 @@
 # CalibreFast
 
-A fast web frontend for your [Calibre](https://calibre-ebook.com/) library.
+**A fast, modern web front end for your [Calibre](https://calibre-ebook.com/) library.** Browse thousands of books in one smooth grid, read EPUB, PDF and comics in the browser, and keep your place in sync with KOReader, all from a single Go binary that reads Calibre's own `metadata.db`.
+
+![The CalibreFast home page: the book you're reading, what's up next, and new books from authors and tags you follow](docs/images/home.webp)
 
 > ⚠️ **Experimental.** CalibreFast is not feature complete and comes with no security guarantees. **Do not expose it to the public internet**. It is intended for personal use on a trusted local network (e.g. private wireguard/tailscale network).
 >
 > 🔒 **Accounts are new and haven't been independently reviewed.** Only admins and editors can change the library (an admin can undo anything an editor does), and only when the server is started with `-allow-writes`. Read [SECURITY.md](docs/SECURITY.md) before exposing CalibreFast beyond your own machine.
 
-![Search Screenshot](docs/images/image-3.png)
-
-![Book Info](docs/images/image-2.png)
----
-
-## Is this AI Slop?
-
-Perhaps. This project is built with AI assistance, and I audit and test much of the non-boilerplate code by hand. See [AI-DISCLOSURE.md](docs/AI-DISCLOSURE.md) for the full disclosure.
-
 ## What it is
 
-CalibreFast is a personal project of mine, and I built it to scratch my own itch. I wanted a fast, simple way to browse my longstanding Calibre library without the slow performance of interfaces like Calibre-web or high resource usage of Booklore. 
+CalibreFast is a personal project of mine, and I built it to scratch my own itch. I wanted a fast, simple way to browse my longstanding Calibre library without the slow performance of interfaces like Calibre-web or high resource usage of Booklore.
 
-CalibreFast reads directly from your Calibre `metadata.db` and serves your library as a snappy, paginated grid. Pages are pre-generated as static JSON at startup so browsing feels instant — no database round-trips while you scroll.
+It reads directly from your Calibre library and builds the catalog ahead of time, so browsing feels instant: no database round-trips while you scroll. Every click answers at once; changes like starring a book or setting its status show immediately and sync in the background.
+
+## A look around
+
+**The whole library in one grid**, with filters for reading status, shelves, authors, tags and more. Scroll straight to any point, or switch to a sortable list.
+
+![The All books grid with the filter sidebar open](docs/images/books.webp)
+
+**Everything about a book in one popup:** favorite it, save it for later, track your status, rate it, shelve it, read or download it, or keep it on the device for offline reading.
+
+![The book popup for The King in Yellow](docs/images/popup.webp)
+
+**A distraction-free reader** for EPUB, PDF and comics, with two-page spreads, search, bookmarks, highlights and notes, and read aloud.
+
+![The EPUB reader showing a two-page spread](docs/images/reader.webp)
+
+**At home on a phone,** and installable as an app.
+
+<table>
+  <tr>
+    <td><img src="docs/images/phone-home.webp" alt="Home page on a phone" width="260"></td>
+    <td><img src="docs/images/phone-books.webp" alt="The book grid on a phone" width="260"></td>
+    <td><img src="docs/images/phone-popup.webp" alt="The book popup on a phone" width="260"></td>
+  </tr>
+</table>
 
 ## Features
 
-- **Fast browsing.** Scroll your whole library in one grid, or jump straight to any page.
-- **Book details.** A popup for each book with read and download buttons for every format (EPUB, PDF, MOBI, AZW3, DJVU).
-- **Read in the browser:** EPUB and PDF readers, and a comic reader (CBZ, CBR) with a manga mode.
-- **Search** by title, author, series, tag, publisher or ISBN, with field filters (`author:`, `lang:`, `format:`…).
-- **Browse by author, publisher, tag or language,** with language codes shown as names (`eng` → English).
+### Browse and discover
+
+- **One continuous grid** for the whole library: the scrollbar covers every book from the start, and you can drag or flick it like on a phone. Or use the list view, with the columns you choose.
+- **A home page that knows what you're reading:** the book you read last with a **Resume** button, everything else you're reading, **Up next** (your saved books, and the next book in series you've finished), new books from authors, series and tags you follow, recommendations and shuffles. Drag the rows into your own order or turn them off.
+- **Search** by title, author, series, tag, publisher or ISBN, with field filters (`author:`, `lang:`, `format:`…), suggestions as you type, and filters to narrow any page.
+- **Browse by author, series, publisher, tag or language,** with language codes shown as names (`eng` → English).
 - **Groups** merge values that mean the same thing, like `en`/`eng`/`en-US` → English, without editing any books.
-- **Metadata editor:** tag and language chips, autocomplete from your library, a formatted description editor, side-by-side comparison of your changes, and safeguards so curated metadata isn't lost. It can find ISBNs in the book's own files and look books up on Open Library by ISBN or by title and author (Google Books or Hardcover on request, with an API key), offering the matches you tick to pick values from (identical values share one pill), or accepting one in one go.
-- **Uploads:** EPUB/PDF metadata is read automatically, and multiple formats of one book are combined.
-- **Watch folder:** books dropped into a folder wait in a review queue. An admin checks the metadata (with ISBN lookups), chooses the cover, then adds each one to the library.
-- **Accounts:** username/password, or GitHub/Google sign-in. Admins manage users, and can send someone a one-time sign-in or invite link (e.g. over Discord).
-- **Favorites and reading status:** star books, and save books for later, and track what you're reading, have paused, finished or dropped, straight from the covers in the grid. The readers update this as you go, and a cover's ▶ picks up where you left off.
-- **Resume anywhere:** your reading position and bookmarks sync between devices, and are kept locally too in case the server is down.
-- **KOReader sync:** use CalibreFast as KOReader's progress sync server, so positions follow you between your Kobo, Kindle or phone and the web readers.
-- **Bookshelves:** your own private shelves, plus global shelves that admins and editors curate for everyone.
+
+### Read
+
+- **EPUB, PDF and comic readers** (CBZ, CBR with a manga mode) in the browser. MOBI and AZW3 open in the EPUB reader too.
+- **Highlights, notes and bookmarks,** with search inside the book.
+- **Read aloud** with the browser's voices, or a natural-sounding self-hosted AI voice ([TTS.md](docs/TTS.md)).
+- **Offline reading:** keep books on a device, and saved books download ahead of time. Install CalibreFast as an app on your phone or desktop.
+- **Resume anywhere:** your position, bookmarks and highlights sync between devices, and are kept locally in case the server is down.
+
+### Track and sync
+
+- **Reading status** (saved, reading, paused, finished, dropped), favorites and ratings, straight from the covers in the grid. The readers update your status as you go.
+- **Reading stats:** pages per day, streaks, books finished this year, and goals.
+- **Bookshelves:** your own, shared ones, and global shelves that admins and editors curate for everyone.
+- **KOReader sync:** use CalibreFast as KOReader's progress sync server, so your place follows you between your Kobo, Kindle or phone and the web readers ([KOREADER.md](docs/KOREADER.md)).
+- **OPDS catalog** for KOReader, Moon+ Reader, Thorium and other reading apps ([OPDS.md](docs/OPDS.md)).
+- **Notifications** when a book you saved, or one by an author you follow, joins the library, in the app or as system notifications.
+
+### Hardcover
+
+Each user can link their own [Hardcover](https://hardcover.app/) account with a sign-in code; CalibreFast never sees their password, and linking alone shares nothing.
+
+- **Reading sync:** turn on **Sync to Hardcover** for the books you choose, or for every book. Saved, Reading, Paused, Finished and Dropped become Want to Read, Currently Reading, Paused, Read and Did Not Finish there.
+- **Progress and dates:** how far along you are (as pages), and when you started and finished, go along too if you tick them, from the web readers and KOReader alike.
+- **Ratings:** your star rating on a shared book is sent too. A rating you give on Hardcover itself is never overwritten by clearing one here.
+- **Followed authors:** bring the authors you follow on Hardcover in as starred authors, so their new books show on your home page and notify you. Authors not in the library yet are starred anyway, and start showing up when one of their books arrives. It works the other way too: starring an author here can follow them on Hardcover, and unstarring asks before it unfollows.
+- **The right edition:** books are matched by ISBN. When Hardcover finds the wrong one, or none, search for it by title or paste a hardcover.app link.
+- **It only sends:** nothing on Hardcover is deleted or copied back, and nothing about a book you haven't shared is sent, not even to look it up.
+
+With a server API token, Hardcover also fills in author pages (a photo, bio and years), finds the books missing from a series, and is one of the metadata editor's lookup sources.
+
+### Manage the library
+
+- **Metadata editor:** tag and language chips, autocomplete from your library, a formatted description editor, side-by-side comparison of your changes, and safeguards so curated metadata isn't lost. It finds ISBNs in the book's own files and looks books up on Open Library (Google Books or Hardcover with an API key).
+- **Bulk editor** for many books at once, and tools to find **duplicates** and **merge** books.
+- **Uploads:** EPUB and PDF metadata is read automatically, and multiple formats of one book are combined.
+- **Watch folder:** books dropped into a folder wait in a review queue, where an admin checks the metadata and cover before adding them.
+- **Recycling Bin:** removed books can be restored until you empty it.
+
+### Accounts
+
+- Username and password, or GitHub/Google sign-in. Admins manage users and can send someone a one-time sign-in or invite link.
+- **Your data is yours:** export your account (favorites, statuses, progress, highlights, stats, shelves) and import it on another server.
 
 Everything needs an account unless you open the catalog with `-public` (or reading too, with `-public-read`). Editing metadata and uploads need an editor or admin account, creating groups an admin account, and both the `-allow-writes` flag.
 
-See [docs/FEATURES.md](docs/FEATURES.md) for the details.
+See [FEATURES.md](docs/FEATURES.md) for how everything behaves, in detail.
 
 ## What it is not
 
 - Not production ready
 - Not hardened or audited for the public internet — see [SECURITY.md](docs/SECURITY.md)
 - Not a full Calibre replacement or sync tool
+
+## Is this AI Slop?
+
+Perhaps. This project is built with AI assistance, and I audit and test much of the non-boilerplate code by hand. See [AI-DISCLOSURE.md](docs/AI-DISCLOSURE.md) for the full disclosure.
 
 ## Getting started
 
@@ -75,6 +132,13 @@ go build -tags sqlite_fts5 -o CalibreFast ./server
 `-tags sqlite_fts5` adds SQLite's full-text search module, which Calibre's `metadata.db` uses for annotations: without it, removing books from the library fails (the server warns at startup). The Go code is in `server/`; `-o CalibreFast` is needed because Go would otherwise name the binary `server`, which is that folder. Run it from the repository root, where it finds `templates/` and `static/`.
 
 Then open [http://localhost:8080](http://localhost:8080) and sign in. Add more users from **Account → Manage users**, or with `-create-user`. Running `-create-user` again for an existing name resets that user's password.
+
+To run it as a service that updates itself (systemd: pull, rebuild, restart), see [DEPLOY.md](docs/DEPLOY.md). To run it in Docker, see [DOCKER.md](docs/DOCKER.md).
+
+### Options
+
+<details>
+<summary>All command-line options</summary>
 
 | Flag | Description |
 |------|-------------|
@@ -112,9 +176,11 @@ Then open [http://localhost:8080](http://localhost:8080) and sign in. Add more u
 | `-build-thumbnails` | Make every cover thumbnail missing from `-cachedir`, then exit. Otherwise each is made the first time its cover is shown, so on a large library this saves that wait. About 30–40 KB and 40 ms of one core per book; safe to run while the server is running. |
 | `-config FILE` | Read the options from a file, one `name = value` per line (see `calibrefast.conf.example`); options also on the command line win |
 
+</details>
+
 Every option can also be an environment variable: `CF_` and its name in capitals, `-` as `_` (`CF_BASEDIR`, `CF_ALLOW_WRITES=true`); see `calibrefast.env.example`.
 
-To run it as a service that updates itself (systemd: pull, rebuild, restart), see [DEPLOY.md](docs/DEPLOY.md). To run it in Docker, see [DOCKER.md](docs/DOCKER.md).
+### Sign-in providers, lookups and Hardcover
 
 GitHub and Google sign-in are optional: see [OAUTH.md](docs/OAUTH.md) for step-by-step setup.
 
@@ -122,7 +188,7 @@ Users can link their own Hardcover accounts (**Device and Hardcover sync**, `/me
 
 Google Books is offered only when `CF_GOOGLE_BOOKS_KEY` is set (an API key with the Books API enabled, as an environment variable), and only asked when an admin clicks **Try Google Books**. Without a key it isn't offered: Google's shared quota is usually used up, and Open Library is the main source. Hardcover is offered the same way (**Try Hardcover**) when `CF_HARDCOVER_TOKEN` is set, the token that also identifies series on Hardcover.
 
-### Working on the browser code
+## Working on the browser code
 
 The browser code is TypeScript and CSS in `web/`. [tsgo](https://github.com/microsoft/typescript-go), the Go-native TypeScript compiler, type-checks it; [esbuild](https://esbuild.github.io/) (also written in Go) bundles and minifies each page's script and the stylesheet into `static/dist/`. You only need this if you change the browser code: the built files are committed, so running the server needs nothing extra. Third-party libraries (htmx, pdf.js, epub.js, …) are committed too, in `static/vendor/`, and served by CalibreFast itself (see [ARCHITECTURE.md](docs/ARCHITECTURE.md#frontend) to upgrade one).
 
@@ -159,8 +225,11 @@ Editors: VS Code's TypeScript support reads `tsconfig.json` as-is. See [ARCHITEC
 - [DOCKER.md](docs/DOCKER.md): running it in Docker, with restarts and updates that don't refuse connections
 - [OAUTH.md](docs/OAUTH.md): setting up GitHub and Google sign-in
 - [KOREADER.md](docs/KOREADER.md): syncing reading positions with KOReader
+- [OPDS.md](docs/OPDS.md): the OPDS catalog for reading apps
+- [TTS.md](docs/TTS.md): reading aloud with a self-hosted AI voice
 - [FEATURES.md](docs/FEATURES.md): how everything behaves, in detail
 - [ARCHITECTURE.md](docs/ARCHITECTURE.md): how it works under the hood
+- [DESIGN.md](docs/DESIGN.md): the interface's design rules
 - [notes/Performance.md](docs/notes/Performance.md): performance notes
 - [AI-DISCLOSURE.md](docs/AI-DISCLOSURE.md): how AI is used in this project
 
@@ -173,11 +242,13 @@ Parts of CalibreFast that are useful on their own are Go packages under `pkg/` (
 - [opf](pkg/opf/README.md): read and write OPF metadata, as Calibre's `metadata.opf`
 - [langcodes](pkg/langcodes/README.md): language names and ISO 639 codes
 - [isbn](pkg/isbn/README.md): check ISBNs and find them in EPUB, MOBI and PDF files
-- [metalookup](pkg/metalookup/README.md): look books up on Open Library and Google Books
+- [metalookup](pkg/metalookup/README.md): look books up on Open Library, Google Books and Hardcover
+- [hardcover](pkg/hardcover/README.md): Hardcover's GraphQL API for series and their books
 - [kosync](pkg/kosync/README.md): KOReader progress sync protocol building blocks
 - [koreader](pkg/koreader/README.md): KOReader positions ↔ EPUB CFIs, annotation files, Lua data files
 - [imageutil](pkg/imageutil/README.md): covers, thumbnails, a PDF's first-page picture
 - [filehash](pkg/filehash/README.md): cached SHA-256 of files
+- [textkey](pkg/textkey/README.md): text folded for comparing, sorting and matching titles and names
 
 ## License
 
