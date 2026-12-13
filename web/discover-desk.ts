@@ -188,6 +188,10 @@ export function showDesk(d: Desk, fill: (row: HTMLElement, books: Book[]) => voi
     main.hidden = !shown;
     hint.hidden = !!shown;
     setupBookClickHandlers(main);
+    // Up next first: showing or hiding it changes the spread's width, which
+    // splitAlso measures. Measured before, the spread would paint a frame at
+    // the old width's split until the ResizeObserver caught up (a jump).
+    showQueue(queue, d.guest);
 
     // Every other book being read: as many as fit inside a wide spread, the
     // rest (or all of them, narrower) in the row under it, to scroll through.
@@ -201,8 +205,6 @@ export function showDesk(d: Desk, fill: (row: HTMLElement, books: Book[]) => voi
     watchSpread();
     all.hidden = d.guest;
     all.querySelector("span")!.textContent = `See all ${d.readingCount}`;
-
-    showQueue(queue, d.guest);
     return shown;
 }
 
