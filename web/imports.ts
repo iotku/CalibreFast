@@ -133,7 +133,11 @@ function render(q: ImportQueue): void {
     placeRows(lis);
 
     const n = q.items.length;
-    count.textContent = n ? `${n} book${n === 1 ? "" : "s"} waiting for review` : "Nothing waiting for review";
+    // Files too: a book with several formats is one row, and the folder's file count is what was copied in.
+    const fileCount = q.items.reduce((sum, it) => sum + it.files.length, 0);
+    count.textContent = n
+        ? `${n} book${n === 1 ? "" : "s"} (${fileCount} file${fileCount === 1 ? "" : "s"}) waiting for review`
+        : "Nothing waiting for review";
     list.hidden = n === 0;
     empty.hidden = n > 0 || q.staging > 0;
     const same = q.items.reduce((sum, it) => sum + (it.into ? 0 : identicalFiles(it).size), 0);
