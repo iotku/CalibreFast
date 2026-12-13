@@ -4,39 +4,15 @@
 
 ![The CalibreFast home page: the book you're reading, what's up next, and new books from authors and tags you follow](docs/images/home.webp)
 
-> ⚠️ **Experimental.** CalibreFast is not feature complete and comes with no security guarantees. **Do not expose it to the public internet**. It is intended for personal use on a trusted local network (e.g. private wireguard/tailscale network).
->
-> 🔒 **Accounts are new and haven't been independently reviewed.** Only admins and editors can change the library (an admin can undo anything an editor does), and only when the server is started with `-allow-writes`. Read [SECURITY.md](docs/SECURITY.md) before exposing CalibreFast beyond your own machine.
+More screenshots: [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).
+
+> 🔒 Don't expose the server directly to the internet with `-public` or `-public-read`. See [SECURITY.md](docs/SECURITY.md) for how to run it safely.
 
 ## What it is
 
 CalibreFast is a personal project of mine, and I built it to scratch my own itch. I wanted a fast, simple way to browse my longstanding Calibre library without the slow performance of interfaces like Calibre-web or high resource usage of Booklore.
 
 It reads directly from your Calibre library and builds the catalog ahead of time, so browsing feels instant: no database round-trips while you scroll. Every click answers at once; changes like starring a book or setting its status show immediately and sync in the background.
-
-## A look around
-
-**The whole library in one grid**, with filters for reading status, shelves, authors, tags and more. Scroll straight to any point, or switch to a sortable list.
-
-![The All books grid with the filter sidebar open](docs/images/books.webp)
-
-**Everything about a book in one popup:** favorite it, save it for later, track your status, rate it, shelve it, read or download it, or keep it on the device for offline reading.
-
-![The book popup for The King in Yellow](docs/images/popup.webp)
-
-**A distraction-free reader** for EPUB, PDF and comics, with two-page spreads, search, bookmarks, highlights and notes, and read aloud.
-
-![The EPUB reader showing a two-page spread](docs/images/reader.webp)
-
-**At home on a phone,** and installable as an app.
-
-<table>
-  <tr>
-    <td><img src="docs/images/phone-home.webp" alt="Home page on a phone" width="260"></td>
-    <td><img src="docs/images/phone-books.webp" alt="The book grid on a phone" width="260"></td>
-    <td><img src="docs/images/phone-popup.webp" alt="The book popup on a phone" width="260"></td>
-  </tr>
-</table>
 
 ## Features
 
@@ -227,6 +203,7 @@ Editors: VS Code's TypeScript support reads `tsconfig.json` as-is. See [ARCHITEC
 - [KOREADER.md](docs/KOREADER.md): syncing reading positions with KOReader
 - [OPDS.md](docs/OPDS.md): the OPDS catalog for reading apps
 - [TTS.md](docs/TTS.md): reading aloud with a self-hosted AI voice
+- [SCREENSHOTS.md](docs/SCREENSHOTS.md): what it looks like, on a desktop and a phone
 - [FEATURES.md](docs/FEATURES.md): how everything behaves, in detail
 - [ARCHITECTURE.md](docs/ARCHITECTURE.md): how it works under the hood
 - [DESIGN.md](docs/DESIGN.md): the interface's design rules
