@@ -21,6 +21,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"slices"
+	"time"
 )
 
 // recPickSlack: books looked at past those a row needs, for ones that
@@ -174,22 +175,18 @@ func userRecommend(u *User, marks readingMarks) (recs []recBook, tags []string, 
 		err = saveRecState(u, seed, page, recs)
 	}
 	go warmThumbs(l.pageUUIDs(page + 1)...) // what Next shows
-	// "Because you read X": from books read (reading, paused, finished,
-	// starred), not ones only saved; none of the row's books.
-	read := map[string]bool{}
-	for uuid := range marks.Reading {
-		read[uuid] = true
-	}
-	for _, list := range [][]string{marks.Paused, marks.Finished, marks.Favorites} {
-		for _, uuid := range list {
-			read[uuid] = true
-		}
+	// "Because you read X": from a finished book, a new one each day;
+	// none of the row's books.
+	finished := map[string]bool{}
+	for _, uuid := range marks.Finished {
+		finished[uuid] = true
 	}
 	inRow := map[string]bool{}
 	for _, r := range recs {
 		inRow[r.Book.UUID] = true
 	}
-	rows = l.becauseRows(read, inRow)
+	day := uint64(time.Now().Unix() / 86400)
+	rows = l.becauseRows(finished, inRow, rand.New(rand.NewPCG(uint64(u.ID), day)))
 	return recs, tags, rows, err
 }
 
