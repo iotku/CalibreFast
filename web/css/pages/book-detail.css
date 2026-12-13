@@ -275,12 +275,19 @@ body.book-standalone .book-page {
     display: none;
 }
 
+/* Flex, not inline: no space between the tags for tag-row.ts to miss. */
 .book-page-footer > .book-tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
     margin: 0;
 }
 
 .book-page-footer .tag {
+    box-sizing: border-box;
     margin-bottom: var(--space-4);
+    max-width: 100%;
+    overflow-wrap: anywhere; /* opened, a long tag wraps inside the row */
 }
 
 /* Shelves: a label, then the pills and "+ Add" in one row. */
@@ -317,6 +324,26 @@ body.book-standalone .book-page {
 .book-page-footer > .book-tags:not(.show-all) {
     max-height: 2.1rem;
     overflow: hidden;
+}
+
+/* Collapsed, a tag longer than the row ends in an ellipsis, so "+N more"
+   still fits beside it (tag-row.ts narrows the first tag for it). */
+.book-page-footer > .book-tags:not(.show-all) > .tag:not(.more-toggle) {
+    box-sizing: border-box;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: top;
+}
+
+.book-page-footer > .book-tags:not(.show-all) > .tag:first-child {
+    max-width: var(--tag-first-max, 100%);
+}
+
+.book-page-footer .more-toggle {
+    white-space: nowrap;
+    vertical-align: top;
 }
 
 .book-page-footer .more-toggle[hidden] {
