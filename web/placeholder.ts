@@ -39,7 +39,7 @@ if (series) attachSuggest(series, { category: "series" });
 const publisher = input("publisher");
 if (publisher) attachSuggest(publisher, { category: "publisher" });
 const subjects = input("subjects");
-const tags = subjects ? createChipInput(subjects, { placeholder: "Add tags (comma separated)…" }) : null;
+const tags = subjects ? createChipInput(subjects, { placeholder: "Add tags (comma separated)…", chooseSplit: true }) : null;
 // The chips take the field's starting value from an input event (chips.ts).
 subjects?.dispatchEvent(new Event("input"));
 if (tags)

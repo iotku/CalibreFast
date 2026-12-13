@@ -1143,18 +1143,20 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
       placeholder: string;
       category: string;
       placeholders: string[];
+      chooseSplit?: boolean;
       lang?: typeof languages;
     }[] = [
-      { name: "subjects", placeholder: "Add tags (comma separated)…", category: "tag", placeholders: [] },
+      // Tags: split on any separator, like the bulk editor's "Split tags…".
+      { name: "subjects", placeholder: "Add tags (comma separated)…", category: "tag", placeholders: [], chooseSplit: true },
       // "und" (undetermined) and "C" (the POSIX locale, which PDF tools often
       // write) disappear as soon as a real language is added.
       { name: "languages", placeholder: "e.g. eng, fra, deu", category: "language", placeholders: ["und", "c"], lang: languages },
     ];
     const chipInputs = chipFields
-      .map(({ name, placeholder, category, placeholders, lang }) => {
+      .map(({ name, placeholder, category, placeholders, chooseSplit, lang }) => {
         const backing = form.querySelector<HTMLInputElement>(`[name="${name}"]`);
         if (!backing) return null;
-        const chips = createChipInput(backing, { placeholder, placeholders, ...(lang && { labelFor: lang.labelFor }) });
+        const chips = createChipInput(backing, { placeholder, placeholders, chooseSplit, ...(lang && { labelFor: lang.labelFor }) });
         attachSuggest(chips.textInput, {
           category,
           multi: true,
