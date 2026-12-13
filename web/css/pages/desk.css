@@ -337,6 +337,9 @@
     border-radius: var(--radius-sm);
     background: var(--bg-skeleton);
     box-shadow: var(--shadow-cover);
+    /* To read: the grid's dashed ring for a saved book (book-card.css .is-wanted). */
+    outline: 2px dashed var(--status-wanted);
+    outline-offset: 0;
 }
 .next-cover-img {
     display: block;
@@ -365,16 +368,24 @@
     text-decoration: underline;
 }
 .next-author,
-.next-why {
+.next-series {
     overflow-wrap: anywhere;
 }
 .next-author {
     font-size: var(--font-size-xs);
     color: var(--text-secondary);
 }
-.next-why {
+/* On deck (the next of a series), above the title; the series, under the author. */
+.next-deck {
+    font-size: var(--font-size-3xs);
+    font-weight: 700;
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+    color: var(--status-wanted);
+}
+.next-series {
     font-size: var(--font-size-2xs);
-    color: var(--text-muted);
+    color: var(--status-wanted);
 }
 .next-tools {
     display: flex;

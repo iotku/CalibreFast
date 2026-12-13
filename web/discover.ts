@@ -517,6 +517,8 @@ interface HomeAnswer {
     progress?: Record<string, HomeProgress>;
     /** A reader link for each book of Up next. */
     start?: Record<string, string>;
+    /** The series of each book of Up next that's in one. */
+    series?: Record<string, string>;
     paused?: Book[];
     paused_count?: number;
     because?: BecauseRow[];
@@ -590,14 +592,13 @@ function cachedHome(): HomeAnswer | null {
     return null;
 }
 
-/** Up next's books: On deck, then Saved (without any already On deck). */
+/** Up next's books: On deck, then Saved (without any already On deck), none not in the library yet. */
 function upNext(h: HomeAnswer): QueueBook[] {
-    const deck = h.on_deck ?? [];
+    const here = (b: Book) => !b.placeholder && !b.series_card; // an answer cached before the server left them out
+    const deck = (h.on_deck ?? []).filter(here);
     const on = new Set(deck.map((b) => b.uuid));
-    return [
-        ...deck.map((book) => ({ book, deck: true, start: h.start?.[book.uuid] })),
-        ...h.wanted.filter((b) => !on.has(b.uuid)).map((book) => ({ book, deck: false, start: h.start?.[book.uuid] })),
-    ];
+    const item = (book: Book, deck: boolean): QueueBook => ({ book, deck, start: h.start?.[book.uuid], series: h.series?.[book.uuid] });
+    return [...deck.map((b) => item(b, true)), ...h.wanted.filter((b) => here(b) && !on.has(b.uuid)).map((b) => item(b, false))];
 }
 
 function showHome(h: HomeAnswer): void {

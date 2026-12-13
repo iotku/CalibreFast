@@ -13,6 +13,9 @@ package main
 //   - progress: where each book being read or paused is up to, when, and on
 //     what (the reading desk and Finish what you started);
 //   - start: a reader link for each book Up next shows (on_deck, wanted);
+//   - series: the series of each book of Up next that's in one;
+//   Up next leaves out books not in the library yet (placeholders): it's
+//   what to read next, from what's here;
 //   - paused: the paused books, most recently paused first;
 //   - because: "Because you read X" rows (recommend.go becauseRows);
 //   - the page's layout and hidden tags (home_layout.go);
@@ -47,7 +50,9 @@ type homeAnswer struct {
 	Progress map[string]homeProgress `json:"progress"`
 	// A reader link for each book of Up next (on_deck, then wanted), its
 	// first readable format; missing when no reader opens it.
-	Start       map[string]string `json:"start"`
+	Start map[string]string `json:"start"`
+	// The series of each book of Up next that's in one (uuid -> name).
+	Series      map[string]string `json:"series"`
 	Paused      []Book            `json:"paused"`
 	PausedCount int               `json:"paused_count"`
 	// "Because you read X" rows, none of Recommended's books.
@@ -126,7 +131,7 @@ func homeHandler(w http.ResponseWriter, r *http.Request) {
 
 	paused := newestFirst(marks.Paused)
 	ans := homeAnswer{Marks: marks, ReadingCount: len(reading), WantedCount: len(wanted), PausedCount: len(paused),
-		Progress: map[string]homeProgress{}, Start: map[string]string{}}
+		Progress: map[string]homeProgress{}, Start: map[string]string{}, Series: map[string]string{}}
 	for _, uuid := range append(slices.Clone(reading), paused...) {
 		if p, ok := positions[uuid]; ok {
 			ans.Progress[uuid] = homeProgress{Percent: math.Round(p.Percent*1000) / 1000, At: p.UpdatedAt, Device: p.Device, Format: p.Format}
@@ -153,17 +158,22 @@ func homeHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "query failed", http.StatusInternalServerError)
 		return
 	}
-	upNext := 0
-	for _, b := range append(slices.Clone(ans.OnDeck), ans.Wanted...) {
-		if upNext >= upNextMax {
-			break
+	// Up next is what to read next from the library: no placeholders.
+	notHere := func(b Book) bool { return b.Placeholder != nil || b.SeriesCard != nil }
+	ans.OnDeck = slices.DeleteFunc(ans.OnDeck, notHere)
+	ans.Wanted = slices.DeleteFunc(ans.Wanted, notHere)
+	ans.WantedCount = len(ans.Wanted)
+	c := currentCatalog()
+	for i, b := range append(slices.Clone(ans.OnDeck), ans.Wanted...) {
+		if i < upNextMax {
+			if url := resumeURL(b.UUID, ""); url != "" {
+				ans.Start[b.UUID] = url
+			}
 		}
-		upNext++
-		if b.Placeholder != nil || b.SeriesCard != nil {
-			continue // not in the library: nothing to read
-		}
-		if url := resumeURL(b.UUID, ""); url != "" {
-			ans.Start[b.UUID] = url
+		if slot, ok := c.byUUID[b.UUID]; ok && c.books[slot].Series != 0 {
+			if name := c.seriesNames[c.books[slot].Series]; name != "" {
+				ans.Series[b.UUID] = name
+			}
 		}
 	}
 	done = timeStage(r, "recommend")

@@ -130,7 +130,25 @@ func TestPlaceholders(t *testing.T) {
 		}
 		mustExec(t, appDB, `UPDATE reading_status SET updated_at = ? WHERE user_id = ? AND book_uuid = ?`, at, alice.ID, uuid)
 	}
+	// On Deck itself (Saved and the offline list show it); Discover's Up
+	// next leaves out placeholders (homeDeck).
 	deck := func() []string {
+		t.Helper()
+		marks, active, _, err := userReadingProgress(alice)
+		if err != nil {
+			t.Fatal(err)
+		}
+		books, err := onDeck(alice, marks, active)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, b := range books {
+			out = append(out, b.UUID)
+		}
+		return out
+	}
+	homeDeck := func() []string {
 		t.Helper()
 		var h homeAnswer
 		if err := json.Unmarshal(do(alice, "GET", "/api/me/home", "", http.StatusOK), &h); err != nil {
@@ -146,9 +164,19 @@ func TestPlaceholders(t *testing.T) {
 	if got := deck(); !slices.Equal(got, []string{other[1]}) {
 		t.Fatalf("on deck %q, want book 2", got)
 	}
+	var h homeAnswer
+	if err := json.Unmarshal(do(alice, "GET", "/api/me/home", "", http.StatusOK), &h); err != nil {
+		t.Fatal(err)
+	}
+	if h.Series[other[1]] != "Other" {
+		t.Fatalf("Up next's series %q, want Other for book 2", h.Series)
+	}
 	half := create(`{"title":"Other One and a Half","series":"Other","series_index":"1.5"}`)
 	if got := deck(); !slices.Equal(got, []string{half}) {
 		t.Fatalf("on deck %q, want the missing 1.5", got)
+	}
+	if got := homeDeck(); len(got) != 0 {
+		t.Fatalf("Discover's Up next shows %q, want no placeholder", got)
 	}
 	do(alice, "DELETE", "/api/me/on-deck/"+half, "", http.StatusNoContent)
 	if got := deck(); len(got) != 0 {
