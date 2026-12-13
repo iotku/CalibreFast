@@ -19,8 +19,6 @@ import { makeReorderable, type Reorderable } from "./reorder.js";
 
 /** A book being read and not opened for this long waits in Finish what you started. */
 export const IDLE_DAYS = 30;
-/** Books Up next shows. */
-export const UP_NEXT = 5;
 
 /** Where a book is up to (Go: homeProgress). */
 export interface HomeProgress {
@@ -45,7 +43,6 @@ export interface Desk {
     progress: Record<string, HomeProgress>;
     resume: (uuid: string) => string | undefined;
     queue: QueueBook[];
-    savedCount: number;
     /** A signed-out visitor: this device's reading, no Up next. */
     guest: boolean;
 }
@@ -205,7 +202,7 @@ export function showDesk(d: Desk, fill: (row: HTMLElement, books: Book[]) => voi
     all.hidden = d.guest;
     all.querySelector("span")!.textContent = `See all ${d.readingCount}`;
 
-    showQueue(queue, d.savedCount, d.guest);
+    showQueue(queue, d.guest);
     return shown;
 }
 
@@ -261,18 +258,15 @@ function watchSpread(): void {
     spreadWatch.observe(spread);
 }
 
-/** Up next: On deck first, then Saved, in the order they're read in. */
-function showQueue(queue: QueueBook[], savedCount: number, guest: boolean): void {
+/** Up next: On deck first, then every Saved book, in the order they're read in (the list scrolls). */
+function showQueue(queue: QueueBook[], guest: boolean): void {
     const section = document.getElementById("up-next")!;
     const list = document.getElementById("next-list")!;
-    const items = queue.slice(0, UP_NEXT).map(queueItem);
+    const items = queue.map(queueItem);
     list.replaceChildren(...items);
     list.hidden = items.length === 0;
     document.getElementById("up-next-hint")!.hidden = items.length > 0;
     document.getElementById("up-next-arrange")!.hidden = items.filter((li) => li.classList.contains("is-saved")).length < 2;
-    const all = document.getElementById("next-all") as HTMLAnchorElement;
-    all.hidden = savedCount === 0;
-    all.querySelector("span")!.textContent = savedCount > 0 ? `See all ${savedCount} saved` : "See all saved";
     section.hidden = guest;
     setupBookClickHandlers(list);
 }

@@ -610,7 +610,6 @@ function showHome(h: HomeAnswer): void {
             progress,
             resume: (uuid) => marks.resume.get(uuid),
             queue: upNext(h),
-            savedCount: h.wanted_count,
             guest: false,
         },
         (row, books) => fillRow(row, books),
@@ -692,7 +691,7 @@ async function showGuest(): Promise<void> {
         if (e) progress[b.uuid] = { percent: e.percent, at: e.updatedAt, format: e.format };
     }
     showDesk(
-        { reading: books, readingCount: books.length, progress, resume: (uuid) => marks.resume.get(uuid), queue: [], savedCount: 0, guest: true },
+        { reading: books, readingCount: books.length, progress, resume: (uuid) => marks.resume.get(uuid), queue: [], guest: true },
         (row, list) => fillRow(row, list),
     );
     const shelves = await featured();
