@@ -91,6 +91,9 @@
     --duration-slow: 400ms;    /* a loaded image or answer replacing its placeholder */
     --duration-pulse: 1.2s;    /* one cycle of a looping busy indicator */
     --duration-linger: 2.2s;   /* a flash that draws the eye, then fades by itself */
+    /* How long something may take before a stand-in for it shows (a delay,
+       not a movement): DESIGN.md's 100 ms, as modal.ts's LOADING_DELAY_MS. */
+    --duration-wait: 100ms;
     /* A dragged row springing back past its end; RECOIL_MS in
        web/drag-scroll.ts waits this long, so change both together. */
     --duration-recoil: 260ms;
