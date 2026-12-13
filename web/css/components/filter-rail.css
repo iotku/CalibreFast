@@ -493,8 +493,9 @@
     }
 
     /* The top bar's name over the rail's: "Library" starts where "Filters"
-       does, not further in than the rail beneath it. */
-    body:has(.filter-rail:not(.is-folded)) .site-bar {
+       does, not further in than the rail beneath it. Open or folded alike,
+       so opening the rail never moves the bar. */
+    body:has(.filter-rail) .site-bar {
         padding-left: calc(var(--gutter) + var(--space-16));
     }
 }
