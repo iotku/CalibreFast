@@ -58,6 +58,7 @@ func userBookFixture(t *testing.T, uid int64, uuid, client string, at int64) {
 	}{
 		{`INSERT INTO favorites (user_id, book_uuid, created_at, position) VALUES (?, ?, ?, 3)`, []any{uid, uuid, at}},
 		{`INSERT INTO reading_status (user_id, book_uuid, status, source, updated_at, position) VALUES (?, ?, 'finished', 'manual', ?, 2)`, []any{uid, uuid, at}},
+		{`INSERT INTO user_ratings (user_id, book_uuid, rating, updated_at) VALUES (?, ?, 7, ?)`, []any{uid, uuid, at}},
 		{`INSERT INTO reading_progress (user_id, book_uuid, format, position, percent, updated_at) VALUES (?, ?, 'epub', 'epubcfi(/6/4)', 0.5, ?)`, []any{uid, uuid, at}},
 		{`INSERT INTO bookmarks (user_id, book_uuid, client_id, format, position, created_at) VALUES (?, ?, ?, 'epub', 'epubcfi(/6/2)', ?)`, []any{uid, uuid, "bm-" + client, at}},
 		{`INSERT INTO annotations (user_id, book_uuid, client_id, format, anchor, text, created_at, updated_at) VALUES (?, ?, ?, 'epub', 'epubcfi(/6/2,/1:0,/1:4)', 'words', ?, ?)`, []any{uid, uuid, "an-" + client, at, at}},

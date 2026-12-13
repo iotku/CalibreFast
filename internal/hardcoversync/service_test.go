@@ -43,7 +43,7 @@ CREATE TABLE hardcover_user_books (user_id INTEGER NOT NULL, book_uuid TEXT NOT 
 CREATE TABLE hardcover_sync (user_id INTEGER NOT NULL, book_uuid TEXT NOT NULL, due_at INTEGER NOT NULL DEFAULT 0,
 	attempts INTEGER NOT NULL DEFAULT 0, changes INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '',
 	started_on TEXT NOT NULL DEFAULT '', finished_on TEXT NOT NULL DEFAULT '', sent_status INTEGER NOT NULL DEFAULT 0,
-	sent_pages INTEGER NOT NULL DEFAULT 0, sent_at INTEGER NOT NULL DEFAULT 0, wait_reason TEXT NOT NULL DEFAULT '',
+	sent_pages INTEGER NOT NULL DEFAULT 0, sent_rating INTEGER NOT NULL DEFAULT 0, sent_at INTEGER NOT NULL DEFAULT 0, wait_reason TEXT NOT NULL DEFAULT '',
 	PRIMARY KEY (user_id, book_uuid));
 CREATE TABLE hardcover_follow_queue (user_id INTEGER NOT NULL, name TEXT NOT NULL COLLATE NOCASE, op TEXT NOT NULL,
 	hc_id INTEGER NOT NULL DEFAULT 0, due_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '',
@@ -61,6 +61,7 @@ type fakeHost struct {
 	isbns    map[string][]string
 	status   map[string]string // by book
 	progress float64
+	rating   map[string]int // by book
 	claimed  []string
 }
 
@@ -78,6 +79,7 @@ func (h *fakeHost) ClaimPlaceholder(uuid string, _ hardcover.Edition, _ int64) {
 	h.mu.Unlock()
 }
 func (h *fakeHost) ReadStatus(_ int64, uuid string) string { return h.status[uuid] }
+func (h *fakeHost) Rating(_ int64, uuid string) int        { return h.rating[uuid] }
 func (h *fakeHost) Progress(int64, string) (float64, time.Time, bool) {
 	return h.progress, time.Date(2026, 11, 20, 8, 0, 0, 0, time.UTC), h.progress > 0
 }

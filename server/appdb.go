@@ -1060,6 +1060,21 @@ var migrations = []string{
 		PRIMARY KEY (user_id, uuid)
 	);
 	`,
+	// 67: user_ratings: each reader's own 0–5 star rating of a book, in
+	// half stars (1–10), as Calibre's are. Only here: never written to
+	// metadata.db or the book (user_rating.go). hardcover_sync.sent_rating:
+	// the rating last sent to Hardcover, so clearing one here clears it
+	// there only if it was ours (internal/hardcoversync/sync.go).
+	`
+	CREATE TABLE user_ratings (
+		user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		book_uuid  TEXT    NOT NULL,
+		rating     INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 10),
+		updated_at INTEGER NOT NULL,
+		PRIMARY KEY (user_id, book_uuid)
+	);
+	ALTER TABLE hardcover_sync ADD COLUMN sent_rating INTEGER NOT NULL DEFAULT 0;
+	`,
 }
 
 // openAppDB opens (creating if needed) and migrates the app database.

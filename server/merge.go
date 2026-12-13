@@ -899,7 +899,7 @@ func mergeInto(books []*mergeBook, req *mergeRequest, by, coverFile string) (*me
 
 // mergeReaderData copies readers' rows about the merged books to the kept
 // one. A row the kept book already has (same key) stays, except for places
-// and reading status, where the newest wins. Bookmarks and highlights are
+// reading status and ratings, where the newest wins. Bookmarks and highlights are
 // copied only in the formats same names for their book (its file is the one
 // kept, byte for byte): elsewhere they'd point at the wrong places. It
 // answers how many weren't copied.
@@ -924,6 +924,10 @@ func mergeReaderData(keep string, others []string, same map[string][]string) (in
 			ON CONFLICT (user_id, book_uuid) DO UPDATE SET status = excluded.status, source = excluded.source, updated_at = excluded.updated_at,
 				position = CASE WHEN excluded.status = reading_status.status THEN COALESCE(reading_status.position, excluded.position) ELSE excluded.position END
 			WHERE excluded.updated_at > reading_status.updated_at`,
+		`INSERT INTO user_ratings (user_id, book_uuid, rating, updated_at)
+			SELECT user_id, ?, rating, updated_at FROM user_ratings WHERE ` + in + ` AND true
+			ON CONFLICT (user_id, book_uuid) DO UPDATE SET rating = excluded.rating, updated_at = excluded.updated_at
+			WHERE excluded.updated_at > user_ratings.updated_at`,
 		`INSERT INTO reading_progress (user_id, book_uuid, format, position, percent, updated_at)
 			SELECT user_id, ?, format, position, percent, updated_at FROM reading_progress WHERE ` + in + ` AND true
 			ON CONFLICT (user_id, book_uuid, format) DO UPDATE SET position = excluded.position, percent = excluded.percent, updated_at = excluded.updated_at

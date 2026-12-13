@@ -329,19 +329,45 @@ func TestLibraryCalls(t *testing.T) {
 	if ub, err := c.UserBook(ctx, 7, 5); ub != nil || err != nil {
 		t.Errorf("no entry: %+v %v", ub, err)
 	}
-	f.reply["UserBook"] = `{"data":{"user_books":[{"id":99,"status_id":2,"edition_id":50,"edition":{"pages":300},"user_book_reads":[{"id":3,"progress_pages":12,"started_at":"2026-11-01","finished_at":null}]}]}}`
+	f.reply["UserBook"] = `{"data":{"user_books":[{"id":99,"status_id":2,"edition_id":50,"rating":4.5,"edition":{"pages":300},"user_book_reads":[{"id":3,"progress_pages":12,"started_at":"2026-11-01","finished_at":null}]}]}}`
 	ub, err := c.UserBook(ctx, 7, 5)
-	if err != nil || *ub != (UserBook{ID: 99, StatusID: 2, EditionID: 50, EditionPages: 300, ReadID: 3, ProgressPages: 12, StartedAt: "2026-11-01"}) {
+	if err != nil || *ub != (UserBook{ID: 99, StatusID: 2, EditionID: 50, Rating: 9, EditionPages: 300, ReadID: 3, ProgressPages: 12, StartedAt: "2026-11-01"}) {
 		t.Errorf("entry: %+v %v", ub, err)
 	}
 
 	f.reply["InsertUserBook"] = `{"data":{"insert_user_book":{"id":100,"error":null}}}`
-	if id, err := c.AddUserBook(ctx, 5, StatusReading, 50); err != nil || id != 100 {
+	if id, err := c.AddUserBook(ctx, 5, StatusReading, 50, 0); err != nil || id != 100 {
 		t.Errorf("add: %d %v", id, err)
 	}
 	obj := f.vars["InsertUserBook"]["object"].(map[string]any)
-	if obj["book_id"] != 5.0 || obj["status_id"] != 2.0 || obj["edition_id"] != 50.0 {
+	if _, rated := obj["rating"]; obj["book_id"] != 5.0 || obj["status_id"] != 2.0 || obj["edition_id"] != 50.0 || rated {
 		t.Errorf("add sent %v", obj)
+	}
+	if _, err := c.AddUserBook(ctx, 5, StatusRead, 0, 7); err != nil {
+		t.Fatal(err)
+	}
+	if obj := f.vars["InsertUserBook"]["object"].(map[string]any); obj["rating"] != 3.5 {
+		t.Errorf("add with a rating sent %v", obj)
+	}
+	// A rating alone; cleared (null); nothing at all sends nothing.
+	f.reply["UpdateUserBook"] = `{"data":{"update_user_book":{"id":99,"error":null}}}`
+	r := 10
+	if err := c.UpdateUserBook(ctx, 99, UserBookUpdate{Rating: &r}); err != nil {
+		t.Fatal(err)
+	}
+	if obj := f.vars["UpdateUserBook"]["object"].(map[string]any); len(obj) != 1 || obj["rating"] != 5.0 {
+		t.Errorf("rating update sent %v", obj)
+	}
+	r = 0
+	if err := c.UpdateUserBook(ctx, 99, UserBookUpdate{Rating: &r}); err != nil {
+		t.Fatal(err)
+	}
+	if obj := f.vars["UpdateUserBook"]["object"].(map[string]any); len(obj) != 1 || obj["rating"] != nil {
+		t.Errorf("clear sent %v", obj)
+	}
+	n0 := len(f.ops)
+	if err := c.UpdateUserBook(ctx, 99, UserBookUpdate{}); err != nil || len(f.ops) != n0 {
+		t.Error("an empty entry update was sent")
 	}
 	f.reply["UpdateUserBook"] = `{"data":{"update_user_book":{"id":99,"error":"Book not <found>"}}}`
 	if err := c.SetUserBook(ctx, 99, StatusRead, 0); err == nil || !strings.Contains(err.Error(), "not <found>") {

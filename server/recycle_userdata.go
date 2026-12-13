@@ -1,7 +1,7 @@
 package main
 
 // Readers' own data about removed books: bookmarks, highlights and notes,
-// reading positions, reading status, favorites and shelves. It lives in
+// reading positions, reading status, ratings, favorites and shelves. It lives in
 // CalibreFast's database (calibrefast.db), keyed by book uuid, and removing
 // a book leaves it there, so it's back when the book is. Each batch also
 // keeps its own copy (reader-data.json), so the bin is a whole backup: a
@@ -22,7 +22,7 @@ const recycleReaderDataFile = "reader-data.json"
 
 // readerDataTables are the app tables with a book_uuid column that belong
 // to readers. book_digests (a cache of file hashes) isn't one.
-var readerDataTables = []string{"bookmarks", "annotations", "reading_progress", "reading_status", "favorites", "shelf_books"}
+var readerDataTables = []string{"bookmarks", "annotations", "reading_progress", "reading_status", "user_ratings", "favorites", "shelf_books"}
 
 // readerDataTable is one table's rows for a batch's books.
 type readerDataTable struct {

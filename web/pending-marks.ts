@@ -1,5 +1,5 @@
 /**
- * Favorite and reading-status changes the server doesn't have yet.
+ * Favorite, reading-status and rating changes the server doesn't have yet.
  *
  * The book popup's controls (user.ts) and the cover buttons (reading.ts)
  * show a change at once and note it here, per user and per book
@@ -26,15 +26,17 @@ import type { BookChange, Marks } from "./reading.js";
 export interface MarkFields {
     favorite?: boolean;
     status?: string;
+    /** The user's own rating, in half stars (1–10); 0 clears it (user_rating.go). */
+    rating?: number;
 }
 
 /** A book's changes waiting to be sent, and when each was made (Date.now()). */
 export interface PendingMark extends MarkFields {
-    at: { favorite?: number; status?: number };
+    at: { favorite?: number; status?: number; rating?: number };
 }
 
 const PREFIX = "mark-";
-const FIELDS = ["favorite", "status"] as const;
+const FIELDS = ["favorite", "status", "rating"] as const;
 
 function read(key: string): PendingMark | null {
     try {
@@ -49,7 +51,7 @@ function write(key: string, p: PendingMark | null): void {
         if (p && FIELDS.some((f) => p[f] !== undefined)) localStorage.setItem(key, JSON.stringify(p));
         else localStorage.removeItem(key);
     } catch (err) {
-        console.warn("pending-marks: couldn't keep a favorite or status change in localStorage (storage full, or blocked); it's sent only if the server answers now:", err);
+        console.warn("pending-marks: couldn't keep a favorite, status or rating change in localStorage (storage full, or blocked); it's sent only if the server answers now:", err);
     }
 }
 
@@ -170,6 +172,12 @@ export async function sendMark(
         const res = (await send("PUT", `${path}/status`, { status: p.status, age_ms: age(at) })) as { status?: string } | null;
         done("status", at);
         told({ uuid, status: res?.status ?? p.status });
+    }
+    if (p.rating !== undefined) {
+        const at = p.at?.rating;
+        const res = (await send("PUT", `${path}/rating`, { rating: p.rating, age_ms: age(at) })) as { rating?: number } | null;
+        done("rating", at);
+        told({ uuid, rating: res?.rating ?? p.rating });
     }
 }
 

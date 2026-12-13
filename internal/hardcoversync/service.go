@@ -57,6 +57,8 @@ type Host interface {
 	ReadStatus(userID int64, uuid string) string
 	// Progress is how far along userID is in the book (0–1), and when.
 	Progress(userID int64, uuid string) (percent float64, at time.Time, ok bool)
+	// Rating is userID's own rating of the book in half stars (1–10), or 0.
+	Rating(userID int64, uuid string) int
 
 	// Seal and Open encrypt and decrypt a token for storage; context names
 	// where it's kept, and must match.

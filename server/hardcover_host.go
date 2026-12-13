@@ -118,6 +118,8 @@ func (hcHost) ReadStatus(userID int64, uuid string) string {
 	return status
 }
 
+func (hcHost) Rating(userID int64, uuid string) int { return userRating(userID, uuid) }
+
 // Progress is how far along the newest place in a book is, from any format
 // but a comic's (whose pages aren't an edition's: noteReading, progress.go).
 func (hcHost) Progress(userID int64, uuid string) (float64, time.Time, bool) {

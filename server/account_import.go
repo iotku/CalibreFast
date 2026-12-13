@@ -110,7 +110,7 @@ const (
 	maxImportProgress    = 50    // reading positions per book (one per format)
 	maxImportActivity    = 20000 // reading activity rows per book (days × browsers)
 	maxImportEvents      = 1000  // started/finished events per book
-	maxImportMarks       = 2     // mark_changes per book: favorite, status
+	maxImportMarks       = 3     // mark_changes per book: favorite, status, rating
 	maxImportHiddenTags  = 1000
 	maxImportClientID    = 64
 	maxImportPrefsBytes  = 4 << 10
@@ -490,6 +490,13 @@ func cleanImportBook(in accountBook, shelfKey map[int]int, nowMS int64) importBo
 			b.refuse("reading status: not valid")
 		}
 	}
+	if r := in.Rating; r != nil {
+		if r.Rating >= 1 && r.Rating <= 10 && timeOK(r.UpdatedAt) {
+			b.Rating = r
+		} else {
+			b.refuse("rating: not valid")
+		}
+	}
 	for _, p := range in.Progress {
 		switch {
 		case !validFormat(p.Format) || len(p.Position) > maxPositionLen || !utf8Clean(p.Position) ||
@@ -580,7 +587,7 @@ func cleanImportBook(in accountBook, shelfKey map[int]int, nowMS int64) importBo
 	}
 	for _, m := range in.MarkChanges {
 		switch {
-		case (m.Field != "favorite" && m.Field != "status") || !timeOK(m.ChangedAt):
+		case (m.Field != "favorite" && m.Field != "status" && m.Field != "rating") || !timeOK(m.ChangedAt):
 			b.refuse("a change date: not valid")
 		case slices.ContainsFunc(b.MarkChanges, func(o accountMarkChange) bool { return o.Field == m.Field }),
 			len(b.MarkChanges) >= maxImportMarks:
@@ -1390,6 +1397,14 @@ func (w *importWriter) writeBook(b *importBook, uuid string, exact bool, shelves
 				WHERE excluded.updated_at > reading_status.updated_at`, uid, uuid, s.Status, s.Source, s.UpdatedAt, pos); err != nil {
 				return 0, err
 			}
+		}
+	}
+	if r := b.Rating; r != nil {
+		// The newer rating wins.
+		if _, err := w.exec(rowSize(r, uuid), `INSERT INTO user_ratings (user_id, book_uuid, rating, updated_at) VALUES (?, ?, ?, ?)
+			ON CONFLICT (user_id, book_uuid) DO UPDATE SET rating = excluded.rating, updated_at = excluded.updated_at
+			WHERE excluded.updated_at > user_ratings.updated_at`, uid, uuid, r.Rating, r.UpdatedAt); err != nil {
+			return 0, err
 		}
 	}
 	for _, p := range b.Progress {

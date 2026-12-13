@@ -21,7 +21,7 @@
 //     (hc_id, hc_ref)
 //
 // It also reads users (deleted_at), reading_status, reading_events and
-// hardcover_authors. Everything else of the app's (its books and
+// hardcover_authors. A user's rating comes through Host. Everything else of the app's (its books and
 // placeholders, reading progress, author groups, secrets, notifications)
 // it reaches through Host.
 //

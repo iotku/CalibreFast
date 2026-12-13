@@ -1,22 +1,69 @@
-/* Calibre's rating in the book popup (templates/book.html) */
+/* Calibre's rating in the book popup (templates/book.html), and the
+   reader's own (book-user-actions.html, web/rating.ts's picker). */
 .book-rating {
     font-size: var(--font-size-lg);
     letter-spacing: var(--tracking-label);
     line-height: 1;
 }
 
-.book-rating .star-full {
+.book-rating .star-full,
+.book-my-rating .star-full {
     color: var(--rating);
 }
 
-.book-rating .star-empty {
+.book-rating .star-empty,
+.book-my-rating .star-empty,
+.book-my-rating-ph {
     color: var(--text-muted);
     opacity: 0.5;
 }
 
-.book-rating .star-half {
+.book-rating .star-half,
+.book-my-rating .star-half {
     background: linear-gradient(90deg, var(--rating) 50%, color-mix(in srgb, var(--text-muted) 50%, transparent) 50%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
+}
+
+/* "Your rating" and the stars, centred under the cover with the status
+   note (user-controls.css lays out the column). One line: the stand-in
+   in book.html is as tall, so nothing moves when the controls arrive. */
+.book-my-rating-row {
+    order: -1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-8);
+    min-height: var(--touch-target);
+    font-size: var(--font-size-sm);
+    color: var(--text-muted);
+}
+
+.book-user-actions[data-expect~="in"] > .book-my-rating-row.user-ph {
+    display: flex;
+}
+
+/* Each star a target wide enough for a finger (halves: its two sides). */
+.book-my-rating,
+.book-my-rating-ph {
+    display: inline-flex;
+    font-size: var(--font-size-2xl);
+    line-height: 1;
+    letter-spacing: var(--tracking-label);
+    border-radius: var(--radius-sm);
+    user-select: none;
+}
+
+.book-my-rating {
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.book-my-rating .star {
+    padding: var(--space-4) var(--space-2);
+}
+
+.book-my-rating-wait {
+    font-size: var(--font-size-2xs);
 }

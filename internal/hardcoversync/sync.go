@@ -1,7 +1,7 @@
 package hardcoversync
 
 // Reading sync to users' own Hardcover accounts: a user who links their
-// account (link.go) has their reading status, progress and dates
+// account (link.go) has their reading status, rating, progress and dates
 // sent there as they change here. Only one way: nothing on Hardcover is
 // read back, apart from the user's entry for the book being sent, and
 // nothing there is ever deleted.
@@ -581,20 +581,22 @@ var statusIDs = map[string]int{
 
 // syncRow is what's kept of a user's book between sends.
 type syncRow struct {
-	StartedOn, FinishedOn string
-	SentStatus, SentPages int
+	StartedOn, FinishedOn             string
+	SentStatus, SentPages, SentRating int
 }
 
 func (s *Service) loadSyncRow(userID int64, uuid string) syncRow {
 	var r syncRow
-	_ = s.db.QueryRow(`SELECT started_on, finished_on, sent_status, sent_pages FROM hardcover_sync WHERE user_id = ? AND book_uuid = ?`,
-		userID, uuid).Scan(&r.StartedOn, &r.FinishedOn, &r.SentStatus, &r.SentPages)
+	_ = s.db.QueryRow(`SELECT started_on, finished_on, sent_status, sent_pages, sent_rating FROM hardcover_sync WHERE user_id = ? AND book_uuid = ?`,
+		userID, uuid).Scan(&r.StartedOn, &r.FinishedOn, &r.SentStatus, &r.SentPages, &r.SentRating)
 	return r
 }
 
-// pushBook sends a user's book as it stands: its status and, while it's
-// being read, how far along they are; and the dates the read started and
-// finished. A status cleared here is left as it is on Hardcover.
+// pushBook sends a user's book as it stands: its status and their rating;
+// while it's being read, how far along they are; and the dates the read
+// started and finished. A status cleared here is left as it is on
+// Hardcover. A rating cleared here is cleared there only if it's the one
+// sent from here (sent_rating): one given on Hardcover itself stays.
 func (s *Service) pushBook(ctx context.Context, userID int64, uuid string) error {
 	if !s.host.Syncable(uuid) {
 		_, err := s.db.Exec(`DELETE FROM hardcover_sync WHERE user_id = ? AND book_uuid = ?`, userID, uuid)
@@ -645,22 +647,35 @@ func (s *Service) pushBook(ctx context.Context, userID int64, uuid string) error
 	chosenEdition := s.editionToSet(userID, uuid)
 	setEdition := ub != nil && chosenEdition > 0 && chosenEdition == ed.EditionID && ub.EditionID != chosenEdition
 	changed, refetch := false, false
+	rating := s.host.Rating(userID, uuid)
+	if rating < 0 || rating > 10 {
+		rating = 0
+	}
 	switch {
 	case ub == nil:
-		if _, err := c.AddUserBook(ctx, ed.BookID, want, ed.EditionID); err != nil {
+		if _, err := c.AddUserBook(ctx, ed.BookID, want, ed.EditionID, rating); err != nil {
 			return err
 		}
 		changed = true
-	case ub.StatusID != want || setEdition:
-		edition := int64(0)
-		if ub.EditionID == 0 || setEdition {
-			edition = ed.EditionID
+	default:
+		var u hardcover.UserBookUpdate
+		if ub.StatusID != want || setEdition {
+			u.Status = want
+			if ub.EditionID == 0 || setEdition {
+				u.Edition = ed.EditionID
+			}
+			changed = ub.StatusID != want
+			refetch = setEdition // its pages are the new edition's
 		}
-		if err := c.SetUserBook(ctx, ub.ID, want, edition); err != nil {
+		switch {
+		case rating > 0 && ub.Rating != rating:
+			u.Rating = &rating
+		case rating == 0 && row.SentRating > 0 && ub.Rating == row.SentRating:
+			u.Rating = &rating // clears ours
+		}
+		if err := c.UpdateUserBook(ctx, ub.ID, u); err != nil {
 			return err
 		}
-		changed = ub.StatusID != want
-		refetch = setEdition // its pages are the new edition's
 	}
 	if chosenEdition > 0 {
 		_, _ = s.db.Exec(`UPDATE hardcover_user_books SET set_edition = 0 WHERE user_id = ? AND book_uuid = ? AND hc_edition_id = ?`,
@@ -710,8 +725,8 @@ func (s *Service) pushBook(ctx context.Context, userID int64, uuid string) error
 			return err
 		}
 	}
-	_, err = s.db.Exec(`UPDATE hardcover_sync SET sent_status = ?, sent_pages = ?, sent_at = ? WHERE user_id = ? AND book_uuid = ?`,
-		want, sentPages, s.now().Unix(), userID, uuid)
+	_, err = s.db.Exec(`UPDATE hardcover_sync SET sent_status = ?, sent_pages = ?, sent_rating = ?, sent_at = ? WHERE user_id = ? AND book_uuid = ?`,
+		want, sentPages, rating, s.now().Unix(), userID, uuid)
 	return err
 }
 
