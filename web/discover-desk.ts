@@ -21,8 +21,6 @@ import { makeReorderable, type Reorderable } from "./reorder.js";
 export const IDLE_DAYS = 30;
 /** Books Up next shows. */
 export const UP_NEXT = 5;
-/** Others being read: under the spread, or in it on a wide screen (as many as fit; the rest under it). */
-const ALSO_MAX = 10;
 
 /** Where a book is up to (Go: homeProgress). */
 export interface HomeProgress {
@@ -194,27 +192,32 @@ export function showDesk(d: Desk, fill: (row: HTMLElement, books: Book[]) => voi
     hint.hidden = !!shown;
     setupBookClickHandlers(main);
 
-    const others = d.reading.slice(1, 1 + ALSO_MAX);
-    // The row under the spread keeps the last draw's extras until splitAlso.
+    // Every other book being read: as many as fit inside a wide spread, the
+    // rest (or all of them, narrower) in the row under it, to scroll through.
+    const others = d.reading.slice(1);
+    // The row under the spread keeps the last draw's cards until splitAlso.
     document.querySelector("#spread-more .row-books")!.replaceChildren();
     fill(also, others);
-    also.hidden = others.length === 0;
+    alsoCount = others.length;
     document.getElementById("spread-stage")!.classList.toggle("has-also", others.length > 0 && !!first);
     splitAlso();
     watchSpread();
-    all.hidden = d.guest || d.readingCount <= 1 + others.length;
+    all.hidden = d.guest;
     all.querySelector("span")!.textContent = `See all ${d.readingCount}`;
 
     showQueue(queue, d.savedCount, d.guest);
     return shown;
 }
 
+/** How many others are being read (showDesk), for splitAlso. */
+let alsoCount = 0;
+
 /**
  * Inside a wide spread (desk.css's container query), the others being read
  * show as many as fit whole, without scrolling; the rest go to the row under
- * it. Narrower, they're all in the row under the spread. Run again whenever
- * the spread's width changes. The cards move rather than being rebuilt, so
- * they keep their state.
+ * it, which has See all. Narrower, they're all in that row, titled Also
+ * reading. Run again whenever the spread's width changes. The cards move
+ * rather than being rebuilt, so they keep their state.
  */
 function splitAlso(): void {
     const stage = document.getElementById("spread-stage")!;
@@ -224,20 +227,24 @@ function splitAlso(): void {
     const moreRow = more.querySelector<HTMLElement>(".row-books")!;
     row.append(...moreRow.children);
     row.scrollLeft = 0;
-    more.hidden = true;
+    moreRow.scrollLeft = 0;
     const cards = [...row.children] as HTMLElement[];
-    if (also.hidden || getComputedStyle(stage).display !== "grid") {
+    let fit = 0;
+    if (alsoCount > 0 && getComputedStyle(stage).display === "grid") {
+        // At its widest (the room the spread gives it), which cards fit whole.
+        also.hidden = false;
+        stage.style.setProperty("--also-n", String(cards.length));
+        const edge = row.getBoundingClientRect().right + 1;
+        fit = Math.max(1, cards.filter((c) => c.getBoundingClientRect().right <= edge).length);
+        // Only as wide as those, so the spread's words get the rest.
+        stage.style.setProperty("--also-n", String(fit));
+    } else {
         stage.style.removeProperty("--also-n");
-        return;
     }
-    // At its widest (the room the spread gives it), which cards fit whole.
-    stage.style.setProperty("--also-n", String(cards.length));
-    const edge = row.getBoundingClientRect().right + 1;
-    const fit = Math.max(1, cards.filter((c) => c.getBoundingClientRect().right <= edge).length);
+    also.hidden = fit === 0;
     moreRow.append(...cards.slice(fit));
     more.hidden = cards.length <= fit;
-    // Only as wide as those, so the spread's words get the rest.
-    stage.style.setProperty("--also-n", String(fit));
+    document.getElementById("spread-more-title")!.textContent = fit > 0 ? "More you're reading" : "Also reading";
 }
 
 let spreadWidth = 0;
