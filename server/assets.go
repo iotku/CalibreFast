@@ -6,15 +6,19 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"log"
 	"mime"
 	"net/http"
 	"os"
 	"path"
-	"path/filepath"
 	"strings"
+
+	calibrefast "github.com/iotku/CalibreFast"
 )
 
-// Browser assets, held in memory and gzipped once at startup. Browsers may
+// The page templates and browser assets are built into the binary
+// (calibrefast.FS, at the repository root), or read once at startup from
+// -assets-dir. Browser assets are held in memory and gzipped once at startup. Browsers may
 // cache them forever, because their URLs change whenever their content does:
 //
 //   - static/dist/: our scripts and styles, made by `go generate`
@@ -39,26 +43,61 @@ var (
 )
 
 func init() {
-	if err := loadAssets(distDir); err != nil {
-		panic(fmt.Sprintf("%v (run CalibreFast from the repository root; if static/dist/ is missing there, run `go generate ./...`)", err))
-	}
-	if err := loadVendor(vendorDir); err != nil {
-		panic(err)
-	}
-	if err := loadVendor(iconDir); err != nil {
-		panic(err)
+	if err := useUI(calibrefast.FS); err != nil {
+		panic(fmt.Sprintf("embedded assets: %v (if static/dist/ is missing, run `go generate ./...` and build again)", err))
 	}
 }
 
-func loadAssets(dir string) error {
-	m, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
+// assetsDir is -assets-dir: a folder with templates/ and static/ (the
+// repository root) to read them from instead of the binary's own copy, so
+// edits and `go generate` output show after a restart, without a rebuild.
+var assetsDir string
+
+// useUI loads the page templates and the browser assets from fsys, which
+// has templates/ and static/ at its root: calibrefast.FS, or the folder
+// -assets-dir names. It replaces what was loaded before, so it runs only
+// before the server takes requests.
+func useUI(fsys fs.FS) error {
+	t, err := parseTemplates(fsys)
+	if err != nil {
+		return err
+	}
+	assetFiles = map[string]*builtAsset{}
+	assetNames = map[string]string{}
+	if err := loadAssets(fsys, distDir); err != nil {
+		return err
+	}
+	if err := loadVendor(fsys, vendorDir); err != nil {
+		return err
+	}
+	if err := loadVendor(fsys, iconDir); err != nil {
+		return err
+	}
+	templates = t
+	return nil
+}
+
+// useAssetsDir switches to -assets-dir, if it's set.
+func useAssetsDir() error {
+	if assetsDir == "" {
+		return nil
+	}
+	if err := useUI(os.DirFS(assetsDir)); err != nil {
+		return fmt.Errorf("-assets-dir %s: %w (it should be the repository root, with templates/ and static/)", assetsDir, err)
+	}
+	log.Printf("-assets-dir: templates and static files from %s, not the ones built in", assetsDir)
+	return nil
+}
+
+func loadAssets(fsys fs.FS, dir string) error {
+	m, err := fs.ReadFile(fsys, path.Join(dir, "manifest.json"))
 	if err != nil {
 		return err
 	}
 	if err := json.Unmarshal(m, &assetNames); err != nil {
 		return fmt.Errorf("%s/manifest.json: %w", dir, err)
 	}
-	entries, err := os.ReadDir(dir)
+	entries, err := fs.ReadDir(fsys, dir)
 	if err != nil {
 		return err
 	}
@@ -66,7 +105,7 @@ func loadAssets(dir string) error {
 		if e.IsDir() || e.Name() == "manifest.json" {
 			continue
 		}
-		body, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		body, err := fs.ReadFile(fsys, path.Join(dir, e.Name()))
 		if err != nil {
 			return err
 		}
@@ -81,16 +120,16 @@ func loadAssets(dir string) error {
 }
 
 // loadVendor loads every file under dir (static/vendor), at its path.
-func loadVendor(dir string) error {
-	return filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+func loadVendor(fsys fs.FS, dir string) error {
+	return fs.WalkDir(fsys, dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		body, err := os.ReadFile(p)
+		body, err := fs.ReadFile(fsys, p)
 		if err != nil {
 			return err
 		}
-		addAsset("/"+filepath.ToSlash(p), body)
+		addAsset("/"+p, body)
 		return nil
 	})
 }

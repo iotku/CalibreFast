@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +14,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	calibrefast "github.com/iotku/CalibreFast"
+	"github.com/iotku/CalibreFast/internal/testroot"
 )
 
 func TestServeAsset(t *testing.T) {
@@ -132,5 +136,40 @@ func TestVendor(t *testing.T) {
 		if !used["/"+vendorDir+"/"+d.Name()] {
 			t.Errorf("%s/%s isn't used by templates/ or web/; delete it", vendorDir, d.Name())
 		}
+	}
+}
+
+// TestEmbeddedAssets checks that the binary's own copy of templates/ and
+// static/ (calibrefast.FS) has every file the repository has there: go:embed
+// leaves out names starting with "." or "_" unless told otherwise, and a
+// folder missing from the go:embed line isn't embedded at all.
+func TestEmbeddedAssets(t *testing.T) {
+	atRoot(t)
+	for _, dir := range []string{"templates", distDir, vendorDir, iconDir} {
+		err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+			if err != nil || d.IsDir() || d.Name() == ".DS_Store" {
+				return err
+			}
+			if dir == "templates" && path.Ext(p) != ".html" {
+				return nil
+			}
+			disk, err := os.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			if got, err := fs.ReadFile(calibrefast.FS, filepath.ToSlash(p)); err != nil {
+				t.Errorf("%s isn't embedded (calibrefast.FS, assets.go): %v", p, err)
+			} else if !bytes.Equal(got, disk) {
+				t.Errorf("%s: the embedded copy differs from the file", p)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	// -assets-dir reads the same files from disk.
+	if _, err := parseTemplates(os.DirFS(testroot.Dir)); err != nil {
+		t.Error("templates from disk: ", err)
 	}
 }

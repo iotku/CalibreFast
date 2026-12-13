@@ -16,6 +16,7 @@ import (
 	"flag"
 	"fmt"
 	"html/template"
+	"io/fs"
 	"log"
 	"mime"
 	"net/http"
@@ -394,6 +395,7 @@ func main() {
 	buildThumbs := flag.Bool("build-thumbnails", false, "make every cover thumbnail missing from the cache (-cachedir), then exit; safe while the server runs")
 	configPath := flag.String("config", "", "read options from this file, one \"name = value\" per line (see calibrefast.conf.example); options on the command line win")
 	supervise := flag.Bool("supervise", false, "hold the listening socket and run the server as a child process, starting it again whenever it stops, so restarts don't refuse connections (the Docker image's default; see supervise.go)")
+	flag.StringVar(&assetsDir, "assets-dir", "", "for development: read templates/ and static/ from this folder (the repository root) instead of the copy built into the binary, so template edits and `go generate` output show after a restart without a rebuild")
 	healthcheck := flag.Bool("healthcheck", false, "ask the server running on -port whether it answers, and exit 0 if it does, 1 if not (for Docker's HEALTHCHECK)")
 	flag.Parse()
 	if err := applyOptions(flag.CommandLine, *configPath); err != nil {
@@ -441,6 +443,10 @@ func main() {
 			log.Fatal("build-thumbnails: ", err)
 		}
 		return
+	}
+
+	if err := useAssetsDir(); err != nil {
+		log.Fatal(err)
 	}
 
 	var err error
@@ -586,8 +592,11 @@ func capitalize(s string) string {
 	return string(unicode.ToUpper(r)) + s[n:]
 }
 
-var templates = template.Must(
-	template.New("").Funcs(template.FuncMap{
+// templates are the pages' templates, from templates/*.html (useUI, assets.go).
+var templates *template.Template
+
+func parseTemplates(fsys fs.FS) (*template.Template, error) {
+	return template.New("").Funcs(template.FuncMap{
 		"topbar":       topbarData,
 		"statusLabel":  statusLabel,
 		"pubDay":       pubDay,
@@ -600,8 +609,8 @@ var templates = template.Must(
 		"dict":         templateDict,
 		"alias":        groupAlias,
 		"capitalize":   capitalize,
-	}).ParseGlob("templates/*.html"),
-)
+	}).ParseFS(fsys, "templates/*.html")
+}
 
 // templateDict makes a map from key, value pairs, to pass several values
 // to a template ({{ template "x" (dict "A" .a "B" .b) }}).

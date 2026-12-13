@@ -1,8 +1,8 @@
 // Package testroot, imported for its side effect by the server's tests,
-// changes the working directory to the repository root, where the server
-// runs: it reads templates/ and static/ from there, some of it while its
-// package initializes. An imported package initializes first, so this runs
-// before any of that (a TestMain would be too late).
+// changes the working directory to the repository root, where many tests
+// read the repository's files (web/, templates/, static/) and write their
+// own (pages/). An imported package initializes first, so this runs before
+// the server package's own initialization (a TestMain would be too late).
 //
 // go test's cache doesn't see this change of directory (it only watches
 // from when the tests start), so it would look for files the tests read,

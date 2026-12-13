@@ -105,7 +105,7 @@ go build -tags sqlite_fts5 -o CalibreFast ./server
 ./CalibreFast -basedir /path/to/calibre/library -cachedir /path/to/cache
 ```
 
-`-tags sqlite_fts5` adds SQLite's full-text search module, which Calibre's `metadata.db` uses for annotations: without it, removing books from the library fails (the server warns at startup). The Go code is in `server/`; `-o CalibreFast` is needed because Go would otherwise name the binary `server`, which is that folder. Run it from the repository root, where it finds `templates/` and `static/`.
+`-tags sqlite_fts5` adds SQLite's full-text search module, which Calibre's `metadata.db` uses for annotations: without it, removing books from the library fails (the server warns at startup). The Go code is in `server/`; `-o CalibreFast` is needed because Go would otherwise name the binary `server`, which is that folder. The page templates and browser files (`templates/`, `static/`) are built into the binary, so it runs from any folder and can be copied anywhere on its own. It keeps its database in `data/` (`-datadir`) and writes the catalog's page files into `pages/`, both relative to the folder it runs from.
 
 Then open [http://localhost:8080](http://localhost:8080) and sign in. Add more users from **Account → Manage users**, or with `-create-user`. Running `-create-user` again for an existing name resets that user's password.
 
@@ -176,7 +176,7 @@ The browser code is TypeScript and CSS in `web/`. [tsgo](https://github.com/micr
 go generate ./...
 ```
 
-This type-checks everything, then rewrites `static/dist/` and prints each file's size. If there's a type error, nothing is written. Commit the source changes together with the rebuilt `static/dist/`; `go test` fails if they're out of sync.
+This type-checks everything, then rewrites `static/dist/` and prints each file's size. The binary embeds `static/dist/` when it's built, so build again afterwards, or run with `-assets-dir .` from the repository root: the server then reads `templates/` and `static/` from that folder, and a restart shows template edits and new bundles without a rebuild. If there's a type error, nothing is written. Commit the source changes together with the rebuilt `static/dist/`; `go test` fails if they're out of sync.
 
 **Type-check only**, without writing files:
 
