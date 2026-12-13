@@ -324,6 +324,7 @@
     display: none;
 }
 .next-item {
+    position: relative;
     display: grid;
     grid-template-columns: 48px minmax(0, 1fr) auto;
     align-items: center;
@@ -342,9 +343,6 @@
     border-radius: var(--radius-sm);
     background: var(--bg-skeleton);
     box-shadow: var(--shadow-cover);
-    /* To read: the grid's dashed ring for a saved book (book-card.css .is-wanted). */
-    outline: 2px dashed var(--status-wanted);
-    outline-offset: 0;
 }
 .next-cover-img {
     display: block;
@@ -372,6 +370,14 @@
 .next-title:hover {
     text-decoration: underline;
 }
+/* The whole row opens the book: the title's link stretched over it (one
+   link, so one tab stop); the tools stay above it. */
+.next-title::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-lg); /* the row's */
+}
 .next-author,
 .next-series {
     overflow-wrap: anywhere;
@@ -393,6 +399,8 @@
     color: var(--status-wanted);
 }
 .next-tools {
+    position: relative;
+    z-index: 1;
     display: flex;
     align-items: center;
     gap: var(--space-4);
