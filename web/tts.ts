@@ -31,7 +31,7 @@ export interface SpeakOptions {
     /** A Voice id, or "" for the engine's choice for the language. */
     voice: string;
     lang: string;
-    /** 1 is as the engine makes it. The browser's voices go no louder than 1. */
+    /** AI voices: 1 is as the engine makes it. (The browser's voices mostly ignore a volume, so they get none.) */
     volume?: number;
     /** AI voices: each sentence brought to the same loudness. */
     evenLoudness?: boolean;
@@ -158,7 +158,6 @@ export function browserEngine(): SpeechEngine {
                 const u = new SpeechSynthesisUtterance(text);
                 u.lang = opts.lang;
                 u.rate = opts.rate;
-                u.volume = Math.min(1, Math.max(0, opts.volume ?? 1));
                 const v = (opts.voice && voices.find((x) => x.voiceURI === opts.voice)) || null;
                 if (v) u.voice = v;
                 let over = false;

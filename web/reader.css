@@ -486,6 +486,12 @@ body[data-preview] #tab-notes {
     font-size: var(--font-size-xs);
 }
 
+/* The longest speed is "1.75×". */
+#tts-rate {
+    width: 4.6em;
+    padding: 0 var(--space-2);
+}
+
 .r-tts-voice {
     flex: 0 1 11rem;
     min-width: 3rem;
@@ -494,6 +500,46 @@ body[data-preview] #tab-notes {
 
 .r-tts-play .r-icon {
     fill: currentColor;
+}
+
+.r-tts-volume {
+    display: flex;
+    align-items: center;
+}
+
+.r-tts-volume .r-btn:disabled {
+    opacity: var(--opacity-disabled);
+    cursor: default;
+}
+
+.r-tts-volume output {
+    min-width: 3.2em;
+    text-align: center;
+    font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.r-tts-break {
+    display: none;
+}
+
+.r-tts-ai[hidden] {
+    display: none;
+}
+
+.r-tts-check {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+    padding: 0 var(--space-6);
+    font-size: var(--font-size-xs);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.r-tts-check input {
+    margin: 0;
+    accent-color: var(--accent);
 }
 
 /* ============================================
@@ -924,6 +970,43 @@ body[data-preview] #tab-notes {
 }
 
 @media (max-width: 640px) {
+    /* Two rows: playing and volume, with close in the corner; then voice. */
+    .r-tts {
+        flex-wrap: wrap;
+        row-gap: var(--space-6);
+        width: calc(100vw - 16px);
+        border-radius: var(--radius-xl);
+    }
+
+    .r-tts .r-btn {
+        width: 38px;
+    }
+
+    .r-tts-volume output {
+        min-width: 2.8em;
+    }
+
+    #tts-close {
+        order: 1;
+        margin-left: auto;
+    }
+
+    .r-tts-break {
+        display: block;
+        order: 2;
+        flex-basis: 100%;
+    }
+
+    .r-tts-voice,
+    .r-tts-check {
+        order: 3;
+    }
+
+    .r-tts-voice {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+
     .r-sheet {
         top: auto;
         right: 0;

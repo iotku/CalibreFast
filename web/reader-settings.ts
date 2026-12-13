@@ -46,14 +46,6 @@ export interface ReaderSettings {
     comicCover: boolean;
     comicZoom: "page" | "width";
 
-    // ---- both, with a mouse ----
-    /**
-     * How long (ms) a bar the mouse brought all the way out stays after the
-     * pointer moves away. 0: until hidden by hand (its handle, Escape, a click
-     * on the page).
-     */
-    barLinger: number;
-
     // ---- read aloud (reader-tts.ts) ----
     /** Speech speed: 1 is normal. */
     ttsRate: number;
@@ -74,7 +66,6 @@ const CHOICES: Partial<Record<keyof ReaderSettings, readonly string[]>> = {
     flow: ["paginated", "scrolled"],
     pdfZoom: ["page", "width"],
     comicZoom: ["page", "width"],
-    barLinger: ["250", "500", "1000", "0"],
 };
 
 const KEY = "cf-reader-settings";
@@ -105,7 +96,6 @@ function defaults(): ReaderSettings {
         comicDual: false,
         comicCover: true,
         comicZoom: "page",
-        barLinger: 500,
         ttsRate: 1,
         ttsVoice: "",
         ttsVolume: 100,

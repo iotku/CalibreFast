@@ -1,11 +1,11 @@
 /**
  * Read aloud's controls, the same in both readers (templates/reader-parts.html,
  * "reader-tts"): the top bar's speaker button opens a bar with previous and
- * next sentence, play/pause, speed and voice. The reader supplies what is
+ * next sentence, play/pause, speed, voice, volume and normalizing it. The reader supplies what is
  * read (reader-tts.ts for EPUB, reader-pdf-tts.ts for PDF); this runs the
  * narrator, keeps the screen on while it reads, puts the book on the lock
- * screen (tts-media.ts), and saves speed and voice. Volume and evening out
- * loudness are in the settings sheet (reader-settings.ts).
+ * screen (tts-media.ts), and saves speed and voice. Volume and normalizing
+ * are reader settings (reader-settings.ts), bound to the bar's controls.
  *
  * With the screen locked or the app in the background, reading goes on
  * (the engine keeps audio playing, tts.ts) but the page isn't drawn: the
@@ -14,9 +14,9 @@
  */
 
 import { byId, el, maybeId } from "./dom.js";
-import { getSettings, onSettingsChange, setSettings } from "./reader-settings.js";
+import { bindSettingControls, getSettings, onSettingsChange, setSettings } from "./reader-settings.js";
 import { browserSpeechAvailable, Narrator, type Chunk, type SpeakOptions } from "./tts.js";
-import { voiceRouter } from "./tts-ai.js";
+import { isAIVoice, voiceRouter } from "./tts-ai.js";
 import { setupMediaSession, type MediaInfo } from "./tts-media.js";
 
 export interface ReadAloudSource<C extends Chunk> {
@@ -170,6 +170,15 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
         narrator.refresh();
     });
 
+    // Volume and normalizing (reader settings) are done to the AI voices'
+    // audio only (browsers mostly ignore a volume for their own), so they're
+    // offered only with one of them chosen.
+    bindSettingControls(bar);
+    const aiOnly = [...bar.querySelectorAll<HTMLElement>(".r-tts-ai")];
+    const showAIOnly = (): void => {
+        for (const el of aiOnly) el.hidden = !isAIVoice(voiceSel.value);
+    };
+    voiceSel.addEventListener("change", showAIOnly);
     // Heard from the sentence being read, read again; once the steps stop.
     let louder = 0;
     onSettingsChange((_, changed) => {
@@ -211,6 +220,7 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
         voiceSel.replaceChildren(...opts);
         const saved = getSettings().ttsVoice;
         voiceSel.value = [...list, ...all.filter((v) => v.group)].some((v) => v.id === saved) ? saved : "";
+        showAIOnly();
     }
 
     // Leaving the page (the browser's voice can outlive it). Not when it's
