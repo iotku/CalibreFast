@@ -5,7 +5,7 @@
 
 export interface Notice {
     id: number;
-    /** placeholder_added, favorite_author, favorite_series, hardcover_relink, shelf_invite, shelf_promoted, shelf_helper_added, user_placeholder_filled or user_placeholder_listed (notifications.go). */
+    /** placeholder_added, favorite_author, favorite_series, favorite_tag, hardcover_relink, shelf_invite, shelf_promoted, shelf_helper_added, user_placeholder_filled or user_placeholder_listed (notifications.go). */
     kind: string;
     title: string;
     on_deck: boolean;
@@ -40,6 +40,8 @@ export function noticeText(n: Notice): [headline: string, note: string] {
             return ["Link Hardcover again", `To ${n.title}`];
         case "favorite_series":
             return many ? [`${n.count} new books in ${subject}`, "A series you follow"] : [n.title, `New in ${subject}`];
+        case "favorite_tag":
+            return many ? [`${n.count} new books tagged ${subject}`, "A tag you follow"] : [n.title, `New, tagged ${subject}`];
         default:
             // As notifications.html words it: the book, smaller, under the headline.
             return ["Saved book added:", `${n.title}${n.authors ? ` by ${n.authors}` : ""}${n.on_deck ? " · On deck" : ""}`];

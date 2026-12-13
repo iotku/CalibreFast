@@ -317,7 +317,7 @@ func TestFollowedBooks(t *testing.T) {
 	old := add("Old One", "Liked", "2001-01-01 00:00:00+00:00")
 	newest := add("Newest", "Liked", "2024-01-01 00:00:00+00:00")
 	read := add("Read Already", "Liked", "2023-01-01 00:00:00+00:00")
-	add("Someone Else's", "Other", "2025-01-01 00:00:00+00:00")
+	other := add("Someone Else's", "Other", "2025-01-01 00:00:00+00:00")
 	saga := addIn("Saga Two", "Stranger", "Saga", "2022-01-01 00:00:00+00:00")
 	both := addIn("Saga Three", "Liked", "Saga", "2021-01-01 00:00:00+00:00")
 	if err := writeLibraryPages(); err != nil {
@@ -356,6 +356,22 @@ func TestFollowedBooks(t *testing.T) {
 	}
 	if books, _, following, _ := followedBooks(bob, marks, 20); !following || len(books) != 2 {
 		t.Fatalf("series only: %+v %v", books, following)
+	}
+	// A tag: every book with it, newest first; a book by a followed author
+	// or in a followed series says that instead.
+	if rec := call(t, favMux(), alice, "PUT", "/api/me/favorites/tag/Fiction", ""); rec.Code != 204 {
+		t.Fatalf("PUT tag: %d", rec.Code)
+	}
+	books, why, _, _ = followedBooks(alice, marks, 20)
+	if len(books) != 5 || books[0].UUID != other || why[other] != "tag" || why[newest] != "author" || why[saga] != "series" {
+		t.Fatalf("with tag: %+v %v", books, why)
+	}
+	carol, _ := createUser("carol", "a long enough password", false)
+	if rec := call(t, favMux(), carol, "PUT", "/api/me/favorites/tag/Fiction", ""); rec.Code != 204 {
+		t.Fatalf("PUT carol tag: %d", rec.Code)
+	}
+	if books, why, following, _ := followedBooks(carol, marks, 20); !following || len(books) != 5 || why[newest] != "tag" {
+		t.Fatalf("tag only: %+v %v %v", books, why, following)
 	}
 }
 

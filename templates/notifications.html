@@ -65,6 +65,9 @@
                     <span class="notification-sub">{{ if .Href }}<a href="{{ .Href }}" class="meta-link">{{ .Title }}</a>{{ else }}{{ .Title }}{{ end }}{{ if .Authors }} by {{ .Authors }}{{ end }}. It isn't here yet; your reading of it, brought from another server, is with it and moves to the book when it arrives.</span>
                     {{ else if eq .Kind "hardcover_relink" }}
                     <a href="{{ .Href }}" class="meta-link">Link Hardcover again</a> to {{ .Title }}: your link was made before CalibreFast could ask for that.
+                    {{ else if eq .Kind "favorite_tag" }}
+                    {{ if gt .Count 1 }}<a href="{{ .Href }}" class="meta-link">{{ .Count }} new books tagged {{ .Subject }}</a>, a tag you follow.
+                    {{ else }}<a href="{{ .Href }}" class="meta-link">{{ .Title }}</a>, tagged {{ .Subject }}, a tag you follow, is new in the library.{{ end }}
                     {{ else if eq .Kind "favorite_series" }}
                     {{ if gt .Count 1 }}<a href="{{ .Href }}" class="meta-link">{{ .Count }} new books in {{ .Subject }}</a>, a series you follow.
                     {{ else }}<a href="{{ .Href }}" class="meta-link">{{ .Title }}</a> is new in {{ .Subject }}, a series you follow.{{ end }}

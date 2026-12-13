@@ -387,12 +387,12 @@ func addFavSections(u *User, extra map[string]any) error {
 }
 
 // followedBooks: Discover's "New from what you follow" (home.go): the
-// newest added books by u's favorite authors and in u's favorite series
-// (after groups), the things u is told about (aggregate_favorites_notify.go),
-// up to n, leaving out those u finished or dropped; why each is there,
-// "series" or "author" (the series first, as the notifications do); and
-// whether u follows any author or series in the library at all. From the
-// catalog: no library read.
+// newest added books by u's favorite authors, in u's favorite series and
+// with u's favorite tags (after groups), the things u is told about
+// (aggregate_favorites_notify.go), up to n, leaving out those u finished or
+// dropped; why each is there, "series", "author" or "tag" (in that order, as
+// the notifications choose); and whether u follows any author, series or
+// tag in the library at all. From the catalog: no library read.
 func followedBooks(u *User, m readingMarks, n int) (books []Book, why map[string]string, following bool, err error) {
 	favs, err := userRecFavs(u)
 	if err != nil {
@@ -402,8 +402,9 @@ func followedBooks(u *User, m readingMarks, n int) (books []Book, why map[string
 	c := ix.cat
 	authors := ix.favIDs(favs, "author")
 	series := ix.favIDs(favs, "series")
+	tags := ix.favTags(favs)
 	books, why = []Book{}, map[string]string{}
-	if len(authors) == 0 && len(series) == 0 {
+	if len(authors) == 0 && len(series) == 0 && len(tags) == 0 {
 		return books, why, false, nil
 	}
 	done := map[string]bool{}
@@ -415,13 +416,19 @@ func followedBooks(u *User, m readingMarks, n int) (books []Book, why map[string
 	for _, s := range slots {
 		seen[s] = true
 	}
-	for sid := range series {
-		for _, s := range ix.series[sid] {
-			if !seen[s] {
+	more := func(add []int32) {
+		for _, s := range add {
+			if !seen[s] && ix.latestPos[s] >= 0 { // not removed
 				seen[s] = true
 				slots = append(slots, s)
 			}
 		}
+	}
+	for sid := range series {
+		more(ix.series[sid])
+	}
+	for e := range tags {
+		more(ix.postings[e])
 	}
 	slices.SortFunc(slots, func(a, b int32) int { return cmp.Compare(ix.latestPos[a], ix.latestPos[b]) })
 	for _, slot := range slots {
@@ -433,10 +440,13 @@ func followedBooks(u *User, m readingMarks, n int) (books []Book, why map[string
 			continue
 		}
 		books = append(books, b.Book)
-		if series[b.Series] {
+		switch {
+		case series[b.Series]:
 			why[b.UUID] = "series"
-		} else {
+		case slices.ContainsFunc(b.AuthorIDs, func(a int32) bool { return authors[a] }):
 			why[b.UUID] = "author"
+		default:
+			why[b.UUID] = "tag"
 		}
 	}
 	return books, why, true, nil

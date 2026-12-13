@@ -4,9 +4,10 @@ package main
 // lists them. Two kinds of news:
 //
 //   - A saved placeholder is in the library now (below).
-//   - An author or series the user starred gained a book: one notification
-//     per author or series per batch of changes, with how many books
-//     (favorite_author / favorite_series, aggregate_favorites_notify.go).
+//   - An author, series or tag the user starred gained a book (a tag: only a
+//     recently added book): one notification per author, series or tag per
+//     batch of changes, with how many books (favorite_author /
+//     favorite_series / favorite_tag, aggregate_favorites_notify.go).
 //   - Their Hardcover link was made before linking asked for something new:
 //     link again to use it (hardcover_relink, internal/hardcoversync/relink.go).
 //   - Someone invites them to help with a shelf (shelf_invite,
@@ -62,6 +63,7 @@ const (
 	notifyPlaceholderAdded = "placeholder_added"
 	notifyFavoriteAuthor   = "favorite_author"
 	notifyFavoriteSeries   = "favorite_series"
+	notifyFavoriteTag      = "favorite_tag"
 	notifyHardcoverRelink  = "hardcover_relink"
 	// notifyShelfInvite: someone invites the user to help with a shelf
 	// (shelf_members.go): Title the inviter's name, Subject the shelf's.
@@ -292,6 +294,8 @@ func queryNotifications(tail string, userID int64) ([]notification, error) {
 			n.Href = categoryByKey("author").href(n.Subject) // several: the author's page
 		case n.Count > 1 && n.Kind == notifyFavoriteSeries:
 			n.Href = categoryByKey("series").href(n.Subject)
+		case n.Count > 1 && n.Kind == notifyFavoriteTag:
+			n.Href = categoryByKey("tag").href(n.Subject)
 		case n.BookUUID != "":
 			n.Href = "/book/get/" + url.PathEscape(n.BookUUID)
 			if n.Kind == notifyUserPlaceholderListed || n.Kind == notifyUserPlaceholderFilled {
@@ -438,12 +442,12 @@ func moveSavedPlaceholder(uid int64, p *placeholder, bookUUID string, event int6
 			return err
 		}
 	}
-	// Told already that the book is new by an author or in a series they
-	// starred (catalogFlush may get there first): this says it better.
-	// A notice about several books stays; it's about the others too.
+	// Told already that the book is new by an author, in a series or with a
+	// tag they starred (catalogFlush may get there first): this says it
+	// better. A notice about several books stays; it's about the others too.
 	if _, err := tx.Exec(`DELETE FROM user_notifications WHERE user_id = ? AND event_id IN (
-		SELECT id FROM notification_events WHERE book_uuid = ? AND kind IN (?, ?) AND count <= 1)`,
-		uid, bookUUID, notifyFavoriteAuthor, notifyFavoriteSeries); err != nil {
+		SELECT id FROM notification_events WHERE book_uuid = ? AND kind IN (?, ?, ?) AND count <= 1)`,
+		uid, bookUUID, notifyFavoriteAuthor, notifyFavoriteSeries, notifyFavoriteTag); err != nil {
 		return err
 	}
 	// The rest of their data about it (user_books.go). Not the same file:

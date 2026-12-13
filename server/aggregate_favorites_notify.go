@@ -1,9 +1,9 @@
 package main
 
-// News for users who starred an author or series (aggregate_favorites.go):
-// when the library's changes (catalogFlush) give a book an author or series
-// it didn't have before, each user who starred it gets a notification
-// (notifications.go).
+// News for users who starred an author, series or tag
+// (aggregate_favorites.go): when the library's changes (catalogFlush) give a
+// book an author, series or tag it didn't have before, each user who starred
+// it gets a notification (notifications.go).
 //
 //   - Gained is worked out from the catalog before and after the batch, so
 //     every write path counts the same: an upload or import (a book that
@@ -12,10 +12,15 @@ package main
 //   - A book restored from the Recycling Bin was a tombstone in the old
 //     catalog, with the same authors: it gains nothing. Neither does the
 //     startup build (there's no "before"), a removal, or an author dropped.
+//   - A tag counts only on a book added in the last favTagRecent: a new
+//     book, or one whose tags were filled in soon after it came (a metadata
+//     download). Retagging the library's older books isn't news, and a
+//     bulk edit would otherwise tell everyone about hundreds of "new" books.
 //   - Per user, a book counts once: under its series if they starred that
 //     (and the series is what it gained), else under the first starred
-//     author it gained. A batch makes one notification per author or
-//     series, with how many books ("3 new books by …").
+//     author it gained, else the first starred tag. A batch makes one
+//     notification per author, series or tag, with how many books
+//     ("3 new books by …").
 //   - A book the user already has a notification about (say, the saved
 //     placeholder it replaced), even a dismissed one, isn't announced again.
 //   - Users told the same books share one event (notifications.go).
@@ -27,16 +32,34 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 )
+
+// favTagRecent: how recently a book must have been added for a tag it
+// gains to be news.
+const favTagRecent = 7 * 24 * time.Hour
 
 // favNotifyWG: notifications being written (tests wait on it).
 var favNotifyWG sync.WaitGroup
 
-// favGain: a book's authors and series new to it in a batch, as browsed.
+// favGain: a book's authors, series and tags new to it in a batch, as browsed.
 type favGain struct {
 	uuid, title string
 	authors     []string
 	series      string
+	tags        []string
+}
+
+// browsedTags: b's tags as browsed (after groups).
+func browsedTags(c *catalog, b *catalogBook) []string {
+	var out []string
+	for _, id := range b.TagIDs {
+		n, _, _ := groups.resolve("tag", c.tagNames[id])
+		if n = strings.TrimSpace(n); n != "" {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // browsedAuthorsSeries: b's authors and series as browsed (after groups).
@@ -59,16 +82,19 @@ func favoritesCatalogChanged(old, next *catalog, uuids []string) {
 		return
 	}
 	var gains []favGain
+	recent := addedSince(favTagRecent) // books.timestamp sorts as time (browse.go)
 	for _, u := range uuids {
 		nb, ok := next.lookup(u)
 		if !ok {
 			continue
 		}
 		authors, series := browsedAuthorsSeries(next, &nb)
-		var oldAuthors []string
+		var oldAuthors, oldTags []string
 		oldSeries := ""
-		if i, ok := old.byUUID[u]; ok { // a tombstone counts: restoring isn't news
+		i, known := old.byUUID[u]
+		if known { // a tombstone counts: restoring isn't news
 			oldAuthors, oldSeries = browsedAuthorsSeries(old, &old.books[i])
+			oldTags = browsedTags(old, &old.books[i])
 		}
 		g := favGain{uuid: u, title: nb.Title}
 		for _, a := range authors {
@@ -79,7 +105,14 @@ func favoritesCatalogChanged(old, next *catalog, uuids []string) {
 		if series != "" && !strings.EqualFold(series, oldSeries) {
 			g.series = series
 		}
-		if len(g.authors) > 0 || g.series != "" {
+		if !known || nb.Timestamp >= recent {
+			for _, t := range browsedTags(next, &nb) {
+				if !slices.ContainsFunc(oldTags, func(o string) bool { return strings.EqualFold(o, t) }) {
+					g.tags = append(g.tags, t)
+				}
+			}
+		}
+		if len(g.authors) > 0 || g.series != "" || len(g.tags) > 0 {
 			gains = append(gains, g)
 		}
 	}
@@ -89,8 +122,8 @@ func favoritesCatalogChanged(old, next *catalog, uuids []string) {
 	favNotifyWG.Go(func() { logErr(notifyFavoriteGains(gains), "favorites: couldn't notify") })
 }
 
-// notifyFavoriteGains tells each user who starred a gained author or
-// series, one notification per author or series.
+// notifyFavoriteGains tells each user who starred a gained author, series
+// or tag, one notification per author, series or tag.
 func notifyFavoriteGains(gains []favGain) error {
 	// Stars imported from Hardcover waiting for these authors are theirs
 	// now (internal/hardcoversync/follows.go), so their users are told too.
@@ -102,7 +135,7 @@ func notifyFavoriteGains(gains []favGain) error {
 		log.Printf("favorites: waiting stars: %v", err)
 	}
 	rows, err := appDB.Query(`SELECT user_id, kind, name FROM aggregate_favorites
-		WHERE removed_at IS NULL AND kind IN ('author', 'series')`)
+		WHERE removed_at IS NULL AND kind IN ('author', 'series', 'tag')`)
 	if err != nil {
 		return err
 	}
@@ -125,7 +158,7 @@ func notifyFavoriteGains(gains []favGain) error {
 		return err
 	}
 
-	// Per user, the books of each author or series they hear about.
+	// Per user, the books of each author, series or tag they hear about.
 	byUser := map[int64][]*favNews{}
 	add := func(uid int64, kind, subject string, g favGain) {
 		for _, n := range byUser[uid] {
@@ -152,21 +185,29 @@ func notifyFavoriteGains(gains []favGain) error {
 				}
 			}
 		}
+		for _, t := range g.tags {
+			for _, uid := range fans["tag\x00"+strings.ToLower(t)] {
+				if !told[uid] {
+					add(uid, notifyFavoriteTag, t, g)
+					told[uid] = true
+				}
+			}
+		}
 	}
 
 	return notifyUserFavorites(byUser)
 }
 
-// favNews: the books of one author or series a user hears about.
+// favNews: the books of one author, series or tag a user hears about.
 type favNews struct {
-	kind, subject string // notifyFavoriteAuthor or notifyFavoriteSeries; its name
+	kind, subject string // notifyFavoriteAuthor, notifyFavoriteSeries or notifyFavoriteTag; its name
 	books         []favGain
 }
 
 // notifyUserFavorites stores the batch's notifications, leaving out for
 // each user the books they've already been told about (dismissed ones
 // too: a book is announced once). Users told the same books of the same
-// author or series share one event (notifications.go).
+// author, series or tag share one event (notifications.go).
 func notifyUserFavorites(byUser map[int64][]*favNews) error {
 	tx, err := appDB.Begin()
 	if err != nil {
