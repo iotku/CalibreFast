@@ -129,6 +129,7 @@ export function seriesLabel(count: number): string {
 /** A card's cover <img>: shown at once when coverReady, else waiting in data-src for the download queue. */
 function coverImg(src: string, coverReady: boolean, uuid?: string): HTMLImageElement {
     const img = el("img", { className: coverReady ? "book-cover loaded" : "book-cover" });
+    // On load; a cover the page has already shown is fitted sooner (fittedCover).
     img.addEventListener("load", () => fitCover(img), { once: true });
     if (coverReady) img.src = src;
     else {
@@ -166,6 +167,19 @@ export function fitCover(img: HTMLImageElement): void {
     if (!backdrop) img.before(copy);
 }
 
+/**
+ * A card's cover box holding a cover the page already has (coverImg's
+ * coverReady): the browser knows its size as soon as src is set, so it's
+ * fitted now rather than on load, which comes after the first frame. Until
+ * then it would paint cropped, then jump to whole (a redraw of the home
+ * page's rows, or the grid's, with covers already seen).
+ */
+function fittedCover(wrapper: HTMLDivElement): HTMLDivElement {
+    const img = wrapper.querySelector<HTMLImageElement>(".book-cover.loaded");
+    if (img?.complete) fitCover(img);
+    return wrapper;
+}
+
 /** A card's cover box: --cover-hue, then the image (if any) and a banner. */
 function coverWrapper(book: Pick<Book, "uuid">, ...children: (Node | string)[]): HTMLDivElement {
     const w = el("div", { className: "cover-wrapper" }, ...children);
@@ -198,7 +212,7 @@ function seriesCard(book: Book, s: NonNullable<Book["series_card"]>, coverReady:
     link.setAttribute("aria-label", `${name}, ${label}`);
     const banner = el("span", { className: "series-banner" }, label);
     banner.setAttribute("aria-hidden", "true");
-    link.append(coverWrapper(book, coverImg(coverUrl(book), coverReady), banner));
+    link.append(fittedCover(coverWrapper(book, coverImg(coverUrl(book), coverReady), banner)));
     const card = el("div", { className: "book series-card" }, link, bookInfo(name, book.authors || ""));
     card.dataset["series"] = name;
     card.dataset["seriesKey"] = book.uuid;
@@ -252,7 +266,7 @@ export function bookCard(book: Book, coverReady = false): HTMLElement {
     link.setAttribute("hx-get", `/book/get/${id}`);
     link.setAttribute("hx-trigger", "none");
     link.setAttribute("hx-preload", "mouseover");
-    link.append(coverWrapper(book, coverImg(coverUrl(book), coverReady, book.uuid)));
+    link.append(fittedCover(coverWrapper(book, coverImg(coverUrl(book), coverReady, book.uuid))));
     const card = el("div", { className: "book" }, link, bookInfo(book.title || "Untitled", book.authors || "Unknown Author"));
     card.dataset["uuid"] = book.uuid;
     return card;
