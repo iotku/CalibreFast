@@ -93,3 +93,148 @@
 .server-backup-list a {
     color: var(--accent);
 }
+
+/* Read-aloud voice (admin-server.ts): whether the engine answers, beside its
+   address: a dot, grey when off, pulsing while asking, green or red after. */
+.tts-conn {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    margin: calc(-1 * var(--space-4)) 0 0;
+    font-size: var(--font-size-sm);
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+}
+
+.tts-conn-dot {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--text-muted);
+    opacity: var(--opacity-disabled);
+}
+
+.tts-conn[data-state="checking"] .tts-conn-dot {
+    opacity: 1;
+    animation: tts-conn-pulse var(--duration-pulse) ease-in-out infinite;
+}
+
+.tts-conn[data-state="ok"] .tts-conn-dot {
+    background: var(--success);
+    opacity: 1;
+}
+
+.tts-conn[data-state="ok"] {
+    color: var(--success-text);
+}
+
+.tts-conn[data-state="error"] .tts-conn-dot {
+    background: var(--danger);
+    opacity: 1;
+}
+
+.tts-conn[data-state="error"] {
+    color: var(--danger-text);
+}
+
+@keyframes tts-conn-pulse {
+    0%, 100% { opacity: 0.3; }
+    50% { opacity: 1; }
+}
+
+/* The voices to offer: a filter over a checklist. */
+.tts-voices {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    margin: 0;
+    padding: var(--space-8) var(--space-12) var(--space-12);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    min-width: 0;
+}
+
+.tts-voices legend {
+    padding: 0 var(--space-4);
+    font-size: var(--font-size-sm);
+    color: var(--text-muted);
+}
+
+.tts-voices p {
+    margin: 0;
+    font-size: var(--font-size-sm);
+}
+
+.tts-voices input[type="search"] {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.tts-voice-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-12);
+    font-size: var(--font-size-sm);
+}
+
+.tts-voice-tools > :first-child {
+    margin-right: auto;
+}
+
+.tts-voice-list {
+    list-style: none;
+    margin: 0;
+    padding: var(--space-4);
+    max-height: 16rem;
+    overflow: auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: var(--space-2) var(--space-12);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    background: var(--bg-secondary);
+}
+
+.tts-voice-list:empty {
+    display: none;
+}
+
+.auth-form .tts-voice-list label {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-6);
+    min-height: var(--touch-target);
+    color: var(--text-primary);
+    cursor: pointer;
+}
+
+.tts-voice-name {
+    font-family: var(--font-mono);
+    overflow-wrap: anywhere;
+}
+
+.tts-voice-tag {
+    flex: none;
+    font-size: var(--font-size-2xs);
+}
+
+.tts-key-saved {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8);
+    margin: 0;
+    font-size: var(--font-size-sm);
+}
+
+.tts-key-saved[hidden] {
+    display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tts-conn[data-state="checking"] .tts-conn-dot {
+        animation: none;
+    }
+}
