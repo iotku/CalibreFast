@@ -211,9 +211,7 @@ function showModal(): void {
     bodyEl()?.setAttribute("aria-busy", "true");
     if (isModalOpen()) return;
     bodyEl()?.replaceChildren();
-    // Hiding the scrollbar would widen the page: keep its space if there was one.
-    const root = document.documentElement;
-    root.classList.toggle("keep-gutter", root.scrollHeight > root.clientHeight);
+    // The scrollbar's space stays (base.css), so the page doesn't widen.
     document.body.classList.add("no-scroll");
     modalEl()?.classList.add("open", "pending");
 }
@@ -254,7 +252,6 @@ function bodyChanged(): void {
 
 function hideModal(): void {
     document.body.classList.remove("no-scroll");
-    document.documentElement.classList.remove("keep-gutter");
     modalEl()?.classList.remove("open", "pending");
     setSwitching(false);
     watchGrid(null);
