@@ -160,38 +160,91 @@ func kokoroLang(voice string) string {
 
 // ---- admin --------------------------------------------------------------------
 
-// GET /api/admin/tts: the settings, without the key (only whether there is one).
+// GET /api/admin/tts: the settings, without the key (only whether there is
+// one). It never waits on the engine, so the page fills at once even when the
+// engine is down: GET /api/admin/tts/engine asks it.
 func ttsSettingsHandler(w http.ResponseWriter, r *http.Request) {
 	c := loadTTSConfig()
-	// What the engine offers, asked afresh, so the admin can see what to list.
-	var offered []string
-	engineErr := ""
-	if c.on() {
-		var err error
-		if offered, err = engineVoices(r.Context(), c, true); err != nil {
-			engineErr = err.Error()
-		}
-	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	writeJSON(w, http.StatusOK, map[string]any{
-		"url":           c.URL,
-		"model":         c.Model,
-		"voices":        stringsOrEmpty(c.Voices),
-		"has_key":       c.Key != "",
-		"engine_voices": stringsOrEmpty(offered),
-		"engine_error":  engineErr,
+		"url":     c.URL,
+		"model":   c.Model,
+		"voices":  stringsOrEmpty(c.Voices),
+		"has_key": c.Key != "",
 	})
 }
 
-// PUT /api/admin/tts {"url", "model", "voices", "key"?, "clear_key"?}. A
-// blank url turns the server's voice off. key is left as it was when absent.
+// GET /api/admin/tts/engine?url=&model=: whether the engine at that address
+// answers, and the voices it offers, for the admin page's connection light
+// and voice list. url and model default to the saved ones; the saved key goes
+// along only to the saved address, so trying a new address before saving it
+// never hands the key to it.
+func ttsEngineHandler(w http.ResponseWriter, r *http.Request) {
+	saved := loadTTSConfig()
+	c, isSaved := saved, true
+	if q := r.URL.Query(); q.Has("url") {
+		base, err := checkTTSURL(q.Get("url"))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		model := strings.TrimSpace(q.Get("model"))
+		if len(model) > 100 {
+			http.Error(w, "the model name is too long", http.StatusBadRequest)
+			return
+		}
+		c = ttsConfig{URL: base, Model: model}
+		if base == saved.URL {
+			c.Key = saved.Key
+		}
+		isSaved = base == saved.URL && model == saved.Model
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	if !c.on() {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "voices": []string{}, "error": ""})
+		return
+	}
+	var voices []string
+	var err error
+	if isSaved {
+		c = saved
+		voices, err = engineVoices(r.Context(), c, true)
+	} else {
+		voices, err = askEngineVoices(r.Context(), c) // not the saved engine: not cached
+	}
+	msg := ""
+	if err != nil {
+		msg = err.Error()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": err == nil, "voices": stringsOrEmpty(voices), "error": msg})
+}
+
+// DELETE /api/admin/tts/key: forget the engine's saved key.
+func ttsKeyDeleteHandler(w http.ResponseWriter, r *http.Request) {
+	if _, err := appDB.Exec(`DELETE FROM settings WHERE key = ?`, settingTTSKey); err != nil {
+		http.Error(w, "could not remove the key", http.StatusInternalServerError)
+		return
+	}
+	resetTTSConfig()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// resetTTSConfig: read the settings again, and ask the engine afresh.
+func resetTTSConfig() {
+	ttsCache.Lock()
+	ttsCache.cfg, ttsCache.voices, ttsCache.asked = nil, nil, time.Time{}
+	ttsCache.Unlock()
+}
+
+// PUT /api/admin/tts {"url", "model", "voices", "key"?}. A blank url turns
+// the server's voice off. key is left as it was when absent or blank
+// (DELETE /api/admin/tts/key removes it).
 func ttsSettingsPutHandler(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		URL      string  `json:"url"`
-		Model    string  `json:"model"`
-		Voices   string  `json:"voices"`
-		Key      *string `json:"key"`
-		ClearKey bool    `json:"clear_key"`
+		URL    string  `json:"url"`
+		Model  string  `json:"model"`
+		Voices string  `json:"voices"`
+		Key    *string `json:"key"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&req); err != nil {
 		http.Error(w, "invalid settings", http.StatusBadRequest)
@@ -212,7 +265,6 @@ func ttsSettingsPutHandler(w http.ResponseWriter, r *http.Request) {
 		settingTTSModel:  model,
 		settingTTSVoices: strings.Join(splitVoices(req.Voices), "\n"),
 	}
-	clearKey := req.ClearKey
 	if req.Key != nil && strings.TrimSpace(*req.Key) != "" {
 		key := strings.TrimSpace(*req.Key)
 		if len(key) > 4096 {
@@ -226,7 +278,6 @@ func ttsSettingsPutHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		set[settingTTSKey] = sealed
-		clearKey = false
 	}
 	tx, err := appDB.Begin()
 	if err != nil {
@@ -241,19 +292,11 @@ func ttsSettingsPutHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if clearKey {
-		if _, err := tx.Exec(`DELETE FROM settings WHERE key = ?`, settingTTSKey); err != nil {
-			http.Error(w, "could not save", http.StatusInternalServerError)
-			return
-		}
-	}
 	if err := tx.Commit(); err != nil {
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}
-	ttsCache.Lock()
-	ttsCache.cfg, ttsCache.voices, ttsCache.asked = nil, nil, time.Time{}
-	ttsCache.Unlock()
+	resetTTSConfig()
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -287,6 +330,18 @@ func engineVoices(ctx context.Context, c ttsConfig, fresh bool) ([]string, error
 	}
 	ttsCache.Unlock()
 
+	voices, err := askEngineVoices(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	ttsCache.Lock()
+	ttsCache.voices, ttsCache.asked = voices, time.Now()
+	ttsCache.Unlock()
+	return voices, nil
+}
+
+// askEngineVoices: GET {base}/audio/voices, uncached.
+func askEngineVoices(ctx context.Context, c ttsConfig) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.URL+"/audio/voices?model="+url.QueryEscape(ttsModel(c)), nil)
@@ -312,9 +367,6 @@ func engineVoices(ctx context.Context, c ttsConfig, fresh bool) ([]string, error
 		// load the model (a model name that isn't a Hugging Face repo).
 		return nil, fmt.Errorf("the engine listed no voices for the model %q%s", ttsModel(c), engineSays(body))
 	}
-	ttsCache.Lock()
-	ttsCache.voices, ttsCache.asked = voices, time.Now()
-	ttsCache.Unlock()
 	return voices, nil
 }
 

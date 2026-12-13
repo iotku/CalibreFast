@@ -53,11 +53,21 @@
         <p class="auth-muted">A self-hosted AI voice everyone signed in can choose in the readers, besides their browser's own. Any engine with the OpenAI-compatible speech API works, such as Kokoro-FastAPI. The server passes each sentence on to it, so it only has to be reachable from here. See <code>docs/TTS.md</code>.</p>
         <form id="tts-form" class="auth-form">
             <label>API address <input name="url" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:8880/v1"></label>
+            <p class="tts-conn" id="tts-conn" data-state="off" role="status"><span class="tts-conn-dot" aria-hidden="true"></span><span id="tts-conn-text">No address: the server's voice is off.</span></p>
             <label>Model <input name="model" type="text" autocomplete="off" spellcheck="false" placeholder="tts-1"></label>
-            <label>Voices, separated by commas <input name="voices" type="text" autocomplete="off" spellcheck="false" placeholder="Blank: all the engine offers"></label>
-            <p class="auth-muted" id="tts-offered" hidden></p>
+            <fieldset class="tts-voices">
+                <legend>Voices to offer</legend>
+                <p class="auth-muted" id="tts-voices-note">None ticked: readers get every voice the engine offers.</p>
+                <input id="tts-voice-filter" type="search" autocomplete="off" spellcheck="false" placeholder="Filter, or type a name to add" aria-label="Filter the voices">
+                <div class="tts-voice-tools">
+                    <span class="auth-muted" id="tts-voice-count"></span>
+                    <button type="button" class="btn-link" id="tts-voice-add" hidden></button>
+                    <button type="button" class="btn-link" id="tts-voice-none" hidden>Untick all</button>
+                </div>
+                <ul class="tts-voice-list" id="tts-voice-list"></ul>
+            </fieldset>
             <label>API key, if it needs one <input name="key" type="password" autocomplete="new-password" spellcheck="false"></label>
-            <label class="auth-check" id="tts-clear-key" hidden><input name="clear_key" type="checkbox"> Remove the saved key</label>
+            <p class="tts-key-saved" id="tts-key-saved" hidden><span class="auth-muted">A key is saved. Type a new one above to replace it.</span> <button type="button" class="btn-standard" id="tts-key-remove">Remove saved key…</button></p>
             <div class="tts-actions">
                 <button type="submit" class="btn-standard btn-primary">Save</button>
                 <button type="button" id="tts-test" class="btn-standard">Try it</button>

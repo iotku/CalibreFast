@@ -555,6 +555,8 @@ func registerServerRoutes() {
 	// signed-in readers use it.
 	http.HandleFunc("GET /api/admin/tts", requireAdminUser(ttsSettingsHandler))
 	http.HandleFunc("PUT /api/admin/tts", requireAdminUser(ttsSettingsPutHandler))
+	http.HandleFunc("GET /api/admin/tts/engine", requireAdminUser(ttsEngineHandler))
+	http.HandleFunc("DELETE /api/admin/tts/key", requireAdminUser(ttsKeyDeleteHandler))
 	http.HandleFunc("GET /api/tts/voices", requireUser(ttsVoicesHandler))
 	http.HandleFunc("POST /api/tts", requireUser(ttsSpeakHandler))
 }
