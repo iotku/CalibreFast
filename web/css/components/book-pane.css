@@ -87,7 +87,8 @@
 .book-pane-view .book-user-row,
 .book-pane-view .book-user-actions > .throbber,
 .book-pane-view .user-signin-hint { order: 2; }
-.book-pane-view .book-status-note { order: 3; }
+.book-pane-view .book-status-note,
+.book-pane-view .book-my-rating-row { order: 3; }
 .book-pane-view > .pane-section-read { order: 4; }
 .book-pane-view > .book-actions { order: 5; }
 .book-pane-view > .book-offline { order: 6; }
@@ -209,6 +210,10 @@
 .book-pane-view .book-status-note {
     margin-top: calc(-1 * var(--space-4));
     text-align: left;
+}
+
+.book-pane-view .book-my-rating-row {
+    justify-content: flex-start;
 }
 
 .book-pane-view .book-offline,

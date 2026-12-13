@@ -95,6 +95,7 @@ type fakeHardcoverAccount struct {
 
 type fakeUserBook struct {
 	id, status, edition int64
+	rating              *float64 // stars, 0.5–5; nil: none
 	reads               []fakeRead
 }
 
@@ -232,7 +233,7 @@ func (f *fakeHardcoverAccount) serve(w http.ResponseWriter, r *http.Request) {
 			reads = append(reads, m)
 		}
 		out, _ := json.Marshal(map[string]any{"data": map[string]any{"user_books": []any{map[string]any{
-			"id": b.id, "status_id": b.status, "edition_id": b.edition, "edition": map[string]any{"pages": 300}, "user_book_reads": reads}}}})
+			"id": b.id, "status_id": b.status, "edition_id": b.edition, "rating": b.rating, "edition": map[string]any{"pages": 300}, "user_book_reads": reads}}}})
 		w.Write(out)
 	case "InsertUserBook", "UpdateUserBook":
 		var b *fakeUserBook
@@ -249,7 +250,17 @@ func (f *fakeHardcoverAccount) serve(w http.ResponseWriter, r *http.Request) {
 		if e, ok := obj["edition_id"]; ok {
 			b.edition = num(e)
 		}
-		st := num(obj["status_id"])
+		if r, ok := obj["rating"]; ok {
+			if v, isNum := r.(float64); isNum {
+				b.rating = &v
+			} else {
+				b.rating = nil // null clears it
+			}
+		}
+		st := b.status
+		if s, ok := obj["status_id"]; ok {
+			st = num(s)
+		}
 		// As Hardcover does: reading starts a read, read finishes it.
 		switch {
 		case st == 2 && (len(b.reads) == 0 || b.reads[len(b.reads)-1].finished != ""):

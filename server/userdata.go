@@ -350,6 +350,7 @@ type bookState struct {
 	Favorite     bool        `json:"favorite"`
 	Status       string      `json:"status"`        // "", or a status (readingStatuses)
 	StatusSource string      `json:"status_source"` // "manual" | "auto"
+	Rating       int         `json:"rating"`        // the user's own, 1–10; 0: none (user_rating.go)
 	Shelves      []shelfMark `json:"shelves"`
 }
 
@@ -365,6 +366,7 @@ func bookStateHandler(w http.ResponseWriter, r *http.Request) {
 	var one int
 	st.Favorite = appDB.QueryRow(`SELECT 1 FROM favorites WHERE user_id = ? AND book_uuid = ?`, u.ID, uuid).Scan(&one) == nil
 	st.Status, st.StatusSource = readStatus(u.ID, uuid)
+	st.Rating = userRating(u.ID, uuid)
 	st.Shelves = shelfMarks(u, uuid)
 	writeJSON(w, http.StatusOK, st)
 }
@@ -631,6 +633,7 @@ type BookUserActionsData struct {
 	Favorite     bool
 	Status       string
 	StatusSource string
+	Rating       int    // the user's own rating, 1–10; 0: none (user_rating.go)
 	Progress     string // where the user is, e.g. "Page 5 of 25 · synced 2 minutes ago" (bookprogress.go)
 	// How far through each format they are (0..100), for the Read buttons'
 	// bars (user.ts paints them); formats never opened are left out.
@@ -659,6 +662,7 @@ func bookUserActionsHandler(w http.ResponseWriter, r *http.Request) {
 		var one int
 		data.Favorite = appDB.QueryRow(`SELECT 1 FROM favorites WHERE user_id = ? AND book_uuid = ?`, u.ID, uuid).Scan(&one) == nil
 		data.Status, data.StatusSource = readStatus(u.ID, uuid)
+		data.Rating = userRating(u.ID, uuid)
 		if p, ok := latestProgress(u.ID, uuid)[uuid]; ok {
 			data.Progress = progressNote(uuid, p, time.Now())
 		}

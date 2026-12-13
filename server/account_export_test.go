@@ -242,6 +242,7 @@ func TestAccountExportContents(t *testing.T) {
 		"reading_status": func(b accountBook) bool {
 			return b.Status != nil && b.Status.Status == "finished" && *b.Status.Position == 2
 		},
+		"user_ratings":      func(b accountBook) bool { return b.Rating != nil && b.Rating.Rating == 7 },
 		"reading_progress":  func(b accountBook) bool { return len(b.Progress) == 1 && b.Progress[0].Position == "epubcfi(/6/4)" },
 		"bookmarks":         func(b accountBook) bool { return len(b.Bookmarks) == 1 },
 		"annotations":       func(b accountBook) bool { return len(b.Annotations) == 1 && b.Annotations[0].Text == "words" },

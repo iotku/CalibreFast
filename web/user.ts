@@ -35,6 +35,7 @@ import { lastKnownUser } from "./local-keys.js";
 import { noteMark, pendingMark } from "./pending-marks.js";
 import { sendPending } from "./send-pending.js";
 import { onServerBack } from "./server-watch.js";
+import { mountStarRating } from "./rating.js";
 
 const PREFETCH_TTL_MS = 30_000; // like the book page's own max-age
 const prefetched = new Map<string, { html: Promise<string | null>; expires: number }>();
@@ -305,6 +306,13 @@ function showLocal(container: HTMLElement, uuid: string): void {
     const progress = status === "reading" && read != null ? `${Math.round(read * 100)}% read` : "";
     const note = el("span", { className: "book-status-note", textContent: progress });
     note.dataset["progress"] = progress;
+    // This device doesn't keep ratings: the row waits for the server, as shelves do.
+    const rating = el(
+        "div",
+        { className: "book-my-rating-row" },
+        el("span", { className: "book-my-rating-label", textContent: "Your rating" }),
+        el("span", { className: "book-my-rating-wait", textContent: "shows once the server answers" }),
+    );
     const shelves = el(
         "div",
         { className: "book-shelves" },
@@ -315,6 +323,7 @@ function showLocal(container: HTMLElement, uuid: string): void {
         { className: "book-user-controls" },
         el("div", { className: "book-user-row" }, star, el("div", { className: "book-status-split" }, el("button", { type: "button", className: "btn-action btn-want" }), select)),
         note,
+        rating,
         shelves,
     );
     controls.dataset["uuid"] = uuid;
@@ -331,12 +340,28 @@ function paintStar(star: HTMLButtonElement, on: boolean): void {
     star.title = on ? "Remove from favorites" : "Add to favorites";
 }
 
+/**
+ * Show a rating (half stars; 0: none) set from elsewhere: the server's
+ * answer, or a change still waiting. The picker redraws on "input"; bind()
+ * tells it from the user's own by data-shown, which this keeps in step.
+ */
+function setRating(controls: HTMLElement, rating: number): void {
+    const input = controls.querySelector<HTMLInputElement>(".book-my-rating-value");
+    if (!input) return;
+    const v = rating > 0 && rating <= 10 ? String(rating) : "";
+    input.dataset["shown"] = v;
+    if (input.value === v) return;
+    input.value = v;
+    input.dispatchEvent(new Event("input"));
+}
+
 /** Lay the changes the server doesn't have yet over its controls (before bind() reads them). */
 function applyPending(controls: HTMLElement, uuid: string): void {
     const p = pendingMark(lastKnownUser(), uuid);
     if (!p) return;
     const star = controls.querySelector<HTMLButtonElement>(".btn-favorite");
     if (star && p.favorite !== undefined) paintStar(star, p.favorite);
+    if (p.rating !== undefined) setRating(controls, p.rating);
     const select = controls.querySelector<HTMLSelectElement>(".book-status");
     if (select && p.status !== undefined) {
         select.value = p.status;
@@ -361,6 +386,7 @@ document.addEventListener("cf:status", (e) => {
             const btn = controls.querySelector<HTMLButtonElement>(".btn-want");
             if (btn) paintWant(btn, c.status);
         }
+        if (c.rating !== undefined && !changeWaits(user, c.uuid, "rating")) setRating(controls, c.rating);
     }
 });
 
@@ -433,7 +459,7 @@ function bind(controls: HTMLElement): void {
     // the server has one it says so ("cf:status"); one still waiting (slow,
     // or no server) is told to the grid here, for its marks.
     const user = lastKnownUser();
-    const sendNoted = async (change: BookChange, field: "favorite" | "status"): Promise<void> => {
+    const sendNoted = async (change: BookChange, field: "favorite" | "status" | "rating"): Promise<void> => {
         if (!user) return;
         await sendPending(user);
         if (changeWaits(user, uuid, field)) reportChange(change);
@@ -477,6 +503,26 @@ function bind(controls: HTMLElement): void {
             status.focus(); // no showPicker for selects (older Safari)
         }
     });
+
+    // The user's own rating: half stars, kept only here (user_rating.go),
+    // and sent to Hardcover with a shared book's status. Shown at once,
+    // noted and sent like a status; a click on the rating shown clears it.
+    const ratingBox = controls.querySelector<HTMLElement>(".book-my-rating");
+    const ratingInput = controls.querySelector<HTMLInputElement>(".book-my-rating-value");
+    if (ratingBox && ratingInput) {
+        ratingInput.dataset["shown"] = ratingInput.value;
+        mountStarRating(ratingBox, ratingInput);
+        ratingBox.setAttribute("aria-label", "Your rating");
+        ratingInput.addEventListener("input", () => {
+            if (!user || ratingInput.value === ratingInput.dataset["shown"]) return; // set from elsewhere (setRating)
+            ratingInput.dataset["shown"] = ratingInput.value;
+            const rating = Number(ratingInput.value) || 0;
+            noteMark(user, uuid, { rating });
+            void sendNoted({ uuid, rating }, "rating").then(() => {
+                if (hcRefresh) setTimeout(hcRefresh, 3000); // a shared book is sent to Hardcover
+            });
+        });
+    }
 
     // Sync to Hardcover: this book is sent to the user's Hardcover account
     // only once they tick it; how it stands, and choosing the right book.

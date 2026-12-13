@@ -159,6 +159,7 @@ export interface BookChange {
     uuid: string;
     favorite?: boolean;
     status?: string;
+    rating?: number; // the user's own, half stars; 0: none (not shown on cards)
 }
 
 /**
@@ -423,6 +424,6 @@ export async function coverAction(action: string, uuid: string, marks: Marks, re
 }
 
 /** Whether a change to a book is still waiting for the server (pending-marks.ts). */
-export function changeWaits(user: string | null, uuid: string, field: "favorite" | "status"): boolean {
+export function changeWaits(user: string | null, uuid: string, field: "favorite" | "status" | "rating"): boolean {
     return pendingMark(user, uuid)?.[field] !== undefined;
 }

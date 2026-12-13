@@ -86,6 +86,7 @@ type accountBook struct {
 
 	Favorite      *accountFavorite    `json:"favorite,omitempty"`
 	Status        *accountStatus      `json:"status,omitempty"`
+	Rating        *accountRating      `json:"rating,omitempty"`
 	Progress      []accountProgress   `json:"progress,omitempty"`
 	Bookmarks     []accountBookmark   `json:"bookmarks,omitempty"`
 	Annotations   []accountAnnotation `json:"annotations,omitempty"`
@@ -107,6 +108,12 @@ type accountStatus struct {
 	Source    string `json:"source"` // manual | auto
 	UpdatedAt int64  `json:"updated_at"`
 	Position  *int64 `json:"position,omitempty"`
+}
+
+// accountRating: the user's own rating of the book (user_rating.go).
+type accountRating struct {
+	Rating    int   `json:"rating"`     // 1–10, half stars
+	UpdatedAt int64 `json:"updated_at"` // unix s
 }
 
 type accountProgress struct {

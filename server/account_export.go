@@ -447,7 +447,7 @@ func splitAccountBook(b accountBook, budget int64) ([][]byte, error) {
 
 	bare := accountBook{UUID: b.UUID, Identity: b.Identity, Kind: b.Kind}
 	cur := bare
-	cur.Favorite, cur.Status, cur.NotInterested, cur.OnDeckDismiss = b.Favorite, b.Status, b.NotInterested, b.OnDeckDismiss
+	cur.Favorite, cur.Status, cur.Rating, cur.NotInterested, cur.OnDeckDismiss = b.Favorite, b.Status, b.Rating, b.NotInterested, b.OnDeckDismiss
 	var out [][]byte
 	var size int64
 	var fields map[string]bool
@@ -744,6 +744,12 @@ func readAccountBooks(tx *sql.Tx, uid int64, shelfKeys map[int64]int, books map[
 			get(uuid).Status = &s
 			return err
 		}},
+		{`SELECT book_uuid, rating, updated_at FROM user_ratings WHERE user_id = ?`, func(rows *sql.Rows) error {
+			var r accountRating
+			err := rows.Scan(&uuid, &r.Rating, &r.UpdatedAt)
+			get(uuid).Rating = &r
+			return err
+		}},
 		{`SELECT book_uuid, format, position, percent, updated_at FROM reading_progress WHERE user_id = ? ORDER BY format`, func(rows *sql.Rows) error {
 			var p accountProgress
 			err := rows.Scan(&uuid, &p.Format, &p.Position, &p.Percent, &p.UpdatedAt)
@@ -851,13 +857,13 @@ func inLibrary(c *catalog, uuid string) bool {
 }
 
 // mergedAway drops from b (the user's rows about uuid, a book merged into
-// kept's) what the merge copied onto kept: favorite, status, progress,
+// kept's) what the merge copied onto kept: favorite, status, rating, progress,
 // shelves and the mark changes about them (activity and events moved
 // then), and the bookmarks and highlights kept has copies of (their
 // client ids with "-m" and uuid's first 8 characters). Those it couldn't
 // copy, from another file, stay: they may find that file elsewhere.
 func (b *accountBook) mergedAway(uuid string, kept *accountBook) {
-	b.Favorite, b.Status, b.Progress, b.Shelves, b.MarkChanges = nil, nil, nil, nil, nil
+	b.Favorite, b.Status, b.Rating, b.Progress, b.Shelves, b.MarkChanges = nil, nil, nil, nil, nil, nil
 	b.Activity, b.Events = nil, nil
 	if kept == nil {
 		return
@@ -876,18 +882,18 @@ func (b *accountBook) mergedAway(uuid string, kept *accountBook) {
 
 // empty: nothing of the user's is left on b.
 func (b *accountBook) empty() bool {
-	return b.Favorite == nil && b.Status == nil && len(b.Progress) == 0 && len(b.Bookmarks) == 0 && len(b.Annotations) == 0 &&
+	return b.Favorite == nil && b.Status == nil && b.Rating == nil && len(b.Progress) == 0 && len(b.Bookmarks) == 0 && len(b.Annotations) == 0 &&
 		len(b.Activity) == 0 && len(b.Events) == 0 && len(b.Shelves) == 0 && b.NotInterested == 0 && b.OnDeckDismiss == 0 &&
 		len(b.MarkChanges) == 0
 }
 
 // worthKeepingUnknown: b, though nothing is known of what book it is,
 // holds the user's own reading (highlights, bookmarks, a place, a status,
-// or reading stats: the time spent and the books finished still count on
+// a rating, or reading stats: the time spent and the books finished still count on
 // the other server), so it's exported anyway.
 func (b *accountBook) worthKeepingUnknown() bool {
 	return len(b.Annotations) > 0 || len(b.Bookmarks) > 0 || len(b.Progress) > 0 || b.Status != nil ||
-		len(b.Activity) > 0 || len(b.Events) > 0
+		b.Rating != nil || len(b.Activity) > 0 || len(b.Events) > 0
 }
 
 // bookIdentities: what each uuid is, so another server can find it: a

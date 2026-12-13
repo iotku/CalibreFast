@@ -2,8 +2,8 @@
  * Reading changes the server doesn't have yet, sent from any page (nav.ts),
  * not only from that book's reader: positions, bookmarks (and bookmark
  * deletions) and highlights the readers kept here while the server couldn't
- * be reached (reading-sync.ts, annotations.ts), and favorite and reading
- * status changes made anywhere (pending-marks.ts). Sent as soon as a page
+ * be reached (reading-sync.ts, annotations.ts), and favorite, reading
+ * status and rating changes made anywhere (pending-marks.ts). Sent as soon as a page
  * opens, and again the moment the server answers after being down
  * (server-watch.ts). Book downloads are another matter: they wait for quiet
  * pages (book-sync.ts); these never wait.
@@ -141,7 +141,7 @@ async function sendMarkOf(user: string, uuid: string): Promise<void> {
         await sendMark(user, uuid, send);
     } catch (e) {
         if (e instanceof Unreachable || !refusedForGood(e)) throw e;
-        gaveUp(`a favorite or status change to ${uuid}`, e);
+        gaveUp(`a favorite, status or rating change to ${uuid}`, e);
         dropMark(user, uuid);
     }
 }

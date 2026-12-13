@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -53,6 +54,7 @@ var (
     id
     status_id
     edition_id
+    rating
     edition { pages }
     user_book_reads(order_by: {id: desc}, limit: 1) { id progress_pages started_at finished_at }
   }
@@ -283,6 +285,7 @@ type UserBook struct {
 	ID            int64
 	StatusID      int
 	EditionID     int64
+	Rating        int // the user's rating in half stars (1–10, so 4.5 stars is 9); 0: none
 	EditionPages  int // the entry's edition's page count; 0: unknown
 	ReadID        int64
 	ProgressPages int
@@ -297,6 +300,7 @@ func (c *Client) UserBook(ctx context.Context, user, book int64) (*UserBook, err
 			ID        flexInt  `json:"id"`
 			StatusID  int      `json:"status_id"`
 			EditionID *flexInt `json:"edition_id"`
+			Rating    *float64 `json:"rating"`
 			Edition   *struct {
 				Pages int `json:"pages"`
 			} `json:"edition"`
@@ -318,6 +322,9 @@ func (c *Client) UserBook(ctx context.Context, user, book int64) (*UserBook, err
 	ub := &UserBook{ID: int64(b.ID), StatusID: b.StatusID}
 	if b.EditionID != nil {
 		ub.EditionID = int64(*b.EditionID)
+	}
+	if b.Rating != nil {
+		ub.Rating = halfStars(*b.Rating)
 	}
 	if len(b.Reads) > 0 {
 		r := b.Reads[0]
@@ -358,12 +365,28 @@ func (m mutationResult) check(what string) (int64, error) {
 	return int64(*m.ID), nil
 }
 
+// halfStars is a rating of 0–5 stars as half stars (1–10), rounded to the
+// nearest; 0 for none or one out of range.
+func halfStars(stars float64) int {
+	n := int(math.Round(stars * 2))
+	if n < 1 || n > 10 {
+		return 0
+	}
+	return n
+}
+
+// stars is a rating in half stars as Hardcover's 0.5–5.
+func stars(half int) float64 { return float64(half) / 2 }
+
 // AddUserBook adds book to the user's library with status (edition 0:
-// none) and answers the entry's id.
-func (c *Client) AddUserBook(ctx context.Context, book int64, status int, edition int64) (int64, error) {
+// none) and rating (half stars, 1–10; 0: none) and answers the entry's id.
+func (c *Client) AddUserBook(ctx context.Context, book int64, status int, edition int64, rating int) (int64, error) {
 	obj := map[string]any{"book_id": book, "status_id": status}
 	if edition > 0 {
 		obj["edition_id"] = edition
+	}
+	if rating >= 1 && rating <= 10 {
+		obj["rating"] = stars(rating)
 	}
 	var data struct {
 		R mutationResult `json:"insert_user_book"`
@@ -374,11 +397,37 @@ func (c *Client) AddUserBook(ctx context.Context, book int64, status int, editio
 	return data.R.check("add the book")
 }
 
+// UserBookUpdate changes an entry; zero fields are left as they are.
+type UserBookUpdate struct {
+	Status  int   // a status_id
+	Edition int64 // an edition id
+	// Rating in half stars (1–10); a pointer to 0 clears it.
+	Rating *int
+}
+
 // SetUserBook changes an entry: its status, and its edition when > 0.
 func (c *Client) SetUserBook(ctx context.Context, id int64, status int, edition int64) error {
-	obj := map[string]any{"status_id": status}
-	if edition > 0 {
-		obj["edition_id"] = edition
+	return c.UpdateUserBook(ctx, id, UserBookUpdate{Status: status, Edition: edition})
+}
+
+// UpdateUserBook changes an entry as u says (nothing: no request).
+func (c *Client) UpdateUserBook(ctx context.Context, id int64, u UserBookUpdate) error {
+	obj := map[string]any{}
+	if u.Status > 0 {
+		obj["status_id"] = u.Status
+	}
+	if u.Edition > 0 {
+		obj["edition_id"] = u.Edition
+	}
+	if u.Rating != nil {
+		if r := *u.Rating; r >= 1 && r <= 10 {
+			obj["rating"] = stars(r)
+		} else {
+			obj["rating"] = nil // cleared
+		}
+	}
+	if len(obj) == 0 {
+		return nil
 	}
 	var data struct {
 		R mutationResult `json:"update_user_book"`
@@ -386,7 +435,7 @@ func (c *Client) SetUserBook(ctx context.Context, id int64, status int, edition 
 	if err := c.post(ctx, qUpdateUserBook, map[string]any{"id": id, "object": obj}, &data); err != nil {
 		return err
 	}
-	_, err := data.R.check("change the book's status")
+	_, err := data.R.check("change the book's entry")
 	return err
 }
 

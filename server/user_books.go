@@ -111,6 +111,11 @@ var userBookTables = []userBookTable{
 		SELECT user_id, ?, created_at FROM not_interested WHERE user_id = ? AND book_uuid = ?`),
 	simpleUserBookTable("on_deck_dismissed", `INSERT OR IGNORE INTO on_deck_dismissed (user_id, book_uuid, created_at)
 		SELECT user_id, ?, created_at FROM on_deck_dismissed WHERE user_id = ? AND book_uuid = ?`),
+	// The newer rating wins.
+	simpleUserBookTable("user_ratings", `INSERT INTO user_ratings (user_id, book_uuid, rating, updated_at)
+		SELECT user_id, ?, rating, updated_at FROM user_ratings WHERE user_id = ? AND book_uuid = ? AND true
+		ON CONFLICT (user_id, book_uuid) DO UPDATE SET rating = excluded.rating, updated_at = excluded.updated_at
+		WHERE excluded.updated_at > user_ratings.updated_at`),
 	simpleUserBookTable("mark_changes", `INSERT INTO mark_changes (user_id, book_uuid, field, changed_at)
 		SELECT user_id, ?, field, changed_at FROM mark_changes WHERE user_id = ? AND book_uuid = ? AND true
 		ON CONFLICT (user_id, book_uuid, field) DO UPDATE SET changed_at = MAX(mark_changes.changed_at, excluded.changed_at)`),
@@ -181,6 +186,7 @@ func usersWithBookData(q interface {
 	rows, err := q.Query(`
 		SELECT user_id FROM favorites WHERE book_uuid = ?1
 		UNION SELECT user_id FROM reading_status WHERE book_uuid = ?1
+		UNION SELECT user_id FROM user_ratings WHERE book_uuid = ?1
 		UNION SELECT user_id FROM reading_progress WHERE book_uuid = ?1
 		UNION SELECT user_id FROM bookmarks WHERE book_uuid = ?1
 		UNION SELECT user_id FROM annotations WHERE book_uuid = ?1
