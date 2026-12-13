@@ -13,7 +13,10 @@
  *
  * Chips containing `splitOn` (";") get a Split button, and the field gets a
  * "Split all" button, for tags that were glued together with semicolons. A
- * split chip is replaced by its parts (no struck-through copy is kept).
+ * split chip is replaced by its parts (no struck-through copy is kept). With
+ * `chooseSplit`, the field shows the separator in a box beside "Split all",
+ * so tags glued with "/", " -- " and so on split too (like the bulk editor's
+ * "Split tags…").
  */
 
 const lower = (s: string): string => s.toLowerCase();
@@ -26,6 +29,8 @@ interface Chip {
 export interface ChipInputOptions {
     placeholder?: string;
     splitOn?: string;
+    /** Let the separator be changed (a box beside "Split all", shown while there are chips). */
+    chooseSplit?: boolean;
     placeholders?: string[];
     /** Text shown on a chip for a value (default: the value). */
     labelFor?: (value: string) => string;
@@ -74,7 +79,7 @@ export function uniqueItems(items: string[]): string[] {
  */
 export function createChipInput(
     backing: HTMLInputElement,
-    { placeholder = "", splitOn = ";", placeholders = [], labelFor = (v) => v }: ChipInputOptions = {},
+    { placeholder = "", splitOn = ";", chooseSplit = false, placeholders = [], labelFor = (v) => v }: ChipInputOptions = {},
 ): ChipInput {
     const placeholderSet = new Set(placeholders.map((p) => p.toLowerCase()));
     let chips: Chip[] = [];
@@ -105,7 +110,34 @@ export function createChipInput(
     const splitAllBtn = document.createElement("button");
     splitAllBtn.type = "button";
     splitAllBtn.className = "chip-tool-btn";
+    const sepInput = document.createElement("input");
+    if (chooseSplit) {
+        sepInput.type = "text";
+        sepInput.className = "chip-sep";
+        sepInput.value = splitOn;
+        sepInput.maxLength = 10;
+        sepInput.autocomplete = "off";
+        sepInput.spellcheck = false;
+        sepInput.setAttribute("aria-label", "Separator to split on");
+        sepInput.title = "Separator to split on";
+        const label = document.createElement("label");
+        label.className = "chip-sep-label";
+        label.append("Split on ", sepInput);
+        tools.append(label);
+        sepInput.addEventListener("input", () => {
+            splitOn = sepInput.value;
+            render();
+        });
+        sepInput.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+                e.preventDefault(); // Enter splits, and must not submit the form
+                if (!splitAllBtn.disabled) splitAllBtn.click();
+            }
+        });
+    }
     tools.append(splitAllBtn);
+    /** The separator as a label: spaces around it trimmed, a bare space named. */
+    const sepLabel = (): string => splitOn.trim() || "space";
 
     root.append(entry, list, tools);
     backing.type = "hidden";
@@ -285,7 +317,7 @@ export function createChipInput(
                 const s = document.createElement("button");
                 s.type = "button";
                 s.className = "chip-btn chip-split";
-                s.textContent = `Split ${splitOn}`;
+                s.textContent = `Split ${sepLabel()}`;
                 s.title = `Split into ${chip.text.split(splitOn).filter((p) => p.trim()).length} separate items`;
                 s.addEventListener("click", () => split(chip));
                 el.append(s);
@@ -304,11 +336,23 @@ export function createChipInput(
         list.hidden = nodes.length === 0;
 
         const splittable = active().filter((c) => splitOn && c.text.includes(splitOn));
-        splitAllBtn.hidden = splittable.length === 0;
-        splitAllBtn.textContent = `Split all on “${splitOn}” (${splittable.length})`;
+        if (chooseSplit) {
+            // The box stays while there are chips, so a separator can be tried
+            // before anything holds it; the button keeps its place, disabled.
+            tools.hidden = active().length === 0;
+            splitAllBtn.disabled = splittable.length === 0;
+            splitAllBtn.textContent = `Split all (${splittable.length})`;
+            splitAllBtn.title = splitOn
+                ? `Split each tag holding “${splitOn}” into the tags it lists`
+                : "Type the separator to split on";
+        } else {
+            splitAllBtn.hidden = splittable.length === 0;
+            splitAllBtn.textContent = `Split all on “${splitOn}” (${splittable.length})`;
+        }
     }
 
     splitAllBtn.addEventListener("click", () => {
+        if (!splitOn) return;
         for (const c of active().filter((c) => c.text.includes(splitOn))) split(c);
     });
 
