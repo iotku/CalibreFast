@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestFavoriteNotifications(t *testing.T) {
 	db := catalogFixture(t)
@@ -132,5 +135,53 @@ func TestFavoriteNotifications(t *testing.T) {
 
 	if n := news(bob); len(n) != 0 {
 		t.Fatalf("bob starred nothing: %+v", n)
+	}
+
+	// A starred tag: a new book with it is news, to the book; several, to
+	// the tag's page.
+	if _, err := appDB.Exec(`INSERT INTO aggregate_favorites (user_id, kind, name, created_at) VALUES (?, 'tag', 'Space', 1)`, alice.ID); err != nil {
+		t.Fatal(err)
+	}
+	tagged := addTestBook(t, db, "Star Drive", []string{"Other"}, []string{"Space"}, "", "epub")
+	flush(tagged)
+	if n := news(alice); len(n) != 1 || n[0].Kind != notifyFavoriteTag || n[0].Subject != "Space" || n[0].Count != 1 ||
+		n[0].Href != "/book/get/"+tagged {
+		t.Fatalf("tagged upload: %+v", n)
+	}
+	var two []string
+	for _, title := range []string{"Orbit", "Comet"} {
+		two = append(two, addTestBook(t, db, title, []string{"Other"}, []string{"Space"}, "", "epub"))
+	}
+	flush(two...)
+	if n := news(alice); len(n) != 1 || n[0].Count != 2 || n[0].Href != "/tag/Space" {
+		t.Fatalf("two tagged: %+v", n)
+	}
+
+	// An old book retagged: not news (a bulk edit isn't a flood of "new" books).
+	retag := func(uuid string) {
+		t.Helper()
+		mustExec(t, db, `INSERT INTO books_tags_link (book, tag) SELECT b.id, t.id FROM books b, tags t WHERE b.uuid = ? AND t.name = 'Space'`, uuid)
+		flush(uuid)
+	}
+	retag(old)
+	if n := news(alice); len(n) != 0 {
+		t.Fatalf("old book retagged: %+v", n)
+	}
+
+	// A book added this week whose tags came after it (a metadata download): news.
+	fresh := addTestBook(t, db, "Fresh", []string{"Other"}, nil, "", "epub")
+	mustExec(t, db, `UPDATE books SET timestamp = ? WHERE uuid = ?`, time.Now().UTC().Add(-time.Hour).Format("2006-01-02 15:04:05.000000+00:00"), fresh)
+	flush(fresh)
+	news(alice)
+	retag(fresh)
+	if n := news(alice); len(n) != 1 || n[0].Title != "Fresh" || n[0].Kind != notifyFavoriteTag {
+		t.Fatalf("recent book tagged: %+v", n)
+	}
+
+	// By a starred author, with a starred tag: told once, about the author.
+	both2 := addTestBook(t, db, "Liked Space", []string{"Liked"}, []string{"Space"}, "", "epub")
+	flush(both2)
+	if n := news(alice); len(n) != 1 || n[0].Kind != notifyFavoriteAuthor {
+		t.Fatalf("author and tag: %+v", n)
 	}
 }

@@ -526,7 +526,7 @@ interface HomeAnswer {
     tags?: string[];
     /** New from what you follow (favorite authors and series), why each, and whether the user follows any. */
     followed?: Book[];
-    followed_why?: Record<string, "author" | "series">;
+    followed_why?: Record<string, "author" | "series" | "tag">;
     following?: boolean;
     layout?: Layout;
     hidden_tags?: string[];
@@ -632,7 +632,7 @@ function showHome(h: HomeAnswer): void {
     const followed = byId("row-followed").querySelectorAll<HTMLElement>(".row-books > .book");
     (h.followed ?? []).forEach((b, i) => {
         const why = h.followed_why?.[b.uuid];
-        if (followed[i] && why) addWhy(followed[i], why === "series" ? "Favorite series" : "Favorite author");
+        if (followed[i] && why) addWhy(followed[i], { series: "Favorite series", author: "Favorite author", tag: "Favorite tag" }[why]);
     });
     affinityTags = (h.tags ?? []).map((t) => t.toLowerCase());
     showHiddenTags();
