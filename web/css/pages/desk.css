@@ -153,10 +153,13 @@
     pointer-events: none;
 }
 
+/* The whole cover in its own shape, not the cards' crop: the box is as
+   tall as the image (the cards' 0.65 until it loads, or if it can't), and
+   only a very tall cover is cut, at 1:1.8. */
 .spread-cover {
     flex: none;
     width: clamp(132px, 11vw, 220px);
-    aspect-ratio: 0.65; /* the cards' shape (book-card.css --card-cover-ratio) */
+    container-type: inline-size;
     overflow: hidden;
     border-radius: var(--radius-md);
     background: var(--bg-skeleton);
@@ -165,7 +168,9 @@
 .spread-cover-img {
     display: block;
     width: 100%;
-    height: 100%;
+    height: auto;
+    aspect-ratio: auto 0.65; /* the cards' shape (book-card.css --card-cover-ratio) */
+    max-height: calc(100cqi * 1.8);
     object-fit: cover;
 }
 .spread-cover-img.is-missing {
