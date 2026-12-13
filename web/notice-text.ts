@@ -42,9 +42,15 @@ export function noticeText(n: Notice): [headline: string, note: string] {
             return many ? [`${n.count} new books in ${subject}`, "A series you follow"] : [n.title, `New in ${subject}`];
         case "favorite_tag":
             return many ? [`${n.count} new books tagged ${subject}`, "A tag you follow"] : [n.title, `New, tagged ${subject}`];
-        default:
+        case "placeholder_added":
             // As notifications.html words it: the book, smaller, under the headline.
             return ["Saved book added:", `${n.title}${n.authors ? ` by ${n.authors}` : ""}${n.on_deck ? " · On deck" : ""}`];
+        default:
+            // A kind this build doesn't know: a service worker a version behind
+            // the server wakes for its pushes until the new one takes over.
+            // Say nothing it might get wrong (TestNoticeTextKinds keeps this
+            // for that case only).
+            return ["New notification", n.title];
     }
 }
 
