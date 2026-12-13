@@ -3,8 +3,9 @@ package main
 // GET /api/me/home: what the Discover page shows a signed-in user that's
 // theirs (docs/notes/Discover.md, section 4), in one request:
 //   - marks: the same as /api/me/reading, for every card on the page;
-//   - reading: the books being read, most recently active first (the newer
-//     of the status change and the last position, from any device);
+//   - reading: every book being read, most recently active first (the newer
+//     of the status change and the last position, from any device): the
+//     desk scrolls through them all, as /me/reading lists them;
 //   - wanted: want to read, in its page's order (oldest first unless arranged);
 //   - on_deck: the next book of each series the user finished one of
 //     (series_pins.go), shown before wanted in Up next;
@@ -130,7 +131,7 @@ func homeHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	done = timeStage(r, "rows")
-	if ans.Reading, err = booksByUUIDsFor(currentUser(r), reading[:min(len(reading), homeRowMax)]); err != nil {
+	if ans.Reading, err = booksByUUIDsFor(currentUser(r), reading); err != nil {
 		http.Error(w, "query failed", http.StatusInternalServerError)
 		return
 	}

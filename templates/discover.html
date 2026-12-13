@@ -38,17 +38,18 @@
                     <h2 class="sr-only" id="spread-heading">Continue reading</h2>
                     {{/* The spread, and the others being read: under it, or inside
                          it on its right when it's wide (desk.css), as many as fit
-                         there, and the rest in #spread-more under it. */}}
+                         there, and the rest (all, narrower) in #spread-more under
+                         it, with See all (discover-desk.ts splitAlso). */}}
                     <div class="spread-stage" id="spread-stage">
                     <div class="spread-main" id="spread-main"></div>
                     <div class="spread-also" id="spread-also" hidden>
                         <h3 class="spread-also-title">Also reading</h3>
                         <div class="row-books"></div>
-                        <a class="row-btn spread-all" id="spread-all" href="/me/reading" hidden><span>See all</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
                     </div>
                     </div>
                     <div class="spread-also spread-more" id="spread-more" hidden>
-                        <h3 class="spread-also-title">More you're reading</h3>
+                        <h3 class="spread-also-title" id="spread-more-title">Also reading</h3>
+                        <a class="row-btn spread-all" id="spread-all" href="/me/reading" hidden><span>See all</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
                         <div class="row-books"></div>
                     </div>
                     <p class="row-hint spread-hint" id="spread-hint" hidden>Open a book in the reader, or save one for later, and it shows here.</p>
