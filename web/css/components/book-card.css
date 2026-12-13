@@ -208,6 +208,20 @@
 }
 
 @media (hover: hover) {
+    /* A cover still downloading: its title and author stand in for it, but
+       only once it's taking a while. One the browser has arrives within a
+       few frames, and they'd show and vanish (a flash). A card with no cover
+       shows them at once; touch screens always do (hover: none). */
+    .book:has(.book-cover:not(.loaded)) .book-info {
+        transition-delay: var(--duration-wait);
+    }
+    @starting-style {
+        .book:has(.book-cover:not(.loaded)) .book-info {
+            opacity: 0;
+            transform: none;
+        }
+    }
+
     .book.is-offline::after {
         transition: opacity var(--transition-fast);
     }
@@ -310,9 +324,12 @@
 
 @media (prefers-reduced-motion: reduce) {
     .book,
-    .book-cover,
-    .book-info {
+    .book-cover {
         transition: none;
+    }
+    /* Fades stay (the cover's title waits for a slow cover); nothing moves. */
+    .book-info {
+        transition: opacity var(--transition-normal);
     }
 
     .cover-action {
