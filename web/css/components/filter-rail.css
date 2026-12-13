@@ -488,15 +488,15 @@
         display: none;
     }
 
-    body:has(.filter-rail:not(.is-folded)) {
-        padding-left: calc(var(--page-inset) + var(--filter-rail-width));
+    /* One text edge on every page: the rail's text (its 16px inset) starts
+       at --page-inset, where the top bar's name and every page's content
+       do. Opening or folding it moves only the page beside it. */
+    .filter-rail {
+        left: calc(var(--page-inset) - var(--space-16));
     }
 
-    /* The top bar's name over the rail's: "Library" starts where "Filters"
-       does, not further in than the rail beneath it. Open or folded alike,
-       so opening the rail never moves the bar. */
-    body:has(.filter-rail) .site-bar {
-        padding-left: calc(var(--gutter) + var(--space-16));
+    body:has(.filter-rail:not(.is-folded)) {
+        padding-left: calc(var(--page-inset) - var(--space-16) + var(--filter-rail-width) + var(--page-padding));
     }
 }
 
