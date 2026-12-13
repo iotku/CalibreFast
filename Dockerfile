@@ -31,16 +31,13 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates tzdata \
     && rm -rf /var/lib/apt/lists/*
 
-# The binary carries its templates and static files. It writes the
-# catalog's page files into pages/ in its working directory (made again at
-# every start: nothing to keep). pages/ is writable by any user, for compose's
-# PUID/PGID.
+# The binary carries its templates and static files, and keeps the
+# catalog's page files in memory: nothing is written to its working directory.
 WORKDIR /app
 COPY --from=build /out/CalibreFast /app/CalibreFast
 RUN groupadd --gid 1000 calibrefast \
     && useradd --uid 1000 --gid 1000 --no-create-home --home-dir /data calibrefast \
-    && mkdir -p /app/pages /data /cache /library \
-    && chmod 1777 /app/pages \
+    && mkdir -p /data /cache /library \
     && chown calibrefast:calibrefast /data /cache
 USER calibrefast
 

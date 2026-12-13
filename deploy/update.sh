@@ -12,9 +12,10 @@
 #     current -> releases/<commit>   what the systemd unit runs
 #     CalibreFast -> current/CalibreFast   for running from the home itself
 #
-# A release reads data/ and pages/ (and cache/ and covers/, if the home has
-# them) through links to the home's, so relative paths in calibrefast.conf
-# and the defaults keep meaning what they did. The newest $CALIBREFAST_KEEP
+# A release reads data/ (and cache/ and covers/, if the home has them, and
+# pages/, which older versions wrote and the server no longer uses) through
+# links to the home's, so relative paths in calibrefast.conf and the
+# defaults keep meaning what they did. The newest $CALIBREFAST_KEEP
 # releases (default 3) are kept; going back is pointing `current` at an
 # older one and restarting, and it stays there until a newer commit lands.
 #
@@ -100,7 +101,7 @@ else
     say "building $short ($branch) in $rel"
     rm -rf "$rel"
     git worktree prune
-    mkdir -p releases data pages
+    mkdir -p releases data
     git worktree add --quiet --detach "$rel" "$sha"
     for d in data pages cache covers; do
         if [ -d "$d" ] && [ ! -e "$rel/$d" ]; then

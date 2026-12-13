@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -171,7 +170,7 @@ func TestShufflePageUUIDsMatchFiles(t *testing.T) {
 	if err := writeLibraryPages(); err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(shufflePageFile(1))
+	data, err := pageBytes(shufflePageFile(1))
 	if err != nil {
 		t.Fatal(err)
 	}

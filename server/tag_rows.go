@@ -26,8 +26,6 @@ import (
 	"log"
 	"math"
 	"net/http"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -67,11 +65,6 @@ func currentTagRows() *tagRowsState {
 		return s
 	}
 	return &tagRowsState{json: "[]"}
-}
-
-// tagRowFile: where older versions kept a row's books (removed at startup).
-func tagRowFile(n int) string {
-	return filepath.Join("pages", "discover", "tag-"+strconv.Itoa(n)+".json")
 }
 
 // discoverTagSettings: the admin's lists (lower-case names) and cutoff.
@@ -252,13 +245,6 @@ func refreshTagRows() {
 			N: n, Name: st.Name, Href: categoryByKey("tag").href(st.Name),
 			Count: st.Count, Include: status[strings.ToLower(st.Name)] == tagIncluded,
 		})
-	}
-	// The rows' books come from /api/tag-strip now (tag_strip.go): files
-	// left by older versions go.
-	for n := 0; ; n++ {
-		if err := os.Remove(tagRowFile(n)); err != nil {
-			break
-		}
 	}
 	idx, _ := json.Marshal(index)
 	tagRows.Store(&tagRowsState{index: index, json: string(idx)})

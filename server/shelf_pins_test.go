@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -18,7 +17,7 @@ func pinMux() *http.ServeMux {
 	mux.HandleFunc("PUT /api/me/pins", requireUser(pinOrderHandler))
 	mux.HandleFunc("PUT /api/me/shelves/order", requireUser(shelfOrderHandler))
 	mux.HandleFunc("PUT /api/admin/featured-shelves", requireAdminUser(featuredOrderHandler))
-	mux.Handle("GET /pages/", servePages("pages"))
+	mux.Handle("GET /pages/", servePages())
 	return mux
 }
 
@@ -118,7 +117,7 @@ func TestShelfPins(t *testing.T) {
 	if currentFeaturedVersion() == v {
 		t.Fatal("rename didn't change featured.json")
 	}
-	data, _ := os.ReadFile(featuredFile())
+	data, _ := pageBytes(featuredFile())
 	_ = json.Unmarshal(data, &pub)
 	if pub[0].Name != "Staff picks" {
 		t.Fatalf("featured.json after rename: %+v", pub)
@@ -183,7 +182,7 @@ func TestShelfPins(t *testing.T) {
 	// Deleting a featured shelf takes it off every page and featured.json.
 	do(admin, "DELETE", "/api/shelves/"+id(picks), "", http.StatusNoContent)
 	want(bob, "Classics")
-	data, _ = os.ReadFile(featuredFile())
+	data, _ = pageBytes(featuredFile())
 	_ = json.Unmarshal(data, &pub)
 	if len(pub) != 2 || pub[0].Name != "Classics" {
 		t.Fatalf("featured.json after delete: %+v", pub)

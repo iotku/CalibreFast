@@ -19,7 +19,6 @@ package main
 // the rows come from the catalog.
 
 import (
-	"bytes"
 	"cmp"
 	"database/sql"
 	"encoding/json"
@@ -28,8 +27,6 @@ import (
 	"log"
 	"math/rand/v2"
 	"net/http"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -362,8 +359,6 @@ func currentFeaturedVersion() string {
 	return ""
 }
 
-func featuredFile() string { return filepath.Join("pages", "discover", "featured.json") }
-
 // refreshFeatured writes featured.json again (when it differs). Called at
 // startup, when a global shelf changes, and when the catalog does (a
 // title or cover on a featured shelf).
@@ -388,12 +383,7 @@ func refreshFeatured() {
 		h.Write(data)
 		v = strconv.FormatUint(h.Sum64(), 36)
 	}
-	if cur, err := os.ReadFile(featuredFile()); err != nil || !bytes.Equal(cur, data) {
-		if err := writeJSONFile(featuredFile(), data); err != nil {
-			log.Printf("featured shelves: %v", err)
-			return
-		}
-	}
+	pagePut(featuredFile(), data)
 	featuredVersion.Store(&v)
 }
 

@@ -612,7 +612,7 @@ func refreshLibraryPages() {
 	go warmLatestRow() // the books just added, in Recently added on everyone's Discover page
 }
 
-// writePage1FromDB rewrites pages/page1.json with the booksPerPage most
+// writePage1FromDB rewrites page1.json with the booksPerPage most
 // recently added books, from metadata.db.
 func writePage1FromDB() {
 	pagesMu.Lock()

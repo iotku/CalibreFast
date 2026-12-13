@@ -88,7 +88,7 @@ The server reads its templates and static files from disk while it runs, so the 
 3. If the build fails, the half-built folder is removed and nothing else changes.
 4. If it built, `current` switches to it (atomically), and the home checkout fast-forwards to the same commit. The newest three releases are kept (`CALIBREFAST_KEEP`).
 
-The new build runs once the service restarts. Each release reaches the home's `data/` and `pages/` (and `cache/`, `covers/` if there) through links, so relative paths in `calibrefast.conf`, and the default `datadir = data`, mean what they did; absolute paths are clearer.
+The new build runs once the service restarts. Each release reaches the home's `data/` (and `cache/`, `covers/` if there, and a `pages/` left by an older version, no longer used: remove it yourself once you've upgraded) through links, so relative paths in `calibrefast.conf`, and the default `datadir = data`, mean what they did; absolute paths are clearer.
 
 The unit also runs the script as `ExecStartPre`, with a leading `-` so a failed update (no network, a build error) never keeps CalibreFast down. After an update it finds nothing to do. After **Stop server**, it still pulls and builds then, while the server is down (the slow way, as before).
 

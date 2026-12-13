@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -108,11 +107,6 @@ func TestTagRows(t *testing.T) {
 			}
 		}
 	}
-	// Files from older versions go.
-	if err := os.WriteFile(tagRowFile(0), []byte("[]"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
 	// Admins only.
 	do(reader, "GET", "/api/admin/discover", "", http.StatusNotFound)
 	do(reader, "PUT", "/api/admin/discover/tags/Owned", `{"mode":"deny"}`, http.StatusNotFound)
@@ -126,9 +120,6 @@ func TestTagRows(t *testing.T) {
 	do(admin, "PUT", "/api/admin/discover/tags/Owned", `{"mode":"maybe"}`, http.StatusBadRequest)
 	if got := names(); !slices.Equal(got, []string{"Fiction", "Rare", "Space Opera"}) {
 		t.Fatalf("rows after include/deny: %q", got)
-	}
-	if _, err := os.Stat(tagRowFile(0)); err == nil {
-		t.Fatal("an old tag file was left behind")
 	}
 	var answer struct {
 		Share float64           `json:"broad_tag_share"`
