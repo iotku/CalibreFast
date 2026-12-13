@@ -1,7 +1,7 @@
 /**
  * The user's reading stats (stats.go) as /api/me/stats sends them, and how
  * they're put in words: for the stats page (stats.ts) and the home page's
- * card (discover.ts).
+ * line (discover.ts).
  */
 
 import { localDay, timeZone } from "./activity.js";
@@ -54,81 +54,56 @@ function daysBefore(day: string, n: number): string {
 }
 
 /**
- * The home page's summary, beside the quote of the day: today's pages
- * (a ring against the daily goal), the streak, the last 7 days, the books
- * finished this year (against the yearly goal), and the last two weeks as
- * a strip of the stats page's heatmap. A link to the stats page. Null
- * when the user doesn't keep stats.
+ * The home page's line of stats, on the right of its heading: today's pages
+ * (a small ring against the daily goal), the streak, and the books finished
+ * this year (against the yearly goal). A link to the stats page. Null when
+ * the user doesn't keep stats.
  */
-export function statsSummary(s: Stats): HTMLElement | null {
+export function statsLine(s: Stats): HTMLElement | null {
     if (!s.tracking) return null;
     const goal = s.goal.daily_pages;
-    const R = 15;
+    const R = 7;
     const C = 2 * Math.PI * R;
     const done = goal ? Math.min(1, s.today_pages / goal) : s.today_pages > 0 ? 1 : 0;
     const ring = svgEl(
         "svg",
-        { viewBox: "0 0 36 36", width: 34, height: 34, class: "stats-ring", "aria-hidden": "true" },
-        svgEl("circle", { cx: 18, cy: 18, r: R, class: "stats-ring-track" }),
+        { viewBox: "0 0 18 18", width: 18, height: 18, class: "stats-ring", "aria-hidden": "true" },
+        svgEl("circle", { cx: 9, cy: 9, r: R, class: "stats-ring-track" }),
         svgEl("circle", {
-            cx: 18,
-            cy: 18,
+            cx: 9,
+            cy: 9,
             r: R,
             class: `stats-ring-fill${goal && done >= 1 ? " stats-ring-done" : ""}`,
             "stroke-dasharray": `${(done * C).toFixed(1)} ${C.toFixed(1)}`,
-            transform: "rotate(-90 18 18)",
-            "data-len": (done * C).toFixed(1), // how far the reveal winds it (revealStats)
+            transform: "rotate(-90 9 9)",
         }),
     );
     const today = goal
         ? s.today_pages >= goal
-            ? `Daily goal reached: ${plural(s.today_pages, "page")}`
+            ? `Goal reached: ${plural(s.today_pages, "page")} today`
             : `${s.today_pages} of ${plural(goal, "page")} today`
         : `${plural(s.today_pages, "page")} today`;
-    const streak = s.streak.current ? `🔥 ${plural(s.streak.current, "day")} in a row` : s.streak.longest ? `Longest streak: ${plural(s.streak.longest, "day")}` : "Read a page to start a streak";
-
-    // The last 14 days, oldest first, shaded like the heatmap (by pages, against the busiest of them).
-    const byDay = new Map(s.days.map((d) => [d.day, d]));
-    const recent = Array.from({ length: 14 }, (_, i) => daysBefore(s.today, 13 - i));
-    const most = Math.max(1, ...recent.map((d) => byDay.get(d)?.pages ?? 0));
-    const strip = svgEl("svg", { viewBox: `0 0 ${14 * 12 - 2} 10`, class: "stats-strip", "aria-hidden": "true" });
-    recent.forEach((day, i) => {
-        const p = byDay.get(day)?.pages ?? 0;
-        const level = p <= 0 ? 0 : Math.min(4, 1 + Math.floor(((p - 1) / most) * 4));
-        const cell = svgEl("rect", { x: i * 12, y: 0, width: 10, height: 10, rx: 2, class: `stats-heat-cell stats-heat-${level}` });
-        cell.style.setProperty("--i", String(i)); // the reveal's stagger (revealStats)
-        strip.append(cell);
-    });
-
+    const streak = s.streak.current ? `${s.streak.current}-day streak` : "";
     const yearly = s.goal.yearly_books;
-    const stat = (value: string, label: string): HTMLElement =>
-        el("span", { className: "greeting-stat" }, el("strong", {}, value), el("span", {}, label));
-    const card = el(
-        "a",
-        { className: "greeting-stats", href: "/me/stats" },
-        el("span", { className: "greeting-stats-today" }, ring, el("span", { className: "greeting-stats-text" }, el("strong", {}, today), el("span", {}, streak))),
-        el(
-            "span",
-            { className: "greeting-stats-row" },
-            stat(plural(s.week_pages, "page"), "last 7 days"),
-            stat(yearly ? `${s.year.finished} / ${yearly}` : String(s.year.finished), `${s.year.finished === 1 && !yearly ? "book" : "books"} in ${s.year.year}`),
-        ),
-        strip,
-    );
-    card.setAttribute("aria-label", `Reading stats: ${today}. ${streak}. ${s.week_pages} pages in the last 7 days, ${s.year.finished} books finished this year.`);
-    return card;
+    const year = yearly ? `${s.year.finished} of ${yearly} books in ${s.year.year}` : `${plural(s.year.finished, "book")} in ${s.year.year}`;
+    const item = (...children: (Node | string)[]): HTMLElement => el("span", { className: "head-stat" }, ...children);
+    const line = el("a", { className: "head-stats-line", href: "/me/stats" }, item(ring, today));
+    if (streak) line.append(item(streak));
+    line.append(item(year));
+    line.setAttribute("aria-label", `Reading stats: ${[today, streak, `${year} finished`].filter(Boolean).join(", ")}`);
+    return line;
 }
 
 /*
- * The home page draws the summary's frame at once, as a skeleton, and fills
- * it in when /api/me/stats answers, so nothing moves when it does. The
- * skeleton is the last answer's card (kept per user, so it's the same
- * size), with its text and marks blanked; the first time, a typical one.
+ * The home page draws the line's frame at once, as a skeleton, and fills it
+ * in when /api/me/stats answers, so nothing moves when it does. The
+ * skeleton is the last answer's line (kept per user, so it's the same
+ * size), with its words blanked; the first time, a typical one.
  */
 
 const CACHE = "stats-summary";
 
-/** The parts of an answer the summary uses: today, the last two weeks. */
+/** The parts of an answer the line uses: today, and the last two weeks (kept as they were). */
 export function keepStats(user: string, s: Stats): void {
     const recent = s.tracking ? daysBefore(s.today, 13) : s.today;
     const kept: Stats = { ...s, days: s.days.filter((d) => d.day >= recent), year: { ...s.year, books: [] } };
@@ -168,22 +143,15 @@ function typicalStats(): Stats {
 }
 
 /**
- * The summary's skeleton for user: the last card's shape with nothing in
- * it. Null when they had stats turned off last time (no box to take away).
+ * The line's skeleton for user: the last line's shape with nothing in it.
+ * Null when they had stats turned off last time (no box to take away).
  */
 export function statsSkeleton(user: string): HTMLElement | null {
-    const card = statsSummary(keptStats(user) ?? typicalStats());
-    if (!card) return null;
-    card.removeAttribute("href");
-    card.removeAttribute("aria-label");
-    card.setAttribute("aria-hidden", "true");
-    card.classList.add("greeting-stats-skeleton");
-    return card;
-}
-
-/** The fresh card, just put where the skeleton was: its text fades in, the ring winds round, the days light up (style.css; not with reduced motion). */
-export function revealStats(card: HTMLElement): void {
-    const fill = card.querySelector<SVGElement>(".stats-ring-fill");
-    fill?.style.setProperty("--len", fill.getAttribute("data-len") ?? "0");
-    card.classList.add("greeting-stats-reveal");
+    const line = statsLine(keptStats(user) ?? typicalStats());
+    if (!line) return null;
+    line.removeAttribute("href");
+    line.removeAttribute("aria-label");
+    line.setAttribute("aria-hidden", "true");
+    line.classList.add("head-stats-skeleton");
+    return line;
 }

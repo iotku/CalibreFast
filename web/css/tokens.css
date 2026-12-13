@@ -103,6 +103,8 @@
     --scrim-80: color-mix(in srgb, var(--scrim) 80%, transparent);
 
     /* Borders */
+    /* The veil over Discover's blurred cover (desk.css): the page's colour, mostly. */
+    --desk-veil: color-mix(in srgb, var(--bg-primary) 72%, transparent);
     --border-subtle: rgba(255, 255, 255, 0.08);
     --border-light: rgba(255, 255, 255, 0.1);
     --border-medium: rgba(255, 255, 255, 0.15);
@@ -210,6 +212,7 @@
 
     --tint: var(--palette-black);
 
+    --desk-veil: color-mix(in srgb, var(--bg-primary) 66%, transparent);
     --border-subtle: rgba(0, 0, 0, 0.08);
     --border-light: rgba(0, 0, 0, 0.11);
     --border-medium: rgba(0, 0, 0, 0.18);

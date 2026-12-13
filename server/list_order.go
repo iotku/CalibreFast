@@ -8,6 +8,10 @@ package main
 //     wanted, finished)
 //   - PUT /api/shelves/{id}/order {"order": [uuid, …]}
 //
+// With "head": true the order is only the start of the list (Discover's Up
+// next arranges the first few of Saved): those books go first, in that
+// order, and the rest keep theirs after them.
+//
 // The order is the whole list as the user arranged it. Books left out of it
 // (added since the editor loaded, or gone from the library) lose their
 // place and go where a new book would: first on Favorites and Finished
@@ -41,15 +45,19 @@ const maxArrangeBooks = maxBooksPerShelf
 // arrangeable: the user's lists with an order of their own.
 var arrangeable = map[string]bool{"favorites": true, "wanted": true, "finished": true}
 
-// readBookOrder reads {"order": [uuid, …]}: at most maxArrangeBooks, no repeats.
-func readBookOrder(w http.ResponseWriter, r *http.Request) ([]string, bool) {
+// readBookOrder reads {"order": [uuid, …], "head": bool}: at most
+// maxArrangeBooks, no repeats. With head, current (the list's order now) is
+// read and the rest of it follows the books given.
+func readBookOrder(w http.ResponseWriter, r *http.Request, current func() ([]string, error)) ([]string, bool) {
 	var req struct {
 		Order []string `json:"order"`
+		Head  bool     `json:"head"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil || len(req.Order) > maxArrangeBooks {
 		http.Error(w, "invalid order", http.StatusBadRequest)
 		return nil, false
 	}
+
 	seen := make(map[string]bool, len(req.Order))
 	for _, u := range req.Order {
 		maxLen := 64
@@ -61,6 +69,18 @@ func readBookOrder(w http.ResponseWriter, r *http.Request) ([]string, bool) {
 			return nil, false
 		}
 		seen[u] = true
+	}
+	if req.Head {
+		rest, err := current()
+		if err != nil {
+			http.Error(w, "could not save", http.StatusInternalServerError)
+			return nil, false
+		}
+		for _, u := range rest {
+			if !seen[u] {
+				req.Order = append(req.Order, u)
+			}
+		}
 	}
 	return req.Order, true
 }
@@ -95,11 +115,19 @@ func listOrderHandler(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	order, ok := readBookOrder(w, r)
+	uid := currentUser(r).ID
+	order, ok := readBookOrder(w, r, func() ([]string, error) {
+		switch list {
+		case "favorites":
+			return scanStrings(appDB.Query(`SELECT book_uuid FROM favorites WHERE user_id = ? `+favoritesOrder, uid))
+		case "wanted":
+			return wantedInOrder(currentUser(r))
+		}
+		return scanStrings(appDB.Query(`SELECT book_uuid FROM reading_status WHERE user_id = ? AND status = ? `+statusOrder, uid, list))
+	})
 	if !ok {
 		return
 	}
-	uid := currentUser(r).ID
 	var err error
 	if list == "favorites" {
 		err = saveOrder(`UPDATE favorites SET position = NULL WHERE user_id = ?`,
@@ -120,7 +148,9 @@ func shelfBookOrderHandler(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	order, ok := readBookOrder(w, r)
+	order, ok := readBookOrder(w, r, func() ([]string, error) {
+		return scanStrings(appDB.Query(`SELECT book_uuid FROM shelf_books WHERE shelf_id = ? `+shelfOrder, s.ID))
+	})
 	if !ok {
 		return
 	}

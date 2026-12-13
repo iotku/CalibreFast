@@ -1,54 +1,20 @@
 /* ============================================
    Discover page (templates/discover.html, web/discover.ts)
-   A greeting, then rows of books that scroll sideways. Cards are the
+   The reading desk (desk.css), then rows of books that scroll sideways. Cards are the
    grid's, at the grid's widths, so the page reads as the same library.
    ============================================ */
 .discover {
     --row-gap: 10px;
     --row-cols: 6;
-    margin: var(--topbar-total) auto 0;
+    margin: var(--space-16) 0 0; /* under the page's heading */
     display: flex;
     flex-direction: column;
     gap: var(--space-24);
 }
 
-/* The greeting: the user's name and the quote of the day. */
-.greeting {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-8);
-    padding: var(--space-8) 0 0;
-}
-.greeting-head {
-    margin: 0;
-}
-.greeting-hello {
-    margin: 0;
-    font-size: var(--font-size-3xl);
-    font-weight: 600;
-}
-.greeting-quote {
-    margin: 0;
-    color: var(--text-secondary);
-    max-width: 70ch;
-}
-.greeting-quote blockquote {
-    margin: 0;
-}
-.greeting-quote p {
-    margin: 0;
-    font-style: italic;
-    line-height: var(--leading-relaxed);
-}
-.greeting-quote figcaption {
-    margin-top: var(--space-4);
-    color: var(--text-muted);
-    font-size: var(--font-size-xs);
-}
 /* Signed out: what an account is for and the way to one, as a card where
-   the reading stats would be (beside the quote; under it on narrow screens). */
+   Up next would be (beside the desk; under it on narrow screens). */
 .intro-account {
-    flex: 0 1 360px;
     display: flex;
     flex-direction: column;
     gap: var(--space-8);
@@ -381,42 +347,6 @@ button.row-icon:hover {
     height: 18px;
     margin: 0;
     cursor: pointer;
-}
-
-.greeting .row-toggle {
-    align-self: flex-start;
-}
-/* The greeting turned off: its name, quote and sign-in line go; the reading
-   stats summary stays unless it's off (or empty) too. While editing, the
-   greeting's parts are dimmed, as a row turned off is, and its switches stay. */
-body:not(.home-editing) .greeting-off > .greeting-head,
-body:not(.home-editing) .greeting-off .greeting-quote,
-body:not(.home-editing) .greeting-off .intro-account {
-    display: none !important;
-}
-/* A rule of its own: a browser without :has drops just this one. */
-body:not(.home-editing) .greeting-off:not(:has(.greeting-stats-slot:not([hidden]):not(.row-off))) {
-    display: none !important;
-}
-.home-editing .greeting-off .greeting-hello,
-.home-editing .greeting-off .greeting-quote,
-.home-editing .greeting-off .intro-account {
-    opacity: 0.5;
-}
-.home-editing .greeting .greeting-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-4) var(--space-12);
-}
-/* The greeting's switches together at the end: Show (the greeting) and
-   Reading stats (the summary beside the quote), each with its words, as
-   two bare switches side by side couldn't be told apart. */
-.home-editing .greeting .greeting-head .row-toggle:first-of-type {
-    margin-left: auto;
-}
-.home-editing .greeting .row-toggle span {
-    display: inline;
 }
 
 @media (max-width: 900px) {

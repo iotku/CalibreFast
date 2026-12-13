@@ -41,6 +41,10 @@ func TestHomeAnswer(t *testing.T) {
 	setAt(b[2], "wanted", now-100)
 	setAt(b[3], "wanted", now-10)
 	setAt(b[4], "finished", now)
+	setAt(b[5], "paused", now-500)
+	if _, err := appDB.Exec(`INSERT INTO reading_progress (user_id, book_uuid, format, position, percent, updated_at) VALUES (?, ?, 'epub', 'y', 0.25, ?)`, u.ID, b[5], (now-500)*1000); err != nil {
+		t.Fatal(err)
+	}
 
 	io := libraryIO.Load()
 	rec := httptest.NewRecorder()
@@ -76,6 +80,24 @@ func TestHomeAnswer(t *testing.T) {
 	}
 	if h.Reading[0].Title != "Book 0" {
 		t.Errorf("book details %+v", h.Reading[0])
+	}
+	// The reading desk: where each book is up to, when and in what.
+	if p, ok := h.Progress[b[0]]; !ok || p.Percent != 0.42 || p.At != (now-60)*1000 || p.Format != "epub" || p.Device != "" {
+		t.Errorf("progress %+v", h.Progress)
+	}
+	if _, ok := h.Progress[b[1]]; ok {
+		t.Errorf("progress for a book with no position: %+v", h.Progress[b[1]])
+	}
+	// Finish what you started: the paused book, with its place.
+	if ids(h.Paused) != b[5] || h.PausedCount != 1 || h.Progress[b[5]].Percent != 0.25 {
+		t.Errorf("paused %s %d %+v", ids(h.Paused), h.PausedCount, h.Progress[b[5]])
+	}
+	// Up next: a reader link for each saved book, none for the others.
+	if h.Start[b[2]] != "/read?uuid="+b[2] || h.Start[b[3]] != "/read?uuid="+b[3] || len(h.Start) != 2 {
+		t.Errorf("start %+v", h.Start)
+	}
+	if h.Because == nil {
+		t.Error("because is null, want a list")
 	}
 }
 

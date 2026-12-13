@@ -26,12 +26,17 @@ import (
 
 // homeSections: the sections a user can turn off (Continue reading
 // can't be). Keep in step with web/discover.ts.
-// "wanted" is the "On deck / Saved for later" row (On deck was a row of its
+// "wanted" was the "On deck / Saved for later" row (On deck was a row of its
 // own; a layout that hid it doesn't hide the combined one).
-// "stats" is the reading stats summary in the greeting (stats-data.ts).
-// "followed" is New from authors you follow (aggregate_favorites.go).
+// "wanted" is Up next, beside the reading desk.
+// "greeting" was the greeting and quote, now the page heading, which stays:
+// still accepted, so a layout saved before can be saved again.
+// "stats" is the one-line reading stats in the heading (stats-data.ts).
+// "followed" is New from what you follow (aggregate_favorites.go).
 // "shelves" is More shelves, shelves to find (shelf_pins.go moreShelves).
-var homeSections = []string{"greeting", "stats", "wanted", "recommended", "followed", "shuffle", "latest", "tags", "shelves"}
+// "unfinished" is Finish what you started (paused and idle books).
+// "because" is the "Because you read X" rows (recommend.go becauseRows).
+var homeSections = []string{"greeting", "stats", "wanted", "recommended", "followed", "shuffle", "latest", "tags", "shelves", "unfinished", "because"}
 
 const maxLayoutID = 300 // bytes: "t:" and a tag name (or "r:" and a series')
 

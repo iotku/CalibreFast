@@ -193,13 +193,20 @@ func userStatuses(u *User) (readingMarks, map[string]int64, error) {
 // userReading reads a user's marks, and when each book's status last
 // changed or it was last read (ms): the newer of the two.
 func userReading(u *User) (readingMarks, map[string]int64, error) {
+	m, active, _, err := userReadingProgress(u)
+	return m, active, err
+}
+
+// userReadingProgress is userReading with each book's latest position
+// (latestProgress, read once), for the Discover page's reading desk.
+func userReadingProgress(u *User) (readingMarks, map[string]int64, map[string]bookProgress, error) {
 	m, active, err := userStatuses(u)
 	if err != nil {
-		return m, nil, err
+		return m, nil, nil, err
 	}
 	favorites, err := scanStrings(appDB.Query(`SELECT book_uuid FROM favorites WHERE user_id = ?`, u.ID))
 	if err != nil {
-		return m, nil, err
+		return m, nil, nil, err
 	}
 	if favorites != nil {
 		m.Favorites = favorites
@@ -217,7 +224,7 @@ func userReading(u *User) (readingMarks, map[string]int64, error) {
 			m.Resume[uuid] = url
 		}
 	}
-	return m, active, nil
+	return m, active, progress, nil
 }
 
 // readingHandler: GET /api/me/reading, the user's readingMarks.

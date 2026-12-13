@@ -35,7 +35,7 @@ func TestDiscoverPage(t *testing.T) {
 	allowRegistrations, publicCatalog, publicRead = false, true, false
 	body := get("/").Body.String()
 	for _, want := range []string{
-		`id="greeting"`, `id="greeting-stats"`, `id="home-edit"`, `id="home-rows"`,
+		`id="greeting-hello"`, `id="greeting-stats"`, `id="home-edit"`, `id="home-rows"`, `id="desk"`, `id="spread"`, `id="up-next"`, `id="row-unfinished"`, `id="because-rows"`,
 		`data-total-books="3"`, `data-shuffle-total="3"`, `data-version="` + currentPagesVersion() + `"`,
 		`id="row-shuffle"`, `id="row-latest"`, `href="/books?sort=added"`, `href="/shuffle"`, `href="/me/reading"`, `href="/me/saved"`, `id="shuffle-next"`, `id="shuffle-back"`,
 		"Reading books here needs one too.", // -public without -public-read
@@ -43,6 +43,10 @@ func TestDiscoverPage(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("Discover page lacks %q", want)
 		}
+	}
+	// New from what you follow sits above Because and Recommended, before any script runs.
+	if f, b := strings.Index(body, `id="row-followed"`), strings.Index(body, `id="because-rows"`); f < 0 || f > b || !strings.Contains(body, "New from what you follow") {
+		t.Error("New from what you follow isn't above Because you read")
 	}
 	if strings.Contains(body, "Create an account") {
 		t.Error("offers registration when it's off")

@@ -7,7 +7,12 @@ package main
 //     of the status change and the last position, from any device);
 //   - wanted: want to read, in its page's order (oldest first unless arranged);
 //   - on_deck: the next book of each series the user finished one of
-//     (series_pins.go), shown before wanted in one row;
+//     (series_pins.go), shown before wanted in Up next;
+//   - progress: where each book being read or paused is up to, when, and on
+//     what (the reading desk and Finish what you started);
+//   - start: a reader link for each book Up next shows (on_deck, wanted);
+//   - paused: the paused books, most recently paused first;
+//   - because: "Because you read X" rows (recommend.go becauseRows);
 //   - the page's layout and hidden tags (home_layout.go);
 // each capped, with the full counts for "See all". Book details come from
 // the catalog: nothing is read from the library.
@@ -16,6 +21,7 @@ package main
 // (the Discover page's "on this device" row for signed-out visitors).
 
 import (
+	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -35,6 +41,15 @@ type homeAnswer struct {
 	Wanted       []Book       `json:"wanted"`
 	WantedCount  int          `json:"wanted_count"`
 	OnDeck       []Book       `json:"on_deck"`
+	// Where each book being read or paused is up to (homeProgress).
+	Progress map[string]homeProgress `json:"progress"`
+	// A reader link for each book of Up next (on_deck, then wanted), its
+	// first readable format; missing when no reader opens it.
+	Start       map[string]string `json:"start"`
+	Paused      []Book            `json:"paused"`
+	PausedCount int               `json:"paused_count"`
+	// "Because you read X" rows, none of Recommended's books.
+	Because []becauseRow `json:"because"`
 	// The shelf rows: pinned ones, and featured ones not unpinned
 	// (shelf_pins.go).
 	Shelves []homeShelf `json:"shelves"`
@@ -44,19 +59,31 @@ type homeAnswer struct {
 	// Recommended for you, and the user's strongest tags (recommend.go).
 	Recommended []recBook `json:"recommended"`
 	Tags        []string  `json:"tags"`
-	// New from authors you follow (aggregate_favorites.go), and whether the
-	// user has favorite authors (none: the row says how to get some).
-	Followed  []Book `json:"followed"`
-	Following bool   `json:"following"`
+	// New from what you follow (aggregate_favorites.go), why each, and whether the
+	// user follows any author or series (none: the row says how to).
+	Followed    []Book            `json:"followed"`
+	FollowedWhy map[string]string `json:"followed_why"` // uuid -> "author" or "series"
+	Following   bool              `json:"following"`
 	// How the user arranged the page, and the tags they want no "More in"
 	// rows for (home_layout.go).
 	Layout     homeLayout `json:"layout"`
 	HiddenTags []string   `json:"hidden_tags"`
 }
 
+// homeProgress: a book's latest position, as the reading desk shows it.
+type homeProgress struct {
+	Percent float64 `json:"percent"`
+	At      int64   `json:"at"`               // ms
+	Device  string  `json:"device,omitempty"` // KOReader's; "" for the web readers
+	Format  string  `json:"format,omitempty"`
+}
+
+// upNextMax: the books of Up next a start link is sent for (the page shows 5).
+const upNextMax = 8
+
 func homeHandler(w http.ResponseWriter, r *http.Request) {
 	done := timeStage(r, "marks")
-	marks, active, err := userReading(currentUser(r))
+	marks, active, positions, err := userReadingProgress(currentUser(r))
 	done()
 	if err != nil {
 		http.Error(w, "query failed", http.StatusInternalServerError)
@@ -94,13 +121,24 @@ func homeHandler(w http.ResponseWriter, r *http.Request) {
 		wanted = slices.DeleteFunc(wanted, func(id string) bool { return isUserPlaceholderOf(currentUser(r), id) })
 	}
 
-	ans := homeAnswer{Marks: marks, ReadingCount: len(reading), WantedCount: len(wanted)}
+	paused := newestFirst(marks.Paused)
+	ans := homeAnswer{Marks: marks, ReadingCount: len(reading), WantedCount: len(wanted), PausedCount: len(paused),
+		Progress: map[string]homeProgress{}, Start: map[string]string{}}
+	for _, uuid := range append(slices.Clone(reading), paused...) {
+		if p, ok := positions[uuid]; ok {
+			ans.Progress[uuid] = homeProgress{Percent: math.Round(p.Percent*1000) / 1000, At: p.UpdatedAt, Device: p.Device, Format: p.Format}
+		}
+	}
 	done = timeStage(r, "rows")
 	if ans.Reading, err = booksByUUIDsFor(currentUser(r), reading[:min(len(reading), homeRowMax)]); err != nil {
 		http.Error(w, "query failed", http.StatusInternalServerError)
 		return
 	}
 	if ans.Wanted, err = booksByUUIDsFor(currentUser(r), wanted[:min(len(wanted), homeRowMax)]); err != nil {
+		http.Error(w, "query failed", http.StatusInternalServerError)
+		return
+	}
+	if ans.Paused, err = booksByUUIDsFor(currentUser(r), paused[:min(len(paused), homeRowMax)]); err != nil {
 		http.Error(w, "query failed", http.StatusInternalServerError)
 		return
 	}
@@ -112,15 +150,28 @@ func homeHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "query failed", http.StatusInternalServerError)
 		return
 	}
+	upNext := 0
+	for _, b := range append(slices.Clone(ans.OnDeck), ans.Wanted...) {
+		if upNext >= upNextMax {
+			break
+		}
+		upNext++
+		if b.Placeholder != nil || b.SeriesCard != nil {
+			continue // not in the library: nothing to read
+		}
+		if url := resumeURL(b.UUID, ""); url != "" {
+			ans.Start[b.UUID] = url
+		}
+	}
 	done = timeStage(r, "recommend")
-	ans.Recommended, ans.Tags, err = userRecommend(currentUser(r), marks)
+	ans.Recommended, ans.Tags, ans.Because, err = userRecommend(currentUser(r), marks)
 	done()
 	if err != nil {
 		http.Error(w, "query failed", http.StatusInternalServerError)
 		return
 	}
 	done = timeStage(r, "followed")
-	ans.Followed, ans.Following, err = followedBooks(currentUser(r), marks, homeRowMax)
+	ans.Followed, ans.FollowedWhy, ans.Following, err = followedBooks(currentUser(r), marks, homeRowMax)
 	done()
 	if err != nil {
 		http.Error(w, "query failed", http.StatusInternalServerError)

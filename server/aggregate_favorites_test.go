@@ -297,12 +297,18 @@ func TestFavoritesPageCarousel(t *testing.T) {
 	}
 }
 
-// Discover's "New from authors you follow": the newest books by the user's
-// favorite authors, without those finished or dropped.
+// Discover's "New from what you follow": the newest books by the user's
+// favorite authors and in their favorite series, each with why it's there,
+// without those finished or dropped.
 func TestFollowedBooks(t *testing.T) {
 	db := catalogFixture(t)
 	setupTestAppDB(t)
 	t.Chdir(t.TempDir())
+	addIn := func(title, author, series, added string) string {
+		uuid := addTestBook(t, db, title, []string{author}, []string{"Fiction"}, series, "epub")
+		mustExec(t, db, `UPDATE books SET timestamp = ? WHERE uuid = ?`, added, uuid)
+		return uuid
+	}
 	add := func(title, author, added string) string {
 		uuid := addTestBook(t, db, title, []string{author}, []string{"Fiction"}, "", "epub")
 		mustExec(t, db, `UPDATE books SET timestamp = ? WHERE uuid = ?`, added, uuid)
@@ -312,6 +318,8 @@ func TestFollowedBooks(t *testing.T) {
 	newest := add("Newest", "Liked", "2024-01-01 00:00:00+00:00")
 	read := add("Read Already", "Liked", "2023-01-01 00:00:00+00:00")
 	add("Someone Else's", "Other", "2025-01-01 00:00:00+00:00")
+	saga := addIn("Saga Two", "Stranger", "Saga", "2022-01-01 00:00:00+00:00")
+	both := addIn("Saga Three", "Liked", "Saga", "2021-01-01 00:00:00+00:00")
 	if err := writeLibraryPages(); err != nil {
 		t.Fatal(err)
 	}
@@ -319,18 +327,35 @@ func TestFollowedBooks(t *testing.T) {
 	alice, _ := createUser("alice", "a long enough password", false)
 	marks := readingMarks{Reading: map[string]*float64{}, Finished: []string{read}}
 
-	if books, following, err := followedBooks(alice, marks, 20); err != nil || following || len(books) != 0 {
+	if books, _, following, err := followedBooks(alice, marks, 20); err != nil || following || len(books) != 0 {
 		t.Fatalf("no favorites: %v %v %v", books, following, err)
 	}
 	if rec := call(t, favMux(), alice, "PUT", "/api/me/favorites/author/Liked", ""); rec.Code != 204 {
 		t.Fatalf("PUT: %d", rec.Code)
 	}
-	books, following, err := followedBooks(alice, marks, 20)
-	if err != nil || !following || len(books) != 2 || books[0].UUID != newest || books[1].UUID != old {
+	books, why, following, err := followedBooks(alice, marks, 20)
+	if err != nil || !following || len(books) != 3 || books[0].UUID != newest || books[1].UUID != both || books[2].UUID != old || why[newest] != "author" {
 		t.Fatalf("followed: %+v %v %v", books, following, err)
 	}
-	if books, _, _ := followedBooks(alice, marks, 1); len(books) != 1 || books[0].UUID != newest {
+	if books, _, _, _ := followedBooks(alice, marks, 1); len(books) != 1 || books[0].UUID != newest {
 		t.Fatalf("limit: %+v", books)
+	}
+	// A series too: its books by others come in, and a book in it says so
+	// even when its author is followed as well.
+	if rec := call(t, favMux(), alice, "PUT", "/api/me/favorites/series/Saga", ""); rec.Code != 204 {
+		t.Fatalf("PUT series: %d", rec.Code)
+	}
+	books, why, _, _ = followedBooks(alice, marks, 20)
+	if len(books) != 4 || books[1].UUID != saga || why[saga] != "series" || why[both] != "series" || why[old] != "author" {
+		t.Fatalf("with series: %+v %v", books, why)
+	}
+	// Following only a series counts as following.
+	bob, _ := createUser("bob", "a long enough password", false)
+	if rec := call(t, favMux(), bob, "PUT", "/api/me/favorites/series/Saga", ""); rec.Code != 204 {
+		t.Fatalf("PUT bob series: %d", rec.Code)
+	}
+	if books, _, following, _ := followedBooks(bob, marks, 20); !following || len(books) != 2 {
+		t.Fatalf("series only: %+v %v", books, following)
 	}
 }
 
