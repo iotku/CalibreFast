@@ -10,7 +10,9 @@
  *   this device only, and called by the browser directly, so it must allow
  *   this site (CORS). See docs/TTS.md.
  *
- * Each chunk's audio is fetched (two ahead, as the narrator asks), set to the
+ * Each chunk's audio is fetched (two ahead, as the narrator asks; requests
+ * for chunks no longer wanted, after a skip, are aborted so the engine isn't
+ * kept busy with them), set to the
  * volume asked (tts-stitch.ts), played in an <audio>, and sped up with
  * playbackRate, which keeps the pitch. Another <audio> plays silence under
  * it the whole time the narrator reads.
@@ -79,7 +81,7 @@ export function voiceNames(body: unknown): string[] {
 
 // ---- playing fetched audio ------------------------------------------------------
 
-type FetchAudio = (text: string, voice: string) => Promise<Blob>;
+type FetchAudio = (text: string, voice: string, signal: AbortSignal) => Promise<Blob>;
 
 /** A chunk's sentences, decoded; or its audio as it came, where the browser can't decode it. */
 type ChunkAudio = { parts: Float32Array[] } | { raw: Blob };
@@ -97,7 +99,13 @@ function audioEngine(fetchAudio: FetchAudio, listVoices: () => Promise<Voice[]>)
     audio.preload = "auto";
     const keep = new Audio(silence());
     keep.loop = true;
-    const cache = new Map<string, Promise<ChunkAudio>>();
+    // Chunks' audio by key, oldest first. An entry still being fetched can be
+    // aborted: when the narrator moves on (a skip, a new voice), the chunks it
+    // no longer wants would otherwise keep the engine (which mostly speaks one
+    // request at a time) busy ahead of the one it wants now.
+    type Entry = { p: Promise<ChunkAudio>; ctl: AbortController; fetched: boolean };
+    const cache = new Map<string, Entry>();
+    let ahead = new Set<string>(); // the keys last prefetched
     let settle: ((r: SpeakResult) => void) | null = null;
     let speaking = 0; // each speak() and cancel() moves it on
     let held = false;
@@ -134,33 +142,62 @@ function audioEngine(fetchAudio: FetchAudio, listVoices: () => Promise<Voice[]>)
      * as the engine reads it, where the browser can't. What's kept is the
      * decoded sentences, so a new volume doesn't fetch them again.
      */
-    const chunkAudio = async (text: string, voice: string, lang: string): Promise<ChunkAudio> => {
+    const chunkAudio = async (text: string, voice: string, lang: string, signal: AbortSignal): Promise<ChunkAudio> => {
         const sentences = sentencesIn(text, lang);
-        const clips = sentences.length < 2 ? [await fetchAudio(text, voice)] : await Promise.all(sentences.map((p) => fetchAudio(p, voice)));
+        const clips =
+            sentences.length < 2 ? [await fetchAudio(text, voice, signal)] : await Promise.all(sentences.map((p) => fetchAudio(p, voice, signal)));
         const parts = await decodeClips(clips);
         if (parts) return { parts };
-        return { raw: clips.length === 1 ? clips[0] : await fetchAudio(text, voice) };
+        return { raw: clips.length === 1 ? clips[0] : await fetchAudio(text, voice, signal) };
     };
 
+    const keyOf = (text: string, opts: SpeakOptions): string => `${opts.voice}\n${opts.lang}\n${text}`;
+
     const audioFor = (text: string, opts: SpeakOptions): Promise<ChunkAudio> => {
-        const key = `${opts.voice}\n${opts.lang}\n${text}`;
-        let p = cache.get(key);
-        if (p) {
+        const key = keyOf(text, opts);
+        let e = cache.get(key);
+        if (e) {
             cache.delete(key); // to the newest end
         } else {
-            p = chunkAudio(text, opts.voice, opts.lang);
-            p.catch(() => cache.delete(key)); // a failure isn't kept
+            const ctl = new AbortController();
+            const entry: Entry = { p: chunkAudio(text, opts.voice, opts.lang, ctl.signal), ctl, fetched: false };
+            entry.p.then(
+                () => (entry.fetched = true),
+                () => {
+                    if (cache.get(key) === entry) cache.delete(key); // a failure isn't kept
+                },
+            );
+            e = entry;
         }
-        cache.set(key, p);
+        cache.set(key, e);
         while (cache.size > CACHE) cache.delete(cache.keys().next().value as string);
-        return p;
+        return e.p;
+    };
+
+    /** Abort the chunks still being fetched that aren't wanted now. */
+    const keepOnly = (wanted: Set<string>): void => {
+        for (const [key, e] of cache) {
+            if (e.fetched || wanted.has(key)) continue;
+            e.ctl.abort();
+            cache.delete(key);
+        }
     };
 
     const engine: SpeechEngine = {
         async speak(text, opts) {
             const run = ++speaking;
             gap();
-            const chunk = await audioFor(text, opts);
+            // Wanted now: this chunk, and those the narrator just prefetched
+            // after it. Anything else still being fetched is from before a skip.
+            const key = keyOf(text, opts);
+            keepOnly(new Set([key, ...ahead]));
+            let chunk: ChunkAudio;
+            try {
+                chunk = await audioFor(text, opts);
+            } catch (err) {
+                if (run !== speaking) return "cancelled"; // moved on meanwhile (its fetch may have been aborted)
+                throw err;
+            }
             if (run !== speaking) return "cancelled"; // cancel() came while it was fetched
             const volume = Math.max(0, opts.volume ?? 1);
             const blob = "parts" in chunk ? render(chunk.parts, { volume, even: !!opts.evenLoudness }) : chunk.raw;
@@ -210,6 +247,7 @@ function audioEngine(fetchAudio: FetchAudio, listVoices: () => Promise<Voice[]>)
         },
         voices: listVoices,
         prefetch(texts, opts) {
+            ahead = new Set(texts.map((t) => keyOf(t, opts)));
             for (const t of texts) void audioFor(t, opts).catch(() => {});
         },
         prime() {
@@ -238,9 +276,10 @@ async function failure(res: Response): Promise<Error> {
 /** The server's voice (POST /api/tts). */
 export function serverEngine(): SpeechEngine {
     return audioEngine(
-        async (input, voice) => {
+        async (input, voice, signal) => {
             const res = await fetch("/api/tts", {
                 method: "POST",
+                signal,
                 credentials: "same-origin",
                 headers: { "content-type": "application/json" },
                 body: JSON.stringify({ input, voice }),
@@ -265,9 +304,10 @@ export function userEngine(e: MyEngine): SpeechEngine {
     const model = e.model || "tts-1";
     const auth: Record<string, string> = e.key ? { authorization: `Bearer ${e.key}` } : {};
     return audioEngine(
-        async (input, voice) => {
+        async (input, voice, signal) => {
             const res = await fetch(`${base}/audio/speech`, {
                 method: "POST",
+                signal,
                 credentials: "omit",
                 headers: { "content-type": "application/json", ...auth },
                 body: JSON.stringify({ model, voice, input, response_format: "mp3", ...(kokoroLang(voice) ? { lang_code: kokoroLang(voice) } : {}) }),
