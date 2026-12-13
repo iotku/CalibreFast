@@ -140,7 +140,7 @@ export function setupChrome(opts: ChromeOptions): Chrome {
     // With a mouse, a hidden bar slides and fades in as the pointer nears its
     // edge of the window, in step with how near it is. Each bar goes by its own
     // edge. One partway out goes back in step too; once all the way out, moving
-    // away doesn't pull it back: it lingers a moment (the barLinger setting),
+    // away doesn't pull it back: it lingers a moment (LINGER),
     // then goes by itself, or stays until put away. With the pointer off the window altogether, both are out. A bar
     // holds while it is in use (a typed-in field, the scrubber being dragged),
     // and a panel opened from a peeking bar keeps both out until it closes. The
@@ -152,6 +152,7 @@ export function setupChrome(opts: ChromeOptions): Chrome {
     // which hangs off it, only shows then); it starts coming out RAMP px before.
     const FULL = 4;
     const RAMP = 92;
+    const LINGER = 500; // ms a bar the mouse brought out stays after it leaves
     const HANDLE = 16; // px the handle hangs beyond a bar (web/reader.css), with a little slack
     const peek = new Map<HTMLElement, number>(bars.map((b) => [b, 0]));
     const going = new Map<HTMLElement, ReturnType<typeof setTimeout>>(); // lingering, then away
@@ -213,8 +214,7 @@ export function setupChrome(opts: ChromeOptions): Chrome {
             if (n >= (peek.get(b) ?? 0) || peek.get(b) !== 1 || stowed.has(b)) {
                 stopGoing(b);
                 peek.set(b, n);
-            } else if (!going.has(b) && getSettings().barLinger > 0) {
-                // (0: it stays until hidden by hand.)
+            } else if (!going.has(b)) {
                 going.set(
                     b,
                     setTimeout(() => {
@@ -222,7 +222,7 @@ export function setupChrome(opts: ChromeOptions): Chrome {
                         // All the way unless the pointer is back at the bar.
                         peek.set(b, target(b) === 1 ? 1 : 0);
                         render();
-                    }, getSettings().barLinger),
+                    }, LINGER),
                 );
             }
         }

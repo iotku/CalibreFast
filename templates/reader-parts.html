@@ -102,9 +102,16 @@
         <option value="1.75">1.75×</option>
         <option value="2">2×</option>
     </select>
+    <div class="r-tts-volume r-tts-ai" role="group" aria-label="Volume" hidden>
+        <button type="button" class="r-btn" data-setting="ttsVolume" data-step="-10" data-min="10" data-max="200" title="Quieter" aria-label="Quieter"><svg class="r-icon"><use href="#i-minus"/></svg></button>
+        <output data-shows="ttsVolume" data-suffix="%" title="Volume"></output>
+        <button type="button" class="r-btn" data-setting="ttsVolume" data-step="10" data-min="10" data-max="200" title="Louder" aria-label="Louder"><svg class="r-icon"><use href="#i-plus"/></svg></button>
+    </div>
+    <span class="r-tts-break" aria-hidden="true"></span>
     <select id="tts-voice" class="r-tts-select r-tts-voice" aria-label="Voice">
         <option value="">Default voice</option>
     </select>
+    <label class="r-tts-check r-tts-ai" title="Each sentence brought to the same loudness, whatever the voice or engine" hidden><input type="checkbox" data-setting="ttsEvenLoudness"> Normalize volume</label>
     <button id="tts-close" class="r-btn" type="button" title="Stop reading aloud" aria-label="Stop reading aloud">
         <svg class="r-icon"><use href="#i-close"/></svg>
     </button>
@@ -204,21 +211,6 @@
 </aside>
 {{ end }}
 
-{{/* Read aloud's settings (web/tts-controls.ts), in the sheets of the readers that have it. */}}
-{{ define "reader-settings-tts" }}
-    <div class="r-group r-row">
-        <h3 id="set-tts-volume">Read-aloud volume</h3>
-        <div class="r-stepper" role="group" aria-labelledby="set-tts-volume">
-            <button type="button" data-setting="ttsVolume" data-step="-10" data-min="10" data-max="200" aria-label="Quieter"><svg class="r-icon"><use href="#i-minus"/></svg></button>
-            <output data-shows="ttsVolume" data-suffix="%"></output>
-            <button type="button" data-setting="ttsVolume" data-step="10" data-min="10" data-max="200" aria-label="Louder" title="Above 100%: AI voices only"><svg class="r-icon"><use href="#i-plus"/></svg></button>
-        </div>
-    </div>
-    <div class="r-group">
-        <label class="r-check" title="Each sentence brought to the same loudness, whatever the voice or engine"><input type="checkbox" data-setting="ttsEvenLoudness"> Even out AI voices' loudness</label>
-    </div>
-{{ end }}
-
 {{/* Settings sheet. The page's own groups go between "reader-settings-start" and "-end". */}}
 {{ define "reader-settings-start" }}
 <section id="settings-sheet" class="r-sheet" role="dialog" aria-label="Reading settings">
@@ -234,15 +226,6 @@
     </div>
 {{ end }}
 {{ define "reader-settings-end" }}
-    <div class="r-group r-mouse-only">
-        <h3 id="set-linger">Bars after the mouse leaves</h3>
-        <div class="r-seg" role="group" aria-labelledby="set-linger">
-            <button type="button" data-setting="barLinger" data-value="250">¼ s</button>
-            <button type="button" data-setting="barLinger" data-value="500">½ s</button>
-            <button type="button" data-setting="barLinger" data-value="1000">1 s</button>
-            <button type="button" data-setting="barLinger" data-value="0" title="Hide a bar with its handle, Escape or a click on the page">Until hidden</button>
-        </div>
-    </div>
     <p class="r-sheet-foot"><span id="sync-status" role="status"></span></p>
 </section>
 {{ end }}

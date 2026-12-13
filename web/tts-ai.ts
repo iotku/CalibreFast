@@ -311,6 +311,11 @@ function split(voice: string): { engine: EngineName; voice: string } {
     return { engine: "browser", voice };
 }
 
+/** Whether a voice id names one of the AI voices (not the browser's own). */
+export function isAIVoice(voice: string): boolean {
+    return split(voice).engine !== "browser";
+}
+
 /** How long an AI voice that failed is passed over before it's tried again. */
 const RETRY_MS = 60_000;
 
