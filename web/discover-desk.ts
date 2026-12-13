@@ -33,6 +33,7 @@ export interface QueueBook {
     book: Book;
     deck: boolean; // On deck: the next of a series (✕ takes it off); else Saved
     start?: string; // a reader link
+    series?: string; // its series' name, when in one
 }
 
 /** What the desk shows. */
@@ -283,9 +284,10 @@ function queueItem(q: QueueBook): HTMLLIElement {
         el(
             "div",
             { className: "next-text" },
+            ...(q.deck ? [el("span", { className: "next-deck", title: "Next in a series you're reading" }, "On deck")] : []),
             popupLink(b, "next-title", title),
             el("span", { className: "next-author" }, b.authors || "Unknown Author"),
-            ...(q.deck ? [el("span", { className: "next-why" }, "Next in a series you're reading")] : []),
+            ...(q.series ? [el("span", { className: "next-series" }, seriesText(q.series, b.series_index))] : []),
         ),
     );
     li.dataset["id"] = b.uuid;
@@ -299,6 +301,12 @@ function queueItem(q: QueueBook): HTMLLIElement {
     }
     li.append(tools);
     return li;
+}
+
+/** "Name #3", or the name alone when the book has no number. */
+function seriesText(name: string, index: number): string {
+    if (!(index > 0)) return name;
+    return `${name} #${Number.isInteger(index) ? index : Math.round(index * 100) / 100}`;
 }
 
 let arranging: Reorderable | null = null;

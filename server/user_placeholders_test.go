@@ -211,8 +211,9 @@ func TestHideUserPlaceholders(t *testing.T) {
 		if got := myListUUIDs(t, mux, u, "/me/saved?api=1&page=1"); !slices.Equal(got, c.want) {
 			t.Errorf("%s: saved %v, want %v", c.prefs, got, c.want)
 		}
-		if got := home(); !slices.Equal(got, c.want) {
-			t.Errorf("%s: home %v, want %v", c.prefs, got, c.want)
+		// Discover's Up next: only what's in the library, whatever the prefs.
+		if got := home(); !slices.Equal(got, []string{book}) {
+			t.Errorf("%s: home %v, want only the library's book", c.prefs, got)
 		}
 	}
 }
