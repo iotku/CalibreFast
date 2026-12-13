@@ -64,7 +64,6 @@
                     </header>
                     <ol class="next-list" id="next-list"></ol>
                     <p class="row-hint" id="up-next-hint" hidden>Save a book (the bookmark on its cover) and it's next here. Finish a book in a series and the next one comes first.</p>
-                    <a class="row-btn next-all" id="next-all" href="/me/saved" hidden><span>See all saved</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
                 </section>
                 {{/* For signed-out visitors, where Up next would be (discover.ts). */}}
                 <aside class="intro-account" id="intro-account" aria-label="Your account" hidden>
@@ -83,7 +82,7 @@
             <div class="home-rows" id="home-rows">
             {{/* Signed in only: paused books, and books being read that haven't
                  been opened for a while (discover-desk.ts IDLE_DAYS). */}}
-            <section class="row home-row" id="row-unfinished" data-id="k:unfinished" data-key="unfinished" data-name="Finish what you started" aria-labelledby="row-unfinished-title" hidden>
+            <section class="row home-row row-compact" id="row-unfinished" data-id="k:unfinished" data-key="unfinished" data-name="Finish what you started" aria-labelledby="row-unfinished-title" hidden>
                 <header class="row-head">
                     <h2 id="row-unfinished-title"><a class="row-icon" href="/me/paused" title="Paused" aria-label="All your paused books"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg></a>Finish what you started</h2>
                 </header>

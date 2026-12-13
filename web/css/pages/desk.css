@@ -83,6 +83,12 @@
 .desk > .intro-account {
     align-self: flex-start; /* a card: as tall as its words */
 }
+/* Side by side, Up next is as tall as the spread, whatever its length, and
+   its list scrolls (size containment: its books don't make the desk taller). */
+.desk > .up-next {
+    contain: size;
+    min-height: 22rem; /* room for a few books beside a short spread */
+}
 
 .spread {
     flex: 1 1 0;
@@ -244,6 +250,25 @@
     text-decoration: none;
 }
 
+/* A quieter row (Finish what you started): small cards and a small
+   heading, like the others being read under the spread. */
+.row-compact {
+    --row-cols: 12; /* across the page: the size of the 9 across the spread beside Up next */
+}
+.row-compact .row-head h2 {
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+.row-compact .row-icon {
+    width: 24px;
+    height: 24px;
+}
+.row-compact .row-icon svg {
+    width: 16px;
+    height: 16px;
+}
+
 /* The others being read: small cards under the spread. */
 .spread-also {
     --row-cols: 9;
@@ -273,17 +298,23 @@
 .up-next {
     display: flex;
     flex-direction: column;
+    min-height: 0;
 }
 .next-list {
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
+    flex: 1 1 0;
+    min-height: 0;
     margin: 0;
     padding: 0;
     list-style: none;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-medium) transparent;
 }
 .next-list[hidden],
-.next-all[hidden],
 .up-next .row-hint[hidden] {
     display: none;
 }
@@ -353,10 +384,6 @@
 .up-next a.row-btn {
     color: var(--text-primary);
     text-decoration: none;
-}
-.next-all {
-    align-self: flex-start;
-    margin-top: var(--space-8);
 }
 /* Arranging (Edit): the saved books drag; reading and On deck's ✕ wait. */
 .next-list.is-arranging .next-x {
@@ -472,7 +499,17 @@
     .desk > .intro-account {
         flex-basis: auto;
     }
-    .spread-also {
+    /* Under the spread: as tall as about five books, the rest scroll. */
+    .desk > .up-next {
+        contain: none;
+        min-height: 0;
+    }
+    .next-list {
+        flex: none;
+        max-height: 28rem;
+    }
+    .spread-also,
+    .row-compact {
         --row-cols: 6;
     }
 }
@@ -500,7 +537,8 @@
         flex: 1 1 auto;
         justify-content: center;
     }
-    .spread-also {
+    .spread-also,
+    .row-compact {
         --row-cols: 3.4;
     }
 }

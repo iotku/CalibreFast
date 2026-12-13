@@ -157,28 +157,35 @@ func TestBecauseRows(t *testing.T) {
 	}
 	m := readingMarks{Reading: map[string]*float64{}, Finished: []string{dune, emma}, Wanted: []string{saved}}
 	l, _ := rankRecs(m, nil, nil, rand.New(rand.NewPCG(1, 2)))
-	read := map[string]bool{dune: true, emma: true}
+	finished := map[string]bool{dune: true, emma: true}
 
-	rows := l.becauseRows(read, map[string]bool{desert[0]: true})
-	// Dune has enough for a row; Emma (2) doesn't; the saved book isn't read.
-	if len(rows) != 1 || rows[0].Seed != "Dune" || rows[0].SeedUUID != dune {
-		t.Fatalf("rows %+v", rows)
-	}
-	var got []string
-	for _, r := range rows[0].Books {
-		got = append(got, r.Book.UUID)
-		if r.Because != "Dune" {
-			t.Errorf("because %q", r.Because)
+	// Whatever the pick, Dune is the one with enough (Emma has 2); the saved
+	// book isn't finished, so Pirates never comes.
+	for day := range uint64(5) {
+		rows := l.becauseRows(finished, map[string]bool{desert[0]: true}, rand.New(rand.NewPCG(7, day)))
+		if len(rows) != 1 || rows[0].Seed != "Dune" || rows[0].SeedUUID != dune {
+			t.Fatalf("day %d: rows %+v", day, rows)
+		}
+		var got []string
+		for _, r := range rows[0].Books {
+			got = append(got, r.Book.UUID)
+			if r.Because != "Dune" {
+				t.Errorf("because %q", r.Because)
+			}
+		}
+		slices.Sort(got)
+		want := slices.Clone(desert[1:]) // desert[0] is in the Recommended row
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("books %v, want %v", got, want)
 		}
 	}
-	slices.Sort(got)
-	want := slices.Clone(desert[1:]) // desert[0] is in the Recommended row
-	slices.Sort(want)
-	if !slices.Equal(got, want) {
-		t.Errorf("books %v, want %v", got, want)
+	// Finished books with too few: no row.
+	if rows := l.becauseRows(map[string]bool{emma: true}, nil, rand.New(rand.NewPCG(1, 1))); len(rows) != 0 {
+		t.Errorf("too few: %+v", rows)
 	}
-	if rows := l.becauseRows(nil, nil); len(rows) != 0 {
-		t.Errorf("nothing read: %+v", rows)
+	if rows := l.becauseRows(nil, nil, rand.New(rand.NewPCG(1, 1))); len(rows) != 0 {
+		t.Errorf("nothing finished: %+v", rows)
 	}
 	_ = pirates
 }

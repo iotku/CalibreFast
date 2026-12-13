@@ -6,7 +6,8 @@ package main
 //   - reading: every book being read, most recently active first (the newer
 //     of the status change and the last position, from any device): the
 //     desk scrolls through them all, as /me/reading lists them;
-//   - wanted: want to read, in its page's order (oldest first unless arranged);
+//   - wanted: every book saved to read, in its page's order (oldest first
+//     unless arranged): Up next scrolls through them all;
 //   - on_deck: the next book of each series the user finished one of
 //     (series_pins.go), shown before wanted in Up next;
 //   - progress: where each book being read or paused is up to, when, and on
@@ -79,7 +80,8 @@ type homeProgress struct {
 	Format  string  `json:"format,omitempty"`
 }
 
-// upNextMax: the books of Up next a start link is sent for (the page shows 5).
+// upNextMax: the books of Up next a start link is sent for (the spread's
+// Start reading, with nothing being read, uses the first that has one).
 const upNextMax = 8
 
 func homeHandler(w http.ResponseWriter, r *http.Request) {
@@ -135,7 +137,7 @@ func homeHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "query failed", http.StatusInternalServerError)
 		return
 	}
-	if ans.Wanted, err = booksByUUIDsFor(currentUser(r), wanted[:min(len(wanted), homeRowMax)]); err != nil {
+	if ans.Wanted, err = booksByUUIDsFor(currentUser(r), wanted); err != nil {
 		http.Error(w, "query failed", http.StatusInternalServerError)
 		return
 	}
