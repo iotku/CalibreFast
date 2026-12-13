@@ -84,7 +84,7 @@ The server reads its templates and static files from disk while it runs, so the 
 ```
 
 1. It fetches `origin/$CALIBREFAST_BRANCH` (`master` unless the unit sets otherwise). If `current` is already that commit, it stops there.
-2. It checks the commit out in `releases/<commit>/` and runs `go generate ./server` (type-check plus bundles) and `go build -tags sqlite_fts5 -o CalibreFast ./server` there. The running server doesn't notice: its files are in another folder.
+2. It checks the commit out in `releases/<commit>/` and runs `go generate ./server` (type-check plus bundles) and `go build -tags sqlite_fts5 -o CalibreFast ./server` there. The running server doesn't notice: its files are in another folder. The binary carries its templates and static files, so a release's checkout is only where it was built.
 3. If the build fails, the half-built folder is removed and nothing else changes.
 4. If it built, `current` switches to it (atomically), and the home checkout fast-forwards to the same commit. The newest three releases are kept (`CALIBREFAST_KEEP`).
 

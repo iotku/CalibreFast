@@ -1,8 +1,9 @@
-# Only go.mod, go.sum, server/, pkg/, internal/, templates/ and static/
+# Only go.mod, go.sum, assets.go, server/, pkg/, internal/, templates/ and static/
 # go into the image (Dockerfile).
 *
 !go.mod
 !go.sum
+!assets.go
 !server/
 !pkg/
 !internal/
