@@ -68,7 +68,7 @@ func setRatingHandler(w http.ResponseWriter, r *http.Request) {
 		Rating *int   `json:"rating"`
 		AgeMS  *int64 `json:"age_ms"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Rating == nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil || req.Rating == nil {
 		http.Error(w, "invalid JSON: want {\"rating\": 0–10}", http.StatusBadRequest)
 		return
 	}

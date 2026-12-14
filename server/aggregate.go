@@ -975,13 +975,14 @@ type groupEdit struct {
 // the JSON in "data" and a new picture (raster or SVG) in "image".
 func readGroupEdit(r *http.Request) (e groupEdit, img *aggImage, err error) {
 	if !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
-		err = json.NewDecoder(r.Body).Decode(&e)
+		err = json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20)).Decode(&e)
 		return
 	}
 	r.Body = http.MaxBytesReader(nil, r.Body, coverUploadMaxBytes+1<<20)
 	if err = r.ParseMultipartForm(coverUploadMaxBytes); err != nil {
 		return e, nil, fmt.Errorf("failed to parse form: %w", err)
 	}
+	defer func() { _ = r.MultipartForm.RemoveAll() }()
 	if err = json.Unmarshal([]byte(r.FormValue("data")), &e); err != nil {
 		return
 	}
