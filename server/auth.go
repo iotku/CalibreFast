@@ -46,8 +46,11 @@ const (
 	sessionCookie   = "cf_session"
 	sessionLifetime = 30 * 24 * time.Hour
 	minPasswordLen  = 10
-	bcryptCost      = 12
 )
+
+// bcryptCost is a var only so tests can lower it (bcrypt_test.go): at 12,
+// hashing a password for each test's users was 90% of the test run.
+var bcryptCost = 12
 
 // ---------------------------------------------------------------------------
 // Users
