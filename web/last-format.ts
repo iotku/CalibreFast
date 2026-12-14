@@ -17,7 +17,7 @@
  * positions, so a guest's choices aren't another user's.
  */
 
-import type { KeptFormat } from "./book-cache.js";
+import { KEPT_FORMATS, type KeptFormat } from "./book-cache.js";
 import { readerFormat } from "./formats.js";
 import { lastKnownUser, localKey, type Owner } from "./local-keys.js";
 import { formatPref } from "./prefs.js";
@@ -29,7 +29,7 @@ type Opened = Record<string, { f: KeptFormat; at: number }>;
 /** Books remembered, at most (the oldest go first). */
 const MAX_BOOKS = 500;
 
-const FORMATS: readonly KeptFormat[] = ["epub", "pdf"];
+const FORMATS: readonly KeptFormat[] = KEPT_FORMATS;
 
 function read<T>(key: string): T | null {
     try {
@@ -73,5 +73,5 @@ export function preferredFormat(uuid: string, has: readonly string[], owner: Own
 
     const resume = cachedMarks().resume.get(uuid);
     const f = resume ? readerFormat(resume) : null;
-    return f === "epub" || f === "pdf" ? (available.includes(f) ? f : null) : null;
+    return f && (FORMATS as readonly string[]).includes(f) ? (available.includes(f as KeptFormat) ? (f as KeptFormat) : null) : null;
 }

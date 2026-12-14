@@ -235,6 +235,24 @@ func TestComicReaderLinks(t *testing.T) {
 	if !validFormat("cbz") || !validFormat("cbr") || pagedFormat("cbz") || pagedFormat("cbr") || !pagedFormat("pdf") {
 		t.Error("comic formats")
 	}
+
+	// Comics are offered for offline caching (OfflineLink), while ReadLink keeps
+	// Kindle formats ahead of comics when both exist.
+	cbzOnly := BookPageData{UUID: "abc", Formats: []string{"cbz"}}
+	if got := cbzOnly.OfflineLink(); got != "/read-comic?uuid=abc&format=cbz" {
+		t.Errorf("cbz OfflineLink = %q", got)
+	}
+	cbrOnly := BookPageData{UUID: "abc", Formats: []string{"cbr"}}
+	if got := cbrOnly.OfflineLink(); got != "/read-comic?uuid=abc&format=cbr" {
+		t.Errorf("cbr OfflineLink = %q", got)
+	}
+	mixed := BookPageData{UUID: "abc", Formats: []string{"azw3", "cbz"}}
+	if got := mixed.ReadLink(); got != "/read?uuid=abc&format=azw3" {
+		t.Errorf("mixed ReadLink = %q, want kindle ahead of comic", got)
+	}
+	if got := mixed.OfflineLink(); got != "/read-comic?uuid=abc&format=cbz" {
+		t.Errorf("mixed OfflineLink = %q", got)
+	}
 }
 
 // Files that aren't pages count towards the size limit: a solid RAR must

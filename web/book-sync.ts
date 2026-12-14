@@ -150,7 +150,12 @@ async function download(uuid: string, format: KeptFormat, title: string, authors
     // Only with a validator: the rest of the same file, or (200) the whole new one.
     const resume = part?.lastModified ? part : null;
     // Low priority, and not counted as the page's own loading (page-busy.ts).
-    const res = await quietFetch(`/download/${encodeURIComponent(uuid)}/${format}`, {
+    // Comics are fetched as zip archives from /book/comic/<uuid>/<format> (comic.go),
+    // which serves CBZ as-is and repacks CBR as a zip with Range/If-Range support.
+    const url = isComicFormat(format)
+        ? `/book/comic/${encodeURIComponent(uuid)}/${format}`
+        : `/download/${encodeURIComponent(uuid)}/${format}`;
+    const res = await quietFetch(url, {
         credentials: "same-origin",
         headers: resume ? { range: `bytes=${resume.got}-`, "if-range": resume.lastModified } : {},
         ...(opts.auto ? { priority: "low" } : {}),
@@ -251,7 +256,9 @@ async function download(uuid: string, format: KeptFormat, title: string, authors
         uuid,
         format,
         user,
-        bytes: new Blob([...pieces, ...(pending as BlobPart[])], { type: format === "pdf" ? "application/pdf" : "application/epub+zip" }),
+        bytes: new Blob([...pieces, ...(pending as BlobPart[])], {
+            type: format === "pdf" ? "application/pdf" : isComicFormat(format) ? "application/vnd.comicbook+zip" : "application/epub+zip",
+        }),
         lastModified,
         size: got,
         title,
@@ -390,9 +397,10 @@ function noteSkip(user: string, uuid: string, why: Skip["why"] | null): void {
 }
 
 /** The formats to try for a book, the one it's read in (or the preferred) first. */
-function formatsFor(uuid: string): KeptFormat[] {
-    const first = preferredFormat(uuid, ["epub", "pdf"]) ?? (formatPref() === "pdf" ? "pdf" : "epub");
-    return first === "pdf" ? ["pdf", "epub"] : ["epub", "pdf"];
+function formatsFor(uuid: string, hint?: KeptFormat | null): KeptFormat[] {
+    const base: KeptFormat[] = formatPref() === "pdf" ? ["pdf", "epub", "cbz", "cbr"] : ["epub", "pdf", "cbz", "cbr"];
+    const first = hint ?? preferredFormat(uuid, base);
+    return first ? [first, ...base.filter((f) => f !== first)] : base;
 }
 
 /**
@@ -555,17 +563,22 @@ async function runSync({ marks, force = false, fresh = false }: SyncOptions): Pr
     // Pinned books not here yet (a pin's download cut off): first, asked for as they were.
     for (const p of pinDownloads()) {
         if (kept.has(p.uuid) || offlinePref(p.uuid) !== "keep") continue;
-        const formats: KeptFormat[] = p.format === "pdf" ? ["pdf", "epub"] : ["epub", "pdf"];
+        const formats: KeptFormat[] = isComicFormat(p.format)
+            ? [p.format]
+            : p.format === "pdf"
+              ? ["pdf", "epub"]
+              : ["epub", "pdf"];
         jobs.push({ uuid: p.uuid, title: p.title, authors: p.authors, formats, status: "pinned", ...(p.status ? { statusSeen: p.status } : {}) });
     }
     const queued = (uuid: string): boolean => jobs.some((j) => j.uuid === uuid);
     if (prefs.readingKeepDays !== -1 && prefs.keepReadingN) {
         for (const b of (await readingOrder(m)).slice(0, prefs.keepReadingN)) {
             if (kept.has(b.uuid) || queued(b.uuid) || offlinePref(b.uuid) === "never") continue;
-            // Read converted from a Kindle format, or a comic (formats.ts): no file is kept for it.
+            // Read converted from a Kindle format (formats.ts): no file is kept for it.
             const read = readerFormat(m.resume.get(b.uuid) ?? "");
-            if (isConvertedFormat(read) || isComicFormat(read)) continue;
-            jobs.push({ uuid: b.uuid, title: b.title, authors: b.authors, formats: formatsFor(b.uuid), status: "reading" });
+            if (isConvertedFormat(read)) continue;
+            const hint = read && !isConvertedFormat(read) ? read : null;
+            jobs.push({ uuid: b.uuid, title: b.title, authors: b.authors, formats: formatsFor(b.uuid, hint), status: "reading" });
         }
     }
     const saved = await savedToFetch(user, prefs.prefetchSavedN, force);

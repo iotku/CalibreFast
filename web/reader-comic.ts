@@ -7,19 +7,26 @@
  *
  * Its place is its page number, saved as the PDF reader saves one, but not
  * shared with KOReader or sent to Hardcover (noteReading, progress.go). There
- * are no highlights (pictures have no text), and no copy is kept offline.
+ * are no highlights (pictures have no text); copies are kept offline in
+ * IndexedDB (book-cache.ts) just like EPUBs and PDFs.
  */
 
 import { createActivityTracker } from "./activity.js";
-import { createComicView, openComic, type Comic } from "./comic-view.js";
+import { currentUser, getBook, registerWorker, updateBook, type CachedBook } from "./book-cache.js";
+import { createComicView, openComic, openComicFromBuffer, type Comic } from "./comic-view.js";
 import { byId, el, maybeId } from "./dom.js";
 import { isComicFormat, type ComicFormat } from "./formats.js";
 import { syncGuestBook } from "./guest-sync.js";
+import { noteFormatOpened } from "./last-format.js";
+import { keepCover } from "./offline-books.js";
+import { holdBackgroundDownloads } from "./page-busy.js";
 import { setupPagedReader } from "./paged-reader.js";
 import type { PagedView } from "./paged-view.js";
 import { offerSignIn, setupChrome } from "./reader-chrome.js";
 import { keepsHistory, leaveReader, previewSync, readerBook, type ReaderBook } from "./reader-preview.js";
 import { createReadingSync, pageAtPercent, renderBookmarks, type Bookmark, type BookmarkHandlers } from "./reading-sync.js";
+import { shouldKeep, storeBook, sweep } from "./retention.js";
+import { createSyncIndicator } from "./sync-indicator.js";
 
 const found = readerBook();
 if (!found || !isComicFormat(found.format)) {
@@ -53,6 +60,7 @@ for (const id of ["tab-notes", "panel-notes"]) {
 const bookTitle = (): string => document.getElementById("book-title")?.textContent?.trim() ?? "";
 
 const sync = preview ? previewSync(chrome.setStatus) : await createReadingSync(uuid, format, { onStatus: chrome.setStatus, title: bookTitle });
+if (!preview) noteFormatOpened(sync.user, uuid, format);
 if (sync.signedIn && !preview) await syncGuestBook(uuid, chrome.setStatus);
 const saved = await sync.loadProgress();
 if (!sync.signedIn && !preview) {
@@ -200,11 +208,135 @@ function renderToc(c: Comic): void {
     );
 }
 
-// ---- open -----------------------------------------------------------------------
+// ---- open & offline cache -------------------------------------------------------
+// Opening a comic, as the EPUB and PDF readers do:
+//   - a copy kept in this browser (book-cache.ts) opens at once, offline too;
+//   - otherwise Range requests read the first pages immediately and the whole
+//     comic zip downloads in the background; once here, page turns read from
+//     memory and the copy is kept for next time and offline reading.
+// A preview neither uses nor keeps a copy in this browser.
+
+if (!preview) registerWorker();
+const downloadUrl = target.file(format);
+const syncButton = preview ? null : createSyncIndicator(uuid, format);
+
+async function keepCopy(buf: Uint8Array, lastModified: string, had: CachedBook | null): Promise<void> {
+    if (preview || !shouldKeep(uuid, buf.length)) return;
+    await storeBook({
+        uuid,
+        format,
+        user: currentUser(),
+        bytes: new Blob([buf as BlobPart], { type: "application/vnd.comicbook+zip" }),
+        lastModified,
+        size: buf.length,
+        title: bookTitle() || document.title,
+        authors: had?.authors ?? "",
+        lastOpened: Date.now(),
+        statusSeen: had?.statusSeen,
+        savedAt: had?.savedAt,
+    });
+    void keepCover(uuid).catch(() => {});
+}
+
+async function downloadComic(onProgress?: (fraction: number | null) => void): Promise<{ buf: Uint8Array; lastModified: string }> {
+    const res = await fetch(downloadUrl, { credentials: "same-origin" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const lastModified = res.headers.get("last-modified") ?? "";
+    const total = Number(res.headers.get("content-length")) || 0;
+    if (!res.body || !total) {
+        onProgress?.(null);
+        return { buf: new Uint8Array(await res.arrayBuffer()), lastModified };
+    }
+    const reader = res.body.getReader();
+    const parts: Uint8Array[] = [];
+    let got = 0;
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        parts.push(value);
+        got += value.length;
+        onProgress?.(Math.min(1, got / total));
+    }
+    const buf = new Uint8Array(got);
+    let at = 0;
+    for (const p of parts) {
+        buf.set(p, at);
+        at += p.length;
+    }
+    return { buf, lastModified };
+}
+
+async function revalidate(cached: CachedBook): Promise<void> {
+    const res = await fetch(downloadUrl, { method: "HEAD", credentials: "same-origin" });
+    if (res.ok) void sweep(undefined, uuid).catch(() => {});
+    const lm = res.headers.get("last-modified") ?? "";
+    if (!res.ok || !lm || lm === cached.lastModified) return;
+    const { buf, lastModified } = await downloadComic();
+    await keepCopy(buf, lastModified, cached);
+    chrome.toast("A newer copy of this book was downloaded. Reopen it to see it.");
+}
+
+async function keepRest(opened: Comic, release: () => void): Promise<void> {
+    try {
+        if (opened.remote) {
+            syncButton?.setSize(opened.remote.size);
+            if (!shouldKeep(uuid, opened.remote.size)) return;
+            if (opened.remote.whole) {
+                syncButton?.downloading(null);
+                const buf = await opened.remote.complete;
+                await keepCopy(buf, opened.remote.lastModified, null);
+                return;
+            }
+            syncButton?.downloading(0);
+            const { buf, lastModified } = await downloadComic((f) => syncButton?.downloading(f));
+            if (lastModified === opened.remote.lastModified) opened.remote.useBuffer(buf);
+            await keepCopy(buf, lastModified, null);
+        } else if (opened.downloaded) {
+            syncButton?.setSize(opened.downloaded.buf.length);
+            if (!shouldKeep(uuid, opened.downloaded.buf.length)) return;
+            syncButton?.downloading(null);
+            await keepCopy(opened.downloaded.buf, opened.downloaded.lastModified, null);
+        }
+    } catch (err) {
+        console.warn("keeping the comic on this device failed:", err);
+    } finally {
+        syncButton?.downloading(false);
+        release();
+    }
+}
+
+async function openBook(): Promise<{ opened: Comic; afterFirstPage: (() => void) | null }> {
+    const release = preview ? (): void => {} : holdBackgroundDownloads();
+    const cached = preview ? null : await getBook(uuid, format).catch(() => null);
+    if (cached) {
+        try {
+            const opened = await openComicFromBuffer(new Uint8Array(await cached.bytes.arrayBuffer()), cached.lastModified);
+            release();
+            void updateBook(uuid, format, { lastOpened: Date.now() }).catch(() => {});
+            void revalidate(cached).catch(() => {});
+            return { opened, afterFirstPage: null };
+        } catch (err) {
+            console.warn("the copy kept here didn't open, reading it from the server:", err);
+        }
+    }
+    const opened = await openComic(downloadUrl).catch((err: unknown) => {
+        release();
+        throw err;
+    });
+    if (preview) {
+        release();
+        return { opened, afterFirstPage: null };
+    }
+    void sweep(undefined, uuid).catch(() => {});
+    return { opened, afterFirstPage: () => void keepRest(opened, release) };
+}
 
 async function init(): Promise<void> {
+    let afterFirstPage: (() => void) | null = null;
     try {
-        comic = await openComic(target.file(format));
+        const res = await openBook();
+        comic = res.opened;
+        afterFirstPage = res.afterFirstPage;
     } catch (err) {
         container.className = "reader-message";
         container.textContent = "Couldn't open this comic. Its file may be damaged, password-protected or in a format this reader doesn't know.";
@@ -227,7 +359,7 @@ async function init(): Promise<void> {
     renderToc(comic);
     // A reload returns to where this tab was, which may be newer than what was saved.
     const start = state().page || parseInt(saved?.position || "", 10) || pageAtPercent(saved?.percent, comic.pages.length);
-    await view.show(Math.min(comic.pages.length, start));
+    await view.show(Math.min(comic.pages.length, start)).finally(() => afterFirstPage?.());
 }
 void init();
 

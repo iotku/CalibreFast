@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { refreshAndPruneCaches, type CacheLike } from "../web/sw-cache.ts";
+import { readerCacheKey, readerCacheKeyForFormat, refreshAndPruneCaches, type CacheLike } from "../web/sw-cache.ts";
 
 function makeMemoryCache(entries: Record<string, Response>): CacheLike & { map: Map<string, Response> } {
     const map = new Map<string, Response>(Object.entries(entries));
@@ -19,7 +19,7 @@ function makeMemoryCache(entries: Record<string, Response>): CacheLike & { map: 
     };
 }
 
-const READERS = new Set(["/read", "/read-pdf"]);
+const READERS = new Set(["/read", "/read-pdf", "/read-comic"]);
 const ORIGIN = "https://books.example";
 
 describe("refreshAndPruneCaches", () => {
@@ -100,6 +100,7 @@ describe("refreshAndPruneCaches", () => {
     test("prunes stale scripts and preserves current assets + active vendor dirs once all reader pages refresh", async () => {
         const pages = makeMemoryCache({
             [`${ORIGIN}/read?uuid=book-1`]: new Response("<html>old</html>"),
+            [`${ORIGIN}/read-comic?uuid=comic-1&format=cbz`]: new Response("<html>old-comic</html>"),
             [`${ORIGIN}/offline`]: new Response("<html>offline</html>"),
         });
         const statics = makeMemoryCache({
@@ -119,9 +120,23 @@ describe("refreshAndPruneCaches", () => {
 
         expect(result.pruned).toBe(true);
         expect(await pages.map.get(`${ORIGIN}/read?uuid=book-1`)?.text()).toBe("<html>refreshed</html>");
+        expect(await pages.map.get(`${ORIGIN}/read-comic?uuid=comic-1&format=cbz`)?.text()).toBe("<html>refreshed</html>");
         expect(statics.map.has(`${ORIGIN}/static/dist/reader-OLD.js`)).toBe(false);
         expect(statics.map.has(`${ORIGIN}/static/dist/reader-NEW.js`)).toBe(true);
         expect(statics.map.has(`${ORIGIN}/static/vendor/pdfjs-dist@5.7.284/cmaps/foo.bcmap`)).toBe(true);
         expect(statics.map.has(`${ORIGIN}/static/vendor/pdfjs-dist@4.0.0/cmaps/old.bcmap`)).toBe(false);
+    });
+
+    test("builds canonical reader cache keys for EPUB, PDF, CBZ, and CBR", () => {
+        expect(readerCacheKey("/read", "abc")).toBe("/read?uuid=abc");
+        expect(readerCacheKey("/read-pdf", "abc")).toBe("/read-pdf?uuid=abc");
+        expect(readerCacheKey("/read-comic", "abc", "cbz")).toBe("/read-comic?uuid=abc&format=cbz");
+        expect(readerCacheKey("/read-comic", "abc", "cbr")).toBe("/read-comic?uuid=abc&format=cbr");
+        expect(readerCacheKey("/read-comic", "abc", null)).toBe("/read-comic?uuid=abc&format=cbz");
+
+        expect(readerCacheKeyForFormat("abc", "epub")).toBe("/read?uuid=abc");
+        expect(readerCacheKeyForFormat("abc", "pdf")).toBe("/read-pdf?uuid=abc");
+        expect(readerCacheKeyForFormat("abc", "cbz")).toBe("/read-comic?uuid=abc&format=cbz");
+        expect(readerCacheKeyForFormat("abc", "cbr")).toBe("/read-comic?uuid=abc&format=cbr");
     });
 });
