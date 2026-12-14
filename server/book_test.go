@@ -220,3 +220,46 @@ func TestIdentifierURL(t *testing.T) {
 		}
 	}
 }
+
+// Truncated or malformed publisher HTML descriptions must never leave unclosed
+// formatting/block tags or stray closing tags that escape .description and
+// corrupt the surrounding book modal / standalone page DOM.
+func TestSanitizeDescriptionBalancesHTML(t *testing.T) {
+	t.Run("unclosed formatting tags from truncated description", func(t *testing.T) {
+		raw := `<P><B>Headline</B><BR /><b>—Author of <i>Boy...`
+		got := sanitizeDescription(raw)
+		if !strings.HasSuffix(got, `<i>Boy...</i></b></p>`) {
+			t.Errorf("got %q, want balanced closing </i></b></p>", got)
+		}
+	})
+
+	t.Run("stray closing div dropped", func(t *testing.T) {
+		raw := `<p>First</p></div></div><p>Second</p>`
+		got := sanitizeDescription(raw)
+		if strings.Contains(got, "</div>") {
+			t.Errorf("stray </div> leaked: %q", got)
+		}
+		if !strings.Contains(got, "<p>First</p>") || !strings.Contains(got, "<p>Second</p>") {
+			t.Errorf("content lost: %q", got)
+		}
+	})
+
+	t.Run("unclosed block and table closed", func(t *testing.T) {
+		raw := `<div><table><tr><td>Cell`
+		got := sanitizeDescription(raw)
+		if !strings.HasSuffix(got, `</td></tr></tbody></table></div>`) {
+			t.Errorf("got %q, want closed table and div", got)
+		}
+	})
+
+	t.Run("unsafe markup still stripped", func(t *testing.T) {
+		raw := `<p>Hi<script>alert(1)</script><img src=x onerror=alert(2)><b>ok`
+		got := sanitizeDescription(raw)
+		if strings.Contains(got, "script") || strings.Contains(got, "onerror") {
+			t.Errorf("unsafe markup leaked: %q", got)
+		}
+		if !strings.HasSuffix(got, `<b>ok</b></p>`) {
+			t.Errorf("got %q, want balanced <b>ok</b></p>", got)
+		}
+	})
+}

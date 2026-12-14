@@ -126,6 +126,7 @@ body.book-standalone .book-page {
 /* Thumbnail and full cover share one grid cell; the full one fades in on top. */
 .cover-stack {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
 }
 
 .cover-stack > img {

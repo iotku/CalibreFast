@@ -216,7 +216,7 @@ func bookDescriptions(ids []int64) map[int64]string {
 		var id int64
 		var text sql.NullString
 		if rows.Scan(&id, &text) == nil && text.Valid {
-			out[id] = descriptionPolicy.Sanitize(text.String)
+			out[id] = sanitizeDescription(text.String)
 		}
 	}
 	_ = rows.Err()
