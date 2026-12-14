@@ -10,6 +10,7 @@
  * toggleBars(), closePanels() and friends.
  */
 
+import { APP_UPDATED_EVENT } from "./book-cache.js";
 import { SYNC_PARAM } from "./guest-sync.js";
 import { byId, maybeId, modalOpen } from "./dom.js";
 import { bindSettingControls, getSettings, onSettingsChange } from "./reader-settings.js";
@@ -423,6 +424,18 @@ export function setupChrome(opts: ChromeOptions): Chrome {
     const status = maybeId("sync-status");
     const toastEl = byId("reader-toast");
     let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+    // Quiet, non-blocking reload prompt when a newer service worker takes over an open reader.
+    const updateBanner = maybeId("reader-update");
+    if (updateBanner) {
+        maybeId("reader-update-reload")?.addEventListener("click", () => location.reload());
+        maybeId("reader-update-dismiss")?.addEventListener("click", () => {
+            updateBanner.hidden = true;
+        });
+        window.addEventListener(APP_UPDATED_EVENT, () => {
+            updateBanner.hidden = false;
+        });
+    }
 
     return {
         sidebar,

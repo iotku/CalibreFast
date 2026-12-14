@@ -68,12 +68,14 @@
             </fieldset>
             <label>API key, if it needs one <input name="key" type="password" autocomplete="new-password" spellcheck="false"></label>
             <p class="tts-key-saved" id="tts-key-saved" hidden><span class="auth-muted">A key is saved. Type a new one above to replace it.</span> <button type="button" class="btn-standard" id="tts-key-remove">Remove saved key…</button></p>
+            <label>Per-user rate limit (sentences per minute) <input name="rate_limit" type="number" min="10" max="2000" step="10" placeholder="240"></label>
             <div class="tts-actions">
                 <button type="submit" class="btn-standard btn-primary">Save</button>
                 <button type="button" id="tts-test" class="btn-standard">Try it</button>
             </div>
         </form>
         <p id="tts-status" class="auth-notice" role="status" hidden></p>
+        {{ template "server-tts-usage" . }}
     </section>
     <section class="auth-card">
         <h2>Backups</h2>
@@ -119,7 +121,7 @@
 </html>
 {{/* The live parts, each in its own card on the page; all of them in
      /admin/server/live (server-live-all), where only [data-live][id] counts. */}}
-{{ define "server-live" }}{{ template "server-facts" . }}{{ template "server-budgets" . }}{{ template "server-storage" . }}{{ end }}
+{{ define "server-live" }}{{ template "server-facts" . }}{{ template "server-budgets" . }}{{ template "server-storage" . }}{{ template "server-tts-usage" . }}{{ end }}
 
 {{ define "server-facts" }}
         <dl class="sync-facts" id="server-facts" data-live>
@@ -193,4 +195,18 @@
             {{ end }}
         </div>
 {{ end }}
+{{ define "server-tts-usage" }}
+        <div id="server-tts-usage" data-live>
+            {{- if .TTSUsage.On }}
+            <dl class="sync-facts">
+                <dt>Last minute</dt><dd>{{ .TTSUsage.LastMin }} sentences{{ if .TTSUsage.ActiveUsers }} ({{ .TTSUsage.ActiveUsers }} active {{ if eq .TTSUsage.ActiveUsers 1 }}user{{ else }}users{{ end }}){{ end }} · limit {{ .TTSUsage.Limit }}/min per user</dd>
+                <dt>Since start</dt><dd>{{ .TTSUsage.Total }} sentences{{ if .TTSUsage.Limited }} · {{ .TTSUsage.Limited }} rate-limited{{ if .TTSUsage.LimitedLastMin }} ({{ .TTSUsage.LimitedLastMin }} in the last minute){{ end }}{{ end }}</dd>
+                {{- if .TTSUsage.TopUsers }}
+                <dt>Active now</dt><dd>{{ range $i, $u := .TTSUsage.TopUsers }}{{ if $i }}, {{ end }}{{ $u.Username }} ({{ $u.Count }}){{ end }}</dd>
+                {{- end }}
+            </dl>
+            {{- end }}
+        </div>
+{{ end }}
+
 {{ define "server-live-all" }}{{ template "server-live" . }}{{ if .Backups.On }}{{ template "server-backups" . }}{{ end }}{{ end }}

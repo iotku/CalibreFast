@@ -346,6 +346,7 @@ if (ttsForm) {
         model: string;
         voices: string[];
         has_key: boolean;
+        rate_limit?: number;
     }
     interface EngineAnswer {
         ok: boolean;
@@ -540,6 +541,7 @@ if (ttsForm) {
         saved = await api<TTSSettings>("GET", "/api/admin/tts");
         urlBox.value = saved.url;
         modelBox.value = saved.model;
+        input("rate_limit").value = String(saved.rate_limit ?? 240);
         chosen = [...saved.voices];
         showKey(saved.has_key);
         testBtn.disabled = !saved.url;
@@ -560,12 +562,15 @@ if (ttsForm) {
     ttsForm.addEventListener("submit", async (e) => {
         e.preventDefault();
         const key = input("key").value;
+        const rateLimitRaw = input("rate_limit").value.trim();
+        const rateLimit = rateLimitRaw ? Number.parseInt(rateLimitRaw, 10) : undefined;
         try {
             await api("PUT", "/api/admin/tts", {
                 url: urlBox.value,
                 model: modelBox.value,
                 voices: chosen.join("\n"),
                 ...(key ? { key } : {}),
+                ...(rateLimit !== undefined && Number.isFinite(rateLimit) ? { rate_limit: rateLimit } : {}),
             });
             rememberPresetUrl("server", modelBox.value, urlBox.value);
             await load();

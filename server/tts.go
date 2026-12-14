@@ -27,6 +27,8 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -34,10 +36,15 @@ import (
 )
 
 const (
-	settingTTSURL    = "tts.url"
-	settingTTSModel  = "tts.model"
-	settingTTSVoices = "tts.voices"
-	settingTTSKey    = "tts.key" // sealed (secretbox.go)
+	settingTTSURL       = "tts.url"
+	settingTTSModel     = "tts.model"
+	settingTTSVoices    = "tts.voices"
+	settingTTSKey       = "tts.key" // sealed (secretbox.go)
+	settingTTSRateLimit = "tts.rate_limit"
+
+	ttsDefaultRateLimit = 240 // requests per minute per user
+	ttsMinRateLimit     = 10
+	ttsMaxRateLimit     = 2000
 
 	ttsMaxInput    = 1000     // characters a request may carry (the reader sends sentences of ≤ 280)
 	ttsMaxAudio    = 32 << 20 // bytes of audio passed on for one request
@@ -45,9 +52,118 @@ const (
 	ttsVoiceMaxLen = 100
 )
 
-// ttsLimiter: requests per user. A sentence every few seconds is normal;
-// this stops a script from keeping the engine busy for everyone.
-var ttsLimiter = &limiter{hits: map[string][]time.Time{}, max: 120, window: time.Minute, nowFunc: time.Now}
+// ttsUsage tracks per-user sentence requests in a rolling 1-minute window,
+// enforces the configurable rate limit, and feeds the live usage summary on
+// /admin/server. Text is never stored or logged.
+var ttsUsage = &ttsUsageTracker{
+	hits:    map[string][]time.Time{},
+	window:  time.Minute,
+	nowFunc: time.Now,
+}
+
+type ttsUsageTracker struct {
+	mu             sync.Mutex
+	hits           map[string][]time.Time
+	limitedLastMin []time.Time
+	total          int64
+	limited        int64
+	window         time.Duration
+	nowFunc        func() time.Time
+}
+
+type ttsUserUsage struct {
+	Username string
+	Count    int
+}
+
+type ttsUsageView struct {
+	On             bool
+	Limit          int
+	LastMin        int
+	ActiveUsers    int
+	Total          int64
+	Limited        int64
+	LimitedLastMin int
+	TopUsers       []ttsUserUsage
+}
+
+func (t *ttsUsageTracker) pruneLocked(now time.Time) {
+	cut := now.Add(-t.window)
+	for user, ts := range t.hits {
+		kept := ts[:0]
+		for _, at := range ts {
+			if at.After(cut) {
+				kept = append(kept, at)
+			}
+		}
+		if len(kept) == 0 {
+			delete(t.hits, user)
+		} else {
+			t.hits[user] = kept
+		}
+	}
+	keptLim := t.limitedLastMin[:0]
+	for _, at := range t.limitedLastMin {
+		if at.After(cut) {
+			keptLim = append(keptLim, at)
+		}
+	}
+	t.limitedLastMin = keptLim
+}
+
+func (t *ttsUsageTracker) allow(username string, limit int) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	now := t.nowFunc()
+	t.pruneLocked(now)
+	if len(t.hits[username]) >= limit {
+		t.limited++
+		t.limitedLastMin = append(t.limitedLastMin, now)
+		return false
+	}
+	t.hits[username] = append(t.hits[username], now)
+	t.total++
+	return true
+}
+
+func (t *ttsUsageTracker) snapshot(c ttsConfig) ttsUsageView {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.pruneLocked(t.nowFunc())
+	view := ttsUsageView{
+		On:             c.on(),
+		Limit:          c.rateLimit(),
+		ActiveUsers:    len(t.hits),
+		Total:          t.total,
+		Limited:        t.limited,
+		LimitedLastMin: len(t.limitedLastMin),
+	}
+	users := make([]ttsUserUsage, 0, len(t.hits))
+	for name, ts := range t.hits {
+		view.LastMin += len(ts)
+		users = append(users, ttsUserUsage{Username: name, Count: len(ts)})
+	}
+	sort.Slice(users, func(i, j int) bool {
+		if users[i].Count != users[j].Count {
+			return users[i].Count > users[j].Count
+		}
+		return users[i].Username < users[j].Username
+	})
+	if len(users) > 5 {
+		users = users[:5]
+	}
+	view.TopUsers = users
+	return view
+}
+
+func (t *ttsUsageTracker) reset() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.hits = map[string][]time.Time{}
+	t.limitedLastMin = nil
+	t.total = 0
+	t.limited = 0
+}
 
 // ttsHTTP never follows a redirect (the engine has no reason to send one),
 // and gives the engine time to speak a long sentence on a slow CPU.
@@ -57,13 +173,21 @@ var ttsHTTP = &http.Client{
 }
 
 type ttsConfig struct {
-	URL    string   // the API's base, e.g. http://127.0.0.1:8880/v1
-	Model  string   // e.g. "kokoro"; "tts-1" when blank
-	Voices []string // empty: ask the engine (GET {base}/audio/voices)
-	Key    string   // sent as a bearer token, if set
+	URL       string   // the API's base, e.g. http://127.0.0.1:8880/v1
+	Model     string   // e.g. "kokoro"; "tts-1" when blank
+	Voices    []string // empty: ask the engine (GET {base}/audio/voices)
+	Key       string   // sent as a bearer token, if set
+	RateLimit int      // requests per minute per user; 0 -> ttsDefaultRateLimit
 }
 
 func (c ttsConfig) on() bool { return c.URL != "" }
+
+func (c ttsConfig) rateLimit() int {
+	if c.RateLimit >= ttsMinRateLimit && c.RateLimit <= ttsMaxRateLimit {
+		return c.RateLimit
+	}
+	return ttsDefaultRateLimit
+}
 
 var ttsCache struct {
 	sync.Mutex
@@ -80,7 +204,8 @@ func loadTTSConfig() ttsConfig {
 	}
 	var c ttsConfig
 	if appDB != nil {
-		rows, err := appDB.Query(`SELECT key, value FROM settings WHERE key IN (?, ?, ?, ?)`, settingTTSURL, settingTTSModel, settingTTSVoices, settingTTSKey)
+		rows, err := appDB.Query(`SELECT key, value FROM settings WHERE key IN (?, ?, ?, ?, ?)`,
+			settingTTSURL, settingTTSModel, settingTTSVoices, settingTTSKey, settingTTSRateLimit)
 		if err == nil {
 			for rows.Next() {
 				var k, v string
@@ -94,6 +219,10 @@ func loadTTSConfig() ttsConfig {
 					c.Model = v
 				case settingTTSVoices:
 					c.Voices = splitVoices(v)
+				case settingTTSRateLimit:
+					if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n >= ttsMinRateLimit && n <= ttsMaxRateLimit {
+						c.RateLimit = n
+					}
 				case settingTTSKey:
 					if key, err := openSecret(settingTTSKey, v); err == nil {
 						c.Key = key
@@ -167,10 +296,11 @@ func ttsSettingsHandler(w http.ResponseWriter, r *http.Request) {
 	c := loadTTSConfig()
 	w.Header().Set("Cache-Control", "private, no-store")
 	writeJSON(w, http.StatusOK, map[string]any{
-		"url":     c.URL,
-		"model":   c.Model,
-		"voices":  stringsOrEmpty(c.Voices),
-		"has_key": c.Key != "",
+		"url":        c.URL,
+		"model":      c.Model,
+		"voices":     stringsOrEmpty(c.Voices),
+		"has_key":    c.Key != "",
+		"rate_limit": c.rateLimit(),
 	})
 }
 
@@ -252,10 +382,11 @@ func resetTTSConfig() {
 // (DELETE /api/admin/tts/key removes it).
 func ttsSettingsPutHandler(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		URL    string  `json:"url"`
-		Model  string  `json:"model"`
-		Voices string  `json:"voices"`
-		Key    *string `json:"key"`
+		URL       string  `json:"url"`
+		Model     string  `json:"model"`
+		Voices    string  `json:"voices"`
+		Key       *string `json:"key"`
+		RateLimit *int    `json:"rate_limit"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&req); err != nil {
 		http.Error(w, "invalid settings", http.StatusBadRequest)
@@ -275,6 +406,13 @@ func ttsSettingsPutHandler(w http.ResponseWriter, r *http.Request) {
 		settingTTSURL:    base,
 		settingTTSModel:  model,
 		settingTTSVoices: strings.Join(splitVoices(req.Voices), "\n"),
+	}
+	if req.RateLimit != nil {
+		if *req.RateLimit < ttsMinRateLimit || *req.RateLimit > ttsMaxRateLimit {
+			http.Error(w, fmt.Sprintf("the rate limit must be between %d and %d requests per minute", ttsMinRateLimit, ttsMaxRateLimit), http.StatusBadRequest)
+			return
+		}
+		set[settingTTSRateLimit] = strconv.Itoa(*req.RateLimit)
 	}
 	if req.Key != nil && strings.TrimSpace(*req.Key) != "" {
 		key := strings.TrimSpace(*req.Key)
@@ -313,21 +451,25 @@ func ttsSettingsPutHandler(w http.ResponseWriter, r *http.Request) {
 
 // ---- readers ------------------------------------------------------------------
 
-// GET /api/tts/voices: {"on": bool, "voices": [...]}. The admin's list, or
-// what the engine says it has (Kokoro-FastAPI and others answer GET
-// {base}/audio/voices), asked at most every ten minutes.
+// GET /api/tts/voices: {"on": bool, "voices": [...], "ok": bool}. The admin's
+// list, or what the engine says it has (Kokoro-FastAPI and others answer GET
+// {base}/audio/voices), asked at most every ten minutes. "ok" is false when
+// the engine couldn't be reached to list voices, so readers know to retry later.
 func ttsVoicesHandler(w http.ResponseWriter, r *http.Request) {
 	c := loadTTSConfig()
 	w.Header().Set("Cache-Control", "private, no-store")
 	if !c.on() {
-		writeJSON(w, http.StatusOK, map[string]any{"on": false, "voices": []string{}})
+		writeJSON(w, http.StatusOK, map[string]any{"on": false, "voices": []string{}, "ok": true})
 		return
 	}
 	voices := c.Voices
+	ok := true
 	if len(voices) == 0 {
-		voices, _ = engineVoices(r.Context(), c, false)
+		var err error
+		voices, err = engineVoices(r.Context(), c, false)
+		ok = err == nil
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"on": true, "voices": stringsOrEmpty(voices)})
+	writeJSON(w, http.StatusOK, map[string]any{"on": true, "voices": stringsOrEmpty(voices), "ok": ok})
 }
 
 // engineVoices asks the engine for its voices. A list it gave is kept for ten
@@ -454,7 +596,7 @@ func ttsSpeakHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := currentUser(r)
-	if !ttsLimiter.allow(fmt.Sprint(u.ID)) {
+	if !ttsUsage.allow(u.Username, c.rateLimit()) {
 		http.Error(w, "too many requests; try again in a minute", http.StatusTooManyRequests)
 		return
 	}
@@ -517,15 +659,27 @@ func ttsSpeakHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	defer res.Body.Close()
 	ct, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
-	if res.StatusCode != http.StatusOK || !strings.HasPrefix(ct, "audio/") {
+	if res.StatusCode != http.StatusOK || (!strings.HasPrefix(ct, "audio/") && ct != "application/octet-stream") {
 		log.Printf("read aloud: the engine answered %d (%s)", res.StatusCode, ct) // not its message: it may quote the text
 		http.Error(w, "the voice failed", http.StatusBadGateway)
 		return
 	}
+	// Peek at least one byte before committing 200 OK so an empty body fails cleanly.
+	var first [1]byte
+	n, err := io.ReadFull(res.Body, first[:])
+	if n == 0 || (err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF)) {
+		log.Printf("read aloud: the engine returned empty audio")
+		http.Error(w, "the voice failed", http.StatusBadGateway)
+		return
+	}
+	if ct == "application/octet-stream" {
+		ct = "audio/mpeg"
+	}
 	w.Header().Set("Content-Type", ct)
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	_, _ = io.Copy(w, io.LimitReader(res.Body, ttsMaxAudio))
+	_, _ = w.Write(first[:n])
+	_, _ = io.Copy(w, io.LimitReader(res.Body, ttsMaxAudio-int64(n)))
 }
 
 // logsafeErr drops the URL from a client error (it may hold the engine's

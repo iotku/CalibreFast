@@ -258,6 +258,10 @@ func readerPage(name string, search bool) http.HandlerFunc {
 		}
 		if data.Preview {
 			w.Header().Set("Cache-Control", "no-store")
+		} else {
+			// Always revalidate reader HTML so a browser or proxy never hands back
+			// a pre-update page pointing at deleted hashed scripts.
+			w.Header().Set("Cache-Control", "no-cache")
 		}
 		if err := templates.ExecuteTemplate(w, name, data); err != nil {
 			http.Error(w, err.Error(), 500)

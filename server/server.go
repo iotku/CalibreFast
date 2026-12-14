@@ -277,6 +277,7 @@ type serverPageData struct {
 	GoVersion string
 	Storage   []storageMeter
 	Budgets   []apiBudget
+	TTSUsage  ttsUsageView
 	Backups   backupView
 	RefreshMS int64  // how often the page asks for serverLive
 	NoUpdate  string // why Update isn't offered (server_update.go), or ""
@@ -302,6 +303,7 @@ func serverData() serverPageData {
 		GoVersion: goVersion,
 		Storage:   serverStorage(),
 		Budgets:   apiBudgets(now),
+		TTSUsage:  ttsUsage.snapshot(loadTTSConfig()),
 		Backups:   backupData(),
 		RefreshMS: serverRefresh.Milliseconds(),
 		NoUpdate:  updateAvailable(),

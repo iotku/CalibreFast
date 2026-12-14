@@ -1,0 +1,122 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { browserEngine, browserVoices, Narrator, type Chunk, type SpeakOptions, type SpeechEngine } from "../web/tts.ts";
+
+const origWindow = globalThis.window;
+const origSpeech = (globalThis as Record<string, unknown>).speechSynthesis;
+const origUtterance = (globalThis as Record<string, unknown>).SpeechSynthesisUtterance;
+
+afterEach(() => {
+    (globalThis as Record<string, unknown>).window = origWindow;
+    (globalThis as Record<string, unknown>).speechSynthesis = origSpeech;
+    (globalThis as Record<string, unknown>).SpeechSynthesisUtterance = origUtterance;
+});
+
+describe("Narrator", () => {
+    test("speaks chunks sequentially, advances through onEnd, and pauses at book end", async () => {
+        const spoken: string[] = [];
+        const states: boolean[] = [];
+        const engine: SpeechEngine = {
+            async speak(text) {
+                spoken.push(text);
+                return "done";
+            },
+            cancel() {},
+            async voices() {
+                return [];
+            },
+        };
+
+        let chapter = 0;
+        const narrator = new Narrator<Chunk>(engine, {
+            options: (): SpeakOptions => ({ rate: 1, voice: "", lang: "en" }),
+            onChunk() {},
+            async onEnd() {
+                if (chapter === 0) {
+                    chapter = 1;
+                    narrator.load([{ text: "Chapter two." }], 0);
+                    return true;
+                }
+                return false;
+            },
+            onState: (p) => states.push(p),
+            onError: (err) => {
+                throw err;
+            },
+        });
+
+        narrator.load([{ text: "First." }, { text: "Second." }], 0);
+        narrator.play();
+        await new Promise((r) => setTimeout(r, 20));
+
+        expect(spoken).toEqual(["First.", "Second.", "Chapter two."]);
+        expect(narrator.playing).toBe(false);
+        expect(states).toEqual([true, false]);
+    });
+});
+
+describe("browserVoices & browserEngine", () => {
+    test("does not permanently latch an empty voice list after timeout and resumes paused speechSynthesis", async () => {
+        const listeners = new Map<string, Set<() => void>>();
+        let currentVoices: SpeechSynthesisVoice[] = [];
+        let resumeCalled = 0;
+        let lastUtterance: { onend?: (() => void) | null } | null = null;
+
+        const fakeSpeech = {
+            paused: true,
+            getVoices: () => currentVoices,
+            addEventListener: (ev: string, fn: () => void) => {
+                let set = listeners.get(ev);
+                if (!set) {
+                    set = new Set();
+                    listeners.set(ev, set);
+                }
+                set.add(fn);
+            },
+            removeEventListener: (ev: string, fn: () => void) => {
+                listeners.get(ev)?.delete(fn);
+            },
+            resume: () => {
+                resumeCalled++;
+                fakeSpeech.paused = false;
+            },
+            cancel: () => {},
+            speak: (u: { onend?: (() => void) | null }) => {
+                lastUtterance = u;
+                queueMicrotask(() => u.onend?.());
+            },
+        };
+
+        class FakeUtterance {
+            text: string;
+            lang = "";
+            rate = 1;
+            voice: SpeechSynthesisVoice | null = null;
+            onend: (() => void) | null = null;
+            onerror: ((e: { error: string }) => void) | null = null;
+            constructor(text: string) {
+                this.text = text;
+            }
+        }
+
+        (globalThis as Record<string, unknown>).speechSynthesis = fakeSpeech;
+        (globalThis as Record<string, unknown>).SpeechSynthesisUtterance = FakeUtterance;
+        (globalThis as Record<string, unknown>).window = { speechSynthesis: fakeSpeech };
+
+        // First call times out while browser still has no voices.
+        const first = await browserVoices(10);
+        expect(first).toEqual([]);
+
+        // Voices arrive later: next call must pick them up instead of returning cached [].
+        currentVoices = [{ voiceURI: "v1", name: "Alex", lang: "en-US" } as SpeechSynthesisVoice];
+        const second = await browserVoices(10);
+        expect(second.length).toBe(1);
+        expect(second[0]?.name).toBe("Alex");
+
+        // browserEngine.speak() calls resume() when speechSynthesis.paused is true.
+        const engine = browserEngine();
+        const res = await engine.speak("Hello world.", { rate: 1, voice: "v1", lang: "en-US" });
+        expect(res).toBe("done");
+        expect(resumeCalled).toBe(1);
+        expect(lastUtterance).not.toBeNull();
+    });
+});

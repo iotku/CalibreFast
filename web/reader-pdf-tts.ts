@@ -274,7 +274,7 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
         lang,
         startHere: async (n) => {
             const view = deps.view();
-            if (!view) return false;
+            if (!view || !deps.pdf()) return "loading";
             const sentences = await sentencesFor(view.first, view.last, lang());
             if (!sentences.length) return false;
             offScreen = false;

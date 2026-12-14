@@ -158,10 +158,15 @@ export function setupReadAloud(deps: ReadAloudDeps): void {
     /** The first sentence that isn't wholly before the page on screen. */
     function firstOnPage(): number {
         const loc = deps.location();
-        const start = loc ? rendition.getRange(loc.start.cfi) : undefined;
-        if (!start) return 0;
-        const i = sentences.findIndex((s) => start.comparePoint(s.range.endContainer, s.range.endOffset) >= 0);
-        return i < 0 ? sentences.length : i;
+        try {
+            const start = loc ? rendition.getRange(loc.start.cfi) : undefined;
+            if (!start) return 0;
+            const i = sentences.findIndex((s) => start.comparePoint(s.range.endContainer, s.range.endOffset) >= 0);
+            return i < 0 ? sentences.length : i;
+        } catch {
+            // A stale CFI or mismatched document: start from the chapter's first sentence.
+            return 0;
+        }
     }
 
     /** The chapter's document on screen, if there is one. */
@@ -359,7 +364,8 @@ export function setupReadAloud(deps: ReadAloudDeps): void {
 
     // ---- read aloud ----
 
-    const startHere = (n: Narrator<Sentence>): boolean => {
+    const startHere = (n: Narrator<Sentence>): boolean | "loading" => {
+        if (!deps.location() || !rendition.getContents()[0]) return "loading";
         if (!loadChapter()) return false;
         n.load(sentences, firstOnPage());
         return true;
@@ -389,15 +395,30 @@ export function setupReadAloud(deps: ReadAloudDeps): void {
             const loc = deps.location();
             if (!loc || loc.atEnd) return false;
             const was = chapter;
+            let advanced = false;
             // Through the chapter's last pages to the next one.
             for (let i = 0; i < 50; i++) {
                 const moved = waitRelocated();
                 deps.turnForward();
                 const now = await moved;
-                if (!now) return false;
-                if (now.start.index !== was) break;
+                if (!now) break;
+                if (now.start.index !== was) {
+                    advanced = true;
+                    break;
+                }
             }
-            if (!loadChapter()) return false;
+            // Scrolled mode (scrollBy doesn't always emit relocated) or a chapter
+            // with >50 screens remaining: jump straight to the next spine section
+            // rather than looping back to sentence 0 of the same chapter.
+            if (!advanced) {
+                const next = book.spine.get(was + 1);
+                if (!next) return false;
+                const moved = waitRelocated();
+                await rendition.display(next.href);
+                const now = await moved;
+                if (!now || now.start.index === was) return false;
+            }
+            if (!loadChapter() || chapter === was) return false;
             n.load(sentences, 0);
             return true;
         },

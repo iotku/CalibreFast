@@ -97,7 +97,7 @@ func build(root, out string) error {
 		return err
 	}
 	bySource := map[string]string{} // web/x.ts -> asset name
-	var points []string
+	var esmPoints, iifePoints []string
 	for _, name := range names {
 		src, err := source(name)
 		if err != nil {
@@ -107,45 +107,74 @@ func build(root, out string) error {
 			return fmt.Errorf("asset %q: %w", name, err)
 		}
 		bySource[filepath.ToSlash(src)] = name
-		points = append(points, src)
-	}
-
-	res := api.Build(api.BuildOptions{
-		AbsWorkingDir:     root,
-		EntryPoints:       points,
-		Bundle:            true,
-		Outdir:            dist,
-		EntryNames:        "[name]-[hash]",
-		Format:            api.FormatESModule,
-		Target:            api.ES2022,
-		MinifyWhitespace:  true,
-		MinifyIdentifiers: true,
-		MinifySyntax:      true,
-		Charset:           api.CharsetUTF8,
-		Sourcemap:         api.SourceMapLinked,          // only fetched by devtools
-		External:          []string{"/static/vendor/*"}, // served as they are (web/vendor.ts)
-		Metafile:          true,
-		LogLevel:          api.LogLevelSilent,
-	})
-	if len(res.Errors) > 0 {
-		msgs := api.FormatMessages(res.Errors, api.FormatMessagesOptions{Kind: api.ErrorMessage})
-		return fmt.Errorf("esbuild:\n%s", strings.Join(msgs, ""))
-	}
-
-	// Name -> built file, from the metafile.
-	var meta struct {
-		Outputs map[string]struct {
-			EntryPoint string `json:"entryPoint"`
-		} `json:"outputs"`
-	}
-	if err := json.Unmarshal([]byte(res.Metafile), &meta); err != nil {
-		return err
-	}
-	manifest := map[string]string{}
-	for path, o := range meta.Outputs {
-		if name, ok := bySource[o.EntryPoint]; ok {
-			manifest[name] = filepath.Base(path)
+		if slices.Contains(workerEntries, name) {
+			iifePoints = append(iifePoints, src)
+		} else {
+			esmPoints = append(esmPoints, src)
 		}
+	}
+
+	runBuild := func(entryPoints []string, format api.Format) (api.BuildResult, error) {
+		res := api.Build(api.BuildOptions{
+			AbsWorkingDir:     root,
+			EntryPoints:       entryPoints,
+			Bundle:            true,
+			Outdir:            dist,
+			EntryNames:        "[name]-[hash]",
+			Format:            format,
+			Target:            api.ES2022,
+			MinifyWhitespace:  true,
+			MinifyIdentifiers: true,
+			MinifySyntax:      true,
+			Charset:           api.CharsetUTF8,
+			Sourcemap:         api.SourceMapLinked,          // only fetched by devtools
+			External:          []string{"/static/vendor/*"}, // served as they are (web/vendor.ts)
+			Metafile:          true,
+			LogLevel:          api.LogLevelSilent,
+		})
+		if len(res.Errors) > 0 {
+			msgs := api.FormatMessages(res.Errors, api.FormatMessagesOptions{Kind: api.ErrorMessage})
+			return res, fmt.Errorf("esbuild:\n%s", strings.Join(msgs, ""))
+		}
+		return res, nil
+	}
+
+	var results []api.BuildResult
+	if len(esmPoints) > 0 {
+		res, err := runBuild(esmPoints, api.FormatESModule)
+		if err != nil {
+			return err
+		}
+		results = append(results, res)
+	}
+	if len(iifePoints) > 0 {
+		// Service workers are registered as classic scripts (no { type: "module" }),
+		// so IIFE keeps them valid even if a helper or export is added.
+		res, err := runBuild(iifePoints, api.FormatIIFE)
+		if err != nil {
+			return err
+		}
+		results = append(results, res)
+	}
+
+	// Name -> built file, from the metafiles.
+	manifest := map[string]string{}
+	var outputFiles []api.OutputFile
+	for _, res := range results {
+		var meta struct {
+			Outputs map[string]struct {
+				EntryPoint string `json:"entryPoint"`
+			} `json:"outputs"`
+		}
+		if err := json.Unmarshal([]byte(res.Metafile), &meta); err != nil {
+			return err
+		}
+		for p, o := range meta.Outputs {
+			if name, ok := bySource[o.EntryPoint]; ok {
+				manifest[name] = filepath.Base(p)
+			}
+		}
+		outputFiles = append(outputFiles, res.OutputFiles...)
 	}
 	if len(manifest) != len(names) {
 		return fmt.Errorf("built %d of %d assets", len(manifest), len(names))
@@ -158,7 +187,7 @@ func build(root, out string) error {
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return err
 	}
-	for _, f := range res.OutputFiles {
+	for _, f := range outputFiles {
 		if err := os.WriteFile(filepath.Join(out, filepath.Base(f.Path)), f.Contents, 0o644); err != nil {
 			return err
 		}
