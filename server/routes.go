@@ -332,6 +332,7 @@ func registerAuthRoutes() {
 	http.HandleFunc("POST /logout", logoutHandler)
 	http.HandleFunc("GET /api/me", meHandler)
 	http.HandleFunc("/account", requireUser(accountHandler))
+	http.HandleFunc("POST /account/sessions/revoke", requireUser(revokeSessionHandler))
 	http.HandleFunc("GET /admin/users", requireAdminUser(adminUsersPage))
 	http.HandleFunc("POST /api/admin/users", requireAdminUser(adminCreateUser))
 	http.HandleFunc("PATCH /api/admin/users/{id}", requireAdminUser(adminUpdateUser))

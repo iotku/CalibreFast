@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -466,5 +467,150 @@ func TestAboutPagesPublicAndGeneric(t *testing.T) {
 				t.Errorf("%s contains %q", path, leak)
 			}
 		}
+	}
+}
+
+func TestDescribeUserAgent(t *testing.T) {
+	cases := []struct {
+		ua   string
+		want string
+	}{
+		{"", "Unknown device"},
+		{"Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1", "Safari on iPhone"},
+		{"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36", "Chrome on macOS"},
+		{"Mozilla/5.0 (X11; Linux x86_64; rv:125.0) Gecko/20100101 Firefox/125.0", "Firefox on Linux"},
+		{"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 Edg/124.0.0.0", "Edge on Windows"},
+		{"CustomClient/1.0", "Browser"},
+	}
+	for _, tc := range cases {
+		if got := describeUserAgent(tc.ua); got != tc.want {
+			t.Errorf("describeUserAgent(%q) = %q, want %q", tc.ua, got, tc.want)
+		}
+	}
+}
+
+func TestActiveSessionsManagement(t *testing.T) {
+	setupTestAppDB(t)
+	alice, err := createUser("alice", "longenough-pw", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bob, err := createUser("bob", "longenough-pw", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	makeSession := func(u *User, ua string) *http.Cookie {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/login", nil)
+		req.Header.Set("User-Agent", ua)
+		if err := startSession(rec, req, u.ID); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range rec.Result().Cookies() {
+			if c.Name == sessionCookie {
+				return c
+			}
+		}
+		t.Fatal("missing session cookie")
+		return nil
+	}
+
+	cMac := makeSession(alice, "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/124.0 Safari/537.36")
+	cPhone := makeSession(alice, "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Version/17.0 Safari/604.1")
+	cLinux := makeSession(alice, "Mozilla/5.0 (X11; Linux x86_64) Firefox/125.0")
+	cBob := makeSession(bob, "Mozilla/5.0 (Windows NT 10.0) Edg/124.0")
+
+	// Backdate cPhone's last_seen_at so userFromSession refreshes it when visited.
+	oldTime := nowUnix() - sessionTouchInterval - 60
+	if _, err := appDB.Exec(`UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?`, oldTime, hashToken(cPhone.Value)); err != nil {
+		t.Fatal(err)
+	}
+	phoneReq := httptest.NewRequest(http.MethodGet, "/account", nil)
+	phoneReq.AddCookie(cPhone)
+	if got := userFromSession(phoneReq); got == nil || got.ID != alice.ID {
+		t.Fatalf("userFromSession(cPhone) = %+v", got)
+	}
+	var refreshed int64
+	if err := appDB.QueryRow(`SELECT last_seen_at FROM sessions WHERE token_hash = ?`, hashToken(cPhone.Value)).Scan(&refreshed); err != nil {
+		t.Fatal(err)
+	}
+	if refreshed <= oldTime {
+		t.Errorf("last_seen_at not refreshed: got %d, old %d", refreshed, oldTime)
+	}
+
+	// Render /account as cMac: lists all 3 of alice's sessions, current first, never exposes token_hash.
+	req := asUser(httptest.NewRequest(http.MethodGet, "/account", nil), alice)
+	req.AddCookie(cMac)
+	rec := httptest.NewRecorder()
+	accountHandler(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /account status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{"Active sessions", "Chrome on macOS", "Safari on iPhone", "Firefox on Linux", "This device", "Sign out other devices"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/account missing %q", want)
+		}
+	}
+	if strings.Contains(body, hashToken(cMac.Value)) || strings.Contains(body, hashToken(cPhone.Value)) {
+		t.Error("/account leaked session token hash")
+	}
+
+	// Find rowid of cPhone and cBob.
+	var phoneID, bobID int64
+	_ = appDB.QueryRow(`SELECT rowid FROM sessions WHERE token_hash = ?`, hashToken(cPhone.Value)).Scan(&phoneID)
+	_ = appDB.QueryRow(`SELECT rowid FROM sessions WHERE token_hash = ?`, hashToken(cBob.Value)).Scan(&bobID)
+
+	// Alice cannot revoke Bob's session.
+	form := url.Values{"id": {strconv.FormatInt(bobID, 10)}}
+	revBob := asUser(httptest.NewRequest(http.MethodPost, "/account/sessions/revoke", strings.NewReader(form.Encode())), alice)
+	revBob.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	revBob.AddCookie(cMac)
+	rec = httptest.NewRecorder()
+	revokeSessionHandler(rec, revBob)
+	bobCheck := httptest.NewRequest(http.MethodGet, "/account", nil)
+	bobCheck.AddCookie(cBob)
+	if userFromSession(bobCheck) == nil {
+		t.Fatal("alice revoked bob's session")
+	}
+
+	// Alice revokes cPhone only: cPhone invalidated, cMac & cLinux remain valid.
+	form = url.Values{"id": {strconv.FormatInt(phoneID, 10)}}
+	revPhone := asUser(httptest.NewRequest(http.MethodPost, "/account/sessions/revoke", strings.NewReader(form.Encode())), alice)
+	revPhone.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	revPhone.AddCookie(cMac)
+	rec = httptest.NewRecorder()
+	revokeSessionHandler(rec, revPhone)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("revoke single status = %d, want 303", rec.Code)
+	}
+	if userFromSession(phoneReq) != nil {
+		t.Error("revoked cPhone session still valid")
+	}
+	linuxCheck := httptest.NewRequest(http.MethodGet, "/account", nil)
+	linuxCheck.AddCookie(cLinux)
+	if userFromSession(linuxCheck) == nil {
+		t.Error("unrelated cLinux session was invalidated")
+	}
+
+	// Alice signs out all other devices: cLinux invalidated, cMac remains valid.
+	form = url.Values{"scope": {"others"}}
+	revOthers := asUser(httptest.NewRequest(http.MethodPost, "/account/sessions/revoke", strings.NewReader(form.Encode())), alice)
+	revOthers.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	revOthers.AddCookie(cMac)
+	rec = httptest.NewRecorder()
+	revokeSessionHandler(rec, revOthers)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("revoke others status = %d, want 303", rec.Code)
+	}
+	if userFromSession(linuxCheck) != nil {
+		t.Error("cLinux still valid after scope=others")
+	}
+	macCheck := httptest.NewRequest(http.MethodGet, "/account", nil)
+	macCheck.AddCookie(cMac)
+	if userFromSession(macCheck) == nil {
+		t.Error("current cMac session invalidated by scope=others")
 	}
 }

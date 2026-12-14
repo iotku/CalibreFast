@@ -1075,6 +1075,13 @@ var migrations = []string{
 	);
 	ALTER TABLE hardcover_sync ADD COLUMN sent_rating INTEGER NOT NULL DEFAULT 0;
 	`,
+	// 68: session metadata for the Active sessions card on /account (auth.go):
+	// user_agent identifies the browser/device and last_seen_at tracks recent
+	// activity (throttled to avoid writing on every request).
+	`
+	ALTER TABLE sessions ADD COLUMN user_agent TEXT NOT NULL DEFAULT '';
+	ALTER TABLE sessions ADD COLUMN last_seen_at INTEGER NOT NULL DEFAULT 0;
+	`,
 }
 
 // openAppDB opens (creating if needed) and migrates the app database.

@@ -90,6 +90,33 @@
         </form>
     </section>
     {{ end }}
+
+    <section class="auth-card" id="active-sessions">
+        <h2>Active sessions</h2>
+        <p class="auth-muted">Devices signed in to your account. Sessions expire after 30 days.</p>
+        <ul class="auth-sessions">
+            {{ range .Sessions }}
+            <li>
+                <div class="auth-session-info">
+                    <span class="auth-session-device">{{ .Device }}{{ if .Current }} <span class="auth-badge">This device</span>{{ end }}</span>
+                    <span class="auth-session-meta">{{ if .LastActive }}{{ .LastActive }} · {{ end }}Signed in {{ .Created }}</span>
+                </div>
+                {{ if not .Current }}
+                <form method="post" action="/account/sessions/revoke">
+                    <input type="hidden" name="id" value="{{ .ID }}">
+                    <button class="btn-standard" type="submit">Sign out</button>
+                </form>
+                {{ end }}
+            </li>
+            {{ end }}
+        </ul>
+        {{ if .HasOtherSessions }}
+        <form method="post" action="/account/sessions/revoke" class="auth-sessions-others">
+            <input type="hidden" name="scope" value="others">
+            <button class="btn-standard" type="submit">Sign out other devices</button>
+        </form>
+        {{ end }}
+    </section>
     </div>
 
     <div class="auth-col">
