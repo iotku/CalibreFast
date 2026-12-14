@@ -183,6 +183,32 @@ describe("audioEngine", () => {
         FakeAudio.nextPlayError = new DOMException("no gesture", "NotAllowedError");
         await expect(engine.speak("Hello.", OPTS)).rejects.toBeInstanceOf(AudioNotAllowedError);
     });
+
+    test("emits onBuffering around fetch/play and updates playbackRate live via setRate()", async () => {
+        const events: boolean[] = [];
+        let resolveFetch!: (b: Blob) => void;
+        const engine = audioEngine(
+            () => new Promise<Blob>((r) => (resolveFetch = r)),
+            async () => ({ voices: [], complete: true }),
+        );
+        engine.onBuffering = (b) => events.push(b);
+
+        const [audioEl] = FakeAudio.instances;
+        expect(engine.setRate?.(1.75)).toBe(false); // not playing yet
+
+        const p = engine.speak("Buffered sentence.", OPTS);
+        expect(events).toEqual([true]);
+
+        resolveFetch(new Blob(["fake"], { type: "audio/mpeg" }));
+        await new Promise((r) => setTimeout(r, 10));
+        expect(events).toEqual([true, false]);
+
+        expect(engine.setRate?.(1.75)).toBe(true);
+        expect(audioEl!.playbackRate).toBe(1.75);
+
+        audioEl!.onended?.();
+        expect(await p).toBe("done");
+    });
 });
 
 describe("voiceRouter", () => {

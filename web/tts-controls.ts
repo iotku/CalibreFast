@@ -13,7 +13,7 @@
  * the sentence being read when it's back.
  */
 
-import { byId, el, maybeId } from "./dom.js";
+import { byId, el, maybeId, modalOpen } from "./dom.js";
 import { bindSettingControls, getSettings, onSettingsChange, setSettings } from "./reader-settings.js";
 import { onServerBack } from "./server-watch.js";
 import { browserSpeechAvailable, Narrator, type Chunk, type SpeakOptions, type SpeechEngine } from "./tts.js";
@@ -31,6 +31,8 @@ export interface ReadAloudSource<C extends Chunk> {
     onChunk(chunk: C): Promise<void> | void;
     /** The chunks ran out: load the next ones and resolve true, or false at the end. */
     onEnd(narrator: Narrator<C>): Promise<boolean>;
+    /** Skipped backward past the first chunk: load the previous chapter/page at its last chunk. */
+    onStart?(narrator: Narrator<C>): Promise<boolean>;
     /** Read aloud was closed: take the highlight away. */
     onClose(): void;
     /** The page is shown again after reading on hidden: bring it to the sentence being read. */
@@ -44,14 +46,26 @@ export interface ReadAloudSource<C extends Chunk> {
     engine?: SpeechEngine;
 }
 
+export interface ReadAloudControls<C extends Chunk> {
+    narrator: Narrator<C>;
+    /** Open the read-aloud bar (if closed) and begin reading from a custom loader (e.g. a selection). */
+    startFrom(load: (narrator: Narrator<C>) => Promise<StartHereResult> | StartHereResult): void;
+    /** Handle TTS keyboard shortcuts (Space, [, ]) while the bar is open; returns true if consumed. */
+    handleKey(e: KeyboardEvent): boolean;
+}
+
+/** Delay before showing the buffering pulse on Play (--duration-wait: 100ms in scales.css). */
+const BUFFER_DELAY_MS = 100;
+
 /** Wires up the controls; null when the page has none. */
-export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<C>): Narrator<C> | null {
+export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<C>): ReadAloudControls<C> | null {
     if (!maybeId("tts-btn") || !maybeId("tts-bar")) return null;
     const button = byId("tts-btn");
     const bar = byId("tts-bar");
     const playBtn = byId("tts-play");
     const rateSel = byId("tts-rate") as HTMLSelectElement;
     const voiceSel = byId("tts-voice") as HTMLSelectElement;
+    const sleepSel = maybeId("tts-sleep") as HTMLSelectElement | null;
     // The browser's voices (when supported), and any AI voices (tts-ai.ts), chosen by voice.
     const engine =
         source.engine ??
@@ -75,35 +89,142 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
     // Monotonic token incremented on open/close/play so a stale async start() never starts playback on a closed bar.
     let barGen = 0;
 
+    // ---- buffering indicator (>100 ms delay per DESIGN.md) ----
+    let bufferTimer = 0;
+    function setBuffering(on: boolean): void {
+        window.clearTimeout(bufferTimer);
+        bufferTimer = 0;
+        if (!on) {
+            playBtn.classList?.remove("is-buffering");
+            playBtn.removeAttribute?.("aria-busy");
+            playBtn.title = narrator.playing ? "Pause" : "Read aloud";
+            return;
+        }
+        bufferTimer = window.setTimeout(() => {
+            bufferTimer = 0;
+            if (!narrator.playing) return;
+            playBtn.classList?.add("is-buffering");
+            playBtn.setAttribute("aria-busy", "true");
+            playBtn.title = "Loading voice…";
+        }, BUFFER_DELAY_MS);
+    }
+
+    // ---- sleep timer (minutes countdown while playing, or end of chapter) ----
+    let sleepMode: "" | "timed" | "chapter" = "";
+    let sleepRemainingMs = 0;
+    let sleepStartedAt = 0;
+    let sleepTimeout = 0;
+    let pausedAtChapterEnd = false;
+
+    function pauseSleepClock(): void {
+        if (!sleepTimeout) return;
+        window.clearTimeout(sleepTimeout);
+        sleepTimeout = 0;
+        if (sleepStartedAt) {
+            sleepRemainingMs = Math.max(0, sleepRemainingMs - (Date.now() - sleepStartedAt));
+            sleepStartedAt = 0;
+        }
+    }
+
+    function clearSleep(): void {
+        pauseSleepClock();
+        sleepMode = "";
+        sleepRemainingMs = 0;
+        if (sleepSel) {
+            sleepSel.value = "";
+            sleepSel.title = "Sleep timer";
+        }
+    }
+
+    function armSleepClock(): void {
+        if (sleepMode !== "timed" || !narrator.playing) return;
+        pauseSleepClock();
+        if (sleepRemainingMs <= 0) {
+            clearSleep();
+            narrator.pause();
+            source.toast("Sleep timer finished.");
+            return;
+        }
+        sleepStartedAt = Date.now();
+        if (sleepSel) {
+            const mins = Math.max(1, Math.ceil(sleepRemainingMs / 60_000));
+            sleepSel.title = `Sleep timer: ${mins} min left`;
+        }
+        sleepTimeout = window.setTimeout(() => {
+            sleepTimeout = 0;
+            sleepStartedAt = 0;
+            clearSleep();
+            narrator.pause();
+            source.toast("Sleep timer finished.");
+        }, sleepRemainingMs);
+    }
+
+    sleepSel?.addEventListener("change", () => {
+        const val = sleepSel.value;
+        pauseSleepClock();
+        if (!val) {
+            clearSleep();
+            return;
+        }
+        if (val === "chapter") {
+            sleepMode = "chapter";
+            sleepRemainingMs = 0;
+            sleepSel.title = "Sleep timer: end of chapter";
+            source.toast("Will stop at the end of this chapter.");
+            return;
+        }
+        const mins = Number.parseInt(val, 10);
+        if (!Number.isFinite(mins) || mins <= 0) {
+            clearSleep();
+            return;
+        }
+        sleepMode = "timed";
+        sleepRemainingMs = mins * 60_000;
+        source.toast(`Sleep timer set for ${mins} min.`);
+        if (narrator.playing) armSleepClock();
+    });
+
     const media = setupMediaSession(() => source.mediaInfo(), {
-        play: () => {
-            engine.clearFailures?.();
-            prime();
-            if (narrator.current) narrator.play();
-            else {
-                const gen = ++barGen;
-                void start().then((ok) => {
-                    if (ok && gen === barGen && !bar.hidden) narrator.play();
-                });
-            }
-        },
+        play: resumePlay,
         pause: () => narrator.pause(),
         skip: (dir) => narrator.skip(dir),
     });
 
     const narrator: Narrator<C> = new Narrator<C>(engine, {
         options,
-        onChunk: (c) => source.onChunk(c),
-        onEnd: () => source.onEnd(narrator),
+        onChunk: (c) => {
+            pausedAtChapterEnd = false;
+            return source.onChunk(c);
+        },
+        onEnd: async () => {
+            if (sleepMode === "chapter") {
+                clearSleep();
+                pausedAtChapterEnd = true;
+                source.toast("Paused at end of chapter.");
+                return false;
+            }
+            pausedAtChapterEnd = false;
+            return source.onEnd(narrator);
+        },
+        onStart: source.onStart
+            ? () => {
+                  pausedAtChapterEnd = false;
+                  return source.onStart!(narrator);
+              }
+            : undefined,
+        onBuffering: setBuffering,
         onState: (playing) => {
             source.onPlaying?.(playing);
             playBtn.setAttribute("aria-label", playing ? "Pause" : "Read aloud");
-            playBtn.title = playing ? "Pause" : "Read aloud";
+            if (!playBtn.classList?.contains("is-buffering")) playBtn.title = playing ? "Pause" : "Read aloud";
             playBtn.querySelector("use")?.setAttribute("href", playing ? "#i-pause" : "#i-play");
+            if (playing) armSleepClock();
+            else pauseSleepClock();
             void wakeLock(playing);
             if (!bar.hidden) media.state(playing);
         },
         onError: (err) => {
+            setBuffering(false);
             if (err instanceof AudioNotAllowedError) {
                 source.toast(err.message);
                 return;
@@ -140,32 +261,64 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
 
     // ---- open, close, play ----
 
-    async function start(): Promise<boolean> {
-        const res = await source.startHere(narrator);
+    async function start(loader: (n: Narrator<C>) => Promise<StartHereResult> | StartHereResult = source.startHere): Promise<boolean> {
+        const res = await loader(narrator);
         if (res === true) return true;
         source.toast(res === "loading" ? "Still loading the book…" : "There's no text to read here.");
         if (!narrator.playing) engine.hold?.(false, options()); // primed for nothing
         return false;
     }
 
-    async function open(): Promise<void> {
+    async function open(loader: (n: Narrator<C>) => Promise<StartHereResult> | StartHereResult = source.startHere): Promise<void> {
         const gen = ++barGen;
+        pausedAtChapterEnd = false;
         bar.hidden = false;
         button.setAttribute("aria-expanded", "true");
         showAIOnly();
         engine.clearFailures?.();
         void fillVoices();
-        if ((await start()) && gen === barGen && !bar.hidden) narrator.play();
+        if ((await start(loader)) && gen === barGen && !bar.hidden) narrator.play();
+    }
+
+    function startFrom(loader: (n: Narrator<C>) => Promise<StartHereResult> | StartHereResult): void {
+        engine.clearFailures?.();
+        prime();
+        void open(loader);
     }
 
     function close(): void {
         barGen++;
+        pausedAtChapterEnd = false;
+        clearSleep();
+        setBuffering(false);
         narrator.pause();
         engine.hold?.(false, options());
         media.clear();
         source.onClose();
         bar.hidden = true;
         button.setAttribute("aria-expanded", "false");
+    }
+
+    function resumePlay(): void {
+        engine.clearFailures?.();
+        prime();
+        if (narrator.current || pausedAtChapterEnd) {
+            pausedAtChapterEnd = false;
+            narrator.play();
+        } else {
+            const gen = ++barGen;
+            void start().then((ok) => {
+                if (ok && gen === barGen && !bar.hidden) narrator.play();
+            });
+        }
+    }
+
+    function togglePlay(): void {
+        if (narrator.playing) {
+            narrator.pause();
+            return;
+        }
+        resumePlay();
     }
 
     button.addEventListener("click", () => {
@@ -176,21 +329,7 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
         } else close();
     });
     byId("tts-close").addEventListener("click", close);
-    playBtn.addEventListener("click", () => {
-        if (narrator.playing) {
-            narrator.pause();
-            return;
-        }
-        engine.clearFailures?.();
-        prime();
-        if (narrator.current) narrator.play();
-        else {
-            const gen = ++barGen;
-            void start().then((ok) => {
-                if (ok && gen === barGen && !bar.hidden) narrator.play();
-            });
-        }
-    });
+    playBtn.addEventListener("click", togglePlay);
     byId("tts-back").addEventListener("click", () => narrator.skip(-1));
     byId("tts-forward").addEventListener("click", () => narrator.skip(1));
 
@@ -199,8 +338,9 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
     rateSel.value = String(getSettings().ttsRate);
     if (rateSel.value === "") rateSel.value = "1";
     rateSel.addEventListener("change", () => {
-        setSettings({ ttsRate: parseFloat(rateSel.value) || 1 });
-        narrator.refresh();
+        const rate = parseFloat(rateSel.value) || 1;
+        setSettings({ ttsRate: rate });
+        narrator.setRate(rate);
     });
     voiceSel.addEventListener("change", () => {
         engine.clearFailures?.();
@@ -292,11 +432,41 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
         void fillVoices(true);
     };
 
+    // Keyboard shortcuts while the read-aloud bar is open: Space toggles play/pause,
+    // [ and ] step backward/forward a sentence. Never steals keys from inputs or modals.
+    function handleKey(e: KeyboardEvent): boolean {
+        if (bar.hidden || modalOpen() || e.ctrlKey || e.metaKey || e.altKey) return false;
+        const t = e.target as Element | null;
+        if (t?.closest?.("input, textarea, select, button, [contenteditable='true'], .r-sidebar, .r-sheet")) return false;
+        if (e.key === " ") {
+            e.preventDefault();
+            e.stopImmediatePropagation?.();
+            togglePlay();
+            return true;
+        }
+        if (e.key === "[") {
+            e.preventDefault();
+            e.stopImmediatePropagation?.();
+            narrator.skip(-1);
+            return true;
+        }
+        if (e.key === "]") {
+            e.preventDefault();
+            e.stopImmediatePropagation?.();
+            narrator.skip(1);
+            return true;
+        }
+        return false;
+    }
+    window.addEventListener("keydown", (e) => {
+        handleKey(e);
+    }, true);
+
     // Leaving the page (the browser's voice can outlive it). Not when it's
     // hidden first: that's the screen locking or the app going to the
     // background, where reading goes on.
     addEventListener("pagehide", () => {
         if (document.visibilityState === "visible") narrator.pause();
     });
-    return narrator;
+    return { narrator, startFrom, handleKey };
 }

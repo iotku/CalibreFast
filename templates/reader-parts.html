@@ -111,6 +111,15 @@
     <select id="tts-voice" class="r-tts-select r-tts-voice" aria-label="Voice">
         <option value="">Default voice</option>
     </select>
+    <select id="tts-sleep" class="r-tts-select" aria-label="Sleep timer" title="Sleep timer">
+        <option value="">Sleep</option>
+        <option value="5">5 min</option>
+        <option value="15">15 min</option>
+        <option value="30">30 min</option>
+        <option value="45">45 min</option>
+        <option value="60">60 min</option>
+        <option value="chapter">End of chapter</option>
+    </select>
     <label class="r-tts-check r-tts-ai" title="Each sentence brought to the same loudness, whatever the voice or engine" hidden><input type="checkbox" data-setting="ttsEvenLoudness"> Normalize volume</label>
     <button id="tts-close" class="r-btn" type="button" title="Stop reading aloud" aria-label="Stop reading aloud">
         <svg class="r-icon"><use href="#i-close"/></svg>
@@ -160,6 +169,9 @@
     </button>
     <button id="annot-copy" class="r-btn" type="button" title="Copy" aria-label="Copy the text">
         <svg class="r-icon"><use href="#i-copy"/></svg>
+    </button>
+    <button id="annot-speak" class="r-btn" type="button" title="Read aloud from here" aria-label="Read aloud from here" hidden>
+        <svg class="r-icon"><use href="#i-speak"/></svg>
     </button>
     <button id="annot-delete" class="r-btn" type="button" title="Delete highlight" aria-label="Delete highlight" hidden>
         <svg class="r-icon"><use href="#i-trash"/></svg>

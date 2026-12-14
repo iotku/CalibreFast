@@ -237,9 +237,11 @@ export function audioEngine(fetchAudio: FetchAudio, listVoices: () => Promise<Vo
             keepOnly(new Set([key, ...ahead]));
             let chunk: ChunkAudio;
             fetching = true;
+            engine.onBuffering?.(true);
             try {
                 chunk = await audioFor(text, opts);
             } catch (err) {
+                if (run === speaking) engine.onBuffering?.(false);
                 if (run !== speaking) return "cancelled"; // moved on meanwhile (its fetch may have been aborted)
                 throw err;
             } finally {
@@ -253,6 +255,7 @@ export function audioEngine(fetchAudio: FetchAudio, listVoices: () => Promise<Vo
                 const finish = (r: SpeakResult | Error): void => {
                     if (settle !== done) return;
                     settle = null;
+                    engine.onBuffering?.(false);
                     audio.onended = audio.onerror = audio.onloadedmetadata = null;
                     URL.revokeObjectURL(url);
                     // Silence again at once, if iOS paused it, still in the
@@ -276,7 +279,10 @@ export function audioEngine(fetchAudio: FetchAudio, listVoices: () => Promise<Vo
                     .play()
                     .then(() => {
                         audioPrimed = true;
-                        if (settle === done) applyRate(opts.rate);
+                        if (settle === done) {
+                            engine.onBuffering?.(false);
+                            applyRate(opts.rate);
+                        }
                     })
                     .catch((err: unknown) => {
                         if (err instanceof DOMException && err.name === "AbortError") return; // another source took over
@@ -292,6 +298,7 @@ export function audioEngine(fetchAudio: FetchAudio, listVoices: () => Promise<Vo
         cancel() {
             speaking++;
             fetching = false;
+            engine.onBuffering?.(false);
             // Call settle BEFORE clearing it or pausing audio: finish() checks
             // settle === done, revokes the blob URL, resolves the speak() Promise,
             // and clears settle so audio.pause() doesn't trigger paused().
@@ -299,6 +306,11 @@ export function audioEngine(fetchAudio: FetchAudio, listVoices: () => Promise<Vo
             audio.onended = audio.onerror = audio.onloadedmetadata = null;
             audio.pause();
             gap();
+        },
+        setRate(rate) {
+            if (!settle || audio.paused || audio.ended) return false;
+            applyRate(rate);
+            return true;
         },
         async voices() {
             return (await listVoices()).voices;
@@ -492,6 +504,7 @@ export function voiceRouter(onFallback: (err: unknown) => void, deps: VoiceRoute
         if (mine) {
             const e = makeMine(mine);
             e.onInterrupted = () => router.onInterrupted?.();
+            e.onBuffering = (b) => router.onBuffering?.(b);
             engines.mine = e;
         }
     };
@@ -566,6 +579,9 @@ export function voiceRouter(onFallback: (err: unknown) => void, deps: VoiceRoute
         clearFailures() {
             for (const k of Object.keys(failedAt) as EngineName[]) delete failedAt[k];
         },
+        setRate(rate) {
+            return holder ? (engines[holder]?.setRate?.(rate) ?? false) : false;
+        },
         async voices() {
             return (await router.voicesResult!()).voices;
         },
@@ -605,6 +621,9 @@ export function voiceRouter(onFallback: (err: unknown) => void, deps: VoiceRoute
             } else holdBy(null, opts);
         },
     };
-    for (const e of Object.values(engines)) e.onInterrupted = () => router.onInterrupted?.();
+    for (const e of Object.values(engines)) {
+        e.onInterrupted = () => router.onInterrupted?.();
+        e.onBuffering = (b) => router.onBuffering?.(b);
+    }
     return router;
 }

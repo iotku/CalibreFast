@@ -55,6 +55,8 @@ export interface SpeechEngine {
     voicesResult?(): Promise<VoiceListResult>;
     /** Clear transient failure backoffs (user retry, voice change, server reconnected). */
     clearFailures?(): void;
+    /** Update playback speed live on the currently playing audio; true if handled without restart. */
+    setRate?(rate: number): boolean;
     /** The chunks likely to come next: an engine that fetches audio can start on them. */
     prefetch?(texts: string[], opts: SpeakOptions): void;
     /** Called in a click handler: lets audio start later, out of it (Safari asks for a tap). */
@@ -67,6 +69,8 @@ export interface SpeechEngine {
     hold?(on: boolean, opts: SpeakOptions): void;
     /** Set by the narrator: the system paused the audio (a call, another app). */
     onInterrupted?: () => void;
+    /** Set by the narrator: waiting for audio to fetch/decode before playback begins. */
+    onBuffering?: (buffering: boolean) => void;
     /** Called when an engine's available voice list changed (e.g. a saved voice was removed). */
     onVoicesChanged?: () => void;
 }
@@ -255,8 +259,12 @@ export interface NarratorHooks<C extends Chunk> {
     onChunk(chunk: C, index: number): Promise<void> | void;
     /** The chunks ran out: load() more and resolve true, or false at the end of the book. */
     onEnd(): Promise<boolean>;
+    /** Skipped backward past chunk 0: load() the previous chapter/page at its last chunk and resolve true. */
+    onStart?(): Promise<boolean>;
     /** Playing or paused (to update the controls). */
     onState(playing: boolean): void;
+    /** Waiting for audio to fetch/decode before playback starts. */
+    onBuffering?(buffering: boolean): void;
     onError(err: unknown): void;
     options(): SpeakOptions;
 }
@@ -272,6 +280,7 @@ export class Narrator<C extends Chunk> {
         private hooks: NarratorHooks<C>,
     ) {
         engine.onInterrupted = () => this.pause();
+        engine.onBuffering = (b) => this.hooks.onBuffering?.(b);
     }
 
     /** The chunks to speak, starting at start. Keeps playing if it was. */
@@ -307,6 +316,7 @@ export class Narrator<C extends Chunk> {
         if (!this.playing) return;
         this.playing = false;
         this.run++;
+        this.hooks.onBuffering?.(false);
         this.engine.hold?.(false, this.hooks.options());
         this.engine.cancel();
         this.hooks.onState(false);
@@ -317,11 +327,42 @@ export class Narrator<C extends Chunk> {
         else this.play();
     }
 
-    /** Forward (1) or back (-1) a chunk. */
+    /** Forward (1) or back (-1) a chunk (crossing into the previous chapter/page at index 0 when supported). */
     skip(dir: 1 | -1): void {
-        this.index = Math.max(0, Math.min(this.index + dir, this.chunks.length));
+        if (dir === -1 && this.index === 0 && this.hooks.onStart) {
+            void this.stepBack();
+            return;
+        }
+        const max = this.playing ? this.chunks.length : Math.max(0, this.chunks.length - 1);
+        this.index = Math.max(0, Math.min(this.index + dir, max));
         if (this.playing) this.restart();
         else if (this.current) void this.hooks.onChunk(this.current, this.index);
+    }
+
+    private async stepBack(): Promise<void> {
+        const run = ++this.run;
+        this.engine.cancel();
+        try {
+            const more = await this.hooks.onStart?.();
+            if (run !== this.run) return;
+            if (!more) {
+                if (this.playing) void this.loop(run);
+                return;
+            }
+            if (this.playing) void this.loop(this.run);
+            else if (this.current) void this.hooks.onChunk(this.current, this.index);
+        } catch (err) {
+            if (run !== this.run) return;
+            this.pause();
+            this.hooks.onError(err);
+        }
+    }
+
+    /** Update playback speed: live on AI audio when playing, else restart the current chunk. */
+    setRate(rate: number): void {
+        if (!this.playing) return;
+        if (this.engine.setRate?.(rate)) return;
+        this.restart();
     }
 
     /** Speak the current chunk again with new options (speed, voice). */
