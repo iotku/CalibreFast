@@ -185,6 +185,9 @@ type Book struct {
 	// Placeholder: set on a book not in the library (placeholders.go),
 	// whose UUID is the placeholder's.
 	Placeholder *placeholderCard `json:"placeholder,omitempty"`
+	// Why: optional short reason badge shown on the book's cover (e.g.
+	// "Favorite author · Ursula K. Le Guin" on /me/following and Discover).
+	Why string `json:"why,omitempty"`
 }
 
 type LibraryInfo struct {

@@ -690,6 +690,34 @@ func TestFollowingPageAndAPI(t *testing.T) {
 		t.Fatalf("sort=title: got %v, want [%s %s %s]", got, bAuthorOld, bSeries, bTag)
 	}
 
+	// Each book carries a specific reason naming the matched favorite author, series, or tag.
+	apiBooks := func(path string) map[string]Book {
+		t.Helper()
+		rec := call(t, mux, alice, "GET", path, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s: %d %s", path, rec.Code, rec.Body)
+		}
+		var books []Book
+		if err := json.Unmarshal(rec.Body.Bytes(), &books); err != nil {
+			t.Fatalf("GET %s JSON: %v", path, err)
+		}
+		m := make(map[string]Book, len(books))
+		for _, b := range books {
+			m[b.UUID] = b
+		}
+		return m
+	}
+	gotBooks := apiBooks("/me/following?api=1&page=1")
+	if got := gotBooks[bAuthorOld].Why; got != "Favorite author · Ursula K. Le Guin" {
+		t.Errorf("author why = %q", got)
+	}
+	if got := gotBooks[bSeries].Why; got != "Favorite series · Dune" {
+		t.Errorf("series why = %q", got)
+	}
+	if got := gotBooks[bTag].Why; got != "Favorite tag · Cyberpunk" {
+		t.Errorf("tag why = %q", got)
+	}
+
 	// Out-of-range page returns empty array.
 	if got := apiUUIDs("/me/following?api=1&page=9"); len(got) != 0 {
 		t.Fatalf("page=9: got %v, want empty", got)

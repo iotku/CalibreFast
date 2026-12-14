@@ -269,6 +269,11 @@ export function bookCard(book: Book, coverReady = false): HTMLElement {
     link.append(fittedCover(coverWrapper(book, coverImg(coverUrl(book), coverReady, book.uuid))));
     const card = el("div", { className: "book" }, link, bookInfo(book.title || "Untitled", book.authors || "Unknown Author"));
     card.dataset["uuid"] = book.uuid;
+    if (book.why) {
+        const why = el("p", { className: "book-why" }, book.why);
+        why.title = book.why;
+        card.append(why);
+    }
     return card;
 }
 

@@ -632,6 +632,7 @@ function showHome(h: HomeAnswer): void {
     fillRow("row-followed", h.followed ?? [], { hint: !h.following, all: !!h.following });
     const followed = byId("row-followed").querySelectorAll<HTMLElement>(".row-books > .book");
     (h.followed ?? []).forEach((b, i) => {
+        if (b.why) return; // already rendered by bookCard
         const why = h.followed_why?.[b.uuid];
         if (followed[i] && why) addWhy(followed[i], { series: "Favorite series", author: "Favorite author", tag: "Favorite tag" }[why]);
     });
