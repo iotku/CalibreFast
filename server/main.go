@@ -124,18 +124,9 @@ func registerCalibreDriver() {
 	})
 }
 
-// calibreDSN is how metadata.db at path is opened: as an SQLite URI, so the
-// path is passed on exactly (go-sqlite3 would take a "?" in a plain path for
-// the start of its options). Read-only opens the file read-only (mode=ro):
-// nothing done through that connection can change the library, whatever the
-// code asks for. Read-write is mode=rw, which never creates a missing file.
-// SQLite's locks apply either way, so reads stay consistent while Calibre
-// writes.
-func calibreDSN(path string, readOnly bool) string {
-	mode := "rw"
-	if readOnly {
-		mode = "ro"
-	}
+// sqliteFileURI builds a properly escaped SQLite file: URI so directory names
+// containing spaces, %, ?, or # are never misinterpreted as URI query options.
+func sqliteFileURI(path, query string) string {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		abs = path
@@ -144,8 +135,22 @@ func calibreDSN(path string, readOnly bool) string {
 	if !strings.HasPrefix(p, "/") {
 		p = "/" + p // Windows: file:/C:/…
 	}
-	// Escape the path (spaces, %, ?, #) so SQLite reads it back unchanged.
-	return "file:" + (&url.URL{Path: p}).EscapedPath() + "?mode=" + mode
+	return "file:" + (&url.URL{Path: p}).EscapedPath() + "?" + query
+}
+
+// calibreDSN is how metadata.db at path is opened: as an SQLite URI, so the
+// path is passed on exactly (go-sqlite3 would take a "?" in a plain path for
+// the start of its options). Read-only opens the file read-only (mode=ro):
+// nothing done through that connection can change the library, whatever the
+// code asks for. Read-write is mode=rw, which never creates a missing file.
+// _busy_timeout waits briefly on transient locks (Calibre desktop, backups)
+// instead of failing immediately with SQLITE_BUSY.
+func calibreDSN(path string, readOnly bool) string {
+	mode := "rw"
+	if readOnly {
+		mode = "ro"
+	}
+	return sqliteFileURI(path, "mode="+mode+"&_busy_timeout=5000")
 }
 
 func initCalibreDB() {
@@ -1133,7 +1138,7 @@ func applyMetadataHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req ApplyMetadataRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&req); err != nil {
 		http.Error(w, "Invalid JSON payload: "+err.Error(), http.StatusBadRequest)
 		return
 	}

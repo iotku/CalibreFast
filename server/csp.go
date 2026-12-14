@@ -37,21 +37,32 @@ const cspReportPath = "/api/csp-report"
 // (TestTrustedTypesPolicyNames checks they match).
 var trustedTypesPolicyNames = []string{"cf-server-html", "cf-inert-parse", "cf-dompurify", "cf-script-url", "cf-htmx", "default"}
 
+// baselineCSP is always enforced, even when -trusted-types-report-only moves
+// Trusted Types into report-only mode. Same-origin framing stays allowed for
+// the metadata editor's book preview iframe; cross-origin framing is blocked.
+const baselineCSP = "frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
+
 var trustedTypesPolicy = "require-trusted-types-for 'script'; trusted-types " +
 	strings.Join(trustedTypesPolicyNames, " ") + " 'allow-duplicates'; report-uri " + cspReportPath
 
 // trustedTypesReportOnly: -trusted-types-report-only.
 var trustedTypesReportOnly bool
 
-// securityHeaders adds the Trusted Types policy to every response. Documents
-// and workers act on it; other responses ignore it.
+// securityHeaders adds baseline hardening headers and the Trusted Types policy
+// to every response. Individual handlers may replace a header with a stricter
+// one (e.g. Referrer-Policy: no-referrer on /l/{token}, sandbox CSP on SVGs).
 func securityHeaders(h http.Handler) http.Handler {
-	header := "Content-Security-Policy"
-	if trustedTypesReportOnly {
-		header = "Content-Security-Policy-Report-Only"
-	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set(header, trustedTypesPolicy)
+		hd := w.Header()
+		hd.Set("X-Content-Type-Options", "nosniff")
+		hd.Set("X-Frame-Options", "SAMEORIGIN")
+		hd.Set("Referrer-Policy", "same-origin")
+		if trustedTypesReportOnly {
+			hd.Set("Content-Security-Policy", baselineCSP)
+			hd.Set("Content-Security-Policy-Report-Only", trustedTypesPolicy)
+		} else {
+			hd.Set("Content-Security-Policy", baselineCSP+"; "+trustedTypesPolicy)
+		}
 		h.ServeHTTP(w, r)
 	})
 }

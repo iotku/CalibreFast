@@ -124,7 +124,16 @@ func requestStop(why string) {
 // serve runs the HTTP server until it's asked to stop (a signal, or an
 // admin), then shuts it down cleanly and closes the databases.
 func serve(addr string, h http.Handler) {
-	srv := &http.Server{Addr: addr, Handler: trackHandlers(h)}
+	// ReadHeaderTimeout and IdleTimeout stop slowloris / idle sockets from
+	// holding connections forever, without cutting off legitimate large book
+	// uploads, downloads, backups, or slow CPU TTS responses.
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           trackHandlers(h),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+		MaxHeaderBytes:    1 << 20,
+	}
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 
@@ -140,6 +149,9 @@ func serve(addr string, h http.Handler) {
 		}
 		log.Println("Listening on " + addr)
 	}
+
+	prunerCtx, stopPruner := context.WithCancel(context.Background())
+	prunerDone := startSessionPruner(prunerCtx)
 
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
@@ -169,6 +181,8 @@ func serve(addr string, h http.Handler) {
 		log.Printf("still running after %s, closing the databases under them (their next query fails): %s",
 			handlerGrace, logsafe.Text(strings.Join(left, ", ")))
 	}
+	stopPruner()
+	<-prunerDone
 	stopBulkEdits(time.Now().Add(shutdownTimeout))          // bulk_queue.go
 	stopHardcover(time.Now().Add(5 * time.Second))          // hardcover.go
 	stopHardcoverSync(time.Now().Add(5 * time.Second))      // internal/hardcoversync/sync.go

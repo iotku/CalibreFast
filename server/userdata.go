@@ -445,7 +445,7 @@ func setFavoriteHandler(w http.ResponseWriter, r *http.Request) {
 		Favorite bool   `json:"favorite"`
 		AgeMS    *int64 `json:"age_ms"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
 		http.Error(w, "invalid JSON", http.StatusBadRequest)
 		return
 	}
@@ -600,7 +600,7 @@ func setStatusHandler(w http.ResponseWriter, r *http.Request) {
 		Status string `json:"status"`
 		AgeMS  *int64 `json:"age_ms"` // a change kept offline: how long ago it was made (changeTime)
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
 		http.Error(w, "invalid JSON", http.StatusBadRequest)
 		return
 	}

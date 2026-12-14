@@ -344,11 +344,19 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 512 MB max upload
-	if err := r.ParseMultipartForm(512 << 20); err != nil {
+	// Cap the total request body (2 GiB, matching add_format.go) and keep at most
+	// 32 MiB in memory per upload so concurrent uploads can't exhaust RAM or /tmp.
+	r.Body = http.MaxBytesReader(w, r.Body, 2<<30)
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			http.Error(w, "upload too large", http.StatusRequestEntityTooLarge)
+			return
+		}
 		http.Error(w, "failed to parse form: "+err.Error(), http.StatusBadRequest)
 		return
 	}
+	defer func() { _ = r.MultipartForm.RemoveAll() }()
 
 	files := r.MultipartForm.File["books"]
 	if len(files) == 0 {

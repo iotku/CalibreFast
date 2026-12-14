@@ -266,7 +266,7 @@ func setNotInterestedHandler(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		NotInterested bool `json:"not_interested"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
 		http.Error(w, "invalid JSON", http.StatusBadRequest)
 		return
 	}

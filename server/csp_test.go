@@ -24,7 +24,15 @@ func TestSecurityHeadersTrustedTypes(t *testing.T) {
 	trustedTypesReportOnly = false
 	hd := get()
 	got := hd.Get("Content-Security-Policy")
-	for _, want := range []string{"require-trusted-types-for 'script'", "trusted-types cf-server-html ", "'allow-duplicates'", "report-uri " + cspReportPath} {
+	for _, want := range []string{
+		"frame-ancestors 'self'",
+		"base-uri 'self'",
+		"object-src 'none'",
+		"require-trusted-types-for 'script'",
+		"trusted-types cf-server-html ",
+		"'allow-duplicates'",
+		"report-uri " + cspReportPath,
+	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("enforced policy %q lacks %q", got, want)
 		}
@@ -32,11 +40,23 @@ func TestSecurityHeadersTrustedTypes(t *testing.T) {
 	if hd.Get("Content-Security-Policy-Report-Only") != "" {
 		t.Fatal("report-only header sent while enforcing")
 	}
+	if hd.Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("X-Content-Type-Options = %q, want nosniff", hd.Get("X-Content-Type-Options"))
+	}
+	if hd.Get("X-Frame-Options") != "SAMEORIGIN" {
+		t.Errorf("X-Frame-Options = %q, want SAMEORIGIN", hd.Get("X-Frame-Options"))
+	}
+	if hd.Get("Referrer-Policy") != "same-origin" {
+		t.Errorf("Referrer-Policy = %q, want same-origin", hd.Get("Referrer-Policy"))
+	}
 
 	trustedTypesReportOnly = true
 	hd = get()
-	if hd.Get("Content-Security-Policy") != "" || hd.Get("Content-Security-Policy-Report-Only") != trustedTypesPolicy {
+	if hd.Get("Content-Security-Policy") != baselineCSP || hd.Get("Content-Security-Policy-Report-Only") != trustedTypesPolicy {
 		t.Fatalf("-trusted-types-report-only: %v", hd)
+	}
+	if hd.Get("X-Frame-Options") != "SAMEORIGIN" || hd.Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("baseline headers missing in report-only mode: %v", hd)
 	}
 }
 
