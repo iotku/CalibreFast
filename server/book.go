@@ -19,6 +19,8 @@ import (
 	"github.com/iotku/CalibreFast/pkg/hardcover"
 	"github.com/iotku/CalibreFast/pkg/opf"
 	"github.com/microcosm-cc/bluemonday"
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
 )
 
 var descriptionPolicy = func() *bluemonday.Policy {
@@ -30,6 +32,30 @@ var descriptionPolicy = func() *bluemonday.Policy {
 
 	return p
 }()
+
+// sanitizeDescription sanitizes a book's HTML description with bluemonday and
+// balances it as an HTML5 fragment inside a <div>. bluemonday is a streaming
+// tokenizer and does not close unclosed tags (like <b>, <i>, <div>, <table>) or
+// drop stray closing tags (</div>); unbalanced tags in a truncated publisher
+// description otherwise leak into the surrounding page and corrupt its layout.
+func sanitizeDescription(raw string) string {
+	clean := descriptionPolicy.Sanitize(raw)
+	if clean == "" {
+		return ""
+	}
+	ctx := &html.Node{Type: html.ElementNode, DataAtom: atom.Div, Data: "div"}
+	nodes, err := html.ParseFragment(strings.NewReader(clean), ctx)
+	if err != nil {
+		return clean
+	}
+	var buf bytes.Buffer
+	for _, n := range nodes {
+		if err := html.Render(&buf, n); err != nil {
+			return clean
+		}
+	}
+	return descriptionPolicy.Sanitize(buf.String())
+}
 
 // serverStarted is part of page ETags so a restart invalidates cached pages.
 var serverStarted = time.Now().UnixNano()
@@ -299,7 +325,7 @@ func bookHandler(w http.ResponseWriter, r *http.Request) {
 		Tags:      opfDoc.Metadata.Subjects,
 
 		Description: template.HTML(
-			descriptionPolicy.Sanitize(
+			sanitizeDescription(
 				opfDoc.Metadata.Description,
 			),
 		),
