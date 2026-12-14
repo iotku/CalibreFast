@@ -174,21 +174,32 @@ func ttsSettingsHandler(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// GET /api/admin/tts/engine?url=&model=: whether the engine at that address
-// answers, and the voices it offers, for the admin page's connection light
-// and voice list. url and model default to the saved ones; the saved key goes
+// POST /api/admin/tts/engine {"url", "model"}: whether the engine at that
+// address answers, and the voices it offers, for the admin page's connection
+// light and voice list. Without url, the saved engine. The saved key goes
 // along only to the saved address, so trying a new address before saving it
-// never hands the key to it.
+// never hands the key to it. A POST, not a GET, so that csrfProtect stops
+// another site from making the server call an address of its choosing
+// through an admin's browser (code scanning alert 116, go/request-forgery):
+// auth cookies are SameSite=Lax, which a cross-site link still carries.
 func ttsEngineHandler(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		URL   *string `json:"url"`
+		Model string  `json:"model"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		http.Error(w, "invalid request", http.StatusBadRequest)
+		return
+	}
 	saved := loadTTSConfig()
 	c, isSaved := saved, true
-	if q := r.URL.Query(); q.Has("url") {
-		base, err := checkTTSURL(q.Get("url"))
+	if req.URL != nil {
+		base, err := checkTTSURL(*req.URL)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		model := strings.TrimSpace(q.Get("model"))
+		model := strings.TrimSpace(req.Model)
 		if len(model) > 100 {
 			http.Error(w, "the model name is too long", http.StatusBadRequest)
 			return
