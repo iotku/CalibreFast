@@ -4,8 +4,10 @@ import { shouldKeep, storeBook, sweep } from "./retention.js";
 import { holdBackgroundDownloads } from "./page-busy.js";
 import { createSyncIndicator } from "./sync-indicator.js";
 import { createAnnotationStore, parsePdfAnchor, type Annotation, type PdfAnchor } from "./annotations.js";
-import { byId, el } from "./dom.js";
+import { byId, el, maybeId, modalOpen } from "./dom.js";
 import { setupPagedReader } from "./paged-reader.js";
+import { searchPageItems, type PdfSearchHit } from "./pdf-search.js";
+import { textItems, type PdfTextItem } from "./pdf-text.js";
 import { ACTUAL_SIZE, createPdfView, type PdfView } from "./pdf-view.js";
 import { syncGuestBook } from "./guest-sync.js";
 import { noteFormatOpened } from "./last-format.js";
@@ -33,6 +35,8 @@ const preview = target.preview;
 const container = byId("pdf-container");
 let view: PdfView | null = null;
 let pdfDoc: PdfJS.Document | null = null;
+let resolvePdfReady!: (pdf: PdfJS.Document | null) => void;
+const pdfReady = new Promise<PdfJS.Document | null>((r) => (resolvePdfReady = r));
 const numPages = (): number => view?.numPages ?? 1;
 
 const chrome = setupChrome({
@@ -122,6 +126,7 @@ function onShown(first: number, last: number): void {
     loupe.refresh();
     notesUI.hide();
     drawMarks();
+    drawSearchHit();
     readAloud.shown(first, last);
     history.replaceState({ depth: state().depth ?? 0, page: first } satisfies PdfState, "");
     if (openingPage === null) {
@@ -355,11 +360,13 @@ async function init(): Promise<void> {
     try {
         pdf = await openBook();
     } catch (err) {
+        resolvePdfReady(null);
         container.className = "reader-message";
         container.textContent = "Couldn't load this PDF.";
         throw err;
     }
     pdfDoc = pdf;
+    resolvePdfReady(pdf);
     void pdf
         .getMetadata()
         .then((m) => (pdfAuthor = typeof m?.info?.Author === "string" ? m.info.Author.trim() : ""))
@@ -571,4 +578,151 @@ byId("bookmark-btn").addEventListener("click", () => {
     sync.addBookmark(view.first, `Page ${view.first} of ${numPages()}`);
     showBookmarks(sync.bookmarks());
     chrome.toast("Bookmark added");
+});
+
+// ---- search -----------------------------------------------------------------------
+// Pages are searched one at a time, in reading order, so results appear as they
+// are found and a new search cancels the old one. Extracted text items are kept
+// per page for this visit so repeat searches are instant.
+
+const searchInput = maybeId("search-input", HTMLInputElement);
+const searchStatus = maybeId("search-status");
+const searchResults = maybeId("search-results");
+const MAX_HITS = 300;
+const searchPageCache = new Map<number, PdfTextItem[]>();
+let searchRun = 0;
+let shownHit: PdfSearchHit | null = null;
+
+function openSearch(): void {
+    chrome.sidebar.show("search");
+    searchInput?.focus();
+    searchInput?.select();
+}
+maybeId("search-btn")?.addEventListener("click", openSearch);
+
+window.addEventListener("keydown", (e) => {
+    if (modalOpen()) return;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        openSearch();
+    }
+});
+
+function clearSearchHit(): void {
+    shownHit = null;
+    for (const layer of document.querySelectorAll(".pdf-search-hit")) layer.remove();
+}
+
+function drawSearchHit(scroll = false): void {
+    for (const layer of document.querySelectorAll(".pdf-search-hit")) layer.remove();
+    if (!shownHit || !view) return;
+    if (shownHit.page < view.first || shownHit.page > view.last) return;
+    const pageEl = view.pageElement(shownHit.page);
+    const size = view.pageSize(shownHit.page);
+    if (!pageEl || !size || !shownHit.rects.length) return;
+
+    const layer = document.createElement("div");
+    layer.className = "pdf-search-hit";
+    for (const [x0, y0, x1, y1] of shownHit.rects) {
+        const mark = document.createElement("div");
+        mark.style.setProperty("--hl", colorValue("yellow"));
+        mark.style.left = `${(x0 / size.w) * 100}%`;
+        mark.style.top = `${(y0 / size.h) * 100}%`;
+        mark.style.width = `${((x1 - x0) / size.w) * 100}%`;
+        mark.style.height = `${((y1 - y0) / size.h) * 100}%`;
+        layer.append(mark);
+    }
+    pageEl.append(layer);
+
+    if (scroll) {
+        const o = view.overflows();
+        if (o.x || o.y) layer.firstElementChild?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+}
+
+async function pageSearchItems(pdf: PdfJS.Document, pageNum: number): Promise<PdfTextItem[]> {
+    const cached = searchPageCache.get(pageNum);
+    if (cached) return cached;
+    const page = await pdf.getPage(pageNum);
+    const vp = page.getViewport({ scale: 1 });
+    const items = textItems((await page.getTextContent()).items, vp);
+    searchPageCache.set(pageNum, items);
+    return items;
+}
+
+function hitItem(hit: PdfSearchHit): HTMLLIElement {
+    const li = document.createElement("li");
+    const a = document.createElement("a");
+    a.href = "#";
+    const where = document.createElement("span");
+    where.className = "hit-where";
+    where.textContent = [chapterAt(hit.page)?.label, `Page ${hit.page}`].filter(Boolean).join(" · ");
+    a.append(where);
+
+    const { excerpt, matchStart, matchLen } = hit;
+    if (matchLen <= 0 || matchStart < 0 || matchStart + matchLen > excerpt.length) {
+        a.append(excerpt);
+    } else {
+        const mark = document.createElement("mark");
+        mark.textContent = excerpt.slice(matchStart, matchStart + matchLen);
+        a.append(excerpt.slice(0, matchStart), mark, excerpt.slice(matchStart + matchLen));
+    }
+
+    a.addEventListener("click", (e) => {
+        e.preventDefault();
+        shownHit = hit;
+        if (view && hit.page >= view.first && hit.page <= view.last) {
+            drawSearchHit(true);
+        } else {
+            if (keepsHistory(target)) history.pushState({ depth: (state().depth ?? 0) + 1 } satisfies PdfState, "");
+            void view?.show(hit.page).then(() => drawSearchHit(true));
+        }
+        // On a phone the sidebar covers the page.
+        if (window.innerWidth < 700) chrome.sidebar.close();
+    });
+    li.append(a);
+    return li;
+}
+
+async function search(query: string): Promise<void> {
+    if (!searchStatus || !searchResults) return;
+    const run = ++searchRun;
+    clearSearchHit();
+    searchResults.replaceChildren();
+    if (query.length < 2) {
+        searchStatus.textContent = query ? "Type at least 2 characters." : "";
+        return;
+    }
+    searchStatus.textContent = "Searching…";
+    const pdf = pdfDoc ?? (await pdfReady);
+    if (run !== searchRun) return;
+    if (!pdf) {
+        searchStatus.textContent = "Couldn't search this PDF.";
+        return;
+    }
+    let hits = 0;
+    const count = pdf.numPages;
+    for (let p = 1; p <= count && hits < MAX_HITS; p++) {
+        let found: PdfSearchHit[] = [];
+        try {
+            const items = await pageSearchItems(pdf, p);
+            if (run !== searchRun) return;
+            found = searchPageItems(items, p, query, MAX_HITS - hits);
+        } catch {
+            /* a page whose text can't be read has no matches */
+        }
+        if (run !== searchRun) return;
+        for (const hit of found) searchResults.append(hitItem(hit));
+        hits += found.length;
+        searchStatus.textContent = `Searching… ${Math.round((p / count) * 100)}%`;
+    }
+    searchStatus.textContent = hits === 0 ? "No matches." : hits >= MAX_HITS ? `First ${MAX_HITS} matches.` : `${hits} match${hits === 1 ? "" : "es"}.`;
+}
+
+maybeId("search-form")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    void search(searchInput?.value.trim() ?? "");
+});
+searchInput?.addEventListener("input", () => {
+    if (!searchInput.value) void search("");
 });

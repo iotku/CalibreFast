@@ -959,9 +959,11 @@ body[data-preview] #tab-notes {
 }
 
 /* A PDF page's highlights: under the text layer, so text stays selectable.
-   .pdf-tts: the sentence being read aloud (web/reader-pdf-tts.ts). */
+   .pdf-tts: the sentence being read aloud (web/reader-pdf-tts.ts).
+   .pdf-search-hit: the active in-book search match (web/reader-pdf.ts). */
 .pdf-marks,
-.pdf-tts {
+.pdf-tts,
+.pdf-search-hit {
     position: absolute;
     inset: 0;
     z-index: 0;
@@ -973,6 +975,15 @@ body[data-preview] #tab-notes {
     border-radius: var(--radius-xs);
     background: var(--accent);
     opacity: 0.3;
+    mix-blend-mode: multiply;
+}
+
+.pdf-search-hit div {
+    position: absolute;
+    border-radius: var(--radius-xs);
+    background: var(--hl);
+    outline: 2px solid var(--accent);
+    opacity: 0.45;
     mix-blend-mode: multiply;
 }
 

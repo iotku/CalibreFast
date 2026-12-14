@@ -149,4 +149,17 @@ func TestReaderPageCacheControlAndWorkerIIFE(t *testing.T) {
 	if strings.Contains(recSW.Body.String(), "\nexport ") || strings.Contains(recSW.Body.String(), ";export{") {
 		t.Error("sw.js contains ES module export syntax; service worker must be bundled as classic IIFE")
 	}
+
+	pdfH := readerPage("reader-pdf.html", true)
+	recPDF := httptest.NewRecorder()
+	pdfH(recPDF, httptest.NewRequest(http.MethodGet, "/read-pdf?uuid="+uuid, nil))
+	if recPDF.Code != http.StatusOK {
+		t.Fatalf("reader-pdf.html status = %d, want 200", recPDF.Code)
+	}
+	pdfHTML := recPDF.Body.String()
+	for _, want := range []string{`id="search-btn"`, `id="tab-search"`, `id="panel-search"`, `id="search-input"`} {
+		if !strings.Contains(pdfHTML, want) {
+			t.Errorf("reader-pdf.html missing %s", want)
+		}
+	}
 }
