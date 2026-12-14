@@ -112,8 +112,31 @@ func addFormatUploadHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 2<<30)
+	if isJSONRequest(r) {
+		var req struct {
+			UploadID string `json:"uploadId"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+			http.Error(w, "invalid upload request: "+err.Error(), http.StatusBadRequest)
+			return
+		}
+		staged, cleanup, err := takeUploadSession(req.UploadID, uploadSessionOwner(r))
+		if err != nil {
+			writeUploadSessionError(w, err)
+			return
+		}
+		defer cleanup()
+		finishAddFormatUpload(w, r, keep, staged)
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, maxBookUploadBytes)
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			http.Error(w, "upload too large", http.StatusRequestEntityTooLarge)
+			return
+		}
 		http.Error(w, "couldn't read the upload: "+err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -131,7 +154,7 @@ func addFormatUploadHandler(w http.ResponseWriter, r *http.Request) {
 	defer os.RemoveAll(tmp)
 
 	seen := map[string]bool{}
-	var paths, same []string
+	staged := make([]stagedBookFile, 0, len(files))
 	for _, fh := range files {
 		name := filepath.Base(strings.ReplaceAll(fh.Filename, `\`, "/"))
 		format := strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))
@@ -147,16 +170,39 @@ func addFormatUploadHandler(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(name, ".") || name == "" {
 			name = "book." + format
 		}
-		p := filepath.Join(tmp, name)
+		p := filepath.Join(tmp, filepath.Base(name))
 		if err := saveMultipartFile(fh, p); err != nil {
 			http.Error(w, "couldn't save "+name+": "+err.Error(), http.StatusInternalServerError)
 			return
 		}
-		if old, ok := keep.Files[format]; ok && fileHash(old) != "" && fileHash(old) == fileHash(p) {
+		staged = append(staged, stagedBookFile{Name: name, Ext: format, Size: fh.Size, Path: p})
+	}
+	finishAddFormatUpload(w, r, keep, staged)
+}
+
+func finishAddFormatUpload(w http.ResponseWriter, r *http.Request, keep *mergeBook, files []stagedBookFile) {
+	if len(files) == 0 {
+		http.Error(w, "no files", http.StatusBadRequest)
+		return
+	}
+	seen := map[string]bool{}
+	var paths, same []string
+	for _, f := range files {
+		format := strings.ToLower(f.Ext)
+		if !hasBookExt("." + format) {
+			http.Error(w, fmt.Sprintf("%s isn't a book file this library takes (EPUB, PDF, MOBI, AZW3, DJVU)", f.Name), http.StatusBadRequest)
+			return
+		}
+		if seen[format] {
+			http.Error(w, fmt.Sprintf("more than one %s: a book has one file per format", strings.ToUpper(format)), http.StatusBadRequest)
+			return
+		}
+		seen[format] = true
+		if old, ok := keep.Files[format]; ok && fileHash(old) != "" && fileHash(old) == fileHash(f.Path) {
 			same = append(same, strings.ToUpper(format))
 			continue
 		}
-		paths = append(paths, p)
+		paths = append(paths, f.Path)
 	}
 	if len(paths) == 0 {
 		writeJSON(w, http.StatusConflict, map[string]any{

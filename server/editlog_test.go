@@ -46,6 +46,9 @@ func registerAllEditRoutes(mux *http.ServeMux) {
 var (
 	editorRoutes = []struct{ method, path string }{
 		{"POST", "/upload"},
+		{"POST", "/api/uploads"},
+		{"PUT", "/api/uploads/a/files/0"},
+		{"DELETE", "/api/uploads/a"},
 		{"POST", "/upload-cover/a"},
 		{"POST", "/revert-cover/a"},
 		{"GET", "/book/edit/a"},

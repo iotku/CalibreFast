@@ -3,6 +3,7 @@
 // add_format.go). Removing the last file is removing the book, so that is
 // the book's own removal, with a warning.
 
+import { parseUploadChunkBytes, uploadFiles } from "./chunked-upload.js";
 import { el, errorMessage } from "./dom.js";
 import { deleteBooks } from "./delete-books.js";
 import type { RecycleBatch, RestoreResponse } from "./types.js";
@@ -151,14 +152,30 @@ document.addEventListener("change", async (e) => {
         status.textContent = text;
         status.classList.toggle("auth-error-text", error);
     };
-    const body = new FormData();
-    for (const f of input.files) body.append("files", f, f.name);
+    const files = Array.from(input.files);
+    const label = files.length === 1 ? files[0]!.name : `${files.length} files`;
+    const chunkBytes = parseUploadChunkBytes(row.dataset["uploadChunkBytes"]);
     input.disabled = true;
-    say(`Uploading ${input.files.length === 1 ? input.files[0]!.name : `${input.files.length} files`}…`);
+    say(`Uploading ${label}…`);
     try {
-        const res = await fetch(`/book/add-format/${encodeURIComponent(uuid)}`, { method: "POST", body, credentials: "same-origin" });
-        if (!res.ok) throw new Error((await failure(res)).message);
-        const out = (await res.json()) as { url: string; same?: string[] };
+        const out = await uploadFiles<{ url: string; same?: string[] }>({
+            url: `/book/add-format/${encodeURIComponent(uuid)}`,
+            fieldName: "files",
+            files,
+            chunkBytes,
+            onProgress: (p) => {
+                if (p.phase === "processing") {
+                    say(`Processing ${label}…`);
+                    return;
+                }
+                const pct = p.total > 0 ? Math.round((p.loaded / p.total) * 100) : 0;
+                if (p.parts && p.parts > 1 && p.part) {
+                    say(`Uploading ${label} (part ${p.part} of ${p.parts}, ${pct}%)…`);
+                } else if (pct > 0) {
+                    say(`Uploading ${label} (${pct}%)…`);
+                }
+            },
+        });
         // Review the new files against the book (the merge editor).
         location.assign(out.url);
     } catch (err) {

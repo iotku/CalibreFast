@@ -339,7 +339,8 @@
             </div>
             <!-- The book's files: remove one, or add new ones (web/book-files.ts) -->
             <div class="book-files-admin" data-book-files="{{ .UUID }}" data-title="{{ .Title }}"
-                data-authors="{{ range $i, $a := .Authors }}{{ if $i }} & {{ end }}{{ $a }}{{ end }}">
+                data-authors="{{ range $i, $a := .Authors }}{{ if $i }} & {{ end }}{{ $a }}{{ end }}"
+                data-upload-chunk-bytes="{{ uploadChunkBytes }}">
                 <span class="book-files-label">Files</span>
                 {{ range .Formats }}
                 <span class="book-file-chip"><span>{{ . }}</span><button type="button" class="book-file-remove"

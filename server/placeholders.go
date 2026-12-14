@@ -1204,8 +1204,31 @@ func placeholderFilesHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the import queue isn't available", http.StatusServiceUnavailable)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 2<<30)
+	if isJSONRequest(r) {
+		var req struct {
+			UploadID string `json:"uploadId"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+			http.Error(w, "invalid upload request: "+err.Error(), http.StatusBadRequest)
+			return
+		}
+		staged, cleanup, err := takeUploadSession(req.UploadID, uploadSessionOwner(r))
+		if err != nil {
+			writeUploadSessionError(w, err)
+			return
+		}
+		defer cleanup()
+		finishPlaceholderFilesUpload(w, p, staged)
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, maxBookUploadBytes)
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			http.Error(w, "upload too large", http.StatusRequestEntityTooLarge)
+			return
+		}
 		http.Error(w, "couldn't read the upload: "+err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -1222,7 +1245,7 @@ func placeholderFilesHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	defer os.RemoveAll(tmp)
 	seen := map[string]bool{}
-	var paths []string
+	staged := make([]stagedBookFile, 0, len(files))
 	for _, fh := range files {
 		name := filepath.Base(strings.ReplaceAll(fh.Filename, `\`, "/"))
 		format := strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))
@@ -1238,12 +1261,35 @@ func placeholderFilesHandler(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(name, ".") || name == "" {
 			name = "book." + format
 		}
-		dst := filepath.Join(tmp, name)
+		dst := filepath.Join(tmp, filepath.Base(name))
 		if err := saveMultipartFile(fh, dst); err != nil {
 			http.Error(w, "couldn't save "+name+": "+err.Error(), http.StatusInternalServerError)
 			return
 		}
-		paths = append(paths, dst)
+		staged = append(staged, stagedBookFile{Name: name, Ext: format, Size: fh.Size, Path: dst})
+	}
+	finishPlaceholderFilesUpload(w, p, staged)
+}
+
+func finishPlaceholderFilesUpload(w http.ResponseWriter, p *placeholder, files []stagedBookFile) {
+	if len(files) == 0 {
+		http.Error(w, "no files", http.StatusBadRequest)
+		return
+	}
+	seen := map[string]bool{}
+	paths := make([]string, 0, len(files))
+	for _, f := range files {
+		format := strings.ToLower(f.Ext)
+		if !hasBookExt("." + format) {
+			http.Error(w, fmt.Sprintf("%s isn't a book file this library takes (EPUB, PDF, MOBI, AZW3, DJVU)", f.Name), http.StatusBadRequest)
+			return
+		}
+		if seen[format] {
+			http.Error(w, fmt.Sprintf("more than one %s: a book has one file per format", strings.ToUpper(format)), http.StatusBadRequest)
+			return
+		}
+		seen[format] = true
+		paths = append(paths, f.Path)
 	}
 	it, err := imports.stageForPlaceholder(paths, p)
 	if err != nil {

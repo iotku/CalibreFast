@@ -144,6 +144,9 @@ func registerWorkerRoutes() {
 func registerBookEditRoutes() {
 	// Uploads
 	http.HandleFunc("/upload", requireEditor(uploadHandler))
+	http.HandleFunc("POST /api/uploads", requireEditor(uploadSessionCreateHandler))
+	http.HandleFunc("PUT /api/uploads/{id}/files/{index}", requireEditor(uploadSessionChunkHandler))
+	http.HandleFunc("DELETE /api/uploads/{id}", requireEditor(uploadSessionDeleteHandler))
 
 	// Cover upload and management
 	http.HandleFunc("/upload-cover/{uuid}", requireEditor(uploadCoverHandler))

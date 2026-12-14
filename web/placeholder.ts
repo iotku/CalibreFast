@@ -4,6 +4,7 @@
 // are completed from the library, as in the metadata editor (metadata.ts).
 
 import { createChipInput } from "./chips.js";
+import { parseUploadChunkBytes, uploadFiles } from "./chunked-upload.js";
 import { api, byId, errorMessage, maybeId, statusLine } from "./dom.js";
 import { attachSuggest } from "./suggest.js";
 
@@ -104,14 +105,42 @@ maybeId("ph-cover-remove")?.addEventListener("click", () => {
 });
 
 const files = maybeId("ph-files", HTMLInputElement);
-maybeId("ph-files-pick")?.addEventListener("click", () => files?.click());
-files?.addEventListener("change", () => {
+const filesPick = maybeId("ph-files-pick", HTMLButtonElement);
+filesPick?.addEventListener("click", () => files?.click());
+files?.addEventListener("change", async () => {
     const list = files.files;
     if (!list?.length) return;
-    const fd = new FormData();
-    for (const file of list) fd.append("files", file);
-    sayView(`Uploading ${list.length === 1 ? "the file" : `${list.length} files`}…`);
-    send<{ url: string }>("POST", `${base}/files`, fd)
-        .then((res) => go(res.url))
-        .catch((err: unknown) => sayView(errorMessage(err), true));
+    const selected = Array.from(list);
+    const label = selected.length === 1 ? "the file" : `${selected.length} files`;
+    const chunkBytes = parseUploadChunkBytes(files.dataset["uploadChunkBytes"]);
+    files.disabled = true;
+    if (filesPick) filesPick.disabled = true;
+    sayView(`Uploading ${label}…`);
+    try {
+        const res = await uploadFiles<{ url: string }>({
+            url: `${base}/files`,
+            fieldName: "files",
+            files: selected,
+            chunkBytes,
+            onProgress: (p) => {
+                if (p.phase === "processing") {
+                    sayView(`Processing ${label}…`);
+                    return;
+                }
+                const pct = p.total > 0 ? Math.round((p.loaded / p.total) * 100) : 0;
+                if (p.parts && p.parts > 1 && p.part) {
+                    sayView(`Uploading ${label} (part ${p.part} of ${p.parts}, ${pct}%)…`);
+                } else if (pct > 0) {
+                    sayView(`Uploading ${label} (${pct}%)…`);
+                }
+            },
+        });
+        go(res.url);
+    } catch (err: unknown) {
+        sayView(errorMessage(err), true);
+    } finally {
+        files.disabled = false;
+        if (filesPick) filesPick.disabled = false;
+        files.value = "";
+    }
 });
