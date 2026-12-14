@@ -912,6 +912,7 @@ function init(bar: HTMLElement): void {
         const sections: HTMLElement[][] = [
             [
                 mark(el("a", { href: "/me/favorites", textContent: "★ Favorites" }), "favorites"),
+                mark(el("a", { href: "/me/following", textContent: "Following" }), "following"),
                 mark(el("a", { href: "/me/saved", textContent: "Saved" }), "saved"),
                 mark(el("a", { href: "/me/reading", textContent: "Reading" }), "reading"),
                 mark(el("a", { href: "/me/paused", textContent: "Paused" }), "paused"),

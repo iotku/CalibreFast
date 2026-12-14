@@ -322,6 +322,16 @@
     {{- end }}
 </nav>
 {{ end }}{{ template "filter-rail" (dict "Closed" .Closed "Scope" .Facet "Value" .Value) }}{{ end }}
+{{ with .Extra }}{{ with .FollowFilters }}
+<nav class="rail-members" aria-label="Filter followed books">
+    {{- range .Kinds }}
+    <a class="agg-chip{{ if .Selected }} is-current{{ end }}" href="{{ .Href }}"{{ if .Selected }} aria-current="page"{{ end }}>{{ .Label }}<span class="agg-count">{{ .Count }}</span></a>
+    {{- end }}
+    {{- with .DoneToggle }}
+    <a class="agg-chip{{ if .Selected }} is-current{{ end }}" href="{{ .Href }}" aria-pressed="{{ if .Selected }}true{{ else }}false{{ end }}">{{ .Label }}</a>
+    {{- end }}
+</nav>
+{{ end }}{{ end }}
 {{ template "grid-sort" .Sort }}
 <div id="books" data-page-url="{{ .PageURL }}{{ with .Sort.Options }}&sort={{ $.Sort.Current }}{{ end }}&page={n}" data-page-size="{{ booksPerPage }}" data-total-books="{{ .TotalBooks }}"{{ if .EmptyText }} data-empty-text="{{ .EmptyText }}"{{ end }}{{ with .Extra }}{{ with .ShelfBooks }} data-shelf-books="{{ . }}"{{ end }}{{ end }}></div>
 <p id="status" class="status-message"></p>
