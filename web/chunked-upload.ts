@@ -8,6 +8,8 @@
 //   - Any single file or multi-format group larger than a direct request uses
 //     a chunked upload session (POST /api/uploads -> PUT chunks -> JSON commit).
 
+import { isServerDownStatus } from "./server-status.js";
+
 export const DEFAULT_UPLOAD_CHUNK_BYTES = 20_000_000;
 
 const MULTIPART_HEADROOM_BYTES = 1_000_000;
@@ -172,7 +174,7 @@ function parseErrorBody(status: number, statusText: string, text: string): Uploa
 }
 
 function isRetryableStatus(status: number): boolean {
-    return status === 0 || status === 408 || status === 502 || status === 503 || status === 504;
+    return status === 0 || status === 408 || isServerDownStatus(status);
 }
 
 export interface UploadFilesOptions {

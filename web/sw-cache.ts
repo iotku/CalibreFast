@@ -9,6 +9,47 @@ export interface CacheLike {
     delete(req: RequestInfo | URL): Promise<boolean>;
 }
 
+export interface PageCacheLike {
+    match(req: RequestInfo | URL, options?: CacheQueryOptions): Promise<Response | undefined>;
+    put(req: RequestInfo | URL, res: Response): Promise<void>;
+}
+
+/** Canonical cache key for a book's popup fragment (/book/get/{uuid}). */
+export function bookPopupCacheKey(uuid: string): string {
+    return `/book/get/${encodeURIComponent(uuid)}`;
+}
+
+export interface EnsureBookPagesDeps {
+    pages: PageCacheLike;
+    uuid: string;
+    format?: string | null;
+    fetchPage: (url: string, init: RequestInit) => Promise<Response>;
+}
+
+/**
+ * Ensures both a kept book's reader page and its /book/get/{uuid} popup
+ * fragment (metadata) are cached in cf-pages. Returns true only when both
+ * are confirmed present in the cache.
+ */
+export async function ensureBookPagesCached({ pages, uuid, format, fetchPage }: EnsureBookPagesDeps): Promise<boolean> {
+    const ensure = async (key: string, init: RequestInit, matchOpts?: CacheQueryOptions): Promise<boolean> => {
+        if (await pages.match(key, matchOpts)) return true;
+        try {
+            const res = await fetchPage(key, init);
+            if (!res.ok || res.redirected) return false;
+            await pages.put(key, res);
+            return true;
+        } catch {
+            return false;
+        }
+    };
+    const [readerOk, popupOk] = await Promise.all([
+        ensure(readerCacheKeyForFormat(uuid, format), { credentials: "same-origin" }),
+        ensure(bookPopupCacheKey(uuid), { credentials: "same-origin", headers: { "HX-Request": "true" } }, { ignoreVary: true }),
+    ]);
+    return readerOk && popupOk;
+}
+
 /** Canonical cache key for a reader page navigation (/read, /read-pdf, /read-comic). */
 export function readerCacheKey(path: string, uuid: string, format?: string | null): string {
     const id = encodeURIComponent(uuid);
@@ -38,9 +79,9 @@ export interface RefreshAndPruneDeps {
  * Refreshes every kept reader page against the server (so its HTML points at
  * the new build's scripts), then drops old hashed scripts from cf-static.
  *
- * If ANY kept reader page fails to refresh (offline, 502-504 during restart,
- * 401/302 redirect), pruning is skipped so kept reader pages never end up
- * referencing deleted scripts.
+ * If ANY kept reader page fails to refresh (offline, 502-504 or Cloudflare
+ * 520-530 during an outage, 401/302 redirect), pruning is skipped so kept
+ * reader pages never end up referencing deleted scripts.
  */
 export async function refreshAndPruneCaches({ pages, statics, readerPaths, assets, fetchPage }: RefreshAndPruneDeps): Promise<{ pruned: boolean }> {
     for (const req of await pages.keys()) {

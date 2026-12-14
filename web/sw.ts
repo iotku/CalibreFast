@@ -19,8 +19,9 @@
  *     Dropped once no file of the book is kept ("evict-book").
  *   - files pdf.js fetches when a PDF needs them (fonts, image decoders,
  *     under /static/vendor/) are kept once fetched, like the scripts.
- *   - any other page, when the server can't be reached (or a proxy in front
- *     says it's down: 502-504, as while it restarts), is the offline page
+ *   - any other page, when the server can't be reached (or a proxy/tunnel in
+ *     front says it's down: 502-504, or Cloudflare 520-530 such as 530 /
+ *     Error 1033), is the offline page
  *     (/offline, web/offline.ts): the Reading list, with the books kept here
  *     to read. It loads the real page once the server is back. That's also
  *     what the installed app (/manifest.webmanifest) opens on with no
@@ -35,7 +36,8 @@
  */
 
 import { noticeCover, noticeText, type Notice } from "./notice-text.js";
-import { readerCacheKey, readerCacheKeyForFormat, refreshAndPruneCaches } from "./sw-cache.js";
+import { isServerDownStatus } from "./server-status.js";
+import { bookPopupCacheKey, ensureBookPagesCached, readerCacheKey, readerCacheKeyForFormat, refreshAndPruneCaches } from "./sw-cache.js";
 
 // Minimal service worker types (the DOM library doesn't have them).
 interface ExtendableEvent extends Event {
@@ -121,7 +123,22 @@ sw.addEventListener("install", (e) => {
             const cache = await caches.open(STATIC);
             const have = new Set((await cache.keys()).map((r) => new URL(r.url).pathname));
             await cache.addAll(assets().filter((a) => !have.has(a)));
-            await (await caches.open(PAGES)).add(OFFLINE);
+            const pages = await caches.open(PAGES);
+            await pages.add(OFFLINE);
+            // Generic reader shells: so a kept book can open offline even if
+            // its per-book reader page wasn't cached yet. Best-effort because
+            // on a public-browse / private-read server, signed-out visitors
+            // get 401/redirect and don't keep books.
+            await Promise.all(
+                [...READERS].map(async (path) => {
+                    try {
+                        const res = await fetch(path, { credentials: "same-origin", cache: "no-cache" });
+                        if (res.ok && !res.redirected) await pages.put(path, res);
+                    } catch {
+                        /* best-effort */
+                    }
+                }),
+            );
             await sw.skipWaiting();
         })(),
     );
@@ -133,9 +150,9 @@ sw.addEventListener("activate", (e) => {
             await sw.clients.claim();
             // Kept reader pages name the old build's scripts: fetch them again
             // (we're online, having just updated), then drop scripts no page uses.
-            // If any kept page fails to refresh (502/503/504 during restart, 401,
-            // redirect, or offline), keep the old scripts intact so kept pages
-            // never point at 404 bundles.
+            // If any kept page fails to refresh (502/503/504 or Cloudflare
+            // 520-530 during an outage, 401, redirect, or offline), keep the
+            // old scripts intact so kept pages never point at 404 bundles.
             await refreshAndPruneCaches({
                 pages: await caches.open(PAGES),
                 statics: await caches.open(STATIC),
@@ -153,9 +170,18 @@ sw.addEventListener("message", (e) => {
     if (e.origin !== location.origin) return;
     const msg = e.data as { type?: string; uuid?: string; format?: string } | null;
     if (msg?.type === "keep" && msg.uuid) {
-        e.waitUntil(Promise.all([keepPage(readerCacheKeyForFormat(msg.uuid, msg.format)), keepBookPopup(msg.uuid)]));
+        e.waitUntil(
+            caches.open(PAGES).then((pages) =>
+                ensureBookPagesCached({
+                    pages,
+                    uuid: msg.uuid ?? "",
+                    format: msg.format,
+                    fetchPage: (url, init) => fetch(url, init),
+                }),
+            ),
+        );
     } else if (msg?.type === "evict-book" && msg.uuid) {
-        e.waitUntil(caches.open(PAGES).then((c) => c.delete(bookKey(msg.uuid ?? ""), { ignoreVary: true })));
+        e.waitUntil(caches.open(PAGES).then((c) => c.delete(bookPopupCacheKey(msg.uuid ?? ""), { ignoreVary: true })));
     } else if (msg?.type === "evict" && msg.uuid) {
         e.waitUntil(caches.open(PAGES).then((c) => c.delete(readerCacheKeyForFormat(msg.uuid ?? "", msg.format))));
     } else if (msg?.type === "clear-books") {
@@ -172,39 +198,6 @@ sw.addEventListener("message", (e) => {
 
 /** The readers' pages: EPUB, PDF, comics. */
 const READERS = new Set(["/read", "/read-pdf", "/read-comic"]);
-
-/** Fetch and keep a reader page, unless one is kept already (activate refreshes those). */
-async function keepPage(key: string): Promise<void> {
-    const pages = await caches.open(PAGES);
-    if (await pages.match(key)) return;
-    try {
-        const res = await fetch(key, { credentials: "same-origin" });
-        if (res.ok && !res.redirected) await pages.put(key, res);
-    } catch {
-        /* offline: kept the next time it's opened or downloaded */
-    }
-}
-
-/** The cache key of a book's popup. */
-const bookKey = (uuid: string): string => BOOK + encodeURIComponent(uuid);
-
-/**
- * Fetch and keep a book's popup, unless it's kept already: opening it
- * online keeps it up to date (bookPopup). Asked for as htmx does, so the
- * server sends the fragment and not the whole page (it varies on it, so
- * it's matched ignoring Vary).
- */
-async function keepBookPopup(uuid: string): Promise<void> {
-    const pages = await caches.open(PAGES);
-    const key = bookKey(uuid);
-    if (await pages.match(key, { ignoreVary: true })) return;
-    try {
-        const res = await fetch(key, { credentials: "same-origin", headers: { "HX-Request": "true" } });
-        if (res.ok && !res.redirected) await pages.put(key, res);
-    } catch {
-        /* offline: kept the next time the book is */
-    }
-}
 
 sw.addEventListener("fetch", (e) => {
     const req = e.request;
@@ -238,8 +231,8 @@ sw.addEventListener("fetch", (e) => {
     e.respondWith(page(req));
 });
 
-/** A gateway's answer for a server that's down (a reverse proxy while CalibreFast restarts). */
-const serverDown = (res: Response): boolean => res.status === 502 || res.status === 503 || res.status === 504;
+/** A gateway or tunnel's answer for a server that's down (502–504, or Cloudflare 520–530 such as 530 / Error 1033). */
+const serverDown = (res: Response): boolean => isServerDownStatus(res.status);
 
 /** Any other page: from the server, else the offline page. */
 async function page(req: Request): Promise<Response> {
@@ -263,9 +256,10 @@ async function cacheFirst(req: Request): Promise<Response> {
     return res;
 }
 
-/** The reader: from the server (kept when it's a book page), else the kept copy. */
+/** The reader: from the server (kept when it's a book page), else the kept copy or generic shell. */
 async function readerPage(req: Request, key: string): Promise<Response> {
-    const kept = async (): Promise<Response | undefined> => (await caches.match(key)) ?? (await caches.match(OFFLINE));
+    const kept = async (): Promise<Response | undefined> =>
+        (await caches.match(key)) ?? (await caches.match(new URL(req.url).pathname)) ?? (await caches.match(OFFLINE));
     try {
         const res = await fetch(req);
         if (res.ok && !res.redirected) {

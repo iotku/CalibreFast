@@ -29,8 +29,8 @@ import {
     getBook,
     getBookFiles,
     appendPartial,
+    ensureBookOfflineAssets,
     getPartial,
-    keepReaderPage,
     listBooks,
     listPartials,
     offlinePref,
@@ -616,12 +616,17 @@ async function runSync({ marks, force = false, fresh = false }: SyncOptions): Pr
     else writeSync(user, { active: null, waiting: todo.length && paused() ? todo.length : 0 });
     if (!pagesChecked() && navigator.onLine) {
         // Once a visit: books kept before their popups (or reader pages) were
-        // kept with them get theirs (the worker skips those it has).
-        markPagesChecked();
-        for (const b of await listBooks().catch(() => [])) {
-            keepReaderPage(b.uuid, b.format ?? "epub");
+        // kept with them get theirs (existing entries are skipped). Only mark
+        // the session checked once every kept book's reader page and popup are
+        // confirmed cached, so a transient error or Cloudflare 530 is retried.
+        const books = await listBooks().catch(() => []);
+        let allCached = true;
+        for (const b of books) {
+            const ok = await ensureBookOfflineAssets(b.uuid, b.format ?? "epub").catch(() => false);
+            if (!ok) allCached = false;
             await keepCover(b.uuid).catch(() => {});
         }
+        if (allCached) markPagesChecked();
     }
 }
 

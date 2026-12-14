@@ -111,22 +111,25 @@ let waitingFor: string | null = null;
  * and it comes back to this page, the book open, once the server answers)
  * and wait for the server here meanwhile.
  */
-function showFailed(uuid: string | null, unreachable: boolean): void {
+function showFailed(uuid: string | null, unreachable: boolean, status?: number): void {
     const body = bodyEl();
     if (!body) return;
     if (!unreachable || !uuid) {
-        setBodyText("Failed to load book.");
+        setBodyText(status ? `Failed to load book (HTTP ${status}).` : "Failed to load book.");
         return;
     }
     waitingFor = uuid;
-    serverDown(); // asks now and then (server-watch.ts)
+    serverDown(status); // asks now and then (server-watch.ts)
     const wait = el("p", { className: "modal-failed-wait" }, throbber(), "Checking for the server…");
     wait.setAttribute("role", "status");
+    const detail = status
+        ? `The server can't be reached (HTTP ${status}), and this book isn't saved on this device. It opens here once the server is back.`
+        : "The server can't be reached, and this book isn't saved on this device. It opens here once the server is back.";
     const box = el(
         "div",
         { className: "modal-failed" },
         el("p", { className: "modal-failed-title", textContent: "Failed to load book." }),
-        el("p", { textContent: "The server can't be reached, and this book isn't saved on this device. It opens here once the server is back." }),
+        el("p", { textContent: detail }),
         wait,
     );
     if (navigator.serviceWorker?.controller) {
@@ -747,7 +750,7 @@ export function setupModal(): void {
         if (signal?.aborted && signal.reason !== "timeout") return;
         if (ctx.status !== "swapped" || (ctx.response?.status ?? 0) >= 400) {
             const status = ctx.response?.status;
-            showFailed(shownUuid, isUnreachable(status ? { status } : null));
+            showFailed(shownUuid, isUnreachable(status ? { status } : null), status || undefined);
         }
         doneLoading();
     });

@@ -17,7 +17,7 @@
 import { currentUser, getBook, offlinePref, type KeptFormat } from "./book-cache.js";
 import { maybeId } from "./dom.js";
 import { devicePrefs } from "./prefs.js";
-import { isServerDown, onServerBack } from "./server-watch.js";
+import { isServerDown, onServerBack, serverDownStatus } from "./server-watch.js";
 import { localKey } from "./local-keys.js";
 import { SYNC_EVENT, unsentFor, type UnsentBook } from "./sync-state.js";
 
@@ -75,6 +75,8 @@ export function createSyncIndicator(uuid: string, format: KeptFormat): SyncIndic
 
         // The server's copy of the reading.
         const offline = !navigator.onLine || isServerDown();
+        const downCode = isServerDown() ? serverDownStatus() : null;
+        const offlineLead = downCode ? `Server unreachable (HTTP ${downCode})` : "No connection to the server";
         const unsent = user === null ? null : unsentFor(user, uuid);
         const waiting = unsent ? describe(unsent) : "";
         let sync: string;
@@ -83,13 +85,13 @@ export function createSyncIndicator(uuid: string, format: KeptFormat): SyncIndic
             sync = "Your place, bookmarks and highlights are kept on this device only. Sign in to have them on every device.";
             state = "local";
         } else if (waiting && offline) {
-            sync = `No connection to the server: ${waiting} kept on this device, sent once it's back.`;
+            sync = `${offlineLead}: ${waiting} kept on this device, sent once it's back.`;
             state = "offline";
         } else if (waiting) {
             sync = `Sending ${waiting} to the server…`;
             state = "sending";
         } else if (offline) {
-            sync = "No connection to the server. Everything so far is saved there; new changes are kept on this device until it's back.";
+            sync = `${offlineLead}. Everything so far is saved there; new changes are kept on this device until it's back.`;
             state = "offline";
         } else {
             sync = "Your place, bookmarks and highlights are saved to the server.";
