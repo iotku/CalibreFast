@@ -186,6 +186,7 @@ Both only offer choices. Nothing is saved until **Apply Changes**.
 
 `/upload` (needs an admin and `-allow-writes`):
 - Files with the same name and different formats (`Book.epub` + `Book.pdf`) become one book with both formats.
+- Multi-file uploads are grouped by book and sent in batches, and large files (on `/upload`, adding formats to a book, and adding files to a placeholder) are split into chunks of at most `-upload-chunk-mb` MB (default `20`), staying under reverse-proxy body limits such as Cloudflare's 100 MB cap.
 - Metadata is read from EPUB and PDF files. Afterwards the editor lets you pick each field's value from each format. `metadata.opf` gets the book's uuid as `<dc:identifier opf:scheme="uuid" id="uuid_id">`; the file's own identifiers (an EPUB's `urn:uuid:`, its ISBN) are kept with their ids.
 
 ## Duplicates

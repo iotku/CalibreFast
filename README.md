@@ -143,6 +143,7 @@ To run it as a service that updates itself (systemd: pull, rebuild, restart), se
 | `-no-web-push` | Never send system notifications (Web Push) to users' devices. Users turn them on per device, off by default; notifications are always in the app ([SECURITY.md](docs/SECURITY.md#system-notifications-web-push)). |
 | `-account-export`, `-account-import` | Let users export their account (favorites, statuses, progress, highlights, stats, shelves, settings) and import it on another server (both on by default). **Leave them on:** without them users are locked in to this server; lower the limits below instead. See [DEPLOY.md](docs/DEPLOY.md#moving-accounts-between-servers). |
 | `-account-import-part-mb` | The largest part of an export one request may upload, in MB (default `95`, under Cloudflare's free-plan 100 MB upload limit) |
+| `-upload-chunk-mb` | The largest chunk one book upload request may send, in MB (`1`–`95`, default `20`); keeps multi-file and large book uploads under proxy body limits like Cloudflare's 100 MB cap |
 | `-account-import-max-mb` | How much one user's imports may store in all, in MB (default `250`); counts only what was actually stored, so importing the same file again costs nothing. An admin can reset it per user. |
 | `-account-import-max-placeholders` | The most books not in this library (user placeholders) one user may bring (default `20000`) |
 | `-account-delete-grace` | How long a deleted account is kept, restorable by an admin and exportable by its owner through a one-time link (default `168h`); `0` deletes it at once |

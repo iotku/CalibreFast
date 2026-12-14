@@ -344,9 +344,33 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if isJSONRequest(r) {
+		var req struct {
+			UploadID     string `json:"uploadId"`
+			Override     bool   `json:"override"`
+			Placeholders string `json:"placeholders"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+			http.Error(w, "invalid upload request: "+err.Error(), http.StatusBadRequest)
+			return
+		}
+		staged, cleanup, err := takeUploadSession(req.UploadID, uploadSessionOwner(r))
+		if err != nil {
+			writeUploadSessionError(w, err)
+			return
+		}
+		defer cleanup()
+		phChoice := req.Placeholders
+		if phChoice != placeholdersAll && phChoice != placeholdersNone {
+			phChoice = placeholdersAsk
+		}
+		finishBookUpload(w, r, staged, req.Override, phChoice)
+		return
+	}
+
 	// Cap the total request body (2 GiB, matching add_format.go) and keep at most
 	// 32 MiB in memory per upload so concurrent uploads can't exhaust RAM or /tmp.
-	r.Body = http.MaxBytesReader(w, r.Body, 2<<30)
+	r.Body = http.MaxBytesReader(w, r.Body, maxBookUploadBytes)
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
@@ -364,16 +388,43 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	groups := groupFilesByStem(files)
+	var staged []stagedBookFile
+	defer func() {
+		for _, f := range staged {
+			_ = os.Remove(f.Path)
+		}
+	}()
+	for _, fh := range files {
+		ext := strings.ToLower(filepath.Ext(fh.Filename))
+		if !hasBookExt(ext) {
+			continue
+		}
+		fmtExt := strings.TrimPrefix(ext, ".")
+		tmpPath, size, err := saveUploadTemp(fh, fmtExt)
+		if err != nil {
+			log.Println("upload:", logsafe.Text(fh.Filename), logsafe.Text(err))
+			continue
+		}
+		staged = append(staged, stagedBookFile{
+			Name: fh.Filename,
+			Ext:  fmtExt,
+			Size: size,
+			Path: tmpPath,
+		})
+	}
 	override := r.FormValue("override") == "1"
 	phChoice := r.FormValue("placeholders")
 	if phChoice != placeholdersAll && phChoice != placeholdersNone {
 		phChoice = placeholdersAsk
 	}
+	finishBookUpload(w, r, staged, override, phChoice)
+}
 
-	var results []UploadResult
+func finishBookUpload(w http.ResponseWriter, r *http.Request, files []stagedBookFile, override bool, phChoice string) {
+	groups := groupStagedByStem(files)
+	results := make([]UploadResult, 0, len(groups))
 	for _, group := range groups {
-		results = append(results, processUploadGroup(group, override, phChoice, currentUser(r)))
+		results = append(results, processStagedUploadGroup(group, override, phChoice, currentUser(r)))
 	}
 	for _, res := range results {
 		if res.UUID != "" && res.Error == "" && res.Duplicate == nil {
@@ -391,17 +442,23 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// groupFilesByStem groups files that share the same base name (sans extension).
-// "My Book.epub" and "My Book.pdf" map to the same stem and become one book.
-func groupFilesByStem(files []*multipart.FileHeader) map[string][]*multipart.FileHeader {
-	groups := make(map[string][]*multipart.FileHeader)
-	for _, fh := range files {
-		ext := strings.ToLower(filepath.Ext(fh.Filename))
-		if !hasBookExt(ext) {
+// groupStagedByStem groups staged files sharing the same base name (sans
+// extension), preserving first-seen order. "My Book.epub" and "My Book.pdf"
+// map to the same stem and become one book.
+func groupStagedByStem(files []stagedBookFile) [][]stagedBookFile {
+	byStem := make(map[string]int)
+	var groups [][]stagedBookFile
+	for _, f := range files {
+		if !hasBookExt("." + f.Ext) {
 			continue
 		}
-		stem := strings.ToLower(strings.TrimSpace(strings.TrimSuffix(fh.Filename, filepath.Ext(fh.Filename))))
-		groups[stem] = append(groups[stem], fh)
+		stem := strings.ToLower(strings.TrimSpace(strings.TrimSuffix(f.Name, filepath.Ext(f.Name))))
+		if idx, ok := byStem[stem]; ok {
+			groups[idx] = append(groups[idx], f)
+		} else {
+			byStem[stem] = len(groups)
+			groups = append(groups, []stagedBookFile{f})
+		}
 	}
 	return groups
 }
@@ -435,14 +492,8 @@ func readBookMeta(p, name string) *UploadedBookMeta {
 	return meta
 }
 
-func processUploadGroup(files []*multipart.FileHeader, override bool, phChoice string, by *User) UploadResult { // TODO: How does this determine pairs, does this actually work at all?
-	var metas []*UploadedBookMeta
-	var entries []formatEntry
-	names := make([]string, 0, len(files))
-	for _, fh := range files {
-		names = append(names, fh.Filename)
-	}
-
+func processUploadGroup(files []*multipart.FileHeader, override bool, phChoice string, by *User) UploadResult {
+	staged := make([]stagedBookFile, 0, len(files))
 	for _, fh := range files {
 		ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(fh.Filename), "."))
 		tmpPath, size, err := saveUploadTemp(fh, ext)
@@ -450,12 +501,28 @@ func processUploadGroup(files []*multipart.FileHeader, override bool, phChoice s
 			log.Println("upload:", logsafe.Text(fh.Filename), logsafe.Text(err))
 			continue
 		}
-		metas = append(metas, readBookMeta(tmpPath, fh.Filename))
+		staged = append(staged, stagedBookFile{
+			Name: fh.Filename,
+			Ext:  ext,
+			Size: size,
+			Path: tmpPath,
+		})
+	}
+	return processStagedUploadGroup(staged, override, phChoice, by)
+}
+
+func processStagedUploadGroup(files []stagedBookFile, override bool, phChoice string, by *User) UploadResult {
+	var metas []*UploadedBookMeta
+	var entries []formatEntry
+	names := make([]string, 0, len(files))
+	for _, f := range files {
+		names = append(names, f.Name)
+		metas = append(metas, readBookMeta(f.Path, f.Name))
 		entries = append(entries, formatEntry{
-			Ext:      ext,
-			Filename: fh.Filename,
-			Size:     size,
-			TempPath: tmpPath,
+			Ext:      f.Ext,
+			Filename: f.Name,
+			Size:     f.Size,
+			TempPath: f.Path,
 		})
 	}
 

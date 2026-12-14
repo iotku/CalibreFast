@@ -379,6 +379,7 @@ func main() {
 	flag.BoolVar(&accountMove.Export, "account-export", accountMove.Export, "let users download their own data (Account, Export) to take it to another server; best left on: without it they're locked in to this one (lower -account-import-max-mb instead, if it's the cost)")
 	flag.BoolVar(&accountMove.Import, "account-import", accountMove.Import, "let users bring their data from another CalibreFast server (Account, Move your account); best left on: lower -account-import-max-mb or -account-import-max-placeholders instead, if it's the cost")
 	flag.IntVar(&accountMove.ImportPartMB, "account-import-part-mb", accountMove.ImportPartMB, "the largest account file part one import request may send, in MB; keep it under any proxy's upload limit (Cloudflare's free plan: 100)")
+	flag.IntVar(&uploadChunkMB, "upload-chunk-mb", uploadChunkMB, "the largest chunk one book upload request may send, in MB (1-95); keep it under any proxy's upload limit (Cloudflare's free plan: 100)")
 	flag.IntVar(&accountMove.ImportMaxMB, "account-import-max-mb", accountMove.ImportMaxMB, "how much data, in MB, one user's account imports may store in all (an admin can reset a user's count); above 0: use -account-import=false to turn imports off")
 	flag.IntVar(&accountMove.ImportMaxPlaceholders, "account-import-max-placeholders", accountMove.ImportMaxPlaceholders, "the most imported books not in this library (kept as their own placeholders) one user may have")
 	flag.DurationVar(&accountDeleteGrace, "account-delete-grace", accountDeleteGrace, "how long an account its owner deleted is kept, locked, before it's purged: an admin can restore it, and its owner can export their data, until then (e.g. 168h; 0 deletes it at once, with nothing to restore or export)")
@@ -402,6 +403,9 @@ func main() {
 	}
 	if accountMove.ImportPartMB <= 0 || accountMove.ImportMaxMB <= 0 || accountMove.ImportMaxPlaceholders < 0 {
 		log.Fatal("-account-import-part-mb and -account-import-max-mb must be above 0, -account-import-max-placeholders not below (use -account-import=false to turn imports off)")
+	}
+	if uploadChunkMB < 1 || uploadChunkMB > 95 {
+		log.Fatal("-upload-chunk-mb must be between 1 and 95")
 	}
 	if accountDeleteGrace < 0 {
 		log.Fatal("-account-delete-grace can't be negative")
@@ -453,6 +457,7 @@ func main() {
 		log.Fatal("app database: ", err)
 	}
 	removeImportSpools()
+	removeUploadSpools()
 	if *createUserName != "" {
 		if err := runCreateUser(*createUserName, *createAdmin); err != nil {
 			log.Fatal(err)
@@ -599,8 +604,9 @@ func parseTemplates(fsys fs.FS) (*template.Template, error) {
 		"topbar":       topbarData,
 		"statusLabel":  statusLabel,
 		"pubDay":       pubDay,
-		"asset":        assetURL,
-		"booksPerPage": func() int { return booksPerPage },
+		"asset":            assetURL,
+		"booksPerPage":     func() int { return booksPerPage },
+		"uploadChunkBytes": func() int64 { return uploadChunkBytes() },
 		"join":         strings.Join,
 		"robotsMeta":   robotsMeta,
 		"appHead":      appHead,

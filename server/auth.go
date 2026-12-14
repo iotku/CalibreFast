@@ -473,6 +473,7 @@ func startSessionPruner(ctx context.Context) <-chan struct{} {
 				return
 			case <-t.C:
 				pruneSessions()
+				pruneUploadSessions()
 			}
 		}
 	}()
