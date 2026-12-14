@@ -30,6 +30,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -386,6 +387,111 @@ func addFavSections(u *User, extra map[string]any) error {
 	return nil
 }
 
+// followedFeed is a user's books from their favorite authors, series and tags,
+// collected from the in-memory recIndex without touching metadata.db.
+type followedFeed struct {
+	cat       *catalog
+	slots     []int32
+	authors   map[int32]bool
+	series    map[int32]bool
+	tags      map[int32]bool
+	following bool
+	hasDone   bool
+	allCount  int
+	counts    map[string]int // "author", "series", "tag"
+}
+
+func collectFollowedFeed(u *User, m readingMarks, kind string, includeDone bool, sortKey string) (followedFeed, error) {
+	favs, err := userRecFavs(u)
+	if err != nil {
+		return followedFeed{}, err
+	}
+	ix := currentRecIndex() // their books, indexed (recommend.go)
+	c := ix.cat
+	authors := ix.favIDs(favs, "author")
+	series := ix.favIDs(favs, "series")
+	tags := ix.favTags(favs)
+	feed := followedFeed{
+		cat:     c,
+		authors: authors,
+		series:  series,
+		tags:    tags,
+		counts:  map[string]int{},
+	}
+	if len(authors) == 0 && len(series) == 0 && len(tags) == 0 {
+		return feed, nil
+	}
+	feed.following = true
+
+	done := map[string]bool{}
+	for _, uuid := range slices.Concat(m.Finished, m.Dropped) {
+		done[uuid] = true
+	}
+
+	collectKind := func(raw []int32) []int32 {
+		seen := make(map[int32]bool, len(raw))
+		out := make([]int32, 0, len(raw))
+		for _, s := range raw {
+			if seen[s] || ix.latestPos[s] < 0 {
+				continue
+			}
+			seen[s] = true
+			if done[c.books[s].UUID] {
+				feed.hasDone = true
+				if !includeDone {
+					continue
+				}
+			}
+			out = append(out, s)
+		}
+		return out
+	}
+
+	authorSlots := collectKind(ix.favBooks(authors, nil, ix.latestPos))
+	var rawSeries []int32
+	for sid := range series {
+		rawSeries = append(rawSeries, ix.series[sid]...)
+	}
+	seriesSlots := collectKind(rawSeries)
+	var rawTags []int32
+	for e := range tags {
+		rawTags = append(rawTags, ix.postings[e]...)
+	}
+	tagSlots := collectKind(rawTags)
+
+	feed.counts["author"] = len(authorSlots)
+	feed.counts["series"] = len(seriesSlots)
+	feed.counts["tag"] = len(tagSlots)
+
+	allSeen := make(map[int32]bool, len(authorSlots)+len(seriesSlots)+len(tagSlots))
+	allSlots := make([]int32, 0, len(authorSlots)+len(seriesSlots)+len(tagSlots))
+	for _, group := range [][]int32{authorSlots, seriesSlots, tagSlots} {
+		for _, s := range group {
+			if !allSeen[s] {
+				allSeen[s] = true
+				allSlots = append(allSlots, s)
+			}
+		}
+	}
+	feed.allCount = len(allSlots)
+
+	var slots []int32
+	switch kind {
+	case "author":
+		slots = authorSlots
+	case "series":
+		slots = seriesSlots
+	case "tag":
+		slots = tagSlots
+	default:
+		slots = allSlots
+	}
+	slices.SortFunc(slots, func(a, b int32) int { return cmp.Compare(ix.latestPos[a], ix.latestPos[b]) })
+	sortSlots(c, slots, sortKey)
+	feed.slots = slots
+	return feed, nil
+}
+
 // followedBooks: Discover's "New from what you follow" (home.go): the
 // newest added books by u's favorite authors, in u's favorite series and
 // with u's favorite tags (after groups), the things u is told about
@@ -394,62 +500,162 @@ func addFavSections(u *User, extra map[string]any) error {
 // the notifications choose); and whether u follows any author, series or
 // tag in the library at all. From the catalog: no library read.
 func followedBooks(u *User, m readingMarks, n int) (books []Book, why map[string]string, following bool, err error) {
-	favs, err := userRecFavs(u)
+	feed, err := collectFollowedFeed(u, m, "", false, sortByAdded)
 	if err != nil {
 		return nil, nil, false, err
 	}
-	ix := currentRecIndex() // their books, indexed (recommend.go)
-	c := ix.cat
-	authors := ix.favIDs(favs, "author")
-	series := ix.favIDs(favs, "series")
-	tags := ix.favTags(favs)
 	books, why = []Book{}, map[string]string{}
-	if len(authors) == 0 && len(series) == 0 && len(tags) == 0 {
+	if !feed.following {
 		return books, why, false, nil
 	}
-	done := map[string]bool{}
-	for _, uuid := range slices.Concat(m.Finished, m.Dropped) {
-		done[uuid] = true
-	}
-	slots := ix.favBooks(authors, nil, ix.latestPos) // newest added first
-	seen := map[int32]bool{}
-	for _, s := range slots {
-		seen[s] = true
-	}
-	more := func(add []int32) {
-		for _, s := range add {
-			if !seen[s] && ix.latestPos[s] >= 0 { // not removed
-				seen[s] = true
-				slots = append(slots, s)
-			}
-		}
-	}
-	for sid := range series {
-		more(ix.series[sid])
-	}
-	for e := range tags {
-		more(ix.postings[e])
-	}
-	slices.SortFunc(slots, func(a, b int32) int { return cmp.Compare(ix.latestPos[a], ix.latestPos[b]) })
-	for _, slot := range slots {
+	for _, slot := range feed.slots {
 		if len(books) >= n {
 			break
 		}
-		b := &c.books[slot]
-		if done[b.UUID] {
-			continue
-		}
+		b := &feed.cat.books[slot]
 		books = append(books, b.Book)
 		switch {
-		case series[b.Series]:
+		case feed.series[b.Series]:
 			why[b.UUID] = "series"
-		case slices.ContainsFunc(b.AuthorIDs, func(a int32) bool { return authors[a] }):
+		case slices.ContainsFunc(b.AuthorIDs, func(a int32) bool { return feed.authors[a] }):
 			why[b.UUID] = "author"
 		default:
 			why[b.UUID] = "tag"
 		}
 	}
 	return books, why, true, nil
+}
+
+// followFilterChip is one filter or toggle chip on /me/following.
+type followFilterChip struct {
+	Label    string
+	Href     string
+	Count    int
+	Selected bool
+}
+
+// followFilters is Extra["FollowFilters"] on /me/following (filtered.html).
+type followFilters struct {
+	Kinds      []followFilterChip
+	DoneToggle *followFilterChip
+}
+
+func followingPageHref(kind string, includeDone bool, sortKey string) string {
+	q := url.Values{}
+	if kind != "" {
+		q.Set("kind", kind)
+	}
+	if includeDone {
+		q.Set("done", "1")
+	}
+	if sortKey != "" && sortKey != latestSorts[0] {
+		q.Set("sort", sortKey)
+	}
+	if enc := q.Encode(); enc != "" {
+		return "/me/following?" + enc
+	}
+	return "/me/following"
+}
+
+func followingAPIHref(kind string, includeDone bool) string {
+	q := url.Values{"api": {"1"}}
+	if kind != "" {
+		q.Set("kind", kind)
+	}
+	if includeDone {
+		q.Set("done", "1")
+	}
+	return "/me/following?" + q.Encode()
+}
+
+// followingList builds the uuidList for GET /me/following (meListHandler).
+func followingList(u *User, r *http.Request) (uuidList, error) {
+	kind := r.URL.Query().Get("kind")
+	switch kind {
+	case "author", "series", "tag":
+	default:
+		kind = ""
+	}
+	includeDone := r.URL.Query().Get("done") == "1"
+	sortKey := pickSort(r, latestSorts)
+
+	marks, _, err := userStatuses(u)
+	if err != nil {
+		return uuidList{}, err
+	}
+	feed, err := collectFollowedFeed(u, marks, kind, includeDone, sortKey)
+	if err != nil {
+		return uuidList{}, err
+	}
+
+	emptyText := "Star an author, a series or a tag (the ★ by its name on its page) and its books appear here."
+	if feed.following {
+		if !includeDone && feed.hasDone {
+			emptyText = "You've finished everything here — turn on Include finished to see them again."
+		} else {
+			emptyText = "No books match this filter yet."
+		}
+	}
+
+	var extra map[string]any
+	if feed.following && r.URL.Query().Get("api") != "1" {
+		filters := &followFilters{
+			Kinds: []followFilterChip{
+				{
+					Label:    "All",
+					Href:     followingPageHref("", includeDone, sortKey),
+					Count:    feed.allCount,
+					Selected: kind == "",
+				},
+			},
+		}
+		for _, k := range []struct {
+			key, label string
+			hasFav     bool
+		}{
+			{"author", "Authors", len(feed.authors) > 0},
+			{"series", "Series", len(feed.series) > 0},
+			{"tag", "Tags", len(feed.tags) > 0},
+		} {
+			if k.hasFav || kind == k.key {
+				filters.Kinds = append(filters.Kinds, followFilterChip{
+					Label:    k.label,
+					Href:     followingPageHref(k.key, includeDone, sortKey),
+					Count:    feed.counts[k.key],
+					Selected: kind == k.key,
+				})
+			}
+		}
+		if feed.hasDone || includeDone {
+			filters.DoneToggle = &followFilterChip{
+				Label:    "Include finished",
+				Href:     followingPageHref(kind, !includeDone, sortKey),
+				Selected: includeDone,
+			}
+		}
+		extra = map[string]any{"FollowFilters": filters}
+	}
+
+	return uuidList{
+		Title:     "Following",
+		EmptyText: emptyText,
+		BaseURL:   "/me/following",
+		PageURL:   followingAPIHref(kind, includeDone),
+		Extra:     extra,
+		Sort:      newGridSort("following", sortKey, latestSorts),
+		Count:     func() (int, error) { return len(feed.slots), nil },
+		Page: func(limit, offset int) ([]string, error) {
+			if offset >= len(feed.slots) {
+				return []string{}, nil
+			}
+			end := min(offset+limit, len(feed.slots))
+			out := make([]string, 0, end-offset)
+			for _, slot := range feed.slots[offset:end] {
+				out = append(out, feed.cat.books[slot].UUID)
+			}
+			return out, nil
+		},
+	}, nil
 }
 
 // favsChanged: when u's favorites last changed (unix ms), for /api/me.

@@ -589,3 +589,124 @@ func TestFavoritesNotInLibrary(t *testing.T) {
 		t.Error("series row still draws Foundation as missing")
 	}
 }
+
+func TestFollowingPageAndAPI(t *testing.T) {
+	db := catalogFixture(t)
+	setupTestAppDB(t)
+	t.Chdir(t.TempDir())
+
+	// Three distinct matches: author, series, tag; plus one finished author book and one unrelated book.
+	bAuthorOld := addTestBook(t, db, "Aardvark", []string{"Ursula K. Le Guin"}, nil, "", "epub")
+	bAuthorDone := addTestBook(t, db, "Boreal", []string{"Ursula K. Le Guin"}, nil, "", "epub")
+	bSeries := addTestBook(t, db, "Chronicle", []string{"Frank Herbert"}, nil, "Dune", "epub")
+	bTag := addTestBook(t, db, "Delta", []string{"Other Author"}, []string{"Cyberpunk"}, "", "epub")
+	_ = addTestBook(t, db, "Unrelated", []string{"Someone Else"}, []string{"Mystery"}, "", "epub")
+	if err := writeLibraryPages(); err != nil {
+		t.Fatal(err)
+	}
+	refreshAllCaches()
+	alice, _ := createUser("alice", "a long enough password", false)
+
+	mux := favMux()
+	mux.HandleFunc("GET /me/{list}", requireUser(meListHandler))
+	mux.HandleFunc("PUT /api/me/books/{uuid}/status", requireUser(setStatusHandler))
+
+	// Unauthenticated requests are rejected.
+	if rec := call(t, mux, nil, "GET", "/me/following", ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauth HTML: got %d, want 401", rec.Code)
+	}
+	if rec := call(t, mux, nil, "GET", "/me/following?api=1&page=1", ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauth API: got %d, want 401", rec.Code)
+	}
+
+	apiUUIDs := func(path string) []string {
+		t.Helper()
+		rec := call(t, mux, alice, "GET", path, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s: %d %s", path, rec.Code, rec.Body)
+		}
+		var books []Book
+		if err := json.Unmarshal(rec.Body.Bytes(), &books); err != nil {
+			t.Fatalf("GET %s JSON: %v", path, err)
+		}
+		out := make([]string, len(books))
+		for i, b := range books {
+			out[i] = b.UUID
+		}
+		return out
+	}
+
+	// Following nothing: empty list and helpful empty-state message without filter chips.
+	if got := apiUUIDs("/me/following?api=1&page=1"); len(got) != 0 {
+		t.Fatalf("following nothing: %v", got)
+	}
+	if body := call(t, mux, alice, "GET", "/me/following", "").Body.String(); strings.Contains(body, "rail-members") || !strings.Contains(body, "Star an author, a series or a tag") {
+		t.Errorf("empty page markup unexpected")
+	}
+
+	// Star one author, one series, and one tag; mark one author book finished.
+	for _, p := range []string{
+		"/api/me/favorites/author/Ursula%20K.%20Le%20Guin",
+		"/api/me/favorites/series/Dune",
+		"/api/me/favorites/tag/Cyberpunk",
+	} {
+		if rec := call(t, mux, alice, "PUT", p, ""); rec.Code != http.StatusNoContent {
+			t.Fatalf("PUT %s: %d %s", p, rec.Code, rec.Body)
+		}
+	}
+	if rec := call(t, mux, alice, "PUT", "/api/me/books/"+bAuthorDone+"/status", `{"status":"finished"}`); rec.Code != http.StatusOK {
+		t.Fatalf("mark finished: %d %s", rec.Code, rec.Body)
+	}
+
+	// Default order is newest added first, excluding finished/dropped books.
+	if got := apiUUIDs("/me/following?api=1&page=1"); !slices.Equal(got, []string{bTag, bSeries, bAuthorOld}) {
+		t.Fatalf("default feed: got %v, want [%s %s %s]", got, bTag, bSeries, bAuthorOld)
+	}
+
+	// ?done=1 includes finished books.
+	if got := apiUUIDs("/me/following?api=1&done=1&page=1"); !slices.Equal(got, []string{bTag, bSeries, bAuthorDone, bAuthorOld}) {
+		t.Fatalf("done=1 feed: got %v", got)
+	}
+
+	// Kind filters narrow to each kind (and invalid kind falls back to all).
+	if got := apiUUIDs("/me/following?api=1&kind=author&page=1"); !slices.Equal(got, []string{bAuthorOld}) {
+		t.Fatalf("kind=author: got %v", got)
+	}
+	if got := apiUUIDs("/me/following?api=1&kind=author&done=1&page=1"); !slices.Equal(got, []string{bAuthorDone, bAuthorOld}) {
+		t.Fatalf("kind=author&done=1: got %v", got)
+	}
+	if got := apiUUIDs("/me/following?api=1&kind=series&page=1"); !slices.Equal(got, []string{bSeries}) {
+		t.Fatalf("kind=series: got %v", got)
+	}
+	if got := apiUUIDs("/me/following?api=1&kind=tag&page=1"); !slices.Equal(got, []string{bTag}) {
+		t.Fatalf("kind=tag: got %v", got)
+	}
+	if got := apiUUIDs("/me/following?api=1&kind=bogus&page=1"); !slices.Equal(got, []string{bTag, bSeries, bAuthorOld}) {
+		t.Fatalf("kind=bogus fallback: got %v", got)
+	}
+
+	// Sort by title A-Z.
+	if got := apiUUIDs("/me/following?api=1&sort=title&page=1"); !slices.Equal(got, []string{bAuthorOld, bSeries, bTag}) {
+		t.Fatalf("sort=title: got %v, want [%s %s %s]", got, bAuthorOld, bSeries, bTag)
+	}
+
+	// Out-of-range page returns empty array.
+	if got := apiUUIDs("/me/following?api=1&page=9"); len(got) != 0 {
+		t.Fatalf("page=9: got %v, want empty", got)
+	}
+
+	// HTML page renders filter chips, Include finished toggle, sort select, and data-page-url carrying active params.
+	html := call(t, mux, alice, "GET", "/me/following?kind=author&done=1&sort=title", "").Body.String()
+	for _, want := range []string{
+		`aria-label="Filter followed books"`,
+		`Authors<span class="agg-count">2</span>`,
+		`Include finished`,
+		`grid-sort-select`,
+		`data-sort-kind="following"`,
+		`data-page-url="/me/following?api=1&amp;done=1&amp;kind=author&sort=title&page={n}"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("HTML missing %q", want)
+		}
+	}
+}

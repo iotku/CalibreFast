@@ -166,6 +166,7 @@ type uuidList struct {
 	Sub       string // small text next to the title
 	EmptyText string
 	BaseURL   string // the page's own path; ?api=1&page=N serves JSON
+	PageURL   string // optional API URL override (when BaseURL carries extra query params)
 	Count     func() (int, error)
 	Page      func(limit, offset int) ([]string, error)
 	Extra     map[string]any // template extras (e.g. shelf controls)
@@ -205,6 +206,10 @@ func serveUUIDList(w http.ResponseWriter, r *http.Request, l uuidList) {
 		http.Error(w, "query failed", http.StatusInternalServerError)
 		return
 	}
+	pageURL := l.PageURL
+	if pageURL == "" {
+		pageURL = l.BaseURL + "?api=1"
+	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	data := FilteredPageData{
 		Title:      SiteTitle,
@@ -212,7 +217,7 @@ func serveUUIDList(w http.ResponseWriter, r *http.Request, l uuidList) {
 		Display:    l.Title,
 		Sub:        l.Sub,
 		Active:     strings.TrimPrefix(l.BaseURL, "/me/"),
-		PageURL:    l.BaseURL + "?api=1",
+		PageURL:    pageURL,
 		TotalBooks: n,
 		EmptyText:  l.EmptyText,
 		Extra:      l.Extra,
@@ -319,6 +324,13 @@ func meListHandler(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "query failed", http.StatusInternalServerError)
 				return
 			}
+		}
+		serveUUIDList(w, r, l)
+	case "following":
+		l, err := followingList(u, r)
+		if err != nil {
+			http.Error(w, "query failed", http.StatusInternalServerError)
+			return
 		}
 		serveUUIDList(w, r, l)
 	case "saved": // the "wanted" status
