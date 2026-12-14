@@ -8,6 +8,9 @@
 <body class="reader-page reader-pdf"{{ if .Preview }} data-preview{{ end }}>
 {{ template "reader-icons" }}
 {{ template "reader-top-start" . }}
+    <button id="search-btn" class="r-btn" type="button" title="Search in this book" aria-label="Search in this book">
+        <svg class="r-icon"><use href="#i-search"/></svg>
+    </button>
     <button id="loupe-btn" class="r-btn r-mouse-only" type="button" title="Magnifier (M)" aria-label="Magnifier" aria-pressed="false">
         <svg class="r-icon"><use href="#i-loupe"/></svg>
     </button>

@@ -229,7 +229,7 @@ type PageData struct {
 type ReaderPageData struct {
 	Title     string
 	BookTitle string // "" when ?uuid names no book; the page says so itself
-	Search    bool   // offer in-book search (EPUB)
+	Search    bool   // offer in-book search (EPUB and PDF)
 	// Preview: opened from the metadata editor to look something up. Nothing
 	// is saved (position, bookmarks, highlights, the reading status, a copy
 	// kept offline); web/reader-preview.ts. Always so for a book in the

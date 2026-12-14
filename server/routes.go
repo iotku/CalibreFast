@@ -94,7 +94,7 @@ func registerLibraryRoutes() {
 
 	// The readers
 	http.HandleFunc("/read", requireReader(readerPage("reader.html", true)))
-	http.HandleFunc("/read-pdf", requireReader(readerPage("reader-pdf.html", false)))
+	http.HandleFunc("/read-pdf", requireReader(readerPage("reader-pdf.html", true)))
 	http.HandleFunc("/read-comic", requireReader(readerPage("reader-comic.html", false)))
 
 	http.HandleFunc("/view/", requireReader(viewHandler))
