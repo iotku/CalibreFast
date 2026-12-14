@@ -283,7 +283,34 @@ func userFromSession(r *http.Request) *User {
 }
 
 func pruneSessions() {
+	if appDB == nil {
+		return
+	}
 	_, _ = appDB.Exec(`DELETE FROM sessions WHERE expires_at <= ?`, nowUnix())
+}
+
+// sessionPruneInterval is how often expired sessions are cleared while running.
+const sessionPruneInterval = time.Hour
+
+// startSessionPruner periodically drops expired sessions until ctx is cancelled,
+// returning a channel closed once the goroutine exits (so shutdown waits before
+// closing appDB).
+func startSessionPruner(ctx context.Context) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		t := time.NewTicker(sessionPruneInterval)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				pruneSessions()
+			}
+		}
+	}()
+	return done
 }
 
 // ---------------------------------------------------------------------------
@@ -440,20 +467,46 @@ func requireEditor(h http.HandlerFunc) http.HandlerFunc {
 // ---------------------------------------------------------------------------
 
 type limiter struct {
-	mu      sync.Mutex
-	hits    map[string][]time.Time
-	max     int
-	window  time.Duration
-	nowFunc func() time.Time
+	mu        sync.Mutex
+	hits      map[string][]time.Time
+	max       int
+	window    time.Duration
+	nowFunc   func() time.Time
+	lastSweep time.Time
 }
 
 var loginLimiter = &limiter{hits: map[string][]time.Time{}, max: 10, window: 15 * time.Minute, nowFunc: time.Now}
+
+// sweepLocked drops expired entries across all keys at most once per window so
+// long-running servers don't retain keys from past scans indefinitely.
+func (l *limiter) sweepLocked(now time.Time) {
+	if !l.lastSweep.IsZero() && now.Sub(l.lastSweep) < l.window {
+		return
+	}
+	l.lastSweep = now
+	cut := now.Add(-l.window)
+	for k, ts := range l.hits {
+		kept := ts[:0]
+		for _, t := range ts {
+			if t.After(cut) {
+				kept = append(kept, t)
+			}
+		}
+		if len(kept) == 0 {
+			delete(l.hits, k)
+		} else {
+			l.hits[k] = kept
+		}
+	}
+}
 
 // full reports whether key has used up its attempts, without recording one.
 func (l *limiter) full(key string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	cut := l.nowFunc().Add(-l.window)
+	now := l.nowFunc()
+	l.sweepLocked(now)
+	cut := now.Add(-l.window)
 	n := 0
 	for _, t := range l.hits[key] {
 		if t.After(cut) {
@@ -468,6 +521,7 @@ func (l *limiter) allow(key string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.nowFunc()
+	l.sweepLocked(now)
 	cut := now.Add(-l.window)
 	kept := l.hits[key][:0]
 	for _, t := range l.hits[key] {
@@ -807,7 +861,7 @@ func adminCreateUser(w http.ResponseWriter, r *http.Request) {
 		Admin    bool   `json:"is_admin"`
 		Editor   bool   `json:"is_editor"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
 		http.Error(w, "invalid JSON", http.StatusBadRequest)
 		return
 	}
@@ -838,7 +892,7 @@ func adminUpdateUser(w http.ResponseWriter, r *http.Request) {
 		Disabled *bool   `json:"disabled"`
 		Password *string `json:"password"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
 		http.Error(w, "invalid JSON", http.StatusBadRequest)
 		return
 	}

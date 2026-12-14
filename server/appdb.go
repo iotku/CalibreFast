@@ -1083,7 +1083,7 @@ func openAppDB(dir string) (*sql.DB, error) {
 		return nil, fmt.Errorf("create data dir: %w", err)
 	}
 	path := filepath.Join(dir, appDBFile)
-	dsn := "file:" + path + "?_foreign_keys=on&_journal_mode=WAL&_busy_timeout=5000"
+	dsn := sqliteFileURI(path, "_foreign_keys=on&_journal_mode=WAL&_busy_timeout=5000")
 	db, err := sql.Open("sqlite3", dsn)
 	if err != nil {
 		return nil, err
