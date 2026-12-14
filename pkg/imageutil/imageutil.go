@@ -125,6 +125,11 @@ func CoverJPEG(data []byte, opts CoverOptions) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// pdfCoverMaxInputBytes caps how large a PDF may be passed to pdfcpu for
+// cover extraction. pdfcpu's ReadContext loads every stream in the PDF into
+// RAM, so unbounded calls on multi-hundred-MB or multi-GB PDFs can OOM.
+const pdfCoverMaxInputBytes int64 = 64 << 20
+
 // PDFFirstPageImage is the picture that is a PDF's first page, as stored in
 // the PDF (often a JPEG): the largest image on it, when it's big and has the
 // page's shape (PDFImageIsPage). Pictures over maxBytes are ignored. Pages
@@ -136,7 +141,16 @@ func PDFFirstPageImage(ctx context.Context, p string, maxBytes int64) ([]byte, e
 	}
 	defer f.Close()
 
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if fi.Size() > pdfCoverMaxInputBytes {
+		return nil, fmt.Errorf("PDF is too large (%d bytes) to extract a cover safely", fi.Size())
+	}
+
 	conf := model.NewDefaultConfiguration()
+	conf.Limits.MaxInputBytes = pdfCoverMaxInputBytes
 	dims, err := pdfapi.PageDims(ctx, f, conf)
 	if err != nil {
 		return nil, fmt.Errorf("reading the pages: %w", err)

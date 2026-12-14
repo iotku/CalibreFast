@@ -21,6 +21,7 @@ import (
 	"github.com/iotku/CalibreFast/pkg/epubzip"
 	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/opf"
+	"github.com/iotku/CalibreFast/pkg/pdfmeta"
 	"github.com/iotku/CalibreFast/pkg/xml11"
 	pdfapi "github.com/pdfcpu/pdfcpu/pkg/api"
 )
@@ -62,7 +63,10 @@ func extractEPUBMeta(r io.ReaderAt, size int64, filename string) (*UploadedBookM
 	return meta, nil
 }
 
-// --- PDF metadata extraction via pdfcpu ---
+// --- PDF metadata extraction ---
+// Reads the PDF's /Info dictionary via pkg/pdfmeta without loading stream
+// bodies into memory, falling back to pdfcpu only for small PDFs (<= 32 MiB)
+// when pdfmeta finds no Info fields (e.g. encrypted or XMP-only PDFs).
 func extractPDFMeta(r io.ReadSeeker, filename string) *OPF {
 	opfDoc := &OPF{
 		Metadata: OPFMetadata{},
@@ -70,20 +74,44 @@ func extractPDFMeta(r io.ReadSeeker, filename string) *OPF {
 	meta := &opfDoc.Metadata
 	meta.Languages = []string{opf.UndefinedLanguage} // undetermined; caller can override
 
-	info, err := pdfapi.PDFInfo(context.Background(), r, filename, nil, false, nil)
-	if err != nil {
-		log.Printf("upload: pdfcpu PDFInfo failed for %s: %v", logsafe.Text(filename), logsafe.Text(err))
-	} else {
-		meta.Title = strings.TrimSpace(info.Title)
-		if info.Author != "" {
-			meta.Creators = []string{strings.TrimSpace(info.Author)}
+	size, sizeErr := r.Seek(0, io.SeekEnd)
+	_, _ = r.Seek(0, io.SeekStart)
+
+	hasInfo := false
+	if pm, err := pdfmeta.InspectReadSeeker(r); err == nil {
+		if pm.Title != "" || pm.Author != "" || pm.Subject != "" || pm.CreationDate != "" || len(pm.Keywords) > 0 {
+			hasInfo = true
+			meta.Title = strings.TrimSpace(pm.Title)
+			if pm.Author != "" {
+				meta.Creators = []string{strings.TrimSpace(pm.Author)}
+			}
+			if pm.Subject != "" {
+				meta.Subjects = []string{strings.TrimSpace(pm.Subject)}
+			}
+			meta.Date = normalizeDate(pm.CreationDate)
+			if len(pm.Keywords) > 0 {
+				meta.Subjects = append(meta.Subjects, pm.Keywords...)
+			}
 		}
-		if info.Subject != "" {
-			meta.Subjects = []string{strings.TrimSpace(info.Subject)}
-		}
-		meta.Date = normalizeDate(info.CreationDate)
-		if len(info.Keywords) > 0 {
-			meta.Subjects = append(meta.Subjects, info.Keywords...)
+	}
+
+	if !hasInfo && sizeErr == nil && size <= pdfcpuMaxInputBytes {
+		_, _ = r.Seek(0, io.SeekStart)
+		info, err := pdfapi.PDFInfo(context.Background(), r, filename, nil, false, pdfcpuConfig())
+		if err != nil {
+			log.Printf("upload: pdfcpu PDFInfo failed for %s: %v", logsafe.Text(filename), logsafe.Text(err))
+		} else {
+			meta.Title = strings.TrimSpace(info.Title)
+			if info.Author != "" {
+				meta.Creators = []string{strings.TrimSpace(info.Author)}
+			}
+			if info.Subject != "" {
+				meta.Subjects = []string{strings.TrimSpace(info.Subject)}
+			}
+			meta.Date = normalizeDate(info.CreationDate)
+			if len(info.Keywords) > 0 {
+				meta.Subjects = append(meta.Subjects, info.Keywords...)
+			}
 		}
 	}
 
