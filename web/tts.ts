@@ -40,11 +40,21 @@ export interface SpeakOptions {
 /** "done": spoken to the end. "cancelled": cancel() stopped it. */
 export type SpeakResult = "done" | "cancelled";
 
+export interface VoiceListResult {
+    voices: Voice[];
+    /** False when a configured engine failed to answer and should be retried later. */
+    complete: boolean;
+}
+
 export interface SpeechEngine {
     /** Speaks one chunk, resolving when it ends; rejects when the engine fails. */
     speak(text: string, opts: SpeakOptions): Promise<SpeakResult>;
     cancel(): void;
     voices(): Promise<Voice[]>;
+    /** Like voices(), plus whether every configured engine answered cleanly. */
+    voicesResult?(): Promise<VoiceListResult>;
+    /** Clear transient failure backoffs (user retry, voice change, server reconnected). */
+    clearFailures?(): void;
     /** The chunks likely to come next: an engine that fetches audio can start on them. */
     prefetch?(texts: string[], opts: SpeakOptions): void;
     /** Called in a click handler: lets audio start later, out of it (Safari asks for a tap). */
@@ -57,6 +67,8 @@ export interface SpeechEngine {
     hold?(on: boolean, opts: SpeakOptions): void;
     /** Set by the narrator: the system paused the audio (a call, another app). */
     onInterrupted?: () => void;
+    /** Called when an engine's available voice list changed (e.g. a saved voice was removed). */
+    onVoicesChanged?: () => void;
 }
 
 // ---- silence ----------------------------------------------------------------------
@@ -125,18 +137,37 @@ function silentHold(): { set(on: boolean): void; readonly held: boolean } {
 
 // ---- the browser's voices ---------------------------------------------------
 
-export const browserSpeechAvailable = (): boolean => "speechSynthesis" in window && typeof SpeechSynthesisUtterance === "function";
+export const browserSpeechAvailable = (): boolean =>
+    typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance === "function";
 
 let voiceList: Promise<SpeechSynthesisVoice[]> | null = null;
+let voicesWatched = false;
 
 /** The browser's voices. Chrome lists them only after "voiceschanged"; some browsers never fire it. */
-function browserVoices(): Promise<SpeechSynthesisVoice[]> {
+export function browserVoices(timeoutMs = 1500): Promise<SpeechSynthesisVoice[]> {
+    if (!browserSpeechAvailable()) return Promise.resolve([]);
+    if (!voicesWatched) {
+        voicesWatched = true;
+        speechSynthesis.addEventListener("voiceschanged", () => {
+            voiceList = null; // refresh whenever the browser loads new voices
+        });
+    }
     voiceList ??= new Promise((resolve) => {
         const now = speechSynthesis.getVoices();
         if (now.length) return resolve(now);
-        const done = (): void => resolve(speechSynthesis.getVoices());
-        speechSynthesis.addEventListener("voiceschanged", done, { once: true });
-        setTimeout(done, 1500);
+        let settled = false;
+        const done = (): void => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            speechSynthesis.removeEventListener("voiceschanged", done);
+            const list = speechSynthesis.getVoices();
+            // Don't latch an empty list forever if voiceschanged arrives after the timeout.
+            if (!list.length) voiceList = null;
+            resolve(list);
+        };
+        speechSynthesis.addEventListener("voiceschanged", done);
+        const timer = setTimeout(done, timeoutMs);
     });
     return voiceList;
 }
@@ -179,6 +210,8 @@ export function browserEngine(): SpeechEngine {
                 // chunk could take.
                 const watchdog = setTimeout(() => finish("done"), 10_000 + (text.length * 200) / Math.max(opts.rate, 0.25));
                 current = u;
+                // Chrome and Safari can leave speechSynthesis stuck paused from another tab/session.
+                if (speechSynthesis.paused) speechSynthesis.resume();
                 speechSynthesis.speak(u);
             });
         },
@@ -191,6 +224,13 @@ export function browserEngine(): SpeechEngine {
         },
         async voices() {
             return (await browserVoices()).map((v) => ({ id: v.voiceURI, label: v.name, lang: v.lang }));
+        },
+        async voicesResult() {
+            const list = await browserVoices();
+            return {
+                voices: list.map((v) => ({ id: v.voiceURI, label: v.name, lang: v.lang })),
+                complete: list.length > 0,
+            };
         },
         prime() {
             keep.set(true); // in the tap, so it may play; hold(false) stops it if nothing is read

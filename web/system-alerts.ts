@@ -32,10 +32,12 @@ export interface SystemAlert {
     /** Can't be dismissed and never expires: shown until hideSystemAlert, when the problem is resolved. */
     critical?: boolean;
     text: string;
-    /** A link after the text: a path on this site or an https URL (safeUrl). */
-    action?: { href: string; label: string };
+    /** A link or button after the text: a path on this site or an https URL (safeUrl), or an onClick handler. */
+    action?: { href?: string; onClick?: () => void; label: string };
     /** When a non-critical alert stops (ms since the epoch); none: until hidden. */
     expiresAt?: number;
+    /** Session-only: dismissing hides it on this page without saving to localStorage. */
+    ephemeral?: boolean;
 }
 
 /** Fired on document whenever the set of active alerts changes. */
@@ -130,7 +132,15 @@ function changed(): void {
 /** The alert's text and link, shared by the strip and the notifications menu. */
 export function systemAlertParts(a: SystemAlert, linkClass = "btn-standard btn-primary"): (HTMLElement | string)[] {
     const parts: HTMLElement[] = [el("span", { className: "system-alert-text", textContent: a.text })];
-    if (a.action) parts.push(el("a", { className: linkClass, href: safeUrl(a.action.href), textContent: a.action.label }));
+    if (a.action) {
+        if (a.action.onClick) {
+            const btn = el("button", { type: "button", className: linkClass, textContent: a.action.label });
+            btn.addEventListener("click", a.action.onClick);
+            parts.push(btn);
+        } else if (a.action.href) {
+            parts.push(el("a", { className: linkClass, href: safeUrl(a.action.href), textContent: a.action.label }));
+        }
+    }
     return parts;
 }
 
@@ -170,7 +180,7 @@ export function showSystemAlert(a: SystemAlert): void {
         return;
     }
     active.set(a.id, a);
-    if (a.critical || !isDismissed(a.id)) {
+    if (a.critical || a.ephemeral || !isDismissed(a.id)) {
         const strip = container();
         const item = render(a);
         // Critical ones first, in the order shown; the rest after them.
@@ -203,9 +213,13 @@ export function hideSystemAlert(id: string): void {
 export function dismissSystemAlert(id: string): void {
     const a = active.get(id);
     if (!a || a.critical) return;
-    const d = readDismissed();
-    d[id] = a.expiresAt ?? 0;
-    writeDismissed(d);
+    if (a.ephemeral) {
+        active.delete(id);
+    } else {
+        const d = readDismissed();
+        d[id] = a.expiresAt ?? 0;
+        writeDismissed(d);
+    }
     removeItem(id);
     changed();
 }

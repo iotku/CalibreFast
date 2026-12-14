@@ -35,6 +35,7 @@
  */
 
 import { noticeCover, noticeText, type Notice } from "./notice-text.js";
+import { refreshAndPruneCaches } from "./sw-cache.js";
 
 // Minimal service worker types (the DOM library doesn't have them).
 interface ExtendableEvent extends Event {
@@ -132,27 +133,16 @@ sw.addEventListener("activate", (e) => {
             await sw.clients.claim();
             // Kept reader pages name the old build's scripts: fetch them again
             // (we're online, having just updated), then drop scripts no page uses.
-            const pages = await caches.open(PAGES);
-            for (const req of await pages.keys()) {
-                if (!READERS.has(new URL(req.url).pathname)) continue;
-                try {
-                    const res = await fetch(req, { credentials: "same-origin" });
-                    if (res.ok && !res.redirected) await pages.put(req, res);
-                } catch {
-                    /* offline: keep the old page and its scripts */
-                    return;
-                }
-            }
-            const keep = new Set(assets());
-            // A library's other files (pdf.js's fonts…) stay while its version is in use.
-            const vendorDir = (path: string): string | null => /^\/static\/vendor\/[^/]+\//.exec(path)?.[0] ?? null;
-            const libs = new Set(assets().map(vendorDir).filter((d) => d !== null));
-            const statics = await caches.open(STATIC);
-            for (const req of await statics.keys()) {
-                const path = new URL(req.url).pathname;
-                const dir = vendorDir(path);
-                if (!keep.has(path) && !(dir && libs.has(dir))) await statics.delete(req);
-            }
+            // If any kept page fails to refresh (502/503/504 during restart, 401,
+            // redirect, or offline), keep the old scripts intact so kept pages
+            // never point at 404 bundles.
+            await refreshAndPruneCaches({
+                pages: await caches.open(PAGES),
+                statics: await caches.open(STATIC),
+                readerPaths: READERS,
+                assets: assets(),
+                fetchPage: (url, init) => fetch(url, init),
+            });
         })(),
     );
 });

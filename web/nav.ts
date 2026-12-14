@@ -6,7 +6,7 @@
  *   - opens/closes the ☰ menu (narrow screens), the user menu and the
  *     search box (narrow screens); a click outside or Escape closes them
  */
-import { keepOnlyUser, registerWorker } from "./book-cache.js";
+import { APP_UPDATED_EVENT, keepOnlyUser, registerWorker } from "./book-cache.js";
 import { settleAccountPrefs } from "./account-prefs.js";
 import { startSendingPending } from "./send-pending.js";
 import { onSyncChange, readSync, STALE_MS, SYNC_NOW_EVENT, unsentBooks, writeSync, type SyncNowDetail } from "./sync-state.js";
@@ -14,6 +14,16 @@ import { coverKey, forgetOfflineReading, refreshOfflineReading } from "./offline
 import { api, el, withPageScheme } from "./dom.js";
 import { forgetSynced } from "./local-keys.js";
 import { declineOffer, guestBookCount, offerDeclined, offerDeclinedForGood } from "./guest-data.js";
+
+// Show a quiet, dismissible banner when a newer service worker takes over an open tab.
+window.addEventListener(APP_UPDATED_EVENT, () => {
+    showSystemAlert({
+        id: "app-updated",
+        ephemeral: true,
+        text: "CalibreFast was updated. Reload this page to use the latest version.",
+        action: { label: "Reload", onClick: () => location.reload() },
+    });
+});
 
 // Addresses the server wrote for this site (e.g. the device sync server on
 // the account page): use the page's scheme, which a proxy may hide from it.

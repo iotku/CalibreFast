@@ -126,3 +126,27 @@ func TestAppIconsPublic(t *testing.T) {
 		t.Error("appHead should link the manifest")
 	}
 }
+
+func TestReaderPageCacheControlAndWorkerIIFE(t *testing.T) {
+	_, books := setupLibraryAndUser(t, 1)
+	uuid := books[0]
+
+	h := readerPage("reader.html", true)
+	rec := httptest.NewRecorder()
+	h(rec, httptest.NewRequest(http.MethodGet, "/read?uuid="+uuid, nil))
+	if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-cache" {
+		t.Errorf("readerPage Cache-Control = %q (status %d), want no-cache", rec.Header().Get("Cache-Control"), rec.Code)
+	}
+
+	recPrev := httptest.NewRecorder()
+	h(recPrev, httptest.NewRequest(http.MethodGet, "/read?uuid="+uuid+"&preview=1", nil))
+	if recPrev.Code != http.StatusOK || recPrev.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("readerPage preview Cache-Control = %q (status %d), want no-store", recPrev.Header().Get("Cache-Control"), recPrev.Code)
+	}
+
+	recSW := httptest.NewRecorder()
+	serveWorker(recSW, httptest.NewRequest(http.MethodGet, "/sw.js", nil))
+	if strings.Contains(recSW.Body.String(), "\nexport ") || strings.Contains(recSW.Body.String(), ";export{") {
+		t.Error("sw.js contains ES module export syntax; service worker must be bundled as classic IIFE")
+	}
+}

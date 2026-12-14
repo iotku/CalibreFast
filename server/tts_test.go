@@ -16,6 +16,7 @@ func resetTTSCache(t *testing.T) {
 		ttsCache.Lock()
 		ttsCache.cfg, ttsCache.voices, ttsCache.asked = nil, nil, time.Time{}
 		ttsCache.Unlock()
+		ttsUsage.reset()
 	}
 	clear()
 	t.Cleanup(clear)
@@ -56,6 +57,15 @@ func TestTTSProxy(t *testing.T) {
 			if got.body["input"] == "fail" {
 				w.Header().Set("Content-Type", "application/json")
 				_, _ = io.WriteString(w, `{"error":"nope"}`)
+				return
+			}
+			if got.body["input"] == "empty" {
+				w.Header().Set("Content-Type", "audio/mpeg")
+				return
+			}
+			if got.body["input"] == "octet" {
+				w.Header().Set("Content-Type", "application/octet-stream")
+				_, _ = io.WriteString(w, "ID3 raw mp3")
 				return
 			}
 			w.Header().Set("Content-Type", "audio/mpeg")
@@ -127,9 +137,16 @@ func TestTTSProxy(t *testing.T) {
 		t.Errorf("engine auth %q", got.auth)
 	}
 
-	// Not audio back: a failure, not passed on.
+	// Not audio back, or 0-byte audio: a failure, not passed on.
 	if rec := speak(reader, `{"input":"fail"}`); rec.Code != http.StatusBadGateway || strings.Contains(rec.Body.String(), "nope") {
 		t.Errorf("non-audio answer: %d %s", rec.Code, rec.Body)
+	}
+	if rec := speak(reader, `{"input":"empty"}`); rec.Code != http.StatusBadGateway {
+		t.Errorf("empty audio answer: %d %s", rec.Code, rec.Body)
+	}
+	// application/octet-stream audio is accepted and served as audio/mpeg.
+	if rec := speak(reader, `{"input":"octet"}`); rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "audio/mpeg" || rec.Body.String() != "ID3 raw mp3" {
+		t.Errorf("octet-stream audio: %d %q %q", rec.Code, rec.Header().Get("Content-Type"), rec.Body)
 	}
 	calls := got.calls
 	for _, bad := range []string{`{"input":""}`, `{"input":"` + strings.Repeat("a", ttsMaxInput+1) + `"}`, `not json`} {
@@ -218,8 +235,46 @@ func TestTTSProxy(t *testing.T) {
 
 	// Blank address: off.
 	put(admin, `{"url":""}`)
-	if rec := call(reader, requireUser(ttsVoicesHandler), http.MethodGet, ""); !strings.Contains(rec.Body.String(), `"on":false`) {
+	if rec := call(reader, requireUser(ttsVoicesHandler), http.MethodGet, ""); !strings.Contains(rec.Body.String(), `"on":false`) || !strings.Contains(rec.Body.String(), `"ok":true`) {
 		t.Errorf("voices when off: %s", rec.Body)
+	}
+
+	// Rate limit setting validation, live enforcement, and usage snapshot.
+	if rec := put(admin, `{"url":"`+engine.URL+`/v1","rate_limit":5}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("rate limit below min: %d", rec.Code)
+	}
+	if rec := put(admin, `{"url":"`+engine.URL+`/v1","rate_limit":5000}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("rate limit above max: %d", rec.Code)
+	}
+	if rec := put(admin, `{"url":"`+engine.URL+`/v1","rate_limit":10}`); rec.Code != http.StatusNoContent {
+		t.Fatalf("save rate limit: %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(admin, requireAdminUser(ttsSettingsHandler), http.MethodGet, ""); !strings.Contains(rec.Body.String(), `"rate_limit":10`) {
+		t.Errorf("settings rate_limit: %s", rec.Body)
+	}
+	ttsUsage.reset()
+	for i := 0; i < 10; i++ {
+		if rec := speak(reader, `{"input":"Hello."}`); rec.Code != http.StatusOK {
+			t.Fatalf("request %d: %d", i+1, rec.Code)
+		}
+	}
+	if rec := speak(reader, `{"input":"One too many."}`); rec.Code != http.StatusTooManyRequests {
+		t.Errorf("expected 429 at limit, got %d", rec.Code)
+	}
+	snap := ttsUsage.snapshot(loadTTSConfig())
+	if !snap.On || snap.Limit != 10 || snap.LastMin != 10 || snap.ActiveUsers != 1 || snap.Limited != 1 || snap.LimitedLastMin != 1 {
+		t.Errorf("unexpected usage snapshot: %+v", snap)
+	}
+	if len(snap.TopUsers) != 1 || snap.TopUsers[0].Username != reader.Username || snap.TopUsers[0].Count != 10 {
+		t.Errorf("unexpected top users: %+v", snap.TopUsers)
+	}
+
+	// Unreachable engine reports ok:false in /api/tts/voices so readers retry later.
+	if rec := put(admin, `{"url":"http://127.0.0.1:1/v1","voices":""}`); rec.Code != http.StatusNoContent {
+		t.Fatal(rec.Code)
+	}
+	if rec := call(reader, requireUser(ttsVoicesHandler), http.MethodGet, ""); !strings.Contains(rec.Body.String(), `"on":true`) || !strings.Contains(rec.Body.String(), `"ok":false`) {
+		t.Errorf("unreachable engine voices: %s", rec.Body)
 	}
 }
 

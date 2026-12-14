@@ -24,6 +24,7 @@ import { preferredFormat } from "./last-format.js";
 import { lastKnownUser, localKey } from "./local-keys.js";
 import { keptCover, readingSnapshot, type ListedBook } from "./offline-books.js";
 import { savedList } from "./retention.js";
+import { isUnreachable } from "./server-watch.js";
 import { coverHue, fitCover } from "./utils.js";
 
 /** How often to ask whether the server is back; more often while a book waits for it. */
@@ -240,7 +241,9 @@ let checking = false;
 async function serverAnswers(): Promise<boolean> {
     try {
         const res = await fetch("/api/me", { cache: "no-store", credentials: "same-origin" });
-        return res.ok;
+        // Any response from CalibreFast itself (including 401 if the session
+        // expired while offline) means the server is back.
+        return !isUnreachable({ status: res.status });
     } catch {
         return false;
     }
