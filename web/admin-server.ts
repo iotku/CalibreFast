@@ -423,8 +423,8 @@ if (ttsForm) {
 
     // ---- the voices
 
-    /** Every voice to list: the engine's, then any ticked that it doesn't offer. */
-    const allVoices = (): string[] => [...offered, ...chosen.filter((v) => !offered.includes(v))];
+    /** Every voice to list: the ticked ones first (in order), then the rest the engine offers. */
+    const allVoices = (): string[] => [...chosen, ...offered.filter((v) => !chosen.includes(v))];
 
     const renderVoices = (): void => {
         const all = allVoices();
