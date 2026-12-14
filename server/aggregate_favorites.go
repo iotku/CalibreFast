@@ -392,13 +392,62 @@ func addFavSections(u *User, extra map[string]any) error {
 type followedFeed struct {
 	cat       *catalog
 	slots     []int32
-	authors   map[int32]bool
-	series    map[int32]bool
-	tags      map[int32]bool
+	authors   map[int32]string // author id -> display name
+	series    map[int32]string // series id -> display name
+	tags      map[int32]string // tag entity -> display name
+	tagMatch  map[int32]string // catalog slot -> matched favorite tag display name
 	following bool
 	hasDone   bool
 	allCount  int
 	counts    map[string]int // "author", "series", "tag"
+}
+
+func (f *followedFeed) reason(slot int32, kind string) (whyKind, label string) {
+	b := &f.cat.books[slot]
+	matchSeries := func() (string, string, bool) {
+		if name := f.series[b.Series]; name != "" {
+			return "series", "Favorite series · " + name, true
+		}
+		return "", "", false
+	}
+	matchAuthor := func() (string, string, bool) {
+		for _, aid := range b.AuthorIDs {
+			if name := f.authors[aid]; name != "" {
+				return "author", "Favorite author · " + name, true
+			}
+		}
+		return "", "", false
+	}
+	matchTag := func() (string, string, bool) {
+		if name := f.tagMatch[slot]; name != "" {
+			return "tag", "Favorite tag · " + name, true
+		}
+		return "", "", false
+	}
+	switch kind {
+	case "series":
+		if k, l, ok := matchSeries(); ok {
+			return k, l
+		}
+	case "author":
+		if k, l, ok := matchAuthor(); ok {
+			return k, l
+		}
+	case "tag":
+		if k, l, ok := matchTag(); ok {
+			return k, l
+		}
+	}
+	if k, l, ok := matchSeries(); ok {
+		return k, l
+	}
+	if k, l, ok := matchAuthor(); ok {
+		return k, l
+	}
+	if k, l, ok := matchTag(); ok {
+		return k, l
+	}
+	return "", ""
 }
 
 func collectFollowedFeed(u *User, m readingMarks, kind string, includeDone bool, sortKey string) (followedFeed, error) {
@@ -408,15 +457,16 @@ func collectFollowedFeed(u *User, m readingMarks, kind string, includeDone bool,
 	}
 	ix := currentRecIndex() // their books, indexed (recommend.go)
 	c := ix.cat
-	authors := ix.favIDs(favs, "author")
-	series := ix.favIDs(favs, "series")
-	tags := ix.favTags(favs)
+	authors := ix.favIDNames(favs, "author")
+	series := ix.favIDNames(favs, "series")
+	tags := ix.favTagNames(favs)
 	feed := followedFeed{
-		cat:     c,
-		authors: authors,
-		series:  series,
-		tags:    tags,
-		counts:  map[string]int{},
+		cat:      c,
+		authors:  authors,
+		series:   series,
+		tags:     tags,
+		tagMatch: map[int32]string{},
+		counts:   map[string]int{},
 	}
 	if len(authors) == 0 && len(series) == 0 && len(tags) == 0 {
 		return feed, nil
@@ -447,15 +497,24 @@ func collectFollowedFeed(u *User, m readingMarks, kind string, includeDone bool,
 		return out
 	}
 
-	authorSlots := collectKind(ix.favBooks(authors, nil, ix.latestPos))
+	authorSet := make(map[int32]bool, len(authors))
+	for id := range authors {
+		authorSet[id] = true
+	}
+	authorSlots := collectKind(ix.favBooks(authorSet, nil, ix.latestPos))
 	var rawSeries []int32
 	for sid := range series {
 		rawSeries = append(rawSeries, ix.series[sid]...)
 	}
 	seriesSlots := collectKind(rawSeries)
 	var rawTags []int32
-	for e := range tags {
-		rawTags = append(rawTags, ix.postings[e]...)
+	for e, tagName := range tags {
+		for _, s := range ix.postings[e] {
+			rawTags = append(rawTags, s)
+			if prev, ok := feed.tagMatch[s]; !ok || tagName < prev {
+				feed.tagMatch[s] = tagName
+			}
+		}
 	}
 	tagSlots := collectKind(rawTags)
 
@@ -512,16 +571,11 @@ func followedBooks(u *User, m readingMarks, n int) (books []Book, why map[string
 		if len(books) >= n {
 			break
 		}
-		b := &feed.cat.books[slot]
-		books = append(books, b.Book)
-		switch {
-		case feed.series[b.Series]:
-			why[b.UUID] = "series"
-		case slices.ContainsFunc(b.AuthorIDs, func(a int32) bool { return feed.authors[a] }):
-			why[b.UUID] = "author"
-		default:
-			why[b.UUID] = "tag"
-		}
+		b := feed.cat.books[slot].Book
+		k, label := feed.reason(slot, "")
+		b.Why = label
+		books = append(books, b)
+		why[b.UUID] = k
 	}
 	return books, why, true, nil
 }
@@ -636,6 +690,7 @@ func followingList(u *User, r *http.Request) (uuidList, error) {
 		extra = map[string]any{"FollowFilters": filters}
 	}
 
+	var pageSlots []int32
 	return uuidList{
 		Title:     "Following",
 		EmptyText: emptyText,
@@ -646,14 +701,27 @@ func followingList(u *User, r *http.Request) (uuidList, error) {
 		Count:     func() (int, error) { return len(feed.slots), nil },
 		Page: func(limit, offset int) ([]string, error) {
 			if offset >= len(feed.slots) {
+				pageSlots = nil
 				return []string{}, nil
 			}
 			end := min(offset+limit, len(feed.slots))
-			out := make([]string, 0, end-offset)
-			for _, slot := range feed.slots[offset:end] {
+			pageSlots = feed.slots[offset:end]
+			out := make([]string, 0, len(pageSlots))
+			for _, slot := range pageSlots {
 				out = append(out, feed.cat.books[slot].UUID)
 			}
 			return out, nil
+		},
+		Annotate: func(books []Book) {
+			byUUID := make(map[string]int32, len(pageSlots))
+			for _, slot := range pageSlots {
+				byUUID[feed.cat.books[slot].UUID] = slot
+			}
+			for i := range books {
+				if slot, ok := byUUID[books[i].UUID]; ok {
+					_, books[i].Why = feed.reason(slot, kind)
+				}
+			}
 		},
 	}, nil
 }

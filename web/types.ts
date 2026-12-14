@@ -24,6 +24,8 @@ export interface Book {
      * placeholders.go): its uuid is the placeholder's.
      */
     placeholder?: PlaceholderCard;
+    /** Optional short reason badge shown on the cover (e.g. /me/following, Discover). */
+    why?: string;
 }
 
 /** A placeholder book's card (Go: placeholderCard). */

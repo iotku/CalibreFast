@@ -169,7 +169,8 @@ type uuidList struct {
 	PageURL   string // optional API URL override (when BaseURL carries extra query params)
 	Count     func() (int, error)
 	Page      func(limit, offset int) ([]string, error)
-	Extra     map[string]any // template extras (e.g. shelf controls)
+	Annotate  func(books []Book) // optional per-page book decoration (e.g. Why on /me/following)
+	Extra     map[string]any     // template extras (e.g. shelf controls)
 	Sort      gridSort       // the sort select; none when empty (most lists keep their order)
 }
 
@@ -197,6 +198,9 @@ func serveUUIDList(w http.ResponseWriter, r *http.Request, l uuidList) {
 		if err != nil {
 			http.Error(w, "query failed", http.StatusInternalServerError)
 			return
+		}
+		if l.Annotate != nil {
+			l.Annotate(books)
 		}
 		writeJSONTagged(w, r, books) // 304 when the browser's copy is current (the offline Reading list)
 		return

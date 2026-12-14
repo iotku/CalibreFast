@@ -114,6 +114,28 @@ func (ix *recIndex) favIDs(f recFavs, kind string) map[int32]bool {
 	return out
 }
 
+// favIDNames is like favIDs, mapping each matched catalog id to its display
+// name (the group name when grouped, otherwise the library value's own name).
+func (ix *recIndex) favIDNames(f recFavs, kind string) map[int32]string {
+	out := map[int32]string{}
+	names := map[string]map[int32]string{"author": ix.cat.authorNames, "publisher": ix.cat.publisherNames, "series": ix.cat.seriesNames}[kind]
+	for fav := range f[kind] {
+		for _, n := range favNames(kind, fav) {
+			for _, id := range ix.byLower[kind][strings.ToLower(n)] {
+				raw := names[id]
+				if f.has(kind, raw) {
+					if g, _, grouped := groups.resolve(kind, raw); grouped {
+						out[id] = g
+					} else {
+						out[id] = raw
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
 // favTags: which tag entities are favorites (as favIDs).
 func (ix *recIndex) favTags(f recFavs) map[int32]bool {
 	out := map[int32]bool{}
@@ -121,6 +143,25 @@ func (ix *recIndex) favTags(f recFavs) map[int32]bool {
 		for _, n := range favNames("tag", fav) {
 			if e, ok := ix.entityByLower[strings.ToLower(n)]; ok && f.has("tag", ix.names[e]) {
 				out[e] = true
+			}
+		}
+	}
+	return out
+}
+
+// favTagNames is like favTags, mapping each matched tag entity to its display
+// name (the group name when grouped, otherwise the tag's own name).
+func (ix *recIndex) favTagNames(f recFavs) map[int32]string {
+	out := map[int32]string{}
+	for fav := range f["tag"] {
+		for _, n := range favNames("tag", fav) {
+			if e, ok := ix.entityByLower[strings.ToLower(n)]; ok && f.has("tag", ix.names[e]) {
+				raw := ix.names[e]
+				if g, _, grouped := groups.resolve("tag", raw); grouped {
+					out[e] = g
+				} else {
+					out[e] = raw
+				}
 			}
 		}
 	}
