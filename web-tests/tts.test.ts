@@ -52,6 +52,100 @@ describe("Narrator", () => {
         expect(narrator.playing).toBe(false);
         expect(states).toEqual([true, false]);
     });
+
+    test("skip(-1) at index 0 invokes onStart to jump to the previous chapter's last chunk", async () => {
+        const spoken: string[] = [];
+        let resolveSpeak!: () => void;
+        const engine: SpeechEngine = {
+            async speak(text) {
+                spoken.push(text);
+                if (spoken.length === 1) {
+                    await new Promise<void>((r) => (resolveSpeak = r));
+                    return "cancelled";
+                }
+                return "done";
+            },
+            cancel() {
+                resolveSpeak?.();
+            },
+            async voices() {
+                return [];
+            },
+        };
+
+        let onStartCalls = 0;
+        const narrator = new Narrator<Chunk>(engine, {
+            options: (): SpeakOptions => ({ rate: 1, voice: "", lang: "en" }),
+            onChunk() {},
+            async onStart() {
+                onStartCalls++;
+                narrator.load([{ text: "Prev A." }, { text: "Prev B." }], 1);
+                return true;
+            },
+            async onEnd() {
+                return false;
+            },
+            onState() {},
+            onError: (err) => {
+                throw err;
+            },
+        });
+
+        narrator.load([{ text: "Ch2 start." }], 0);
+        narrator.play();
+        await new Promise((r) => setTimeout(r, 10));
+        narrator.skip(-1);
+        await new Promise((r) => setTimeout(r, 25));
+
+        expect(onStartCalls).toBe(1);
+        expect(spoken).toEqual(["Ch2 start.", "Prev B."]);
+    });
+
+    test("setRate updates live without restarting when engine.setRate returns true", async () => {
+        let speaks = 0;
+        const liveRates: number[] = [];
+        let finishSpeak!: () => void;
+        const engine: SpeechEngine = {
+            async speak() {
+                speaks++;
+                await new Promise<void>((r) => (finishSpeak = r));
+                return "done";
+            },
+            cancel() {
+                finishSpeak?.();
+            },
+            async voices() {
+                return [];
+            },
+            setRate(rate) {
+                liveRates.push(rate);
+                return true;
+            },
+        };
+
+        const narrator = new Narrator<Chunk>(engine, {
+            options: (): SpeakOptions => ({ rate: 1, voice: "", lang: "en" }),
+            onChunk() {},
+            async onEnd() {
+                return false;
+            },
+            onState() {},
+            onError: (err) => {
+                throw err;
+            },
+        });
+
+        narrator.load([{ text: "Sentence." }], 0);
+        narrator.play();
+        await new Promise((r) => setTimeout(r, 10));
+        narrator.setRate(1.5);
+        await new Promise((r) => setTimeout(r, 10));
+
+        expect(speaks).toBe(1);
+        expect(liveRates).toEqual([1.5]);
+        finishSpeak();
+        narrator.pause();
+    });
 });
 
 describe("browserVoices & browserEngine", () => {

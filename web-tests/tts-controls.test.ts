@@ -20,6 +20,12 @@ class FakeElement {
     dataset: Record<string, string> = {};
     children: FakeElement[] = [];
     attrs = new Map<string, string>();
+    private classes = new Set<string>();
+    classList = {
+        add: (c: string) => this.classes.add(c),
+        remove: (c: string) => this.classes.delete(c),
+        contains: (c: string) => this.classes.has(c),
+    };
     private listeners = new Map<string, Set<(e: unknown) => void>>();
 
     constructor(public tagName: string) {}
@@ -27,8 +33,15 @@ class FakeElement {
     setAttribute(k: string, v: string): void {
         this.attrs.set(k, v);
     }
+    removeAttribute(k: string): void {
+        this.attrs.delete(k);
+    }
     getAttribute(k: string): string | null {
         return this.attrs.get(k) ?? null;
+    }
+    closest(sel: string): FakeElement | null {
+        if (sel.includes(this.tagName.toLowerCase())) return this;
+        return null;
     }
     addEventListener(type: string, fn: (e: unknown) => void): void {
         let set = this.listeners.get(type);
@@ -92,13 +105,14 @@ function setupDom() {
     play.append(new FakeElement("use"));
     const rate = mk("tts-rate", "select");
     const voice = mk("tts-voice", "select");
+    const sleep = mk("tts-sleep", "select");
     const close = mk("tts-close");
     const back = mk("tts-back");
     const forward = mk("tts-forward");
     const aiVol = new FakeElement("div");
     aiVol.className = "r-tts-ai";
     aiVol.hidden = true;
-    bar.append(play, rate, voice, close, back, forward, aiVol);
+    bar.append(play, rate, voice, sleep, close, back, forward, aiVol);
 
     const store = new Map<string, string>();
     const fakeLS = {
@@ -109,6 +123,7 @@ function setupDom() {
     const fakeDoc = {
         visibilityState: "visible",
         getElementById: (id: string) => byIdMap.get(id) ?? null,
+        querySelector: () => null,
         createElement: (tag: string) => new FakeElement(tag),
         addEventListener: () => {},
     };
@@ -131,7 +146,7 @@ function setupDom() {
         }
     };
 
-    return { btn, bar, close, voice, aiVol, store };
+    return { btn, bar, play, close, voice, sleep, aiVol, store };
 }
 
 describe("setupReadAloudControls", () => {
@@ -158,7 +173,7 @@ describe("setupReadAloudControls", () => {
         };
 
         const toasts: string[] = [];
-        const narrator = setupReadAloudControls<Chunk>({
+        const controls = setupReadAloudControls<Chunk>({
             lang: () => "en",
             startHere: (n) => {
                 n.load([{ text: "Hello." }], 0);
@@ -173,7 +188,7 @@ describe("setupReadAloudControls", () => {
             engine,
         });
 
-        expect(narrator).not.toBeNull();
+        expect(controls).not.toBeNull();
         expect(btn.hidden).toBe(false);
 
         // First open: server voice list fails (complete: false).
@@ -211,7 +226,7 @@ describe("setupReadAloudControls", () => {
             },
         };
 
-        const narrator = setupReadAloudControls<Chunk>({
+        const controls = setupReadAloudControls<Chunk>({
             lang: () => "en",
             startHere: (n) =>
                 new Promise<boolean>((resolve) => {
@@ -235,7 +250,7 @@ describe("setupReadAloudControls", () => {
 
         resolveStart(true);
         await new Promise((r) => setTimeout(r, 15));
-        expect(narrator?.playing).toBe(false);
+        expect(controls?.narrator.playing).toBe(false);
         expect(speakCalls).toBe(0);
     });
 
@@ -271,5 +286,123 @@ describe("setupReadAloudControls", () => {
         btn.click();
         await new Promise((r) => setTimeout(r, 15));
         expect(toasts).toEqual(["Still loading the book…"]);
+    });
+
+    test("delays buffering indicator by 100ms, honors end-of-chapter sleep timer, startFrom(), and keyboard shortcuts", async () => {
+        const { bar, play, sleep } = setupDom();
+        const setupReadAloudControls = await loadSetupReadAloudControls();
+        const toasts: string[] = [];
+        const spoken: string[] = [];
+        let finishSpeak!: () => void;
+
+        const engine: SpeechEngine = {
+            async speak(text) {
+                spoken.push(text);
+                engine.onBuffering?.(true);
+                await new Promise<void>((r) => (finishSpeak = r));
+                engine.onBuffering?.(false);
+                return "done";
+            },
+            cancel() {
+                engine.onBuffering?.(false);
+                finishSpeak?.();
+            },
+            async voices() {
+                return [];
+            },
+            async voicesResult() {
+                return { voices: [], complete: true };
+            },
+        };
+
+        let onEndCalls = 0;
+        const controls = setupReadAloudControls<Chunk>({
+            lang: () => "en",
+            startHere: () => false,
+            onChunk() {},
+            onEnd: async (n) => {
+                onEndCalls++;
+                n.load([{ text: "Next chapter." }], 0);
+                return true;
+            },
+            onClose() {},
+            onVisible() {},
+            mediaInfo: () => ({ title: "Book", author: "Author", cover: "" }),
+            toast: (m) => toasts.push(m),
+            engine,
+        });
+
+        // Closed bar ignores Space shortcut.
+        expect(
+            controls!.handleKey({
+                key: " ",
+                ctrlKey: false,
+                metaKey: false,
+                altKey: false,
+                target: new FakeElement("div"),
+                preventDefault() {},
+            } as unknown as KeyboardEvent),
+        ).toBe(false);
+
+        // startFrom opens the bar and begins at the requested chunk.
+        controls!.startFrom((n) => {
+            n.load([{ text: "First." }, { text: "Selected sentence." }], 1);
+            return true;
+        });
+        await new Promise((r) => setTimeout(r, 20));
+        expect(bar.hidden).toBe(false);
+        expect(spoken).toEqual(["Selected sentence."]);
+        // Must NOT show buffering spinner before 100 ms.
+        expect(play.classList.contains("is-buffering")).toBe(false);
+
+        // After >100 ms of waiting, buffering indicator appears.
+        await new Promise((r) => setTimeout(r, 110));
+        expect(play.classList.contains("is-buffering")).toBe(true);
+        expect(play.getAttribute("aria-busy")).toBe("true");
+
+        // Enable end-of-chapter sleep timer, finish chunk -> pauses without calling source.onEnd.
+        sleep.value = "chapter";
+        sleep.dispatch("change");
+        finishSpeak();
+        await new Promise((r) => setTimeout(r, 20));
+        expect(onEndCalls).toBe(0);
+        expect(controls!.narrator.playing).toBe(false);
+        expect(sleep.value).toBe("");
+        expect(play.classList.contains("is-buffering")).toBe(false);
+        expect(toasts).toContain("Paused at end of chapter.");
+
+        // Keyboard shortcuts work when open and target is not an input.
+        let prevented = false;
+        expect(
+            controls!.handleKey({
+                key: " ",
+                ctrlKey: false,
+                metaKey: false,
+                altKey: false,
+                target: new FakeElement("div"),
+                preventDefault() {
+                    prevented = true;
+                },
+            } as unknown as KeyboardEvent),
+        ).toBe(true);
+        expect(prevented).toBe(true);
+        expect(controls!.narrator.playing).toBe(true);
+        await new Promise((r) => setTimeout(r, 20));
+        expect(onEndCalls).toBe(1);
+        expect(spoken).toEqual(["Selected sentence.", "Next chapter."]);
+
+        // Shortcuts never steal keys from inputs.
+        expect(
+            controls!.handleKey({
+                key: " ",
+                ctrlKey: false,
+                metaKey: false,
+                altKey: false,
+                target: new FakeElement("input"),
+                preventDefault() {},
+            } as unknown as KeyboardEvent),
+        ).toBe(false);
+
+        controls!.narrator.pause();
     });
 });

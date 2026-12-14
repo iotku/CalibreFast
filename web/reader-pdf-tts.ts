@@ -11,10 +11,11 @@
  * read when it's shown again.
  */
 
+import type { PdfAnchor } from "./annotations.js";
 import { continues, joined, linesOf, marginKeys, paragraphsOf, textItems, textOf, type Ch, type Line, type Paragraph, type PdfTextItem } from "./pdf-text.js";
 import type { PdfView } from "./pdf-view.js";
 import { sentenceSpans, speakable } from "./sentences.js";
-import { setupReadAloudControls } from "./tts-controls.js";
+import { setupReadAloudControls, type ReadAloudControls } from "./tts-controls.js";
 import type { MediaInfo } from "./tts-media.js";
 import type { Chunk, Narrator } from "./tts.js";
 
@@ -56,6 +57,8 @@ const MAX_EMPTY_PAGES = 10;
 export interface PdfReadAloud {
     /** reader-pdf.ts: pages first–last are on screen. */
     shown(first: number, last: number): void;
+    /** Open TTS (if closed) and start reading from a PDF selection/highlight anchor. */
+    startFromAnchor(anchor: PdfAnchor): void;
 }
 
 export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
@@ -210,7 +213,8 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
 
     const lang = (): string => deps.lang();
 
-    /** The last page whose sentences are loaded. */
+    /** The first and last pages whose sentences are loaded. */
+    let readFrom = 0;
     let readTo = 0;
     /** Reading went on hidden: the pages on screen aren't the ones read. */
     let offScreen = false;
@@ -224,6 +228,7 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
             if (!view) return false;
             const sentences = await sentencesFor(view.first, view.last, lang());
             if (sentences.length) {
+                readFrom = view.first;
                 readTo = view.last;
                 n.load(sentences, 0);
                 return true;
@@ -233,6 +238,30 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
         }
     }
 
+    /** Previous page with text, positioned at its last sentence (for backward skip at sentence 0). */
+    async function loadPrevious(n: Narrator<Sentence>): Promise<boolean> {
+        const startPage = Math.max(1, readFrom || deps.view()?.first || 1);
+        for (let p = startPage - 1, empty = 0; p >= 1 && empty < MAX_EMPTY_PAGES; p--, empty++) {
+            const sentences = await sentencesFor(p, p, lang());
+            if (!sentences.length) continue;
+            if (document.hidden || offScreen) {
+                offScreen = true;
+            } else {
+                const view = deps.view();
+                if (view && (p < view.first || p > view.last)) {
+                    const shown = waitShown();
+                    deps.goTo(p);
+                    await shown;
+                }
+            }
+            readFrom = p;
+            readTo = p;
+            n.load(sentences, sentences.length - 1);
+            return true;
+        }
+        return false;
+    }
+
     /** Hidden: the next page with text, by number, without turning. */
     async function nextHidden(n: Narrator<Sentence>): Promise<boolean> {
         const count = deps.pdf()?.numPages ?? 0;
@@ -240,6 +269,7 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
             const sentences = await sentencesFor(p, p, lang());
             if (!sentences.length) continue;
             offScreen = true;
+            readFrom = p;
             readTo = p;
             n.load(sentences, 0);
             return true;
@@ -269,8 +299,9 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
 
     // ---- read aloud ----
 
+    let controls: ReadAloudControls<Sentence> | null = null;
     let narrator: Narrator<Sentence> | null = null;
-    narrator = setupReadAloudControls<Sentence>({
+    controls = setupReadAloudControls<Sentence>({
         lang,
         startHere: async (n) => {
             const view = deps.view();
@@ -278,6 +309,7 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
             const sentences = await sentencesFor(view.first, view.last, lang());
             if (!sentences.length) return false;
             offScreen = false;
+            readFrom = view.first;
             readTo = view.last;
             n.load(sentences, 0);
             return true;
@@ -294,6 +326,7 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
             if (view && s.page > view.last) await turn();
             await highlight(s);
         },
+        onStart: (n) => loadPrevious(n),
         onEnd: (n) => (document.hidden || offScreen ? nextHidden(n) : loadFrom(n, true)),
         onClose: () => {
             shownChunk = null;
@@ -304,6 +337,33 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
         toast: deps.toast,
         onPlaying: deps.onPlaying,
     });
+    narrator = controls?.narrator ?? null;
+
+    /** Index of the sentence on anchor.page whose text best matches anchor.rects[0]. */
+    async function sentenceIndexForAnchor(sentences: Sentence[], anchor: PdfAnchor): Promise<number> {
+        const target = anchor.rects[0];
+        if (!target) {
+            const i = sentences.findIndex((s) => s.page >= anchor.page);
+            return i < 0 ? 0 : i;
+        }
+        const [ax0, ay0, ax1, ay1] = target;
+        let firstAfter = -1;
+        for (let i = 0; i < sentences.length; i++) {
+            const s = sentences[i]!;
+            if (s.page < anchor.page) continue;
+            if (s.page > anchor.page) return firstAfter >= 0 ? firstAfter : i;
+            const rects = await rectsOn(s, anchor.page);
+            for (const r of rects) {
+                const overlapY = Math.min(r.y + r.h, ay1) - Math.max(r.y, ay0);
+                const overlapX = Math.min(r.x + r.w, ax1) - Math.max(r.x, ax0);
+                if (overlapY > 0 && overlapX > 0) return i;
+                if (firstAfter < 0 && (r.y > ay1 || (Math.abs(r.y - ay0) <= r.h && r.x >= ax0))) {
+                    firstAfter = i;
+                }
+            }
+        }
+        return firstAfter >= 0 ? firstAfter : 0;
+    }
 
     return {
         shown(first, last) {
@@ -315,15 +375,36 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
                 // The reader went somewhere else: read from there.
                 void sentencesFor(first, last, lang()).then((s) => {
                     if (s.length) {
+                        readFrom = first;
                         readTo = last;
                         narrator?.load(s, 0);
-                    }
-                    else void loadFrom(narrator as Narrator<Sentence>, false);
+                    } else void loadFrom(narrator as Narrator<Sentence>, false);
                 });
                 return;
             }
             // The page was drawn again (zoom, layout): so is the highlight.
             if (shownChunk) void highlight(shownChunk);
+        },
+        startFromAnchor(anchor) {
+            controls?.startFrom(async (n) => {
+                let view = deps.view();
+                if (!view || !deps.pdf()) return "loading";
+                if (anchor.page < view.first || anchor.page > view.last) {
+                    const shown = waitShown();
+                    deps.goTo(anchor.page);
+                    await shown;
+                    view = deps.view();
+                }
+                if (!view) return false;
+                const sentences = await sentencesFor(view.first, view.last, lang());
+                if (!sentences.length) return false;
+                offScreen = false;
+                readFrom = view.first;
+                readTo = view.last;
+                const idx = await sentenceIndexForAnchor(sentences, anchor);
+                n.load(sentences, idx);
+                return true;
+            });
         },
     };
 }

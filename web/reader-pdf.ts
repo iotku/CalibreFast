@@ -507,6 +507,10 @@ const notesUI = setupAnnotationUI({
         return (p?.page ?? 0) - (q?.page ?? 0) || (p?.rects[0]?.[1] ?? 0) - (q?.rects[0]?.[1] ?? 0);
     },
     toast: chrome.toast,
+    onSpeak: (a) => {
+        const anc = anchorOf(a);
+        if (anc) readAloud.startFromAnchor(anc);
+    },
     koreader: sync.signedIn ? { uuid, format: "pdf", sync: () => store.load() } : undefined,
 });
 // A preview shows no highlights and makes none (selecting text still copies).
@@ -526,11 +530,19 @@ function offerSelection(): void {
         const range = selection.getRangeAt(0);
         const anchor = selectionAnchor(range);
         if (!anchor) return;
-        notesUI.offerNew(range.getBoundingClientRect(), text, (color) => {
-            const made = store.add({ anchor: JSON.stringify(anchor), text, color, chapter: chapterAt(anchor.page)?.label ?? "", page: anchor.page });
-            window.getSelection()?.removeAllRanges();
-            return made;
-        });
+        notesUI.offerNew(
+            range.getBoundingClientRect(),
+            text,
+            (color) => {
+                const made = store.add({ anchor: JSON.stringify(anchor), text, color, chapter: chapterAt(anchor.page)?.label ?? "", page: anchor.page });
+                window.getSelection()?.removeAllRanges();
+                return made;
+            },
+            () => {
+                window.getSelection()?.removeAllRanges();
+                readAloud.startFromAnchor(anchor);
+            },
+        );
     }, 250);
 }
 document.addEventListener("selectionchange", offerSelection);

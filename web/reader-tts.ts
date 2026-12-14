@@ -132,7 +132,26 @@ export function sentencesOf(doc: Document, lang: string): Sentence[] {
 
 // ---- reader -----------------------------------------------------------------------
 
-export function setupReadAloud(deps: ReadAloudDeps): void {
+export interface ReadAloud {
+    /** Open TTS (if closed) and start reading from a DOM selection range in the current chapter. */
+    startFromRange(range: Range): void;
+    /** Open TTS (if closed) and start reading from an EPUB CFI (e.g. an existing highlight). */
+    startFromCfi(cfi: string): void;
+    /** Forward a keydown event (including from chapter iframes) to TTS shortcuts; true if consumed. */
+    handleKey(e: KeyboardEvent): boolean;
+}
+
+/** First sentence whose range ends at or after `range`'s start point; 0 on document mismatch. */
+export function sentenceIndexForRange(sentences: Sentence[], range: Range): number {
+    try {
+        const i = sentences.findIndex((s) => range.comparePoint(s.range.endContainer, s.range.endOffset) >= 0);
+        return i < 0 ? 0 : i;
+    } catch {
+        return 0;
+    }
+}
+
+export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
     const { rendition, book } = deps;
     let chapter = -1; // the spine index the sentences are from
     let contents: EpubJS.Contents | null = null;
@@ -269,6 +288,33 @@ export function setupReadAloud(deps: ReadAloudDeps): void {
         detached = null;
     }
 
+    /** The previous chapter with text, loaded off screen at its last sentence. False at book start. */
+    async function prevHidden(n: Narrator<Sentence>): Promise<boolean> {
+        for (let i = chapter - 1; i >= 0; i--) {
+            const section = book.spine.get(i);
+            if (!section) continue;
+            try {
+                await section.load(book.load.bind(book));
+            } catch {
+                continue;
+            }
+            const found = section.document ? sentencesOf(section.document, lang()) : [];
+            if (!found.length) {
+                section.unload();
+                continue;
+            }
+            clearHighlight();
+            if (detached) detached.unload();
+            contents = null;
+            detached = section;
+            chapter = i;
+            sentences = found;
+            n.load(sentences, sentences.length - 1);
+            return true;
+        }
+        return false;
+    }
+
     /** The next chapter with text, loaded off screen. False at the end of the book. */
     async function nextHidden(n: Narrator<Sentence>): Promise<boolean> {
         const count = book.spine.length ?? 0;
@@ -371,7 +417,7 @@ export function setupReadAloud(deps: ReadAloudDeps): void {
         return true;
     };
 
-    const narrator = setupReadAloudControls<Sentence>({
+    const controls = setupReadAloudControls<Sentence>({
         lang,
         startHere,
         onChunk: async (s): Promise<void> => {
@@ -389,6 +435,21 @@ export function setupReadAloud(deps: ReadAloudDeps): void {
             if (stale() && narrator) return follow(narrator, false);
             highlight(s);
             await bringOnScreen(s);
+        },
+        onStart: async (n) => {
+            if (document.hidden || detached) return prevHidden(n);
+            for (let i = chapter - 1; i >= 0; i--) {
+                const prev = book.spine.get(i);
+                if (!prev) continue;
+                const moved = waitRelocated();
+                await rendition.display(prev.href);
+                if (!(await moved)) return false;
+                if (!loadChapter()) return false;
+                if (!sentences.length) continue;
+                n.load(sentences, sentences.length - 1);
+                return true;
+            }
+            return false;
         },
         onEnd: async (n) => {
             if (document.hidden || detached) return nextHidden(n);
@@ -428,7 +489,14 @@ export function setupReadAloud(deps: ReadAloudDeps): void {
         toast: deps.toast,
         onPlaying: deps.onPlaying,
     });
-    if (!narrator) return;
+    const narrator = controls?.narrator ?? null;
+    if (!controls || !narrator) {
+        return {
+            startFromRange() {},
+            startFromCfi() {},
+            handleKey: () => false,
+        };
+    }
 
     deps.onRelocated((loc) => {
         const ours = waiters.length > 0;
@@ -453,6 +521,42 @@ export function setupReadAloud(deps: ReadAloudDeps): void {
     deps.onRelayout(() => {
         if (narrator.playing && !document.hidden && !detached) void follow(narrator, true);
     });
+
+    return {
+        startFromRange(range) {
+            controls.startFrom((n) => {
+                if (!deps.location() || !rendition.getContents()[0]) return "loading";
+                if (!loadChapter()) return false;
+                if (!sentences.length) return false;
+                n.load(sentences, sentenceIndexForRange(sentences, range));
+                return true;
+            });
+        },
+        startFromCfi(cfi) {
+            controls.startFrom(async (n) => {
+                let range: Range | undefined;
+                try {
+                    range = rendition.getRange(cfi);
+                } catch {
+                    range = undefined;
+                }
+                if (!range) {
+                    const moved = waitRelocated();
+                    await rendition.display(cfi);
+                    await moved;
+                    try {
+                        range = rendition.getRange(cfi);
+                    } catch {
+                        range = undefined;
+                    }
+                }
+                if (!loadChapter() || !sentences.length) return false;
+                n.load(sentences, range ? sentenceIndexForRange(sentences, range) : firstOnPage());
+                return true;
+            });
+        },
+        handleKey: (e) => controls.handleKey(e),
+    };
 }
 
 /**

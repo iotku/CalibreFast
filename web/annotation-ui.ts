@@ -13,14 +13,14 @@
  */
 
 import { COLORS, type Annotation, type AnnotationStore } from "./annotations.js";
-import { byId, el, errorMessage } from "./dom.js";
+import { byId, el, errorMessage, maybeId } from "./dom.js";
 
 export interface AnnotationUI {
     /**
      * Shows the toolbar by a selection. make() turns the selection into an
      * annotation in the colour chosen (and clears the selection).
      */
-    offerNew(at: DOMRect, text: string, make: (color: string) => Annotation | null): void;
+    offerNew(at: DOMRect, text: string, make: (color: string) => Annotation | null, onSpeak?: () => void): void;
     /** Shows the toolbar by an existing highlight. */
     offerExisting(at: DOMRect, a: Annotation): void;
     hide(): void;
@@ -39,6 +39,8 @@ export interface AnnotationUIOptions {
     /** Order of the list: negative when a comes before b in the book. */
     compare(a: Annotation, b: Annotation): number;
     toast(text: string): void;
+    /** Start reading aloud from an existing highlight, if the reader supports TTS. */
+    onSpeak?(a: Annotation): void;
     /**
      * Exchanging highlights with KOReader (koreader_annotations.go), when
      * signed in: the book, and a sync with the server to run before an
@@ -132,6 +134,7 @@ export function setupAnnotationUI(opts: AnnotationUIOptions): AnnotationUI {
     const barNote = byId("annot-bar-note");
     const noteBtn = byId("annot-note");
     const copyBtn = byId("annot-copy");
+    const speakBtn = maybeId("annot-speak");
     const deleteBtn = byId("annot-delete");
     const dialog = byId("note-dialog", HTMLDialogElement);
     const noteText = byId("note-text", HTMLTextAreaElement);
@@ -139,7 +142,13 @@ export function setupAnnotationUI(opts: AnnotationUIOptions): AnnotationUI {
     const list = byId("annotation-list");
 
     /** What the toolbar is for: a selection to turn into an annotation, or an existing one. */
-    let target: { make: (color: string) => Annotation | null; text: string } | { existing: Annotation } | null = null;
+    let target: { make: (color: string) => Annotation | null; text: string; onSpeak?: () => void } | { existing: Annotation } | null = null;
+
+    const speakAction = (): (() => void) | null => {
+        if (!target) return null;
+        if ("existing" in target) return opts.onSpeak ? () => opts.onSpeak!(target && "existing" in target ? target.existing : (null as never)) : null;
+        return target.onSpeak ?? null;
+    };
 
     const lastColor = (): string => {
         try {
@@ -182,6 +191,7 @@ export function setupAnnotationUI(opts: AnnotationUIOptions): AnnotationUI {
         bar.hidden = false;
         const existing = target && "existing" in target ? target.existing : null;
         deleteBtn.hidden = !existing;
+        if (speakBtn) speakBtn.hidden = !speakAction();
         barNote.textContent = existing?.note ?? "";
         barNote.hidden = !existing?.note;
         COLORS.forEach((c, i) => colorButtons[i]?.setAttribute("aria-pressed", String(c === current)));
@@ -280,6 +290,13 @@ export function setupAnnotationUI(opts: AnnotationUIOptions): AnnotationUI {
             () => opts.toast("Couldn't copy"),
         );
     });
+    speakBtn?.addEventListener("click", () => {
+        const t = target;
+        hide();
+        if (!t) return;
+        if ("existing" in t) opts.onSpeak?.(t.existing);
+        else t.onSpeak?.();
+    });
     deleteBtn.addEventListener("click", () => {
         if (target && "existing" in target) store.remove(target.existing.id);
         hide();
@@ -323,8 +340,8 @@ export function setupAnnotationUI(opts: AnnotationUIOptions): AnnotationUI {
     if (opts.koreader) setupKOReader(opts.koreader);
 
     return {
-        offerNew(at, text, make) {
-            target = { make, text };
+        offerNew(at, text, make, onSpeak) {
+            target = { make, text, onSpeak };
             show(at, null, true);
         },
         offerExisting(at, a) {

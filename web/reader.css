@@ -541,6 +541,20 @@ body[data-preview] #tab-notes {
     fill: currentColor;
 }
 
+.r-tts-play.is-buffering .r-icon {
+    animation: tts-buffer var(--duration-pulse) ease-in-out infinite;
+}
+
+@keyframes tts-buffer {
+    0%,
+    100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.3;
+    }
+}
+
 .r-tts-volume {
     display: flex;
     align-items: center;
@@ -1037,6 +1051,7 @@ body[data-preview] #tab-notes {
     }
 
     .r-tts-voice,
+    #tts-sleep,
     .r-tts-check {
         order: 3;
     }
@@ -1571,6 +1586,10 @@ body[data-margin="wide"] #reader-container {
     .r-sheet,
     .r-toast {
         transition: none;
+    }
+
+    .r-tts-play.is-buffering .r-icon {
+        animation: none;
     }
 }
 

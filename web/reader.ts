@@ -734,7 +734,7 @@ const readAloudAt = readAloudPlace<string>(
         sync.saveProgress(cfi, (locationsReady && book.locations.percentageFromCfi(cfi)) || currentPercent);
     },
 );
-setupReadAloud({
+const readAloud = setupReadAloud({
     rendition,
     book,
     mediaInfo: () => ({ title: bookTitle() || (book.packaging?.metadata?.title ?? ""), author: book.packaging?.metadata?.creator ?? "", cover: coverPath(uuid) }),
@@ -760,6 +760,7 @@ setupReadAloud({
 
 function onKey(e: KeyboardEvent): void {
     if (modalOpen()) return; // typing a note
+    if (readAloud.handleKey(e)) return;
     if (e.ctrlKey || e.metaKey || e.altKey) {
         if ((e.ctrlKey || e.metaKey) && e.key === "f") {
             e.preventDefault();
@@ -1284,6 +1285,7 @@ const notesUI = setupAnnotationUI({
     },
     compare: (a, b) => a.page - b.page || a.created_at - b.created_at,
     toast: chrome.toast,
+    onSpeak: (a) => readAloud.startFromCfi(a.anchor),
     // KOReader's places in a Kindle file don't map onto the converted EPUB (convert_read.go).
     koreader: sync.signedIn && format === "epub" ? { uuid, format: "epub", sync: () => store.load() } : undefined,
 });
@@ -1324,11 +1326,19 @@ function checkSelection(): void {
     offeredSel = key;
     const { contents, range, text } = found;
     const cfiRange = contents.cfiFromRange(range);
-    notesUI.offerNew(toScreen(contents.document, range.getBoundingClientRect()), text, (color) => {
-        const made = store.add({ anchor: cfiRange, text, color, chapter: tocEntryFor(cfiRange)?.label ?? "", page: pageNumber(cfiRange) });
-        contents.window.getSelection()?.removeAllRanges();
-        return made;
-    });
+    notesUI.offerNew(
+        toScreen(contents.document, range.getBoundingClientRect()),
+        text,
+        (color) => {
+            const made = store.add({ anchor: cfiRange, text, color, chapter: tocEntryFor(cfiRange)?.label ?? "", page: pageNumber(cfiRange) });
+            contents.window.getSelection()?.removeAllRanges();
+            return made;
+        },
+        () => {
+            contents.window.getSelection()?.removeAllRanges();
+            readAloud.startFromRange(range);
+        },
+    );
 }
 if (!preview) setInterval(checkSelection, 200);
 rendition.on("relocated", () => notesUI.hide());
