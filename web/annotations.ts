@@ -109,7 +109,7 @@ export function createAnnotationStore(uuid: string, format: BookFormat, owner: O
                     const status = (e as { status?: number }).status;
                     if (status === 400 || status === 404 || status === 409) a.synced = true; // refused for good: don't retry forever
                     else {
-                        if (isUnreachable(e)) serverDown();
+                        if (isUnreachable(e)) serverDown(e);
                         break; // offline or the server is down: try again later
                     }
                 }
@@ -143,7 +143,7 @@ export function createAnnotationStore(uuid: string, format: BookFormat, owner: O
                 all = merged.sort((a, b) => a.created_at - b.created_at);
                 save();
             } catch (e) {
-                if (isUnreachable(e)) serverDown(); // offline: the local copy
+                if (isUnreachable(e)) serverDown(e); // offline: the local copy
             }
         }
         onChange();

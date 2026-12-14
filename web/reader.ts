@@ -103,6 +103,13 @@ let book: EpubJS.Book;
 let pathOf = (url: string): string => decodeURIComponent(url.replace(/^\/+/, "").split("#")[0] ?? "");
 try {
     cached = keeps ? await getBook(uuid).catch(() => null) : null;
+    if (cached?.title) {
+        const titleEl = document.getElementById("book-title");
+        if (titleEl && !titleEl.textContent?.trim()) {
+            titleEl.textContent = cached.title;
+            document.title = cached.title;
+        }
+    }
     if (cached && canInflate) {
         source = openBuffer(new Uint8Array(await cached.bytes.arrayBuffer()), cached.lastModified);
     } else if (canInflate) {

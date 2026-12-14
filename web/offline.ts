@@ -238,14 +238,15 @@ const statusText = byId("offline-status-text");
 const retry = byId("offline-retry", HTMLButtonElement);
 let checking = false;
 
-async function serverAnswers(): Promise<boolean> {
+async function serverAnswers(): Promise<{ ok: boolean; status: number | null }> {
     try {
         const res = await fetch("/api/me", { cache: "no-store", credentials: "same-origin" });
         // Any response from CalibreFast itself (including 401 if the session
         // expired while offline) means the server is back.
-        return !isUnreachable({ status: res.status });
+        const ok = !isUnreachable({ status: res.status });
+        return { ok, status: ok ? null : res.status };
     } catch {
-        return false;
+        return { ok: false, status: null };
     }
 }
 
@@ -254,7 +255,7 @@ async function check(byHand = false): Promise<void> {
     checking = true;
     retry.disabled = true;
     if (byHand) statusText.textContent = "Checking the connection…";
-    const back = await serverAnswers();
+    const { ok: back, status } = await serverAnswers();
     checking = false;
     retry.disabled = false;
     if (back) {
@@ -264,7 +265,13 @@ async function check(byHand = false): Promise<void> {
         if (location.pathname === "/offline") location.replace("/me/reading" + location.hash);
         else location.reload();
     } else if (byHand) {
-        statusText.textContent = "Still offline. Books on this device can be read.";
+        statusText.textContent = status
+            ? `Still unreachable (HTTP ${status}). Books on this device can be read.`
+            : "Still offline. Books on this device can be read.";
+    } else {
+        statusText.textContent = status
+            ? `Server unreachable (HTTP ${status}). Books on this device can be read; the rest of the library is back when the server answers.`
+            : "Offline. Books on this device can be read; the rest of the library is back when the connection is.";
     }
 }
 
@@ -278,3 +285,4 @@ setInterval(() => {
 }, PROBE_MS);
 
 await render();
+if (navigator.onLine) void check();

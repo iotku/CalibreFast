@@ -1,20 +1,30 @@
 import { describe, expect, test } from "bun:test";
-import { readerCacheKey, readerCacheKeyForFormat, refreshAndPruneCaches, type CacheLike } from "../web/sw-cache.ts";
+import {
+    bookPopupCacheKey,
+    ensureBookPagesCached,
+    readerCacheKey,
+    readerCacheKeyForFormat,
+    refreshAndPruneCaches,
+    type CacheLike,
+    type PageCacheLike,
+} from "../web/sw-cache.ts";
 
-function makeMemoryCache(entries: Record<string, Response>): CacheLike & { map: Map<string, Response> } {
+function makeMemoryCache(entries: Record<string, Response>): CacheLike & PageCacheLike & { map: Map<string, Response> } {
     const map = new Map<string, Response>(Object.entries(entries));
+    const keyOf = (req: RequestInfo | URL): string => (typeof req === "string" ? req : req instanceof URL ? req.href : req.url);
     return {
         map,
         async keys() {
             return [...map.keys()].map((u) => new Request(u));
         },
+        async match(req) {
+            return map.get(keyOf(req));
+        },
         async put(req, res) {
-            const url = typeof req === "string" ? req : req instanceof URL ? req.href : req.url;
-            map.set(url, res);
+            map.set(keyOf(req), res);
         },
         async delete(req) {
-            const url = typeof req === "string" ? req : req instanceof URL ? req.href : req.url;
-            return map.delete(url);
+            return map.delete(keyOf(req));
         },
     };
 }
@@ -138,5 +148,91 @@ describe("refreshAndPruneCaches", () => {
         expect(readerCacheKeyForFormat("abc", "pdf")).toBe("/read-pdf?uuid=abc");
         expect(readerCacheKeyForFormat("abc", "cbz")).toBe("/read-comic?uuid=abc&format=cbz");
         expect(readerCacheKeyForFormat("abc", "cbr")).toBe("/read-comic?uuid=abc&format=cbr");
+        expect(bookPopupCacheKey("abc")).toBe("/book/get/abc");
+    });
+
+    test("keeps old static scripts if a cached reader page returns Cloudflare 530", async () => {
+        const pages = makeMemoryCache({
+            [`${ORIGIN}/read`]: new Response("<html>old-shell</html>"),
+            [`${ORIGIN}/read?uuid=book-1`]: new Response("<html>old1</html>"),
+        });
+        const statics = makeMemoryCache({
+            [`${ORIGIN}/static/dist/reader-OLD.js`]: new Response("old"),
+            [`${ORIGIN}/static/dist/reader-NEW.js`]: new Response("new"),
+        });
+
+        const result = await refreshAndPruneCaches({
+            pages,
+            statics,
+            readerPaths: READERS,
+            assets: ["/static/dist/reader-NEW.js"],
+            fetchPage: async () => new Response("Cloudflare Tunnel Error 1033", { status: 530 }),
+        });
+
+        expect(result.pruned).toBe(false);
+        expect(statics.map.has(`${ORIGIN}/static/dist/reader-OLD.js`)).toBe(true);
+    });
+});
+
+describe("ensureBookPagesCached", () => {
+    test("fetches and caches both reader page and book popup metadata when neither is cached", async () => {
+        const pages = makeMemoryCache({});
+        const seen: { url: string; hx: string | null }[] = [];
+
+        const ok = await ensureBookPagesCached({
+            pages,
+            uuid: "book-42",
+            format: "epub",
+            fetchPage: async (url, init) => {
+                const headers = new Headers(init.headers);
+                seen.push({ url, hx: headers.get("HX-Request") });
+                return new Response(`<html>${url}</html>`, { status: 200 });
+            },
+        });
+
+        expect(ok).toBe(true);
+        expect(seen).toContainEqual({ url: "/read?uuid=book-42", hx: null });
+        expect(seen).toContainEqual({ url: "/book/get/book-42", hx: "true" });
+        expect(pages.map.has("/read?uuid=book-42")).toBe(true);
+        expect(pages.map.has("/book/get/book-42")).toBe(true);
+    });
+
+    test("skips network fetches when both reader page and popup are already cached", async () => {
+        const pages = makeMemoryCache({
+            "/read-pdf?uuid=book-9": new Response("<html>pdf</html>"),
+            "/book/get/book-9": new Response("<div>popup</div>"),
+        });
+        let calls = 0;
+
+        const ok = await ensureBookPagesCached({
+            pages,
+            uuid: "book-9",
+            format: "pdf",
+            fetchPage: async () => {
+                calls++;
+                return new Response("unexpected", { status: 200 });
+            },
+        });
+
+        expect(ok).toBe(true);
+        expect(calls).toBe(0);
+    });
+
+    test("returns false and does not cache Cloudflare 530 error responses", async () => {
+        const pages = makeMemoryCache({});
+
+        const ok = await ensureBookPagesCached({
+            pages,
+            uuid: "book-7",
+            format: "cbz",
+            fetchPage: async (url) => {
+                if (url.startsWith("/read-comic")) return new Response("<html>comic</html>", { status: 200 });
+                return new Response("Error 1033", { status: 530 });
+            },
+        });
+
+        expect(ok).toBe(false);
+        expect(pages.map.has("/read-comic?uuid=book-7&format=cbz")).toBe(true);
+        expect(pages.map.has("/book/get/book-7")).toBe(false);
     });
 });

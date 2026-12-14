@@ -41,9 +41,9 @@ import {
     currentUser,
     deleteBook,
     deletePartial,
+    ensureBookOfflineAssets,
     getBook,
     getPartial,
-    keepReaderPage,
     listBooks,
     listPartials,
     offlinePref,
@@ -351,8 +351,10 @@ export async function storeBook(book: CachedBook): Promise<void> {
         );
         throw err;
     }
-    keepReaderPage(book.uuid, format);
-    void keepCover(book.uuid).catch(() => {}); // its popup's thumbnail, offline
+    await Promise.all([
+        ensureBookOfflineAssets(book.uuid, format).catch(() => false),
+        keepCover(book.uuid).catch(() => {}), // its popup's thumbnail, offline
+    ]);
     requestPersist();
 }
 

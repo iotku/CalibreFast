@@ -10,27 +10,42 @@
  * answers.
  */
 
+import { isServerDownStatus } from "./server-status.js";
+
 // Asked often: what waits to be sent goes as soon as the server is back.
 const FIRST_DELAY = 3_000;
 const MAX_DELAY = 15_000;
 
 let down = false;
+let lastDownStatus: number | null = null;
 let delay = FIRST_DELAY;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let probing = false;
 const waiting = new Set<() => void>();
 
+function downStatusOf(e: unknown): number | null {
+    if (typeof e === "number") return isServerDownStatus(e) ? e : null;
+    const status = (e as { status?: number } | null)?.status;
+    return typeof status === "number" && isServerDownStatus(status) ? status : null;
+}
+
 /** Whether an error from api() (dom.ts) or fetch means the server wasn't there. */
 export function isUnreachable(e: unknown): boolean {
     const status = (e as { status?: number } | null)?.status;
-    // No status: the request never got an answer. 502–504: a proxy in front
-    // of a server that isn't answering.
-    return status === undefined || status === 502 || status === 503 || status === 504;
+    // No status: the request never got an answer. 502–504 and 520–530: a
+    // reverse proxy or Cloudflare Tunnel in front of a server that isn't
+    // answering.
+    return status === undefined || isServerDownStatus(status);
 }
 
 /** Whether a request failed for want of the server, and it hasn't answered since. */
 export function isServerDown(): boolean {
     return down;
+}
+
+/** The last proxy/tunnel HTTP status seen while the server was down (e.g. 530, 502), or null. */
+export function serverDownStatus(): number | null {
+    return down ? lastDownStatus : null;
 }
 
 /** Call fn each time the server answers again after serverDown(). */
@@ -39,7 +54,9 @@ export function onServerBack(fn: () => void): void {
 }
 
 /** A request just failed for want of the server: start asking until it answers. */
-export function serverDown(): void {
+export function serverDown(cause?: unknown): void {
+    const code = downStatusOf(cause);
+    if (code !== null) lastDownStatus = code;
     if (down) return;
     down = true;
     delay = FIRST_DELAY;
@@ -62,8 +79,9 @@ async function probe(): Promise<void> {
         // Any answer of the server's own counts, a 401 included (signed out
         // meanwhile): what failed for that reason won't fail for want of it.
         ok = !isUnreachable({ status: res.status });
+        if (!ok) lastDownStatus = downStatusOf(res.status);
     } catch {
-        /* still down */
+        lastDownStatus = null;
     }
     probing = false;
     if (!ok) {
@@ -72,6 +90,7 @@ async function probe(): Promise<void> {
         return;
     }
     down = false;
+    lastDownStatus = null;
     for (const fn of waiting) {
         try {
             fn();

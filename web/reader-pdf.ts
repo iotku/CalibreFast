@@ -329,6 +329,13 @@ async function openBook(): Promise<PdfJS.Document> {
     const release = preview ? (): void => {} : holdBackgroundDownloads();
     const cached = preview ? null : await getBook(uuid, "pdf").catch(() => null);
     if (cached) {
+        if (cached.title) {
+            const titleEl = document.getElementById("book-title");
+            if (titleEl && !titleEl.textContent?.trim()) {
+                titleEl.textContent = cached.title;
+                document.title = cached.title;
+            }
+        }
         try {
             const pdf = await openPdf(new Uint8Array(await cached.bytes.arrayBuffer()));
             release();

@@ -114,7 +114,7 @@ export async function createReadingSync(
         else if (r.status === 401 && me?.guest_reading) user = null;
         else {
             user = lastKnownUser();
-            if (isUnreachable({ status: r.status })) serverDown();
+            if (isUnreachable({ status: r.status })) serverDown(r.status);
         }
     } catch {
         user = lastKnownUser();
@@ -154,7 +154,7 @@ export async function createReadingSync(
                 onStatus("Not saved to the server");
                 return;
             }
-            if (isUnreachable(e)) serverDown();
+            if (isUnreachable(e)) serverDown(e);
             onStatus(signedOut(e) ? "Signed out — saved on this device until you sign in" : "Offline — saved on this device");
         }
     }
@@ -174,7 +174,7 @@ export async function createReadingSync(
                 void push(); // local is newer and never reached the server
             }
         } catch (e) {
-            if (isUnreachable(e)) serverDown();
+            if (isUnreachable(e)) serverDown(e);
             onStatus(signedOut(e) ? "Signed out — saved on this device until you sign in" : "Offline — saved on this device");
         }
         return local;
@@ -235,7 +235,7 @@ export async function createReadingSync(
                     deleted = deleted.filter((d) => d !== id); // gone there already, or never will be
                     continue;
                 }
-                if (isUnreachable(e)) serverDown();
+                if (isUnreachable(e)) serverDown(e);
                 break;
             }
         }
@@ -249,7 +249,7 @@ export async function createReadingSync(
                     b.synced = true;
                     continue;
                 }
-                if (isUnreachable(e)) serverDown();
+                if (isUnreachable(e)) serverDown(e);
                 break;
             }
         }
@@ -268,7 +268,7 @@ export async function createReadingSync(
                     .sort((a, b) => a.created_at - b.created_at);
                 saveLocal();
             } catch (e) {
-                if (isUnreachable(e)) serverDown(); // offline: use the local copy
+                if (isUnreachable(e)) serverDown(e); // offline: use the local copy
             }
         }
         return bookmarks.filter((b) => b.format === format);

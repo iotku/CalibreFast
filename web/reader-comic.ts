@@ -309,6 +309,13 @@ async function openBook(): Promise<{ opened: Comic; afterFirstPage: (() => void)
     const release = preview ? (): void => {} : holdBackgroundDownloads();
     const cached = preview ? null : await getBook(uuid, format).catch(() => null);
     if (cached) {
+        if (cached.title) {
+            const titleEl = document.getElementById("book-title");
+            if (titleEl && !titleEl.textContent?.trim()) {
+                titleEl.textContent = cached.title;
+                document.title = cached.title;
+            }
+        }
         try {
             const opened = await openComicFromBuffer(new Uint8Array(await cached.bytes.arrayBuffer()), cached.lastModified);
             release();

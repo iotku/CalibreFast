@@ -19,6 +19,7 @@
  */
 
 import { localKey } from "./local-keys.js";
+import { ensureBookPagesCached } from "./sw-cache.js";
 import { scriptUrl } from "./trusted.js";
 
 const DB = "cf-books";
@@ -390,6 +391,30 @@ export async function keepOnlyUser(user: string | null): Promise<void> {
     if (dropped) tellWorker({ type: "clear-books" });
 }
 
+const PAGES_CACHE = "cf-pages";
+
+/**
+ * Ensure a kept book's reader page and /book/get/{uuid} popup fragment
+ * (metadata) are cached in cf-pages, so a book downloaded ahead of time
+ * opens offline even if its reader or modal was never opened in this browser.
+ * Writes directly to Cache Storage (shared with sw.ts) and returns true only
+ * when both are confirmed cached.
+ */
+export async function ensureBookOfflineAssets(uuid: string, format: KeptFormat): Promise<boolean> {
+    if (!isSecureContext || typeof caches === "undefined") return false;
+    try {
+        const pages = await caches.open(PAGES_CACHE);
+        return await ensureBookPagesCached({
+            pages,
+            uuid,
+            format,
+            fetchPage: (url, init) => fetch(url, init),
+        });
+    } catch {
+        return false;
+    }
+}
+
 /**
  * Have the service worker (sw.ts) keep a book's reader page and its popup,
  * so a book downloaded ahead of time opens offline though its reader (or
@@ -397,12 +422,7 @@ export async function keepOnlyUser(user: string | null): Promise<void> {
  * page loaded before the worker first installed has none.
  */
 export function keepReaderPage(uuid: string, format: KeptFormat): void {
-    if (!isSecureContext || !("serviceWorker" in navigator)) return;
-    navigator.serviceWorker.ready
-        .then((reg) => reg.active?.postMessage({ type: "keep", uuid, format }))
-        .catch(() => {
-            /* no service worker */
-        });
+    void ensureBookOfflineAssets(uuid, format);
 }
 
 /** Tell the service worker (sw.ts) to drop cached reader pages and book popups. */
