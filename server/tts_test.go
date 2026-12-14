@@ -5,7 +5,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -184,7 +183,7 @@ func TestTTSProxy(t *testing.T) {
 	if rec := speak(reader, `{"input":"Hi."}`); rec.Code != http.StatusOK || got.body["voice"] != "af_bella" {
 		t.Errorf("default voice from the engine: %d %v", rec.Code, got.body["voice"])
 	}
-	rec = call(admin, requireAdminUser(ttsEngineHandler), http.MethodGet, "")
+	rec = call(admin, requireAdminUser(ttsEngineHandler), http.MethodPost, "")
 	if !strings.Contains(rec.Body.String(), `"ok":true`) || !strings.Contains(rec.Body.String(), `"voices":["af_bella","bm_george"]`) {
 		t.Errorf("the saved engine's voices: %s", rec.Body)
 	}
@@ -194,23 +193,23 @@ func TestTTSProxy(t *testing.T) {
 		t.Fatal(rec.Code)
 	}
 	other := strings.Replace(engine.URL, "127.0.0.1", "localhost", 1) + "/v1"
-	rec = call(admin, requireAdminUser(ttsEngineHandler), http.MethodGet, "")
+	rec = call(admin, requireAdminUser(ttsEngineHandler), http.MethodPost, "")
 	if got.auth != "Bearer sk-secret" {
 		t.Errorf("saved engine asked without its key: %q", got.auth)
 	}
-	req := httptest.NewRequest(http.MethodGet, "/api/admin/tts/engine?url="+url.QueryEscape("http://127.0.0.1:1/v1"), nil)
+	req := httptest.NewRequest(http.MethodPost, "/api/admin/tts/engine", strings.NewReader(`{"url":"http://127.0.0.1:1/v1"}`))
 	rec = httptest.NewRecorder()
 	requireAdminUser(ttsEngineHandler)(rec, asUser(req, admin))
 	if !strings.Contains(rec.Body.String(), `"ok":false`) || !strings.Contains(rec.Body.String(), "didn't answer") {
 		t.Errorf("an engine that isn't there: %s", rec.Body)
 	}
-	req = httptest.NewRequest(http.MethodGet, "/api/admin/tts/engine?url="+url.QueryEscape(other)+"&model=kokoro", nil)
+	req = httptest.NewRequest(http.MethodPost, "/api/admin/tts/engine", strings.NewReader(`{"url":"`+other+`","model":"kokoro"}`))
 	rec = httptest.NewRecorder()
 	requireAdminUser(ttsEngineHandler)(rec, asUser(req, admin))
 	if !strings.Contains(rec.Body.String(), `"ok":true`) || got.auth != "" {
 		t.Errorf("another address: %s (auth %q)", rec.Body, got.auth)
 	}
-	req = httptest.NewRequest(http.MethodGet, "/api/admin/tts/engine?url="+url.QueryEscape("javascript:alert(1)"), nil)
+	req = httptest.NewRequest(http.MethodPost, "/api/admin/tts/engine", strings.NewReader(`{"url":"javascript:alert(1)"}`))
 	rec = httptest.NewRecorder()
 	requireAdminUser(ttsEngineHandler)(rec, asUser(req, admin))
 	if rec.Code != http.StatusBadRequest {

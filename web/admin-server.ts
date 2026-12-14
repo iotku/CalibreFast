@@ -316,7 +316,7 @@ if (noticeList && noticeForm) {
 // ---- the read-aloud voice (Go: tts.go) ---------------------------------------
 //
 // The saved settings (GET /api/admin/tts) come at once; whether the engine
-// answers, and the voices it has, are asked separately (GET
+// answers, and the voices it has, are asked separately (POST
 // /api/admin/tts/engine), so an engine that's down never blanks the form.
 // The light beside the address says how that went, and is asked again as
 // the address or model changes. Voices are a checklist of what the engine
@@ -387,8 +387,14 @@ if (ttsForm) {
         // "Checking" only once it's taking a moment: a quick answer doesn't flash it.
         checkingTimer = setTimeout(() => setConn("checking", "Connecting…"), 100);
         try {
-            const q = new URLSearchParams({ url, model: modelBox.value.trim() });
-            const res = await fetch(`/api/admin/tts/engine?${q}`, { cache: "no-store", credentials: "same-origin", signal: ctl.signal });
+            const res = await fetch("/api/admin/tts/engine", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ url, model: modelBox.value.trim() }),
+                cache: "no-store",
+                credentials: "same-origin",
+                signal: ctl.signal,
+            });
             if (!res.ok) throw new Error((await res.text()).trim() || `HTTP ${res.status}`);
             const a = (await res.json()) as EngineAnswer;
             if (probe !== ctl) return;
