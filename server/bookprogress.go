@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/iotku/CalibreFast/pkg/koreader"
+	"github.com/iotku/CalibreFast/pkg/pdfmeta"
 	pdfapi "github.com/pdfcpu/pdfcpu/pkg/api"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
 )
@@ -358,8 +359,21 @@ func cachedPageCount(path string, count func(path string) int) int {
 	return c.pages
 }
 
+// pdfcpuMaxInputBytes caps how large a PDF may be passed to pdfcpu.
+// pdfcpu's ReadContext eagerly loads every stream object in the file into RAM,
+// so handing it a multi-hundred-MB or multi-GB PDF spikes memory and OOMs.
+// Large PDFs are inspected via pkg/pdfmeta, which seeks directly to the xref
+// table and metadata dictionaries without reading stream bodies.
+const pdfcpuMaxInputBytes int64 = 32 << 20
+
+func pdfcpuConfig() *model.Configuration {
+	conf := model.NewDefaultConfiguration()
+	conf.Limits.MaxInputBytes = pdfcpuMaxInputBytes
+	return conf
+}
+
 // pdfPageCount is the number of pages in a book's PDF, or 0 if unknown.
-// Only the PDF's page tree is read, not every page.
+// Only the PDF's xref and page tree root are read, not every page or stream.
 func pdfPageCount(uuid string) int {
 	path, err := bookFilePath(uuid, "pdf")
 	if err != nil {
@@ -371,7 +385,17 @@ func pdfPageCount(uuid string) int {
 			return 0
 		}
 		defer f.Close()
-		if ctx, err := pdfapi.ReadContext(context.Background(), f, model.NewDefaultConfiguration()); err == nil && ctx.EnsurePageCount() == nil {
+		fi, err := f.Stat()
+		if err != nil {
+			return 0
+		}
+		if n, err := pdfmeta.PageCount(f, fi.Size()); err == nil && n > 0 {
+			return n
+		}
+		if fi.Size() > pdfcpuMaxInputBytes {
+			return 0
+		}
+		if ctx, err := pdfapi.ReadContext(context.Background(), f, pdfcpuConfig()); err == nil && ctx.EnsurePageCount() == nil {
 			return ctx.PageCount
 		}
 		return 0

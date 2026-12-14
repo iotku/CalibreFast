@@ -33,6 +33,7 @@ import (
 	"github.com/iotku/CalibreFast/pkg/bookdiff"
 	"github.com/iotku/CalibreFast/pkg/epubzip"
 	"github.com/iotku/CalibreFast/pkg/logsafe"
+	"github.com/iotku/CalibreFast/pkg/pdfmeta"
 	pdfapi "github.com/pdfcpu/pdfcpu/pkg/api"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu"
 )
@@ -392,7 +393,21 @@ func pdfInfo(p string) (*pdfcpu.PDFInfo, error) {
 		return nil, err
 	}
 	defer f.Close()
-	info, err := pdfapi.PDFInfo(context.Background(), f, filepath.Base(p), nil, false, nil)
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if pm, err := pdfmeta.Inspect(f, fi.Size()); err == nil && pm.PageCount > 0 {
+		return &pdfcpu.PDFInfo{
+			PageCount: pm.PageCount,
+			Title:     pm.Title,
+			Author:    pm.Author,
+		}, nil
+	}
+	if fi.Size() > pdfcpuMaxInputBytes {
+		return nil, fmt.Errorf("PDF too large for pdfcpu fallback (%d bytes)", fi.Size())
+	}
+	info, err := pdfapi.PDFInfo(context.Background(), f, filepath.Base(p), nil, false, pdfcpuConfig())
 	if err != nil {
 		log.Printf("merge: reading %s: %v", logsafe.Text(filepath.Base(p)), logsafe.Text(err))
 	}
