@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -43,9 +44,11 @@ var (
 )
 
 const (
-	sessionCookie   = "cf_session"
-	sessionLifetime = 30 * 24 * time.Hour
-	minPasswordLen  = 10
+	sessionCookie        = "cf_session"
+	sessionLifetime      = 30 * 24 * time.Hour
+	sessionTouchInterval = 5 * 60 // seconds between last_seen_at updates per session
+	maxUserAgentLen      = 256
+	minPasswordLen       = 10
 )
 
 // bcryptCost is a var only so tests can lower it (bcrypt_test.go): at 12,
@@ -237,11 +240,33 @@ func secureCookies(r *http.Request) bool {
 	return r.TLS != nil || strings.HasPrefix(strings.ToLower(publicURL), "https://")
 }
 
+func trimUserAgent(ua string) string {
+	ua = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, ua))
+	if len(ua) > maxUserAgentLen {
+		ua = ua[:maxUserAgentLen]
+	}
+	return ua
+}
+
+func currentSessionHash(r *http.Request) string {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil || c.Value == "" {
+		return ""
+	}
+	return hashToken(c.Value)
+}
+
 func startSession(w http.ResponseWriter, r *http.Request, userID int64) error {
 	token := randomToken(32)
 	now := time.Now()
-	if _, err := appDB.Exec(`INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)`,
-		hashToken(token), userID, now.Unix(), now.Add(sessionLifetime).Unix()); err != nil {
+	nowSec := now.Unix()
+	if _, err := appDB.Exec(`INSERT INTO sessions (token_hash, user_id, created_at, expires_at, user_agent, last_seen_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		hashToken(token), userID, nowSec, now.Add(sessionLifetime).Unix(), trimUserAgent(r.UserAgent()), nowSec); err != nil {
 		return err
 	}
 	http.SetCookie(w, &http.Cookie{
@@ -257,8 +282,8 @@ func startSession(w http.ResponseWriter, r *http.Request, userID int64) error {
 }
 
 func endSession(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(sessionCookie); err == nil {
-		_, _ = appDB.Exec(`DELETE FROM sessions WHERE token_hash = ?`, hashToken(c.Value))
+	if hash := currentSessionHash(r); hash != "" {
+		_, _ = appDB.Exec(`DELETE FROM sessions WHERE token_hash = ?`, hash)
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1,
 		HttpOnly: true, Secure: secureCookies(r), SameSite: http.SameSiteLaxMode})
@@ -268,18 +293,159 @@ func userFromSession(r *http.Request) *User {
 	if appDB == nil {
 		return nil
 	}
-	c, err := r.Cookie(sessionCookie)
-	if err != nil || c.Value == "" {
+	hash := currentSessionHash(r)
+	if hash == "" {
 		return nil
 	}
-	u, err := scanUser(appDB.QueryRow(`
-		SELECT u.id, u.username, u.password_hash, u.is_admin, u.is_editor, u.disabled, u.deleted_at
+	now := nowUnix()
+	var u User
+	var passHash sql.NullString
+	var deleted sql.NullInt64
+	var lastSeen int64
+	err := appDB.QueryRow(`
+		SELECT u.id, u.username, u.password_hash, u.is_admin, u.is_editor, u.disabled, u.deleted_at, s.last_seen_at
 		FROM sessions s JOIN users u ON u.id = s.user_id
-		WHERE s.token_hash = ? AND s.expires_at > ?`, hashToken(c.Value), nowUnix()))
-	if err != nil || u.Locked() {
+		WHERE s.token_hash = ? AND s.expires_at > ?`, hash, now).
+		Scan(&u.ID, &u.Username, &passHash, &u.IsAdmin, &u.IsEditor, &u.Disabled, &deleted, &lastSeen)
+	if err != nil {
 		return nil
 	}
-	return u
+	u.DeletedAt = deleted.Int64
+	u.HasPass = passHash.Valid && passHash.String != ""
+	if u.Locked() {
+		return nil
+	}
+	if now-lastSeen >= sessionTouchInterval {
+		ua := trimUserAgent(r.UserAgent())
+		_, _ = appDB.Exec(`UPDATE sessions SET last_seen_at = ?, user_agent = CASE WHEN user_agent = '' THEN ? ELSE user_agent END WHERE token_hash = ?`,
+			now, ua, hash)
+	}
+	return &u
+}
+
+// SessionInfo describes one active sign-in shown on /account.
+type SessionInfo struct {
+	ID         int64
+	Device     string
+	Created    string
+	LastActive string
+	Current    bool
+}
+
+// describeUserAgent turns a raw User-Agent header into a short, readable label
+// like "Safari on iPhone" or "Firefox on Linux".
+func describeUserAgent(ua string) string {
+	s := strings.TrimSpace(ua)
+	if s == "" {
+		return "Unknown device"
+	}
+	browser := ""
+	switch {
+	case strings.Contains(s, "Edg/") || strings.Contains(s, "EdgiOS/") || strings.Contains(s, "EdgA/") || strings.Contains(s, "Edge/"):
+		browser = "Edge"
+	case strings.Contains(s, "OPR/") || strings.Contains(s, "Opera"):
+		browser = "Opera"
+	case strings.Contains(s, "Vivaldi/"):
+		browser = "Vivaldi"
+	case strings.Contains(s, "Firefox/") || strings.Contains(s, "FxiOS/"):
+		browser = "Firefox"
+	case strings.Contains(s, "Chrome/") || strings.Contains(s, "CriOS/") || strings.Contains(s, "Chromium/"):
+		browser = "Chrome"
+	case strings.Contains(s, "Safari/"):
+		browser = "Safari"
+	}
+	osName := ""
+	switch {
+	case strings.Contains(s, "iPhone"):
+		osName = "iPhone"
+	case strings.Contains(s, "iPad"):
+		osName = "iPad"
+	case strings.Contains(s, "Android"):
+		osName = "Android"
+	case strings.Contains(s, "CrOS"):
+		osName = "ChromeOS"
+	case strings.Contains(s, "Macintosh") || strings.Contains(s, "Mac OS X"):
+		osName = "macOS"
+	case strings.Contains(s, "Windows"):
+		osName = "Windows"
+	case strings.Contains(s, "Linux"):
+		osName = "Linux"
+	}
+	switch {
+	case browser != "" && osName != "":
+		return browser + " on " + osName
+	case browser != "":
+		return browser
+	case osName != "":
+		return "Browser on " + osName
+	default:
+		return "Browser"
+	}
+}
+
+func formatSessionActivity(lastSeen, now int64) string {
+	if lastSeen <= 0 {
+		return ""
+	}
+	diff := now - lastSeen
+	if diff < 120 {
+		return "Active now"
+	}
+	if diff < 3600 {
+		return fmt.Sprintf("Active %d min ago", diff/60)
+	}
+	if diff < 24*3600 {
+		h := diff / 3600
+		if h == 1 {
+			return "Active 1 hour ago"
+		}
+		return fmt.Sprintf("Active %d hours ago", h)
+	}
+	if diff < 48*3600 {
+		return "Active yesterday"
+	}
+	if diff < 14*24*3600 {
+		return fmt.Sprintf("Active %d days ago", diff/(24*3600))
+	}
+	return "Active " + time.Unix(lastSeen, 0).Format("2 Jan 2006")
+}
+
+func sessionsFor(userID int64, currentHash string) []SessionInfo {
+	if appDB == nil {
+		return nil
+	}
+	now := nowUnix()
+	rows, err := appDB.Query(`
+		SELECT rowid, token_hash, created_at, last_seen_at, user_agent
+		FROM sessions
+		WHERE user_id = ? AND expires_at > ?
+		ORDER BY (token_hash = ?) DESC, CASE WHEN last_seen_at > 0 THEN last_seen_at ELSE created_at END DESC, created_at DESC`,
+		userID, now, currentHash)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []SessionInfo
+	for rows.Next() {
+		var id, createdAt, lastSeen int64
+		var tokenHash, ua string
+		if err := rows.Scan(&id, &tokenHash, &createdAt, &lastSeen, &ua); err != nil {
+			continue
+		}
+		current := currentHash != "" && tokenHash == currentHash
+		seen := lastSeen
+		if current && seen < now {
+			seen = now
+		}
+		out = append(out, SessionInfo{
+			ID:         id,
+			Device:     describeUserAgent(ua),
+			Created:    time.Unix(createdAt, 0).Format("2 Jan 2006"),
+			LastActive: formatSessionActivity(seen, now),
+			Current:    current,
+		})
+	}
+	return out
 }
 
 func pruneSessions() {
@@ -553,7 +719,9 @@ type AuthPageData struct {
 	Signup       bool // login.html: creating an account first, signing in under it
 	PasswordsOff bool // -disable-passwords
 	AtRisk       bool // account.html: no lasting way to sign in (signInAtRisk)
-	Identities   []Identity
+	Identities       []Identity
+	Sessions         []SessionInfo
+	HasOtherSessions bool
 	SyncURL      string       // KOReader's custom sync server address (kosync_server.go)
 	OPDSURL      string       // the OPDS catalog's address (opds.go)
 	SyncKey      *syncKeyInfo // nil: no sync key
@@ -700,7 +868,23 @@ func logoutHandler(w http.ResponseWriter, r *http.Request) {
 
 func accountHandler(w http.ResponseWriter, r *http.Request) {
 	u := currentUser(r)
-	data := AuthPageData{User: u, Identities: identitiesFor(u.ID), Notice: r.URL.Query().Get("notice"), Error: r.URL.Query().Get("error")}
+	curHash := currentSessionHash(r)
+	sessions := sessionsFor(u.ID, curHash)
+	hasOthers := false
+	for _, s := range sessions {
+		if !s.Current {
+			hasOthers = true
+			break
+		}
+	}
+	data := AuthPageData{
+		User:             u,
+		Identities:       identitiesFor(u.ID),
+		Sessions:         sessions,
+		HasOtherSessions: hasOthers,
+		Notice:           r.URL.Query().Get("notice"),
+		Error:            r.URL.Query().Get("error"),
+	}
 	if r.Method == http.MethodPost {
 		if passwordsDisabled {
 			data.Error = errPasswordsOff.Error()
@@ -726,13 +910,42 @@ func accountHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// Sign out other devices; keep this one.
-		if c, err := r.Cookie(sessionCookie); err == nil {
-			_, _ = appDB.Exec(`DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?`, u.ID, hashToken(c.Value))
+		if curHash != "" {
+			_, _ = appDB.Exec(`DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?`, u.ID, curHash)
 		}
 		http.Redirect(w, r, "/account?notice="+url.QueryEscape("Password changed. Other devices were signed out."), http.StatusSeeOther)
 		return
 	}
 	renderAuthPage(w, "account.html", data, http.StatusOK)
+}
+
+func revokeSessionHandler(w http.ResponseWriter, r *http.Request) {
+	u := currentUser(r)
+	curHash := currentSessionHash(r)
+	if r.FormValue("scope") == "others" {
+		if curHash != "" {
+			_, _ = appDB.Exec(`DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?`, u.ID, curHash)
+		}
+		http.Redirect(w, r, "/account?notice="+url.QueryEscape("Signed out of all other devices."), http.StatusSeeOther)
+		return
+	}
+	id, err := strconv.ParseInt(strings.TrimSpace(r.FormValue("id")), 10, 64)
+	if err != nil || id <= 0 {
+		http.Redirect(w, r, "/account?error="+url.QueryEscape("Couldn't find that session."), http.StatusSeeOther)
+		return
+	}
+	var targetHash string
+	if err := appDB.QueryRow(`SELECT token_hash FROM sessions WHERE rowid = ? AND user_id = ?`, id, u.ID).Scan(&targetHash); err != nil {
+		http.Redirect(w, r, "/account?notice="+url.QueryEscape("That session was already signed out."), http.StatusSeeOther)
+		return
+	}
+	_, _ = appDB.Exec(`DELETE FROM sessions WHERE rowid = ? AND user_id = ?`, id, u.ID)
+	if curHash != "" && targetHash == curHash {
+		endSession(w, r)
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, "/account?notice="+url.QueryEscape("Device signed out."), http.StatusSeeOther)
 }
 
 // meHandler: GET /api/me — who am I (used by the nav and the readers).
