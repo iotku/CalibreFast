@@ -105,13 +105,16 @@ func splitBookTitle(title string) (name, subtitle, edition string) {
 }
 
 // OfflineLink is the reader link for a book kept on the device for reading
-// offline: its EPUB, else its PDF ("" with neither).
+// offline: its EPUB, else its PDF, else its comic ("" with none).
 func (d BookPageData) OfflineLink() string {
 	if d.hasFormat("epub") {
 		return "/read?uuid=" + d.UUID
 	}
 	if d.hasFormat("pdf") {
 		return "/read-pdf?uuid=" + d.UUID
+	}
+	if c := d.Comic(); c != "" {
+		return "/read-comic?uuid=" + d.UUID + "&format=" + c
 	}
 	return ""
 }
@@ -143,8 +146,11 @@ func (d BookPageData) Comic() string {
 // ReadLink is where the cover's Read goes: EPUB, PDF, a Kindle format,
 // then a comic ("" when no reader opens the book).
 func (d BookPageData) ReadLink() string {
-	if l := d.OfflineLink(); l != "" {
-		return l
+	if d.hasFormat("epub") {
+		return "/read?uuid=" + d.UUID
+	}
+	if d.hasFormat("pdf") {
+		return "/read-pdf?uuid=" + d.UUID
 	}
 	if k := d.Kindle(); k != "" {
 		return "/read?uuid=" + d.UUID + "&format=" + k

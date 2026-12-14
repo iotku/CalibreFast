@@ -35,7 +35,7 @@
  */
 
 import { noticeCover, noticeText, type Notice } from "./notice-text.js";
-import { refreshAndPruneCaches } from "./sw-cache.js";
+import { readerCacheKey, readerCacheKeyForFormat, refreshAndPruneCaches } from "./sw-cache.js";
 
 // Minimal service worker types (the DOM library doesn't have them).
 interface ExtendableEvent extends Event {
@@ -153,13 +153,11 @@ sw.addEventListener("message", (e) => {
     if (e.origin !== location.origin) return;
     const msg = e.data as { type?: string; uuid?: string; format?: string } | null;
     if (msg?.type === "keep" && msg.uuid) {
-        const path = msg.format === "pdf" ? "/read-pdf" : "/read";
-        e.waitUntil(Promise.all([keepPage(readerKey(path, msg.uuid)), keepBookPopup(msg.uuid)]));
+        e.waitUntil(Promise.all([keepPage(readerCacheKeyForFormat(msg.uuid, msg.format)), keepBookPopup(msg.uuid)]));
     } else if (msg?.type === "evict-book" && msg.uuid) {
         e.waitUntil(caches.open(PAGES).then((c) => c.delete(bookKey(msg.uuid ?? ""), { ignoreVary: true })));
     } else if (msg?.type === "evict" && msg.uuid) {
-        const path = msg.format === "pdf" ? "/read-pdf" : "/read";
-        e.waitUntil(caches.open(PAGES).then((c) => c.delete(readerKey(path, msg.uuid ?? ""))));
+        e.waitUntil(caches.open(PAGES).then((c) => c.delete(readerCacheKeyForFormat(msg.uuid ?? "", msg.format))));
     } else if (msg?.type === "clear-books") {
         e.waitUntil(
             caches.open(PAGES).then(async (c) => {
@@ -172,8 +170,8 @@ sw.addEventListener("message", (e) => {
     }
 });
 
-/** The readers' pages: EPUB, PDF. */
-const READERS = new Set(["/read", "/read-pdf"]);
+/** The readers' pages: EPUB, PDF, comics. */
+const READERS = new Set(["/read", "/read-pdf", "/read-comic"]);
 
 /** Fetch and keep a reader page, unless one is kept already (activate refreshes those). */
 async function keepPage(key: string): Promise<void> {
@@ -208,11 +206,6 @@ async function keepBookPopup(uuid: string): Promise<void> {
     }
 }
 
-/** The cache key of a book's reader page. */
-function readerKey(path: string, uuid: string): string {
-    return `${path}?uuid=${encodeURIComponent(uuid)}`;
-}
-
 sw.addEventListener("fetch", (e) => {
     const req = e.request;
     if (req.method !== "GET") return;
@@ -239,7 +232,7 @@ sw.addEventListener("fetch", (e) => {
     if (req.mode !== "navigate") return;
     // A preview (web/reader-preview.ts) isn't kept: the book isn't either.
     if (READERS.has(url.pathname) && url.searchParams.get("uuid") && !url.searchParams.get("preview")) {
-        e.respondWith(readerPage(req, readerKey(url.pathname, url.searchParams.get("uuid") ?? "")));
+        e.respondWith(readerPage(req, readerCacheKey(url.pathname, url.searchParams.get("uuid") ?? "", url.searchParams.get("format"))));
         return;
     }
     e.respondWith(page(req));

@@ -12,7 +12,7 @@
  * it with JSZip instead (openZip).
  */
 
-import { canInflate, openRemote } from "./epub-source.js";
+import { canInflate, openBuffer, openRemote, type EpubSource } from "./epub-source.js";
 import { setVendorScriptSrc } from "./trusted.js";
 import { JSZIP_URL } from "./vendor.js";
 import { createPagedView, pairSpread, type Drawing, type Page, type PagedView, type ViewLayout } from "./paged-view.js";
@@ -82,10 +82,14 @@ export interface Comic {
     /** The contents: a chapter per folder of pages, when there are several. */
     readonly chapters: { label: string; page: number }[];
     readonly source: ZipFiles;
+    /** Present when opened via epub-source.ts (Range-capable browser), for background caching. */
+    readonly remote?: EpubSource;
+    /** Present when opened via JSZip fallback (already downloaded whole). */
+    readonly downloaded?: { buf: Uint8Array; lastModified: string };
 }
 
 /** The files of a zip, by name. */
-interface ZipFiles {
+export interface ZipFiles {
     names(): string[];
     read(name: string): Promise<Uint8Array>;
 }
@@ -95,13 +99,7 @@ interface JSZipLib {
     loadAsync(data: ArrayBuffer): Promise<{ files: Record<string, { dir: boolean; async(type: "uint8array"): Promise<Uint8Array> }> }>;
 }
 
-/**
- * The comic's zip: read a picture at a time by Range, or, in a browser
- * without DecompressionStream, downloaded whole and opened with JSZip (as
- * the EPUB reader does).
- */
-async function openZip(url: string): Promise<ZipFiles> {
-    if (canInflate) return openRemote(url);
+async function loadJSZip(): Promise<JSZipLib> {
     const w = window as unknown as { JSZip?: JSZipLib };
     if (!w.JSZip) {
         await new Promise<void>((resolve, reject) => {
@@ -112,9 +110,13 @@ async function openZip(url: string): Promise<ZipFiles> {
             document.head.append(script);
         });
     }
-    const res = await fetch(url, { credentials: "same-origin" });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const zip = await w.JSZip!.loadAsync(await res.arrayBuffer());
+    return w.JSZip!;
+}
+
+async function openJSZipBuffer(buf: Uint8Array): Promise<ZipFiles> {
+    const jszip = await loadJSZip();
+    const copy = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
+    const zip = await jszip.loadAsync(copy);
     // Named as openRemote names them: no leading "/", the first of a name given twice.
     const files = new Map<string, (typeof zip.files)[string]>();
     for (const [name, f] of Object.entries(zip.files)) {
@@ -130,9 +132,7 @@ async function openZip(url: string): Promise<ZipFiles> {
     };
 }
 
-/** Opens the comic at url (a zip), reading its directory and ComicInfo.xml. */
-export async function openComic(url: string): Promise<Comic> {
-    const source = await openZip(url);
+async function buildComic(source: ZipFiles, extra: Pick<Comic, "remote" | "downloaded"> = {}): Promise<Comic> {
     const names = source.names();
     const pages = names.filter(isComicPage).sort(naturalCompare);
     if (!pages.length) throw new Error("no pages");
@@ -156,7 +156,29 @@ export async function openComic(url: string): Promise<Comic> {
         folder = dir;
         chapters.push({ label: dir.slice(dir.lastIndexOf("/") + 1) || "Start", page: i + 1 });
     });
-    return { pages, mangaInfo, chapters: chapters.length > 1 ? chapters : [], source };
+    return { pages, mangaInfo, chapters: chapters.length > 1 ? chapters : [], source, ...extra };
+}
+
+/** Opens a comic zip already in memory (a cached offline copy). */
+export async function openComicFromBuffer(buf: Uint8Array, lastModified = ""): Promise<Comic> {
+    if (canInflate) {
+        const remote = openBuffer(buf, lastModified);
+        return buildComic(remote, { remote });
+    }
+    return buildComic(await openJSZipBuffer(buf), { downloaded: { buf, lastModified } });
+}
+
+/** Opens the comic at url (a zip), reading its directory and ComicInfo.xml. */
+export async function openComic(url: string): Promise<Comic> {
+    if (canInflate) {
+        const remote = await openRemote(url);
+        return buildComic(remote, { remote });
+    }
+    const res = await fetch(url, { credentials: "same-origin" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const buf = new Uint8Array(await res.arrayBuffer());
+    const lastModified = res.headers.get("last-modified") ?? "";
+    return buildComic(await openJSZipBuffer(buf), { downloaded: { buf, lastModified } });
 }
 
 interface Picture {

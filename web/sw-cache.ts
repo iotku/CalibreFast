@@ -9,6 +9,23 @@ export interface CacheLike {
     delete(req: RequestInfo | URL): Promise<boolean>;
 }
 
+/** Canonical cache key for a reader page navigation (/read, /read-pdf, /read-comic). */
+export function readerCacheKey(path: string, uuid: string, format?: string | null): string {
+    const id = encodeURIComponent(uuid);
+    if (path === "/read-comic") {
+        const f = format === "cbr" ? "cbr" : "cbz";
+        return `/read-comic?uuid=${id}&format=${f}`;
+    }
+    return `${path}?uuid=${id}`;
+}
+
+/** Canonical cache key for a kept book format ("epub" | "pdf" | "cbz" | "cbr"). */
+export function readerCacheKeyForFormat(uuid: string, format?: string | null): string {
+    if (format === "pdf") return readerCacheKey("/read-pdf", uuid);
+    if (format === "cbz" || format === "cbr") return readerCacheKey("/read-comic", uuid, format);
+    return readerCacheKey("/read", uuid);
+}
+
 export interface RefreshAndPruneDeps {
     pages: CacheLike;
     statics: CacheLike;

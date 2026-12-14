@@ -17,7 +17,17 @@
  * Loaded with user.ts, which runs wherever a book page or popup can show.
  */
 
-import { addPinDownload, currentUser, getBookFiles, offlinePref, setOfflinePref, updateBook, type KeptFormat, type OfflinePref } from "./book-cache.js";
+import {
+    KEPT_FORMATS,
+    addPinDownload,
+    currentUser,
+    getBookFiles,
+    offlinePref,
+    setOfflinePref,
+    updateBook,
+    type KeptFormat,
+    type OfflinePref,
+} from "./book-cache.js";
 import { api } from "./dom.js";
 import { preferredFormat } from "./last-format.js";
 import { keepCover } from "./offline-books.js";
@@ -32,9 +42,9 @@ const canKeep = isSecureContext && "indexedDB" in window && "serviceWorker" in n
 
 const megabytes = (n: number): string => `${(n / 1048576).toFixed(n < 10485760 ? 1 : 0)} MB`;
 
-/** The book's formats that the readers open. */
+/** The book's formats that the readers keep offline (EPUB, PDF, CBZ, CBR). */
 const readable = (box: HTMLElement): KeptFormat[] =>
-    (["epub", "pdf"] as const).filter((f) => (box.dataset["formats"] ?? "").split(" ").includes(f));
+    KEPT_FORMATS.filter((f) => (box.dataset["formats"] ?? "").split(" ").includes(f));
 
 /** The format to download for "Keep on this device". */
 function formatToKeep(box: HTMLElement, uuid: string): KeptFormat {

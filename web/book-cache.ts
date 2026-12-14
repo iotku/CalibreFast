@@ -23,7 +23,7 @@ import { scriptUrl } from "./trusted.js";
 
 const DB = "cf-books";
 /** The kept files of each format, keyed by the book's uuid. */
-const STORES = { epub: "books", pdf: "pdfs" } as const;
+const STORES = { epub: "books", pdf: "pdfs", cbz: "cbzs", cbr: "cbrs" } as const;
 
 /** The formats the readers open, and so the ones kept. */
 export type KeptFormat = keyof typeof STORES;
@@ -61,10 +61,11 @@ function db(): Promise<IDBDatabase> {
     // (the readers read from the server) instead of waiting.
     if (blocked) return Promise.reject(new Error("the book cache is in use by an older page"));
     dbPromise ??= new Promise((resolve, reject) => {
-        const req = indexedDB.open(DB, 4);
+        const req = indexedDB.open(DB, 5);
         req.onupgradeneeded = (e) => {
             // Version 1 had only "books" (EPUBs); 2 adds "pdfs"; 3 "partials";
-            // 4 keeps a partial's bytes in "partial-chunks", a record per piece.
+            // 4 keeps a partial's bytes in "partial-chunks", a record per piece;
+            // 5 adds "cbzs" and "cbrs" for offline comics.
             const d = req.result;
             for (const name of Object.values(STORES)) {
                 if (!d.objectStoreNames.contains(name)) d.createObjectStore(name, { keyPath: "uuid" });
