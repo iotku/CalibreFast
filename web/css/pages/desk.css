@@ -493,7 +493,7 @@
         align-self: center;
         z-index: 1;
         width: var(--also-w);
-        margin: 0 var(--space-24) 0 0;
+        margin: var(--space-24) var(--space-24) var(--space-24) 0;
     }
     /* Only the ones that fit are here (splitAlso): nothing to scroll. */
     .spread-stage.has-also .spread-also > .row-books {
@@ -511,6 +511,15 @@
 @media (prefers-reduced-motion: reduce) {
     .book-why {
         transition: none;
+    }
+}
+
+@media (min-width: 901px) {
+    /* Match #spread-more's .row-books scrollbar padding so the bottom of Up next's
+       list lines up with the bottom of "More you're reading"'s cards. */
+    .desk:has(#spread-more:not([hidden])) > .up-next {
+        padding-bottom: var(--space-16);
+        box-sizing: border-box;
     }
 }
 
