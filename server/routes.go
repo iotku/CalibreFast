@@ -73,7 +73,7 @@ func registerLibraryRoutes() {
 	http.HandleFunc("GET /shuffle", shuffleHandler)
 
 	// The grid's pages of books, as JSON
-	http.Handle("/pages/", servePages("pages"))
+	http.Handle("/pages/", servePages())
 	http.HandleFunc("/library-info", libraryInfoHandler)
 
 	// Scripts, styles and libraries (assets.go): cached for good.

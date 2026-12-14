@@ -207,9 +207,9 @@ type IndexPageData struct {
 }
 
 var (
-	// totalBooks is how many books pages/*.json hold, set when they're written.
+	// totalBooks is how many books the page files hold, set when they're written.
 	totalBooks atomic.Int64
-	// pagesVersion changes whenever pages/*.json are rewritten. index.html
+	// pagesVersion changes whenever the page files are rewritten. index.html
 	// requests pageN.json?v=<it>, so the files can be cached for good.
 	pagesVersion atomic.Int64
 )
@@ -290,23 +290,8 @@ func writePage(page int, books []Book) error {
 	if err != nil {
 		return err
 	}
-	return writePageJSON(page, data)
-}
-
-func writePageJSON(page int, data []byte) error {
-	return writeJSONFile(pageFile(page), data)
-}
-
-// writeJSONFile writes and renames, so a request never sees half a file.
-func writeJSONFile(path string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	pagePut(pageFile(page), data)
+	return nil
 }
 
 // pagesFileVersion: the version of a Discover file that has its own
@@ -319,19 +304,24 @@ func pagesFileVersion(path string) string {
 	return ""
 }
 
-// servePages serves /pages/ from dir (pages/*.json). A request with the
-// current ?v= (what index.html asks for) may be cached for good: the
+// servePages serves /pages/ from memory (page_store.go). A request with
+// the current ?v= (what index.html asks for) may be cached for good: the
 // version changes when the files do. Anything else is revalidated.
-func servePages(dir string) http.Handler {
-	files := http.StripPrefix("/pages/", http.FileServer(http.Dir(dir)))
+func servePages() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key, ok := strings.CutPrefix(r.URL.Path, "/pages/")
+		e := pageEntryFor(key)
+		if !ok || e == nil {
+			http.NotFound(w, r)
+			return
+		}
 		v := r.URL.Query().Get("v")
 		if v == currentPagesVersion() || (v != "" && pagesFileVersion(r.URL.Path) == v) {
 			w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
 		} else {
 			w.Header().Set("Cache-Control", "no-cache")
 		}
-		files.ServeHTTP(w, r)
+		servePageEntry(w, r, e)
 		if page, ok := shufflePageFromPath(r.URL.Path); ok {
 			go warmShufflePage(page)
 		}
@@ -1248,16 +1238,17 @@ func generatePages() {
 	}
 }
 
-// writeLibraryPages writes pages/*.json from the catalog, at startup: the
-// snapshot when the library hasn't changed since it was saved, else read
-// from metadata.db. The page files are on local storage; only those whose
-// contents differ are written.
+// writeLibraryPages builds the page files (in memory, page_store.go) from
+// the catalog, at startup: the snapshot when the library hasn't changed
+// since it was saved, else read from metadata.db.
 // Removing and restoring books only edit the pages concerned (library_pages.go).
 func writeLibraryPages() error {
 	pagesMu.Lock()
 	defer pagesMu.Unlock()
 	bookPages.Clear()
 	pageSlots.Clear()
+	pageStoreReset()
+	noteLegacyPagesDir()
 	cat, err := loadOrBuildCatalog()
 	if err != nil {
 		return err

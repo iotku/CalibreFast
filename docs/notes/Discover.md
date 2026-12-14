@@ -93,7 +93,7 @@ Every visitor sees the same sections in the same order; there's no per-server or
 
 ## Storage model
 
-The deployment this is designed for: the **library** (book folders and `metadata.db`) is on slow spinning storage or a network drive, possibly asleep; **CalibreFast** runs on a fast local SSD with `-datadir`, `-cachedir` and `pages/`. Target: **100k books** and well beyond.
+The deployment this is designed for: the **library** (book folders and `metadata.db`) is on slow spinning storage or a network drive, possibly asleep; **CalibreFast** runs on a fast local SSD with `-datadir` and `-cachedir`; the page files are in memory (`server/page_store.go`). Target: **100k books** and well beyond.
 
 Rules, in order of preference:
 

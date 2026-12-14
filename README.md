@@ -105,7 +105,7 @@ go build -tags sqlite_fts5 -o CalibreFast ./server
 ./CalibreFast -basedir /path/to/calibre/library -cachedir /path/to/cache
 ```
 
-`-tags sqlite_fts5` adds SQLite's full-text search module, which Calibre's `metadata.db` uses for annotations: without it, removing books from the library fails (the server warns at startup). The Go code is in `server/`; `-o CalibreFast` is needed because Go would otherwise name the binary `server`, which is that folder. The page templates and browser files (`templates/`, `static/`) are built into the binary, so it runs from any folder and can be copied anywhere on its own. It keeps its database in `data/` (`-datadir`) and writes the catalog's page files into `pages/`, both relative to the folder it runs from.
+`-tags sqlite_fts5` adds SQLite's full-text search module, which Calibre's `metadata.db` uses for annotations: without it, removing books from the library fails (the server warns at startup). The Go code is in `server/`; `-o CalibreFast` is needed because Go would otherwise name the binary `server`, which is that folder. The page templates and browser files (`templates/`, `static/`) are built into the binary, so it runs from any folder and can be copied anywhere on its own. It keeps its database in `data/` (`-datadir`), relative to the folder it runs from; the catalog's page files are held in memory.
 
 Then open [http://localhost:8080](http://localhost:8080) and sign in. Add more users from **Account → Manage users**, or with `-create-user`. Running `-create-user` again for an existing name resets that user's password.
 

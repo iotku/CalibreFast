@@ -16,7 +16,7 @@ func readShufflePages(t *testing.T) []Book {
 	t.Helper()
 	var all []Book
 	for page := 1; ; page++ {
-		data, err := os.ReadFile(shufflePageFile(page))
+		data, err := pageBytes(shufflePageFile(page))
 		if os.IsNotExist(err) {
 			return all
 		}
@@ -61,7 +61,7 @@ func TestShufflePages(t *testing.T) {
 	}
 
 	// An upload: at the end; page 1 untouched.
-	page1, _ := os.ReadFile(shufflePageFile(1))
+	page1, _ := pageBytes(shufflePageFile(1))
 	added := addTestBook(t, db, "New", []string{"A"}, nil, "")
 	catalogChanged(added)
 	refreshLibraryPages()
@@ -69,7 +69,7 @@ func TestShufflePages(t *testing.T) {
 	if len(books) != len(uuids)+1 || books[len(books)-1].UUID != added {
 		t.Errorf("after an upload: %d books, last %s", len(books), books[len(books)-1].UUID)
 	}
-	if now, _ := os.ReadFile(shufflePageFile(1)); !bytes.Equal(now, page1) {
+	if now, _ := pageBytes(shufflePageFile(1)); !bytes.Equal(now, page1) {
 		t.Error("an upload rewrote shuffle page 1")
 	}
 

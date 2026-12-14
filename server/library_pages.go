@@ -1,7 +1,7 @@
 package main
 
-// Small edits to pages/*.json when books leave or come back (recycle.go),
-// instead of writing every page again. Only the pages holding those books
+// Small edits to the page files (page_store.go) when books leave or come
+// back (recycle.go), instead of writing every page again. Only the pages holding those books
 // are rewritten; the full order is restored by the next writeLibraryPages
 // (at startup).
 //
@@ -14,17 +14,14 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
-	"os"
-	"path/filepath"
 	"slices"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
 )
 
 var (
-	// pagesMu serializes everything that writes pages/*.json.
+	// pagesMu serializes everything that writes the library's page files.
 	pagesMu sync.Mutex
 	// bookPages: uuid -> the page files holding it ([]int). After an upload a
 	// book can be on page 1 and still on the page it was on before.
@@ -39,12 +36,8 @@ type pageSlot struct {
 	Book      Book
 }
 
-func pageFile(page int) string {
-	return filepath.Join("pages", "page"+strconv.Itoa(page)+".json")
-}
-
 func readPage(page int) ([]Book, error) {
-	data, err := os.ReadFile(pageFile(page))
+	data, err := pageBytes(pageFile(page))
 	if err != nil {
 		return nil, err
 	}
@@ -171,19 +164,15 @@ func restoreToPages(uuid string) error {
 	return nil
 }
 
-// shuffleTotal is how many books pages/shuffle/*.json hold.
+// shuffleTotal is how many books the shuffle pages hold.
 var shuffleTotal atomic.Int64
-
-func shufflePageFile(page int) string {
-	return filepath.Join("pages", "shuffle", "page"+strconv.Itoa(page)+".json")
-}
 
 // latestRowBooks: books in the Discover page's Recently added row (web/discover.ts STRIP).
 const latestRowBooks = 12
 
 // warmLatestRow warms the Recently added row: the first books of page1.json.
 func warmLatestRow() {
-	data, err := os.ReadFile(pageFile(1))
+	data, err := pageBytes(pageFile(1))
 	if err != nil {
 		return
 	}
@@ -247,7 +236,7 @@ func warmShufflePage(page int) {
 	warmThumbs(append(shufflePageUUIDs(c, page), shufflePageUUIDs(c, page+1)...)...)
 }
 
-// writeShufflePages writes pages/shuffle/pageN.json: the books not removed,
+// writeShufflePages writes the shuffle pages (/pages/shuffle/pageN.json): the books not removed,
 // in the catalog's random order, booksPerPage per page. Like the library
 // pages, only files whose contents change are written: an edit rewrites the
 // page holding the book, an upload only the last page (new books go at the
@@ -261,14 +250,9 @@ func writeShufflePages(c *catalog) (changed bool, err error) {
 		if err != nil {
 			return err
 		}
-		path := shufflePageFile(page)
-		if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, data) {
-			return nil
+		if pagePut(shufflePageFile(page), data) {
+			changed = true
 		}
-		if err := writeJSONFile(path, data); err != nil {
-			return err
-		}
-		changed = true
 		return nil
 	}
 	n := 0
@@ -291,6 +275,10 @@ func writeShufflePages(c *catalog) (changed bool, err error) {
 		if err := flush(); err != nil {
 			return changed, err
 		}
+		page++
+	}
+	if pageDropFrom(shufflePageFile, page) {
+		changed = true
 	}
 	if shuffleTotal.Swap(int64(n)) != int64(n) {
 		changed = true
@@ -298,7 +286,7 @@ func writeShufflePages(c *catalog) (changed bool, err error) {
 	return changed, nil
 }
 
-// refreshShufflePages brings pages/shuffle/ up to date after books were
+// refreshShufflePages brings the shuffle pages up to date after books were
 // removed or restored (the library pages keep gaps then, but a random order
 // has no place to keep: the files after a removed book shift).
 func refreshShufflePages() {
@@ -388,8 +376,8 @@ func refreshPagesFor(uuids ...string) {
 
 // patchPageFile replaces the books in a page file that are in want, keeping
 // everything else byte for byte (gaps included).
-func patchPageFile(path string, want map[string]Book) (bool, error) {
-	data, err := os.ReadFile(path)
+func patchPageFile(key string, want map[string]Book) (bool, error) {
+	data, err := pageBytes(key)
 	if err != nil {
 		return false, err
 	}
@@ -425,10 +413,10 @@ func patchPageFile(path string, want map[string]Book) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return true, writeJSONFile(path, out)
+	return pagePut(key, out), nil
 }
 
-// writePagesFromCatalog writes pages/*.json from the catalog: every book
+// writePagesFromCatalog writes the page files from the catalog: every book
 // not removed, newest added first, booksPerPage per page. Only files whose
 // contents change are written, so after an edit only the pages holding the
 // edited books are, and the others stay cached in browsers. Sets totalBooks,
@@ -451,12 +439,12 @@ func writePagesFromCatalog(c *catalog) (changed bool, err error) {
 		if err != nil {
 			return changed, err
 		}
-		if old, err := os.ReadFile(pageFile(page)); err == nil && bytes.Equal(old, data) {
-			continue
+		if pagePut(pageFile(page), data) {
+			changed = true
 		}
-		if err := writePageJSON(page, data); err != nil {
-			return changed, err
-		}
+	}
+	// Pages past the end, after books left (a full write closes the gaps).
+	if pageDropFrom(pageFile, (len(order)+booksPerPage-1)/booksPerPage+1) {
 		changed = true
 	}
 	if total := int64(len(order)); totalBooks.Swap(total) != total {

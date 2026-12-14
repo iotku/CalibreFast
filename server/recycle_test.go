@@ -423,7 +423,7 @@ func TestRecyclePagesEditedInPlace(t *testing.T) {
 	generatePages()
 	total := int(totalBooks.Load())
 	page1, _ := readPage(1)
-	page2Before, _ := os.ReadFile(pageFile(2))
+	page2Before, _ := pageBytes(pageFile(2))
 	victim := page1[7]
 
 	batch, err := recycleBooks([]string{victim.UUID}, "admin")
@@ -434,7 +434,7 @@ func TestRecyclePagesEditedInPlace(t *testing.T) {
 	if len(after) != booksPerPage-1 || slices.ContainsFunc(after, func(b Book) bool { return b.UUID == victim.UUID }) {
 		t.Fatalf("page 1 after removal: %d books", len(after))
 	}
-	if page2, _ := os.ReadFile(pageFile(2)); !bytes.Equal(page2, page2Before) {
+	if page2, _ := pageBytes(pageFile(2)); !bytes.Equal(page2, page2Before) {
 		t.Fatal("page 2 was rewritten")
 	}
 	if int(totalBooks.Load()) != total {

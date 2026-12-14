@@ -1,7 +1,6 @@
 package main
 
 import (
-	"os"
 	"strconv"
 	"testing"
 	"time"
@@ -20,19 +19,13 @@ func TestRefreshPagesFor(t *testing.T) {
 	if err := writeLibraryPages(); err != nil {
 		t.Fatal(err)
 	}
-	stat := func(path string) time.Time {
-		fi, err := os.Stat(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return fi.ModTime()
-	}
-	// Old enough that a rewrite shows.
-	past := time.Now().Add(-time.Hour)
+	// A rewritten page is a new entry.
+	entries := map[string]*pageEntry{}
 	for p := 1; p <= 3; p++ {
-		_ = os.Chtimes(pageFile(p), past, past)
-		_ = os.Chtimes(shufflePageFile(p), past, past)
+		entries[pageFile(p)] = pageEntryFor(pageFile(p))
+		entries[shufflePageFile(p)] = pageEntryFor(shufflePageFile(p))
 	}
+	same := func(key string) bool { return pageEntryFor(key) == entries[key] }
 	before := pagesVersion.Load()
 
 	// The oldest book is on the last Latest page.
@@ -54,12 +47,12 @@ func TestRefreshPagesFor(t *testing.T) {
 	if !found {
 		t.Fatalf("page 3 doesn't have the new title: %+v", books)
 	}
-	if !stat(pageFile(1)).Equal(past) || !stat(pageFile(2)).Equal(past) {
+	if !same(pageFile(1)) || !same(pageFile(2)) {
 		t.Fatal("pages without the book were rewritten")
 	}
 	rewritten := 0
 	for p := 1; p <= 3; p++ {
-		if !stat(shufflePageFile(p)).Equal(past) {
+		if !same(shufflePageFile(p)) {
 			rewritten++
 		}
 	}
