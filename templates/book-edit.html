@@ -413,6 +413,7 @@
                         ></textarea>
                         <div class="meta-source-buttons" data-field="description"></div>
                     </fieldset>
+                    {{ range .CustomColumns }}{{ template "custom-edit-field" . }}{{ end }}
                 </div>
 
                 <div class="edit-actions">
@@ -667,3 +668,46 @@ import { mountMetadataEditor } from {{ asset "metadata.js" }};
         </script>
     </body>
 </html>
+
+{{/* One custom column in the editor (custom_columns.go: customEditField),
+     read and sent by web/custom-fields.ts. */}}
+{{ define "custom-edit-field" }}
+                    <fieldset class="meta-field custom-field{{ if eq .Datatype "comments" }} col-span-2{{ end }}{{ if eq .Datatype "series" }} series-field{{ end }}" data-custom="{{ .Label }}" data-type="{{ .Datatype }}" data-initial="{{ .Initial }}"{{ if .Multiple }} data-multiple{{ end }}{{ if .IsNames }} data-names{{ end }}{{ if not .Editable }} data-readonly{{ end }}>
+                        <legend{{ with .Description }} title="{{ . }}"{{ end }}>{{ .Name }}{{ if not .Editable }} <span class="field-note">(read only)</span>{{ end }}</legend>
+                        {{ if eq .Datatype "text" }}
+                        <input type="text" class="meta-input" data-custom-input value="{{ .Text }}" aria-label="{{ .Name }}" autocomplete="off"{{ if .Multiple }} placeholder="{{ if .IsNames }}e.g. A & B{{ else }}Comma separated{{ end }}"{{ end }}{{ if not .Editable }} disabled{{ end }} />
+                        {{ else if eq .Datatype "enumeration" }}
+                        <select class="meta-input" data-custom-input aria-label="{{ .Name }}"{{ if not .Editable }} disabled{{ end }}>
+                            <option value="">—</option>
+                            {{ $v := .Text }}{{ range .EnumValues }}<option value="{{ . }}"{{ if eq . $v }} selected{{ end }}>{{ . }}</option>{{ end }}
+                        </select>
+                        {{ else if eq .Datatype "series" }}
+                        <div class="series-inputs">
+                            <input type="text" class="meta-input" data-custom-input value="{{ .Text }}" aria-label="{{ .Name }}" autocomplete="off"{{ if not .Editable }} disabled{{ end }} />
+                            <label class="series-number">
+                                <span>Book</span>
+                                <input type="text" class="meta-input" data-custom-index value="{{ .Value.Index }}" inputmode="decimal" placeholder="1" aria-label="Number in {{ .Name }}" autocomplete="off"{{ if not .Editable }} disabled{{ end }} />
+                            </label>
+                        </div>
+                        {{ else if eq .Datatype "rating" }}
+                        <select class="meta-input" data-custom-input aria-label="{{ .Name }}"{{ if not .Editable }} disabled{{ end }}>
+                            <option value="">No rating</option>
+                            {{ $v := .Value.Value }}{{ range .RatingChoices }}<option value="{{ .Href }}"{{ if eq .Href $v }} selected{{ end }}>{{ .Text }}</option>{{ end }}
+                        </select>
+                        {{ else if eq .Datatype "bool" }}
+                        <select class="meta-input" data-custom-input aria-label="{{ .Name }}"{{ if not .Editable }} disabled{{ end }}>
+                            <option value="">—</option>
+                            <option value="true"{{ if eq .Value.Value "true" }} selected{{ end }}>Yes</option>
+                            <option value="false"{{ if eq .Value.Value "false" }} selected{{ end }}>No</option>
+                        </select>
+                        {{ else if eq .Datatype "int" }}
+                        <input type="number" step="1" class="meta-input" data-custom-input value="{{ .Value.Value }}" aria-label="{{ .Name }}"{{ if not .Editable }} disabled{{ end }} />
+                        {{ else if eq .Datatype "float" }}
+                        <input type="number" step="any" class="meta-input" data-custom-input value="{{ .Value.Value }}" aria-label="{{ .Name }}"{{ if not .Editable }} disabled{{ end }} />
+                        {{ else if eq .Datatype "datetime" }}
+                        <input type="date" class="meta-input" data-custom-input value="{{ .Value.Value }}" aria-label="{{ .Name }}"{{ if not .Editable }} disabled{{ end }} />
+                        {{ else if eq .Datatype "comments" }}
+                        <textarea class="meta-input" data-custom-input rows="4" aria-label="{{ .Name }}"{{ if .HTML }} data-html{{ end }}{{ if not .Editable }} disabled{{ end }}>{{ .Value.Value }}</textarea>
+                        {{ end }}
+                    </fieldset>
+{{ end }}

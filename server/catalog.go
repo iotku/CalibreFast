@@ -45,6 +45,9 @@ type catalogBook struct {
 	Identifiers []string
 	Size        int64 // the book's files' sizes as metadata.db lists them, in bytes (the bulk editor)
 	Rating      uint8 // 0–10 half-stars, 0 if none (rating.go)
+	// Custom: the book's values in the library's custom columns, one cell
+	// per column it has a value in (custom_columns.go).
+	Custom []customCell
 }
 
 type catalog struct {
@@ -56,6 +59,7 @@ type catalog struct {
 	publisherNames map[int32]string
 	langCodes      map[int32]string // languages.lang_code ("eng")
 	authorSorts    map[int32]string // authors.sort ("Tolkien, J. R. R."), for sorting (catalog_sort.go)
+	customCols     []customColumn   // the library's custom columns (custom_columns.go)
 	// shuffle: every slot of books in a random order, made at each start
 	// (Shuffle, docs/notes/Discover.md section 2). Books added while running
 	// go at the end, so the shuffle page files before them don't change.
@@ -332,6 +336,9 @@ func loadCatalogBooks(db queryer, uuids []string, names *catalog) ([]catalogBook
 	if err := sizes.Err(); err != nil {
 		return nil, err
 	}
+	if err := loadCatalogCustom(db, names.customCols, where, args, at, books); err != nil {
+		return nil, err
+	}
 	for i := range books {
 		books[i].TagIDs = slices.Clip(books[i].TagIDs)
 		books[i].LangIDs = slices.Clip(books[i].LangIDs)
@@ -365,6 +372,11 @@ func buildCatalog(db queryer) (*catalog, error) {
 	catalogBuilds.Add(1)
 	start := time.Now()
 	c := newCatalog()
+	cols, err := loadCustomColumns(db)
+	if err != nil {
+		return nil, err
+	}
+	c.customCols = cols
 	books, err := loadCatalogBooks(db, nil, c)
 	if err != nil {
 		return nil, err
@@ -492,8 +504,10 @@ func applyCatalogChanges(db queryer, old *catalog, reread, removed []string) (*c
 		langCodes:      old.langCodes,
 		authorSorts:    old.authorSorts,
 		shuffle:        old.shuffle,
+		customCols:     old.customCols,
 	}
 	names := newCatalog()
+	names.customCols = old.customCols
 	found := map[string]bool{}
 	for chunk := range slices.Chunk(reread, 500) {
 		books, err := loadCatalogBooks(db, chunk, names)

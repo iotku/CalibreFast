@@ -10,6 +10,7 @@ import { parseInert } from "./trusted.js";
 import { joinAuthors, splitAuthors, tidyAuthors } from "./authors.js";
 import { mountStarRating, ratingLabel } from "./rating.js";
 import type { DuplicateBook, DuplicateCheck, MetaSource, ValueSuggestion } from "./types.js";
+import { collectCustom, customChanges, markCustomSaved, mountCustomFields, type CustomValue } from "./custom-fields.js";
 
 type FieldKind = "string" | "date" | "list" | "identifiers";
 type FieldKey =
@@ -34,10 +35,14 @@ interface Ident {
 }
 
 /** What the editor sends to /metadata/<uuid>/apply. */
-export type FormValues = Partial<Record<TextKey, string>> & { identifiers?: Ident[] };
+export type FormValues = Partial<Record<TextKey, string>> & {
+  identifiers?: Ident[];
+  /** The library's custom columns, by label (custom-fields.ts); only for a book in the library. */
+  custom?: Record<string, CustomValue>;
+};
 
 /** One changed field, for the compare views. */
-type Change = { key: FieldKey; label: string } & (
+type Change = { key: FieldKey | "custom"; label: string } & (
   | { kind: "list"; added: string[]; removed: string[]; reordered: boolean; before: string[]; after: string[] }
   | { kind: "string"; before: string; after: string }
 );
@@ -854,6 +859,8 @@ export function collectValues(form: HTMLFormElement): FormValues {
       if (input) values[key as TextKey] = input.value;
     }
   }
+  const custom = collectCustom(form);
+  if (custom) values.custom = custom;
   return values;
 }
 
@@ -1023,6 +1030,10 @@ export function computeChanges(current: MetaSource | null, values: FormValues): 
       }
     }
   }
+  const form = document.querySelector<HTMLFormElement>("#metadata-form");
+  if (form) {
+    for (const c of customChanges(form, values.custom)) changes.push({ key: "custom", kind: "string", ...c });
+  }
   return changes;
 }
 
@@ -1175,6 +1186,7 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
     // Description: formatted preview + raw HTML tabs over the textarea.
     const descriptionInput = form.querySelector<HTMLTextAreaElement>('[name="description"]');
     if (descriptionInput) createDescriptionEditor(descriptionInput);
+    mountCustomFields(form); // the library's custom columns (custom-fields.ts)
     const subjectsInput = form.querySelector<HTMLInputElement>('[name="subjects"]');
     if (subjectsInput) mountTagCleanup(form, subjectsInput, descriptionInput);
 
@@ -1605,6 +1617,7 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
         saving = true;
         const result = await applyValues(book, values, { override, placeholders });
         baseline = JSON.stringify(values); // applied: nothing unsaved now
+        markCustomSaved(values.custom);
         added = true;
         if (statusEl) {
           statusEl.className = "edit-status success";

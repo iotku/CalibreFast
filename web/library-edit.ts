@@ -24,6 +24,10 @@ import { deleteBooks } from "./delete-books.js";
 import { previewUrl } from "./formats.js";
 import { languageChipLabel, languageKey, loadLanguageCodes } from "./languages.js";
 import type { BulkEdit, BulkFailureKept, BulkJob, BulkResult, FormatRepair, NotDuplicateSet, TableBook } from "./types.js";
+import {
+    CUSTOM_COLUMNS, customDef, customEditText, customFieldEdit, customInputAttrs, customItems, customKey, customNum, customText, customValue,
+    describeCustom, mountBulkCustom,
+} from "./table-custom.js";
 
 /** Editing the import queue's waiting books, not the library's. */
 const QUEUE = document.querySelector<HTMLElement>(".lt-main")?.dataset["source"] === "queue";
@@ -64,9 +68,12 @@ type ColKey =
     | "size"
     | "cover"
     | "id"
-    | "library";
+    | "library"
+    | `custom:${string}`; // the library's custom columns (table-custom.ts)
 /** The bulk edit field a column's cells edit. */
-type EditField = "title" | "authors" | "series" | "series_index" | "publisher" | "date" | "tags" | "languages" | "rating" | "identifiers";
+type EditField =
+    | "title" | "authors" | "series" | "series_index" | "publisher" | "date" | "tags" | "languages" | "rating" | "identifiers"
+    | `custom:${string}`;
 
 interface Column {
     key: ColKey;
@@ -126,6 +133,18 @@ if (QUEUE) {
     // Go: tableBook.Library, the queue's duplicate check. Its tick box: new books.
     COLUMNS.push({ key: "library", label: "Library", text: (b) => b.library ?? "", blank: (b) => b.library === "new" });
 }
+// The library's custom columns, shown from the Columns menu.
+for (const def of CUSTOM_COLUMNS) {
+    const key = customKey(def);
+    const list = def.datatype === "text" && !!def.multiple;
+    COLUMNS.push({
+        key, label: def.name, hidden: true, list, ...(def.editable && { edit: key }),
+        text: (b) => customText(def, customValue(b, def)),
+        ...(list && { items: (b: TableBook) => customItems(def, customValue(b, def)) }),
+        ...(customNum(def, {}) !== undefined && { num: (b: TableBook) => customNum(def, customValue(b, def)) ?? -Infinity }),
+        blank: (b) => !customText(def, customValue(b, def)),
+    });
+}
 
 /**
  * The grid's columns, in order, with their usual widths (as --lt-cols in
@@ -153,6 +172,10 @@ const GRID: { key: "actions" | "check" | ColKey; def: string; min: number }[] = 
 ];
 if (!QUEUE) GRID.push({ key: "id", def: "80px", min: 64 });
 if (QUEUE) GRID.push({ key: "library", def: "104px", min: 96 });
+for (const def of CUSTOM_COLUMNS) {
+    const wide = def.datatype === "text" && def.multiple;
+    GRID.push({ key: customKey(def), def: wide ? "minmax(160px, 1.4fr)" : "140px", min: wide ? 140 : 96 });
+}
 const COL_MIN = 56;
 const COL_MAX = 2000;
 const COL_WIDTHS_KEY = QUEUE ? "cf-queue-col-widths" : "cf-bulk-col-widths";
@@ -2029,6 +2052,7 @@ function describeEdit(e: BulkEdit): string {
     if (e.languages !== undefined) parts.push(`languages ${q(e.languages)}`);
     if (e.remove_languages?.length) parts.push(`remove languages ${e.remove_languages.join(", ")}`);
     if (e.add_languages?.length) parts.push(`add languages ${e.add_languages.join(", ")}`);
+    parts.push(...describeCustom(e.custom));
     return parts.join("; ") || "an edit";
 }
 
@@ -2305,6 +2329,8 @@ function resultText(res: BulkResult): string {
 }
 
 function cellValue(b: TableBook, field: EditField): string {
+    const def = customDef(field);
+    if (def) return customEditText(def, customValue(b, def));
     switch (field) {
         case "title":
             return b.title;
@@ -2326,11 +2352,15 @@ function cellValue(b: TableBook, field: EditField): string {
             return b.rating ? String(b.rating / 2) : "";
         case "identifiers":
             return (b.identifiers ?? []).join(", ");
+        default:
+            return "";
     }
 }
 
 /** The edit that sets field to value, as typed in its cell. */
 function fieldEdit(field: EditField, value: string): BulkEdit {
+    const def = customDef(field);
+    if (def) return customFieldEdit(def, value);
     if (field === "series") return seriesEdit(value);
     // Typed in stars ("4.5"), kept in half-stars ("9").
     if (field === "rating") return { rating: value.trim() ? String(Math.round(Number(value) * 2)) : "" };
@@ -2506,7 +2536,18 @@ function startEdit(cell: HTMLElement, item?: string): boolean {
         return false;
     }
     const before = cellValue(r.b, field);
-    const input = el("input", { type: field === "date" ? "date" : field === "rating" ? "number" : "text", className: "lt-cell-input", value: before, ariaLabel: col.label });
+    const custom = customDef(field);
+    const customAttrs = custom && customInputAttrs(custom);
+    const input = el("input", {
+        type: customAttrs ? customAttrs.type : field === "date" ? "date" : field === "rating" ? "number" : "text",
+        className: "lt-cell-input", value: before, ariaLabel: col.label,
+    });
+    if (customAttrs) {
+        input.title = customAttrs.title;
+        if (customAttrs.placeholder) input.placeholder = customAttrs.placeholder;
+        if (custom?.datatype === "rating") Object.assign(input, { min: "0", max: "5", step: custom.half_stars ? "0.5" : "1" });
+        if (custom?.datatype === "float") input.step = "any";
+    }
     if (field === "rating") {
         Object.assign(input, { min: "0", max: "5", step: "0.5", title: "Stars, 0 to 5 in halves; empty for none" });
     }
@@ -2629,6 +2670,8 @@ field("series_index").addEventListener("input", () => {
 });
 form.addEventListener("input", updateSummary);
 form.addEventListener("change", updateSummary);
+// The library's custom columns, under the dialog's own fields (table-custom.ts).
+const bulkCustom = mountBulkCustom(form, summary, updateSummary);
 
 /** Chips of the values the selected books have, with counts; a click marks one for removal. */
 function presentChips(box: HTMLElement, values: Map<string, number>, marked: Set<string>, label: (v: string) => string): void {
@@ -2676,6 +2719,8 @@ function buildEdit(): BulkEdit {
     if (field("publisher_on").checked) edit.publisher = field("publisher").value;
     if (field("date_on").checked) edit.date = field("date").value;
     if (field("rating_on").checked) edit.rating = field("rating").value;
+    const custom = bulkCustom.build();
+    if (custom) edit.custom = custom;
     return edit;
 }
 
@@ -2696,6 +2741,7 @@ function updateSummary(): void {
     if (e.publisher !== undefined) parts.push(e.publisher.trim() ? "set the publisher" : "clear the publisher");
     if (e.date !== undefined) parts.push(e.date ? "set the date" : "clear the date");
     if (e.rating !== undefined) parts.push(e.rating ? `rate ${ratingLabel(e.rating)}` : "clear the rating");
+    parts.push(...describeCustom(e.custom));
     summary.textContent = parts.length ? `For ${plural(selected.size, "book")}: ${parts.join(", ")}.` : "Nothing to change yet.";
     applyBtn.disabled = parts.length === 0;
 }

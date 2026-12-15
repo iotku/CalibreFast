@@ -247,6 +247,26 @@ body.book-standalone .book-page {
     font-size: var(--font-size-xs);
 }
 
+/* A custom column of comments (custom_columns.go), under the description. */
+.book-custom-note {
+    margin-top: var(--space-20);
+}
+
+.book-custom-note:first-child {
+    margin-top: 0;
+}
+
+.book-custom-note .description {
+    margin-top: 0;
+}
+
+/* A comments column that isn't HTML (plain or markdown text), as written. */
+.book-custom-note-text {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
 /* A section's small heading ("About"), like the details' labels. */
 .book-section-heading {
     margin: 0 0 var(--space-10);

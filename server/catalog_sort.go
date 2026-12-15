@@ -109,7 +109,7 @@ type sortOption struct {
 func newGridSort(kind, current string, allowed []string) gridSort {
 	g := gridSort{Kind: kind, Current: current, Default: allowed[0]}
 	for _, k := range allowed {
-		g.Options = append(g.Options, sortOption{k, sortLabels[k]})
+		g.Options = append(g.Options, sortOption{k, sortLabel(k)})
 	}
 	return g
 }
@@ -210,7 +210,11 @@ func sortSlots(c *catalog, slots []int32, key string) {
 			return cmp.Or(cmp.Compare(books[b].Rating, books[a].Rating), strings.Compare(k.title[a], k.title[b]))
 		}
 	default:
-		return
+		col, ok := customSortColumn(c, key)
+		if !ok {
+			return
+		}
+		less = customSortLess(c, col, k.title)
 	}
 	slices.SortStableFunc(slots, less)
 }
@@ -248,6 +252,10 @@ func reverseSlots(c *catalog, slots []int32, key string) []int32 {
 			return k.pub[s] == ""
 		case sortByRating:
 			return c.books[s].Rating == 0
+		}
+		if col, ok := customSortColumn(c, key); ok {
+			_, has := c.books[s].custom(col.ID)
+			return !has
 		}
 		return false
 	}
@@ -298,7 +306,7 @@ func latestOrder(c *catalog, key string) []int32 {
 // latestSortedHandler: GET /api/latest?sort=…[&rev=1]&page=N, a page of
 // Latest in another order than the page files' (newest added first).
 func latestSortedHandler(w http.ResponseWriter, r *http.Request) {
-	key := pickSort(r, latestAPISorts)
+	key := pickSort(r, withCustomSorts(latestAPISorts))
 	key = orderKey(key, pickReverse(r, key))
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 	page = max(page, 1)

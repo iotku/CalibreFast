@@ -44,6 +44,11 @@ type Metadata struct {
 	// RatingSet: the editor sent a rating (perhaps none): saving replaces
 	// the book's. Otherwise it's left as it is.
 	RatingSet bool `xml:"-" json:"-"`
+
+	// Custom: the library's custom columns by label (without "#"), as
+	// metadata.db has them (custom.go). When saving, only the columns
+	// present are changed; an Empty value clears one.
+	Custom map[string]CustomValue `xml:"-" json:",omitempty"`
 }
 
 // Identifier is a <dc:identifier>: an ISBN, a uuid, Calibre's book id, ….

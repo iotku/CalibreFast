@@ -389,6 +389,38 @@ export interface TableBook {
     size: number;
     /** A waiting book only (Go: tableBook.Library): "checking", "same file", "in library" or "new". */
     library?: string;
+    /** The book's values in the custom columns it has one in, by label (Go: tableBook.Custom). */
+    custom?: Record<string, CustomValue>;
+}
+
+/** A custom column's value (Go: opf.CustomValue). */
+export interface CustomValue {
+    /** text, enumeration, series: the name(s). */
+    values?: string[];
+    /** int, float, rating (0–10), bool ("true"/"false"), datetime (YYYY-MM-DD). */
+    value?: string;
+    /** series: the book's number. */
+    index?: string;
+}
+
+/** A custom column the bulk editor shows (Go: tableCustomColumn). */
+export interface CustomColumnDef {
+    label: string;
+    name: string;
+    datatype: "text" | "enumeration" | "series" | "rating" | "bool" | "int" | "float" | "datetime";
+    multiple?: boolean;
+    is_names?: boolean;
+    editable?: boolean;
+    half_stars?: boolean;
+    enum_values?: string[];
+}
+
+/** What a bulk edit does to one custom column (Go: bulkCustomEdit). */
+export interface BulkCustomEdit {
+    /** The new value ({} clears it). */
+    set?: CustomValue;
+    add?: string[];
+    remove?: string[];
 }
 
 /** What to change in each book (Go: bulkEdit). Fields left out stay as they are. */
@@ -412,6 +444,8 @@ export interface BulkEdit {
     rating?: string;
     /** "isbn:…, goodreads:…": the book's identifiers become these ("" none); the library's own stay. */
     identifiers?: string;
+    /** The custom columns to change, by label. */
+    custom?: Record<string, BulkCustomEdit>;
 }
 
 /** POST /api/library/bulk (Go: bulkResult). */
