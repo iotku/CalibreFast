@@ -41,6 +41,23 @@
         <p class="prefs-status" id="prefs-format-status" role="status"></p>
     </section>
 
+    <section class="auth-card" aria-labelledby="prefs-pdf-filter-title">
+        <h2 id="prefs-pdf-filter-title">PDF color filter</h2>
+        <p class="auth-muted">Default for PDFs you haven't chosen a color filter for yet. You can change any book in its reading settings.</p>
+        <fieldset class="prefs-radios">
+            <legend>Default page color</legend>
+            <label><input type="radio" name="pdf_filter" value="off"> Off (original colors)</label>
+            <label><input type="radio" name="pdf_filter" value="auto"> Auto (match reader theme)</label>
+            <label><input type="radio" name="pdf_filter" value="sepia"> Sepia</label>
+            <label><input type="radio" name="pdf_filter" value="dark"> Dark (soft inversion)</label>
+            <label><input type="radio" name="pdf_filter" value="black"> Black (OLED inversion)</label>
+        </fieldset>
+        <div class="prefs-radios">
+            <label><input type="checkbox" id="prefs-pdf-light-only"> Only on light pages (leave already-dark or image-heavy pages as they are)</label>
+        </div>
+        <p class="prefs-status" id="prefs-pdf-filter-status" role="status"></p>
+    </section>
+
     {{/* The user's own AI voice for read aloud (web/tts-ai.ts): kept on this device, called by the browser. */}}
     <section class="auth-card" aria-labelledby="prefs-tts-title">
         <h2 id="prefs-tts-title">My read-aloud voice</h2>

@@ -43,9 +43,16 @@ type userPrefs struct {
 	// their lists and on Home. Apart from HidePlaceholders: a book they
 	// wanted matters more than one the server merely lacks.
 	HideUserPlaceholders bool `json:"hide_user_placeholders"`
+	// PdfFilter: default color filter for newly opened PDFs ("off", "auto",
+	// "sepia", "dark", "black"); individual books can override it on the device.
+	PdfFilter string `json:"pdf_filter"`
+	// PdfFilterLightOnly: apply PdfFilter only to pages detected as mostly
+	// light/white, leaving already-dark or image-heavy pages untouched.
+	PdfFilterLightOnly bool `json:"pdf_filter_light_only"`
 }
 
 var prefFormats = []string{"last", "epub", "pdf"}
+var prefPdfFilters = []string{"off", "auto", "sepia", "dark", "black"}
 
 // maxGoal: the highest daily pages or yearly books goal.
 const maxGoal = 1000
@@ -69,10 +76,11 @@ func hidesUserPlaceholders(u *User) bool {
 	return err == nil && p.HideUserPlaceholders
 }
 
-func defaultPrefs() userPrefs { return userPrefs{Format: "last", TrackReading: true} }
+func defaultPrefs() userPrefs { return userPrefs{Format: "last", TrackReading: true, PdfFilter: "off"} }
 
 func validPrefs(p userPrefs) bool {
 	return slices.Contains(prefFormats, p.Format) &&
+		slices.Contains(prefPdfFilters, p.PdfFilter) &&
 		p.DailyPages >= 0 && p.DailyPages <= maxGoal && p.YearlyBooks >= 0 && p.YearlyBooks <= maxGoal
 }
 

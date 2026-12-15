@@ -22,10 +22,12 @@ import {
     devicePrefs,
     FALLBACK_LIMIT,
     FORMAT_PREFS,
+    PDF_FILTER_PREFS,
     setAccountPrefs,
     setDevicePref,
     type DevicePrefs,
     type FormatPref,
+    type PdfFilterPref,
 } from "./prefs.js";
 import { cachedMarks, fetchMarks, statusOf, type Marks } from "./reading.js";
 import { syncBooks } from "./book-sync.js";
@@ -71,6 +73,42 @@ for (const r of document.querySelectorAll<HTMLInputElement>('input[name="format"
             });
     });
 }
+
+/* ------------------------------------------------------------------ */
+/* PDF color filter default (the account's)                           */
+/* ------------------------------------------------------------------ */
+
+const pdfFilterStatus = byId("prefs-pdf-filter-status");
+const pdfLightOnlyBox = byId("prefs-pdf-light-only", HTMLInputElement);
+
+function showPdfFilter(): void {
+    const p = accountPrefs(user);
+    for (const r of document.querySelectorAll<HTMLInputElement>('input[name="pdf_filter"]')) r.checked = r.value === p.pdf_filter;
+    pdfLightOnlyBox.checked = p.pdf_filter_light_only;
+    pdfLightOnlyBox.disabled = p.pdf_filter === "off";
+}
+
+function savePdfFilter(change: { pdf_filter?: PdfFilterPref; pdf_filter_light_only?: boolean }): void {
+    pdfFilterStatus.textContent = "Saving…";
+    setAccountPrefs(change, user)
+        .then(() => {
+            showPdfFilter();
+            pdfFilterStatus.textContent = user ? "Saved to your account." : "Saved in this browser.";
+        })
+        .catch((err: unknown) => {
+            pdfFilterStatus.textContent = `Couldn't save: ${errorMessage(err)}`;
+            showPdfFilter();
+        });
+}
+
+for (const r of document.querySelectorAll<HTMLInputElement>('input[name="pdf_filter"]')) {
+    r.addEventListener("change", () => {
+        const pdf_filter = r.value as PdfFilterPref;
+        if (!PDF_FILTER_PREFS.includes(pdf_filter)) return;
+        savePdfFilter({ pdf_filter });
+    });
+}
+pdfLightOnlyBox.addEventListener("change", () => savePdfFilter({ pdf_filter_light_only: pdfLightOnlyBox.checked }));
 
 /* ------------------------------------------------------------------ */
 /* Appearance (this device's)                                         */
@@ -513,6 +551,7 @@ function showSignedIn(): void {
 
 showSignedIn();
 showFormat();
+showPdfFilter();
 showTracking();
 showPlaceholders();
 showDevice();
@@ -524,6 +563,7 @@ void meRequest()
         await prefsSettled(); // nav.ts: the account's, or the guest's for an account just made
         showSignedIn();
         showFormat();
+        showPdfFilter();
         showTracking();
         showPlaceholders();
         showDevice();

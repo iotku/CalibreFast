@@ -72,6 +72,9 @@ export function setupLoupe(container: HTMLElement, getView: () => PagedView | nu
             return;
         }
         lens.hidden = false;
+        const light = view.pageElement(p.page)?.dataset.pdfLight;
+        if (light !== undefined) lens.dataset.pdfLight = light;
+        else delete lens.dataset.pdfLight;
         lens.style.left = `${pointer.x - LENS_W / 2}px`;
         lens.style.top = `${pointer.y - LENS_H / 2}px`;
 

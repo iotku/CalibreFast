@@ -43,7 +43,25 @@ func TestAccountPrefs(t *testing.T) {
 	if f := format(); f != "pdf" {
 		t.Fatalf("format %q, want pdf", f)
 	}
-	for _, body := range []string{`{"format":"mobi"}`, `{"format":""}`, `not json`} {
+	// PDF filter defaults to "off" / false and validates allowed values.
+	pdfPrefs := func() (string, bool) {
+		rec := call(t, mux, u, "GET", "/api/me", "")
+		var me struct{ Prefs userPrefs }
+		if err := json.Unmarshal(rec.Body.Bytes(), &me); err != nil {
+			t.Fatal(err)
+		}
+		return me.Prefs.PdfFilter, me.Prefs.PdfFilterLightOnly
+	}
+	if pf, lo := pdfPrefs(); pf != "off" || lo {
+		t.Fatalf("default pdf_filter = (%q, %v), want (off, false)", pf, lo)
+	}
+	if rec := call(t, mux, u, "PUT", "/api/me/prefs", `{"pdf_filter":"dark","pdf_filter_light_only":true}`); rec.Code != http.StatusNoContent {
+		t.Fatalf("put pdf_filter: %d %s", rec.Code, rec.Body)
+	}
+	if pf, lo := pdfPrefs(); pf != "dark" || !lo {
+		t.Fatalf("pdf_filter = (%q, %v), want (dark, true)", pf, lo)
+	}
+	for _, body := range []string{`{"format":"mobi"}`, `{"format":""}`, `{"pdf_filter":"neon"}`, `{"pdf_filter":""}`, `not json`} {
 		if rec := call(t, mux, u, "PUT", "/api/me/prefs", body); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s: %d, want 400", body, rec.Code)
 		}
@@ -66,7 +84,7 @@ func TestPreferencesPageForGuest(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
-	for _, want := range []string{`name="format"`, `data-pref="maxBytes"`, `id="prefs-storage"`} {
+	for _, want := range []string{`name="format"`, `name="pdf_filter"`, `id="prefs-pdf-light-only"`, `data-pref="maxBytes"`, `id="prefs-storage"`} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("page lacks %s", want)
 		}

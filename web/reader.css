@@ -1504,6 +1504,57 @@ body[data-margin="wide"] #reader-container {
     max-width: none;
 }
 
+/* PDF color filters (web/pdf-filter.ts, web/reader-pdf.ts): applied only to the
+   rendered canvases (including the magnifier) so highlights, search hits and text
+   selection keep their true colours. With data-pdf-light-only="1", only pages
+   detected as mostly light/white (data-pdf-light="1") are filtered. */
+body[data-pdf-filter="sepia"]:not([data-pdf-light-only="1"]) :is(.pdf-base, .pdf-detail, .pdf-loupe canvas),
+body[data-pdf-filter="sepia"][data-pdf-light-only="1"] :is(.pdf-page[data-pdf-light="1"] .pdf-base, .pdf-page[data-pdf-light="1"] .pdf-detail, .pdf-loupe[data-pdf-light="1"] canvas) {
+    filter: sepia(35%) brightness(95%) contrast(95%);
+}
+
+body[data-pdf-filter="sepia"]:not([data-pdf-light-only="1"]) :is(.pdf-page, .pdf-loupe),
+body[data-pdf-filter="sepia"][data-pdf-light-only="1"] :is(.pdf-page[data-pdf-light="1"], .pdf-loupe[data-pdf-light="1"]) {
+    background: #f4ecd8;
+}
+
+body[data-pdf-filter="dark"]:not([data-pdf-light-only="1"]) :is(.pdf-base, .pdf-detail, .pdf-loupe canvas),
+body[data-pdf-filter="dark"][data-pdf-light-only="1"] :is(.pdf-page[data-pdf-light="1"] .pdf-base, .pdf-page[data-pdf-light="1"] .pdf-detail, .pdf-loupe[data-pdf-light="1"] canvas) {
+    filter: invert(88%) hue-rotate(180deg);
+}
+
+body[data-pdf-filter="dark"]:not([data-pdf-light-only="1"]) :is(.pdf-page, .pdf-loupe),
+body[data-pdf-filter="dark"][data-pdf-light-only="1"] :is(.pdf-page[data-pdf-light="1"], .pdf-loupe[data-pdf-light="1"]) {
+    background: #1f1f1f;
+}
+
+body[data-pdf-filter="black"]:not([data-pdf-light-only="1"]) :is(.pdf-base, .pdf-detail, .pdf-loupe canvas),
+body[data-pdf-filter="black"][data-pdf-light-only="1"] :is(.pdf-page[data-pdf-light="1"] .pdf-base, .pdf-page[data-pdf-light="1"] .pdf-detail, .pdf-loupe[data-pdf-light="1"] canvas) {
+    filter: invert(100%) hue-rotate(180deg);
+}
+
+body[data-pdf-filter="black"]:not([data-pdf-light-only="1"]) :is(.pdf-page, .pdf-loupe),
+body[data-pdf-filter="black"][data-pdf-light-only="1"] :is(.pdf-page[data-pdf-light="1"], .pdf-loupe[data-pdf-light="1"]) {
+    background: #000000;
+}
+
+/* Over dark-filtered PDFs, multiply hides highlights; screen keeps them legible behind light text. */
+body:is([data-pdf-filter="dark"], [data-pdf-filter="black"]):not([data-pdf-light-only="1"]) :is(.pdf-marks div, .pdf-tts div, .pdf-search-hit div),
+body:is([data-pdf-filter="dark"], [data-pdf-filter="black"])[data-pdf-light-only="1"] .pdf-page[data-pdf-light="1"] :is(.pdf-marks div, .pdf-tts div, .pdf-search-hit div) {
+    mix-blend-mode: screen;
+}
+
+body:is([data-pdf-filter="dark"], [data-pdf-filter="black"]):not([data-pdf-light-only="1"]) .textLayer ::selection,
+body:is([data-pdf-filter="dark"], [data-pdf-filter="black"])[data-pdf-light-only="1"] .pdf-page[data-pdf-light="1"] .textLayer ::selection {
+    background: rgba(138, 180, 248, 0.35);
+}
+
+body:is([data-pdf-filter="dark"], [data-pdf-filter="black"]):not([data-pdf-light-only="1"]) .pdf-links a:is(:hover, :focus-visible),
+body:is([data-pdf-filter="dark"], [data-pdf-filter="black"])[data-pdf-light-only="1"] .pdf-page[data-pdf-light="1"] .pdf-links a:is(:hover, :focus-visible) {
+    background: rgba(138, 180, 248, 0.22);
+    outline-color: rgba(138, 180, 248, 0.65);
+}
+
 #pdf-container.loupe-on,
 #pdf-container.loupe-on .textLayer :is(span, br) {
     cursor: crosshair;
