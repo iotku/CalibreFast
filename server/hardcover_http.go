@@ -135,30 +135,34 @@ type HardcoverReviewData struct {
 	Review     hardcoverseries.Review
 	Complete   bool
 	Rows       hcReviewRows
-	Usage      HardcoverUsage
-	Jobs       []HardcoverJobView
-	Error      string
+	Usage        HardcoverUsage
+	Jobs         []HardcoverJobView
+	BulkJobs     []int64 // active bulk edit jobs touching books in this review
+	BulkJobsAttr string  // comma-separated BulkJobs for data-bulk-jobs
+	Error        string
 }
 
 // hcReviewRow is one line of the review as the template shows it.
 type hcReviewRow struct {
-	Kind     string // tag, placeholder, info
-	HCBookID int64
-	UUID     string
-	Position string
-	Title    string
-	Authors  string
-	Released string
-	HCURL    string
-	BookHref string
-	Strength string
-	Note     string
-	Checked  bool
-	Action   string // what ticking it does
-	Dismiss  bool   // can be dismissed
-	Restore  bool   // was dismissed: can be shown again
-	NotMatch bool   // matched to a library book that may not be it
-	Refused  bool   // a "Not a match" (dismissed): Restore undoes it
+	Kind         string // tag, placeholder, info
+	HCBookID     int64
+	UUID         string
+	Position     string
+	Title        string
+	Authors      string
+	Released     string
+	HCURL        string
+	BookHref     string
+	Strength     string
+	Note         string
+	Checked      bool
+	Action       string // what ticking it does
+	Dismiss      bool   // can be dismissed
+	Restore      bool   // was dismissed: can be shown again
+	NotMatch     bool   // matched to a library book that may not be it
+	Refused      bool   // a "Not a match" (dismissed): Restore undoes it
+	BulkJobID    int64  // active bulk edit job touching this book, if any
+	BulkJobState string // "queued" or "running"
 	// Lib: the library book matched to a Hardcover book, shown under it
 	// (its title and author may not be the same: a match by title alone).
 	Lib *hcLibView
@@ -294,9 +298,47 @@ func hardcoverReviewPage(w http.ResponseWriter, r *http.Request) {
 		}
 		d.Rows = hcReviewRowsFor(d.Review, s.Write)
 		d.Complete = d.Review.Complete()
+		d.BulkJobs, d.BulkJobsAttr = hcAttachPendingBulkJobs(&d.Rows)
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	logErr(templates.ExecuteTemplate(w, "hardcover-review.html", d), "hardcover review page")
+}
+
+// hcAttachPendingBulkJobs marks rows whose library books have unfinished edits
+// in the bulk edit queue, and returns those job ids (and their comma-joined
+// form) so the page can show and poll their live progress.
+func hcAttachPendingBulkJobs(rows *hcReviewRows) ([]int64, string) {
+	uuids := map[string]bool{}
+	for _, r := range rows.Untagged {
+		if r.UUID != "" {
+			uuids[r.UUID] = true
+		}
+	}
+	for _, r := range rows.Present {
+		if r.UUID != "" {
+			uuids[r.UUID] = true
+		}
+	}
+	byUUID, ids := pendingBulkEditsFor(uuids)
+	if len(ids) == 0 {
+		return nil, ""
+	}
+	mark := func(list []hcReviewRow) {
+		for i := range list {
+			if p, ok := byUUID[list[i].UUID]; ok {
+				list[i].BulkJobID = p.ID
+				list[i].BulkJobState = p.State
+				list[i].Checked = false
+			}
+		}
+	}
+	mark(rows.Untagged)
+	mark(rows.Present)
+	parts := make([]string, len(ids))
+	for i, id := range ids {
+		parts[i] = strconv.FormatInt(id, 10)
+	}
+	return ids, strings.Join(parts, ",")
 }
 
 // hcPartView is one of the Hardcover series a series is linked to.
@@ -574,11 +616,17 @@ type hcApplyRequest struct {
 	Dismiss []int64 `json:"dismiss"`
 }
 
+type hcBulkJobRef struct {
+	ID   int64  `json:"id"`
+	UUID string `json:"uuid"`
+}
+
 type hcApplyResult struct {
-	Placeholders int      `json:"placeholders"`
-	Tagged       int      `json:"tagged"`
-	Dismissed    int      `json:"dismissed"`
-	Errors       []string `json:"errors,omitempty"`
+	Placeholders int            `json:"placeholders"`
+	Tagged       int            `json:"tagged"`
+	Dismissed    int            `json:"dismissed"`
+	BulkJobs     []hcBulkJobRef `json:"bulkJobs,omitempty"`
+	Errors       []string       `json:"errors,omitempty"`
 }
 
 // POST /api/hardcover/apply: make the placeholders, tag the books and
@@ -648,11 +696,15 @@ func hardcoverApplyHandler(w http.ResponseWriter, r *http.Request) {
 			if pos := hardcoverseries.PositionText(e.Position); pos != "" {
 				edit.SeriesIndex = &pos
 			}
-			if _, err := queueBulkEdit([]string{t.UUID}, edit, u); err != nil {
+			qres, err := queueBulkEdit([]string{t.UUID}, edit, u)
+			if err != nil {
 				res.Errors = append(res.Errors, fmt.Sprintf("%q: %v", e.Title, err))
 				continue
 			}
 			res.Tagged++
+			if qres.Job > 0 {
+				res.BulkJobs = append(res.BulkJobs, hcBulkJobRef{ID: qres.Job, UUID: t.UUID})
+			}
 		}
 	}
 
