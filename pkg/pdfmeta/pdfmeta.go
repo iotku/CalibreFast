@@ -816,7 +816,7 @@ func decodeStreamData(raw []byte, dict pdfDict, maxOut int64) ([]byte, error) {
 				return nil, errors.New("invalid predictor row width")
 			}
 			var err error
-			data, err = applyPredictor(data, int(pred), int(cols), int(colors), int(bpc))
+			data, err = applyPredictor(data, int(pred), int(cols), int(colors), 8)
 			if err != nil {
 				return nil, err
 			}

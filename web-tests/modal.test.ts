@@ -226,8 +226,10 @@ g["htmx"] = {
 };
 
 const modalMod = await import("../web/modal.ts");
+const { stopBookSync } = await import("../web/book-sync.ts");
 
 afterAll(() => {
+    stopBookSync();
     for (const [k, v] of Object.entries(prevGlobals)) {
         if (v === undefined) delete g[k];
         else g[k] = v;
