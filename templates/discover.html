@@ -30,12 +30,30 @@
         <main class="discover" id="discover" data-version="{{ .Version }}" data-page-size="{{ booksPerPage }}"
               data-total-books="{{ .Books }}" data-shuffle-total="{{ .ShuffleTotal }}"
               data-featured-version="{{ .FeaturedVersion }}">
+            <div class="home-edit-bar edit-only" id="home-edit-bar" role="region" aria-label="Customize Discover layout">
+                <div class="home-edit-info">
+                    <span class="home-edit-title">Customize layout</span>
+                    <span class="home-edit-hint">Drag handles or use arrows to reorder. Pick cover size and layout per section.</span>
+                    <span class="home-edit-status" id="home-edit-status" role="status"></span>
+                </div>
+                <div class="home-edit-actions">
+                    <button type="button" class="row-btn" id="home-edit-compact" aria-pressed="false"><span>Compact view</span></button>
+                    <button type="button" class="row-btn" id="home-edit-reset"><span>Reset</span></button>
+                    <button type="button" class="row-btn" id="home-edit-undo" hidden><span>Undo reset</span></button>
+                    <button type="button" class="btn-standard btn-primary home-edit-done" id="home-edit-done">Done</button>
+                </div>
+            </div>
             {{/* The reading desk (discover-desk.ts): the book read last, large,
                  with the others being read under it, and Up next beside it.
-                 Always first; Up next can be turned off (Edit). */}}
+                 Continue reading is always pinned first; Up next can be turned
+                 off or moved among the rows (Edit). */}}
             <div class="desk" id="desk">
                 <section class="spread" id="spread" aria-labelledby="spread-heading">
                     <h2 class="sr-only" id="spread-heading">Continue reading</h2>
+                    <div class="spread-pin-bar edit-only" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.8V4h6v6.8a2 2 0 0 0 1.1 1.8l1.8.9a2 2 0 0 1 1.1 1.8V17H5v-1.7a2 2 0 0 1 1.1-1.8l1.8-.9A2 2 0 0 0 9 10.8z"/><path d="M8 3h8"/></svg>
+                        <span>Continue reading — always pinned at top</span>
+                    </div>
                     {{/* The spread, and the others being read: under it, or inside
                          it on its right when it's wide (desk.css), as many as fit
                          there, and the rest (all, narrower) in #spread-more under
@@ -56,7 +74,7 @@
                 {{/* Signed in only. On deck (the next book of each series the user
                      finished one of, series_pins.go), then Saved in its order. Its
                      key is Saved's row's, so a layout that turned that off keeps it off. */}}
-                <section class="up-next" id="up-next" data-key="wanted" data-name="Up next" aria-labelledby="up-next-title" hidden>
+                <section class="up-next" id="up-next" data-id="k:wanted" data-key="wanted" data-name="Up next" aria-labelledby="up-next-title" hidden>
                     <header class="row-head">
                         <h2 id="up-next-title"><a class="row-icon" href="/me/saved" title="Saved" aria-label="All your saved books"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></a>Up next</h2>
                     </header>
@@ -80,7 +98,7 @@
             <div class="home-rows" id="home-rows">
             {{/* Signed in only: paused books, and books being read that haven't
                  been opened for a while (discover-desk.ts IDLE_DAYS). */}}
-            <section class="row home-row row-compact" id="row-unfinished" data-id="k:unfinished" data-key="unfinished" data-name="Finish what you started" aria-labelledby="row-unfinished-title" hidden>
+            <section class="row home-row row-size-compact" id="row-unfinished" data-id="k:unfinished" data-key="unfinished" data-name="Finish what you started" aria-labelledby="row-unfinished-title" hidden>
                 <header class="row-head">
                     <h2 id="row-unfinished-title"><a class="row-icon" href="/me/paused" title="Paused" aria-label="All your paused books"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg></a>Finish what you started</h2>
                 </header>

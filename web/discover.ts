@@ -79,6 +79,19 @@ import "./offline-marks.js"; // the "on this device" badge on cards
 import { startBookSync, syncBooks } from "./book-sync.js";
 import { fetchStats, keepStats, statsLine, statsSkeleton } from "./stats-data.js";
 import { arrangeQueue, showDesk, splitIdle, type HomeProgress, type QueueBook } from "./discover-desk.js";
+import {
+    cleanLayout,
+    DEFAULT_ORDER,
+    effectiveSectionStyle,
+    isUpNextUndocked,
+    mergeOrder,
+    normalizeOrder,
+    TOGGLEABLE,
+    updateSectionStyle,
+    type Layout,
+    type SectionSize,
+    type SectionView,
+} from "./discover-layout.js";
 
 const STRIP = 12; // books in a row
 const PIN_STRIP = 24; // books in a pinned tag's row (Go: shelfRowBooks)
@@ -144,6 +157,18 @@ const CHECK_ICON = () => icon(lineIcon(16, 2.5), "M5 12l5 5 9-10");
 const SHELVES_ICON = () => rowIcon("none", "M5 4v16M10 4v16M14.5 5l4 15M3 20h18");
 const X_ICON = () => icon(lineIcon(16, 2.5), "M6 6l12 12M18 6L6 18");
 const BACK_ICON = () => icon(lineIcon(16), "M9 14L4 9l5-5", "M4 9h11a5 5 0 0 1 0 10h-3");
+
+const UP_ICON = () => icon(lineIcon(16), "M18 15l-6-6-6 6");
+const DOWN_ICON = () => icon(lineIcon(16), "M6 9l6 6 6-6");
+const STRIP_ICON = () => icon(lineIcon(16), "M3 6h18", "M3 10h18", "M3 14h18", "M3 18h18");
+const GRID_ICON = () =>
+    icon(
+        lineIcon(16),
+        ["rect", { x: 3, y: 3, width: 7, height: 7, rx: 1 }],
+        ["rect", { x: 14, y: 3, width: 7, height: 7, rx: 1 }],
+        ["rect", { x: 3, y: 14, width: 7, height: 7, rx: 1 }],
+        ["rect", { x: 14, y: 14, width: 7, height: 7, rx: 1 }],
+    );
 
 /** A tag row's Previous and Shuffle (hidden when the tag fits in one strip). */
 function tagStepButtons(name: string, hidden: boolean): HTMLButtonElement[] {
@@ -954,32 +979,21 @@ function showMoreShelves(shelves: HomeShelf[]): void {
 }
 
 /* ------------------------------------------------------------------ */
-/* Layout: the rows' order, sections turned off, hidden tags           */
+/* Layout: the rows' order, sections turned off, sizes/views, tags     */
 /* ------------------------------------------------------------------ */
 
-/** Go: homeLayout. order: the rows' ids; hidden: sections turned off. */
-interface Layout {
-    order: string[];
-    hidden: string[];
-}
-
-/** The rows' order by default; "pins" stands for the pinned rows. */
-const DEFAULT_ORDER = ["k:unfinished", "k:followed", "k:because", "k:recommended", "pins", "k:shuffle", "k:latest", "k:shelves", "k:tags"];
-/** Sections that can be turned off (Go: homeSections; "greeting" is the heading now, which stays). */
-const TOGGLEABLE = ["stats", "wanted", "recommended", "followed", "shuffle", "latest", "tags", "shelves", "unfinished", "because"];
 /** Rows only a signed-in user has. */
 const ACCOUNT_ROWS = ["row-unfinished", "because-rows", "row-recommended", "row-followed", "row-more-shelves"];
 
 let layout: Layout = { order: [], hidden: [] };
 /** Tags the user wants no "More in" rows for. */
 let hiddenTags: string[] = [];
+/** Chained layout saves so exiting edit mode waits for the latest PUT before refreshing. */
+let layoutSaveChain: Promise<void> = Promise.resolve();
+/** Snapshot before Reset so the user can Undo in one click. */
+let resetSnapshot: Layout | null = null;
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
-
-function cleanLayout(v: unknown): Layout {
-    const l = (v ?? {}) as Partial<Layout>;
-    return { order: strings(l.order), hidden: strings(l.hidden).filter((k) => TOGGLEABLE.includes(k)) };
-}
 
 function cleanTags(v: unknown): string[] {
     return strings(v);
@@ -1000,64 +1014,80 @@ function isOwn(): boolean {
     return serverSignedIn ?? signedIn() === true;
 }
 
+function setEditStatus(text: string, error = false): void {
+    const status = maybeId("home-edit-status");
+    if (!status) return;
+    status.textContent = text;
+    status.classList.toggle("is-error", error);
+}
+
 /** Keep the layout and hidden tags: on the server, or in this browser. */
 function saveLayout(what: "layout" | "tags" = "layout"): void {
+    layout = cleanLayout(layout);
     if (!isOwn()) {
         store.set(LAYOUT_KEY, JSON.stringify({ ...layout, hiddenTags }));
+        if (what === "layout" && editing) setEditStatus("Saved");
         return;
     }
-    if (what === "layout") void api("PUT", "/api/me/home-layout", layout).catch(() => {});
     const h = cachedHome();
-    if (!h) return;
-    h.layout = layout;
-    h.hidden_tags = hiddenTags;
-    store.set(HOME_KEY, JSON.stringify(h));
+    if (h) {
+        h.layout = layout;
+        h.hidden_tags = hiddenTags;
+        store.set(HOME_KEY, JSON.stringify(h));
+    }
+    if (what === "layout") {
+        const payload = cleanLayout(layout);
+        layoutSaveChain = layoutSaveChain
+            .then(() => api("PUT", "/api/me/home-layout", payload))
+            .then(() => {
+                if (editing) setEditStatus("Saved");
+            })
+            .catch(() => {
+                setEditStatus("Could not save layout. Check your connection and try again.", true);
+            });
+    }
+}
+
+/** Apply cover size and strip/grid layout classes to one section. */
+function applySectionStyle(row: HTMLElement): void {
+    const id = row.dataset["id"] ?? "";
+    const { size, layout: view } = effectiveSectionStyle(layout, id);
+    row.classList.toggle("row-size-compact", size === "compact");
+    row.classList.toggle("row-size-normal", size === "normal");
+    row.classList.toggle("row-size-large", size === "large");
+    row.classList.toggle("row-layout-grid", view === "grid");
 }
 
 /**
- * The saved order merged with the rows there are now: ids no longer there
- * dropped; a section missing goes after the one before it by default, a
- * pinned row missing (pinned since) beside its neighbours among the pins.
+ * Place Up next either beside Continue reading in #desk (default) or among
+ * #home-rows so the user can reorder it freely and pick its cover size/layout.
  */
-function mergeOrder(saved: string[], fixed: string[], pins: string[]): string[] {
-    const lc = (id: string): string => id.toLowerCase();
-    const have = new Map([...fixed, ...pins].map((id) => [lc(id), id]));
-    const out: string[] = [];
-    for (const id of saved) {
-        const real = have.get(lc(id));
-        if (real && !out.includes(real)) out.push(real);
+function syncUpNextPlacement(): void {
+    const up = byId("up-next");
+    const desk = byId("desk");
+    const list = byId("home-rows");
+    const undocked = isOwn() && isUpNextUndocked(layout);
+    if (undocked) {
+        up.classList.add("home-row", "up-next-row");
+        if (up.parentElement !== list) list.prepend(up);
+        applySectionStyle(up);
+    } else {
+        up.classList.remove("home-row", "up-next-row", "row-size-compact", "row-size-normal", "row-size-large", "row-layout-grid");
+        if (up.parentElement !== desk) byId("spread").after(up);
     }
-    const at = (id: string): number => out.indexOf(id);
-    const lastPin = (): number => out.reduce((last, id, i) => (pins.includes(id) ? i : last), -1);
-    /** Just after whatever comes before key by default and is placed. */
-    const slot = (key: string): number => {
-        for (let j = DEFAULT_ORDER.indexOf(key) - 1; j >= 0; j--) {
-            const d = DEFAULT_ORDER[j]!;
-            const k = d === "pins" ? lastPin() : at(d);
-            if (k >= 0) return k + 1;
-        }
-        return 0;
-    };
-    for (const id of fixed) if (at(id) < 0) out.splice(slot(id), 0, id);
-    pins.forEach((id, i) => {
-        if (at(id) >= 0) return;
-        let k = -1;
-        for (let j = i - 1; j >= 0 && k < 0; j--) if (at(pins[j]!) >= 0) k = at(pins[j]!) + 1;
-        for (let j = i + 1; j < pins.length && k < 0; j++) k = at(pins[j]!);
-        out.splice(k >= 0 ? k : slot("pins"), 0, id);
-    });
-    return out;
 }
 
-
-/** The rows in the layout's order, and the sections turned off. */
-function applyLayout(): void {
-    if (editing) return;
+/** The rows in the layout's order, their cover sizes/layouts, and the sections turned off. */
+function applyLayout(force = false): void {
+    if (editing && !force) return;
+    syncUpNextPlacement();
     const list = byId("home-rows");
     const rows = new Map([...list.querySelectorAll<HTMLElement>(":scope > .home-row")].map((el) => [el.dataset["id"] ?? "", el]));
+    const fixed = DEFAULT_ORDER.filter((id) => rows.has(id));
+    if (rows.has("k:wanted")) fixed.unshift("k:wanted");
     const order = mergeOrder(
         layout.order,
-        DEFAULT_ORDER.filter((id) => rows.has(id)),
+        fixed,
         pinOrder.filter((id) => rows.has(id)),
     );
     // Only what moves is moved: a row put back in the page loses where it
@@ -1071,6 +1101,7 @@ function applyLayout(): void {
         }
         prev = el;
     }
+    for (const el of rows.values()) applySectionStyle(el);
     for (const el of [byId("greeting-stats"), byId("up-next"), ...rows.values()]) {
         const key = el.dataset["key"];
         el.classList.toggle("row-off", !!key && layout.hidden.includes(key));
@@ -1126,50 +1157,228 @@ function addToggle(row: HTMLElement, head = row.querySelector<HTMLElement>(":sco
     else head.append(label);
 }
 
+/** Compact floating drag preview for a Discover section so tall rows drag lightly. */
+function buildSectionGhost(row: HTMLElement): HTMLElement {
+    const id = row.dataset["id"] ?? "";
+    const name = row.dataset["name"] ?? "Section";
+    const { size, layout: view } = effectiveSectionStyle(layout, id);
+    const sizeLabel = { compact: "Small", normal: "Medium", large: "Large" }[size];
+    const viewLabel = view === "grid" ? "Grid" : "Row";
+    return el(
+        "div",
+        { className: "home-drag-ghost" },
+        el("span", { className: "home-drag-ghost-title" }, name),
+        el("span", { className: "home-drag-ghost-meta" }, `${sizeLabel} · ${viewLabel}`),
+    );
+}
+
+/** Update disabled state on every section's inline Move up / Move down buttons. */
+function updateMoveButtons(): void {
+    const list = byId("home-rows");
+    const rows = [...list.querySelectorAll<HTMLElement>(":scope > .home-row:not(.row-na):not(.reorder-ghost)")];
+    rows.forEach((row, i) => {
+        const up = row.querySelector<HTMLButtonElement>('[data-act="row-up"]');
+        const down = row.querySelector<HTMLButtonElement>('[data-act="row-down"]');
+        if (up) up.disabled = i === 0;
+        if (down) down.disabled = i === rows.length - 1;
+    });
+}
+
+/** Persist the current order from reorder.ts (already excluding .reorder-ghost). */
+function commitRowOrder(ids: string[]): void {
+    layout.order = normalizeOrder(ids);
+    updateMoveButtons();
+    saveLayout();
+    if (!isOwn()) return;
+    // The pins' own order too, as before (featured shelves keep their place).
+    pinOrder = layout.order.filter((id) => /^[str]:/.test(id));
+    void api("PUT", "/api/me/pins", {
+        rows: pinOrder.map((id) =>
+            id.startsWith("t:") ? { tag: id.slice(2) } : id.startsWith("r:") ? { series: id.slice(2) } : { shelf: Number(id.slice(2)) },
+        ),
+    }).catch(() => {});
+}
+
+/** Build the inline edit controls (size, layout, move up/down, dock) for a section row. */
+function addSectionEditControls(row: HTMLElement): void {
+    const head = row.querySelector<HTMLElement>(":scope > .row-head");
+    const id = row.dataset["id"] ?? "";
+    const name = row.dataset["name"] ?? id;
+    if (!head || !id || row.classList.contains("row-na")) return;
+
+    const controls = el("div", { className: "row-edit-controls" });
+    const style = effectiveSectionStyle(layout, id);
+
+    // Cover size segmented control: Small / Medium / Large
+    const sizeGroup = el("div", { className: "edit-seg" });
+    sizeGroup.setAttribute("role", "group");
+    sizeGroup.setAttribute("aria-label", `${name} cover size`);
+    const sizes: [SectionSize, string, string][] = [
+        ["compact", "S", "Small covers"],
+        ["normal", "M", "Medium covers"],
+        ["large", "L", "Large covers"],
+    ];
+    for (const [val, short, tip] of sizes) {
+        const b = rowButton(
+            "edit-seg-btn",
+            { "aria-pressed": String(style.size === val), title: tip, "aria-label": `${name}: ${tip}` },
+            short,
+        );
+        b.addEventListener("click", () => {
+            layout = updateSectionStyle(layout, id, { size: val });
+            applySectionStyle(row);
+            for (const sib of sizeGroup.querySelectorAll("button")) sib.setAttribute("aria-pressed", String(sib === b));
+            saveLayout();
+            pumpSoon();
+        });
+        sizeGroup.append(b);
+    }
+
+    // Layout segmented control: Row (horizontal strip) / Grid (multi-row)
+    const viewGroup = el("div", { className: "edit-seg" });
+    viewGroup.setAttribute("role", "group");
+    viewGroup.setAttribute("aria-label", `${name} layout`);
+    const views: [SectionView, () => SVGSVGElement, string, string][] = [
+        ["strip", STRIP_ICON, "Row", "Horizontal scrolling row"],
+        ["grid", GRID_ICON, "Grid", "Multi-row cover grid"],
+    ];
+    for (const [val, makeIcon, label, tip] of views) {
+        const b = rowButton(
+            "edit-seg-btn",
+            { "aria-pressed": String(style.layout === val), title: tip, "aria-label": `${name}: ${tip}` },
+            makeIcon(),
+            el("span", {}, label),
+        );
+        b.addEventListener("click", () => {
+            layout = updateSectionStyle(layout, id, { layout: val });
+            applySectionStyle(row);
+            for (const sib of viewGroup.querySelectorAll("button")) sib.setAttribute("aria-pressed", String(sib === b));
+            saveLayout();
+            pumpSoon();
+        });
+        viewGroup.append(b);
+    }
+
+    // Move up / Move down buttons (visible, touch-friendly path alongside drag & drop)
+    const moveGroup = el("div", { className: "edit-seg edit-move-group" });
+    const up = rowButton("edit-seg-btn", { "data-act": "row-up", title: "Move section up", "aria-label": `Move ${name} up` }, UP_ICON());
+    const down = rowButton("edit-seg-btn", { "data-act": "row-down", title: "Move section down", "aria-label": `Move ${name} down` }, DOWN_ICON());
+    up.addEventListener("click", () => editing?.move?.(row, -1));
+    down.addEventListener("click", () => editing?.move?.(row, 1));
+    moveGroup.append(up, down);
+
+    controls.append(sizeGroup, viewGroup, moveGroup);
+
+    // Up next can dock back beside Continue reading in one click.
+    if (id === "k:wanted") {
+        const dock = rowButton(
+            "row-btn edit-dock-btn",
+            { title: "Pin Up next beside Continue reading", "aria-label": "Pin Up next beside Continue reading" },
+            "Pin to desk",
+        );
+        dock.addEventListener("click", () => {
+            layout = updateSectionStyle(layout, "k:wanted", { layout: "" });
+            layout.order = layout.order.filter((x) => x.toLowerCase() !== "k:wanted");
+            saveLayout();
+            refreshEditControls();
+        });
+        controls.append(dock);
+    }
+
+    head.append(controls);
+    addToggle(row, head);
+}
+
+/** Add dock-out button + Show switch to Up next when it's sitting in the desk. */
+function addDockedUpNextControls(): void {
+    const up = byId("up-next");
+    const head = up.querySelector<HTMLElement>(":scope > .row-head");
+    if (!head || up.classList.contains("up-next-row")) return;
+    const controls = el("div", { className: "row-edit-controls" });
+    const undock = rowButton(
+        "row-btn edit-dock-btn",
+        { title: "Move Up next into the page rows so you can reorder and resize it", "aria-label": "Move Up next into page rows" },
+        "Move to rows",
+    );
+    undock.addEventListener("click", () => {
+        layout = updateSectionStyle(layout, "k:wanted", { layout: "strip" });
+        const list = byId("home-rows");
+        const currentIds = [...list.querySelectorAll<HTMLElement>(":scope > .home-row:not(.row-na):not(.reorder-ghost)")].map(
+            (e) => e.dataset["id"] ?? "",
+        );
+        layout.order = normalizeOrder(["k:wanted", ...currentIds]);
+        saveLayout();
+        refreshEditControls();
+    });
+    controls.append(undock);
+    head.append(controls);
+    addToggle(up, head);
+}
+
+/** Rebuild all per-section edit controls after docking/undocking or resetting. */
+function refreshEditControls(): void {
+    if (!editing) return;
+    for (const c of document.querySelectorAll(".row-edit-controls, .row-toggle")) c.remove();
+    applyLayout(true);
+    const list = byId("home-rows");
+    for (const na of list.querySelectorAll(":scope > .row-na")) list.append(na);
+    editing.sync?.();
+    for (const row of list.querySelectorAll<HTMLElement>(":scope > .home-row:not(.row-na)")) addSectionEditControls(row);
+    if (isOwn()) {
+        addToggle(byId("greeting-stats"), document.querySelector<HTMLElement>(".page-head-row"), "Reading stats", byId("home-edit"));
+        addDockedUpNextControls();
+    }
+    updateMoveButtons();
+}
+
 /**
- * Edit (the heading's button): every row shrinks to its title, with
- * the whole row to drag (reorder.ts) and a switch to turn it off; Done
- * puts the page back.
+ * Edit (the heading's button): live-preview layout editor with smooth drag
+ * handles, inline move buttons, per-section cover size & row/grid layout,
+ * visibility switches, Up next docking, Compact view toggle, and Reset/Undo.
  */
 function setEditing(on: boolean): void {
     if (on === !!editing) return;
     const btn = byId("home-edit");
     const list = byId("home-rows");
     if (on) {
+        resetSnapshot = null;
+        const undoBtn = maybeId("home-edit-undo");
+        if (undoBtn) undoBtn.hidden = true;
+        setEditStatus("");
+        syncUpNextPlacement();
         // Rows a signed-out visitor can't have: last, out of the way.
         for (const na of list.querySelectorAll(":scope > .row-na")) list.append(na);
         editing = makeReorderable({
             list,
             items: ".home-row:not(.row-na)",
+            handle: ".row-head",
+            selectable: false,
+            ghost: buildSectionGhost,
             label: (el) => el.dataset["name"] ?? "",
             slot: (el) => el.querySelector<HTMLElement>(":scope > .row-head")!,
-            onChange: () => {
-                layout.order = [...list.querySelectorAll<HTMLElement>(":scope > .home-row")].map((el) => el.dataset["id"] ?? "");
-                saveLayout();
-                if (!isOwn()) return;
-                // The pins' own order too, as before (featured shelves keep their place).
-                pinOrder = layout.order.filter((id) => /^[str]:/.test(id));
-                void api("PUT", "/api/me/pins", {
-                    rows: pinOrder.map((id) =>
-                        id.startsWith("t:") ? { tag: id.slice(2) } : id.startsWith("r:") ? { series: id.slice(2) } : { shelf: Number(id.slice(2)) },
-                    ),
-                }).catch(() => {});
-            },
+            onChange: commitRowOrder,
         });
-        for (const el of list.querySelectorAll<HTMLElement>(":scope > .home-row")) addToggle(el);
+        for (const row of list.querySelectorAll<HTMLElement>(":scope > .home-row:not(.row-na)")) addSectionEditControls(row);
         // The reading stats line and Up next: signed in only (a guest has neither).
         if (isOwn()) {
             addToggle(byId("greeting-stats"), document.querySelector<HTMLElement>(".page-head-row"), "Reading stats", btn);
-            addToggle(byId("up-next"));
+            addDockedUpNextControls();
             arrangeQueue(true, saveQueueOrder);
         }
+        updateMoveButtons();
     } else {
         editing?.stop();
         editing = null;
+        resetSnapshot = null;
         arrangeQueue(false, saveQueueOrder);
-        for (const t of document.querySelectorAll(".row-toggle")) t.remove();
+        for (const c of document.querySelectorAll(".row-edit-controls, .row-toggle")) c.remove();
+        document.body.classList.remove("home-editing-compact");
+        const compactBtn = maybeId("home-edit-compact");
+        if (compactBtn) compactBtn.setAttribute("aria-pressed", "false");
         applyLayout();
-        void refreshHome();
+        // Wait for any in-flight PUT /api/me/home-layout before fetching /api/me/home
+        // so a fast click on Done never races and reverts the new order.
+        void layoutSaveChain.then(() => refreshHome());
     }
     document.body.classList.toggle("home-editing", on);
     if (on) document.dispatchEvent(new Event("cf:arranging")); // the books' selection ends (select-books.ts)
@@ -1350,6 +1559,33 @@ let pinnedTags = new Set<string>();
 
 function setupShelves(): void {
     byId("home-edit").addEventListener("click", () => setEditing(!editing));
+    maybeId("home-edit-done")?.addEventListener("click", () => setEditing(false));
+    maybeId("home-edit-compact")?.addEventListener("click", (e) => {
+        const b = e.currentTarget as HTMLButtonElement;
+        const on = !document.body.classList.contains("home-editing-compact");
+        document.body.classList.toggle("home-editing-compact", on);
+        b.setAttribute("aria-pressed", String(on));
+        pumpSoon();
+    });
+    maybeId("home-edit-reset")?.addEventListener("click", () => {
+        resetSnapshot = cleanLayout(layout);
+        layout = { order: [], hidden: [] };
+        saveLayout();
+        refreshEditControls();
+        const undo = maybeId("home-edit-undo");
+        if (undo) undo.hidden = false;
+        setEditStatus("Reset to default layout");
+    });
+    maybeId("home-edit-undo")?.addEventListener("click", () => {
+        if (!resetSnapshot) return;
+        layout = cleanLayout(resetSnapshot);
+        resetSnapshot = null;
+        saveLayout();
+        refreshEditControls();
+        const undo = maybeId("home-edit-undo");
+        if (undo) undo.hidden = true;
+        setEditStatus("Restored layout");
+    });
     document.addEventListener("keydown", (e) => {
         if (e.key === "Escape" && editing && !document.querySelector(".modal-overlay.active")) setEditing(false);
     });

@@ -6,6 +6,7 @@
 .discover {
     --row-gap: 10px;
     --row-cols: 6;
+    --grid-cols: 6;
     margin: var(--space-16) 0 0; /* under the page's heading */
     display: flex;
     flex-direction: column;
@@ -128,6 +129,25 @@
 }
 .row-books[hidden] {
     display: none;
+}
+
+/* Per-section cover sizes (normal is the default; compact is in desk.css). */
+.row-size-normal {
+    --row-cols: 6;
+    --grid-cols: 6;
+}
+.row-size-large {
+    --row-cols: 4;
+    --grid-cols: 4;
+}
+
+/* Per-section multi-row grid layout: wraps covers at the chosen size with no sideways scroll. */
+.row-layout-grid .row-books {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(auto-fill, minmax(calc((min(100%, var(--grid-six-max)) - (var(--grid-cols) - 1) * var(--row-gap)) / var(--grid-cols)), 1fr));
+    grid-auto-columns: auto;
+    overflow-x: visible;
+    padding-bottom: 0;
 }
 /* Dragged with the mouse (web/drag-scroll.ts): no smooth scrolling while
    it follows the pointer, and no text selection. No snapping, here or
@@ -292,10 +312,67 @@ button.row-icon:hover {
     border-color: var(--border-medium);
 }
 
-/* Editing: each row shrinks to its title, with the handles and its switch. */
+/* Editing: live-preview layout editor with toolbar, drag handles, move
+   buttons, per-section cover size/layout controls, and a Compact view toggle. */
+.home-edit-bar {
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-8) var(--space-16);
+    padding: var(--space-10) var(--space-16);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-medium);
+    border-radius: var(--radius-xl);
+}
+.home-edit-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-4) var(--space-12);
+    min-width: 0;
+}
+.home-edit-title {
+    font-size: var(--font-size-md);
+    font-weight: 600;
+    color: var(--text-primary);
+}
+.home-edit-hint {
+    font-size: var(--font-size-xs);
+    color: var(--text-muted);
+}
+.home-edit-status {
+    font-size: var(--font-size-xs);
+    color: var(--text-secondary);
+}
+.home-edit-status.is-error {
+    color: var(--danger-text);
+}
+.home-edit-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8);
+}
+.home-edit-done {
+    min-height: 32px;
+    padding: 0 var(--space-16);
+    font-size: var(--font-size-xs);
+}
+.spread-pin-bar {
+    align-items: center;
+    gap: var(--space-6);
+    padding: var(--space-4) var(--space-10);
+    width: fit-content;
+    border-radius: var(--radius-round);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-light);
+    color: var(--text-secondary);
+    font-size: var(--font-size-xs);
+}
+
 .home-editing .row-off {
     display: block !important;
-    opacity: 0.5;
+    opacity: 0.45;
 }
 .home-editing .edit-only {
     display: flex !important;
@@ -304,36 +381,133 @@ button.row-icon:hover {
     display: none !important;
 }
 .home-rows.reordering {
-    gap: var(--space-8);
+    gap: var(--space-16);
 }
 .home-rows.reordering > .home-row[hidden]:not(.row-na) {
     display: block;
 }
-.home-rows.reordering .row-books,
-.home-rows.reordering .row-hint,
-.home-rows.reordering .tag-list,
 .home-rows.reordering .row-tools > :not(.row-x),
 .home-rows.reordering .row-all {
     display: none;
 }
 .home-rows.reordering > .home-row {
-    padding: var(--space-4) var(--space-8);
+    padding: var(--space-12);
     border: 1px solid var(--border-light);
     border-radius: var(--radius-xl);
     background: var(--bg-surface);
 }
-.home-rows.reordering .row-head {
+.home-rows.reordering > .home-row > .row-head {
     justify-content: flex-start;
     align-items: center;
     flex-wrap: wrap;
-    margin: 0;
+    gap: var(--space-8);
+    margin-bottom: var(--space-12);
+    cursor: grab;
 }
-.home-rows.reordering .row-head h2 {
-    flex: 1;
+.home-rows.reordering > .home-row > .row-head h2 {
+    flex: 1 1 180px;
+}
+/* Compact edit view: collapse covers to title-only bars for fast reordering. */
+.home-editing-compact .home-rows.reordering {
+    gap: var(--space-8);
+}
+.home-editing-compact .home-rows.reordering > .home-row {
+    padding: var(--space-6) var(--space-10);
+}
+.home-editing-compact .home-rows.reordering > .home-row > .row-head {
+    margin-bottom: 0;
+}
+.home-editing-compact .home-rows.reordering .row-books,
+.home-editing-compact .home-rows.reordering .row-shelves,
+.home-editing-compact .home-rows.reordering .next-list,
+.home-editing-compact .home-rows.reordering .row-hint,
+.home-editing-compact .home-rows.reordering .because-list,
+.home-editing-compact .home-rows.reordering .tag-list {
+    display: none;
 }
 .home-rows.reordering .hidden-tags {
-    padding: var(--space-4) 0 var(--space-4) var(--space-8);
+    padding: var(--space-4) 0 var(--space-8) var(--space-8);
 }
+
+/* Per-section inline controls: size (S/M/L), layout (Row/Grid), move up/down. */
+.row-edit-controls {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8);
+}
+.edit-seg {
+    display: inline-flex;
+    align-items: center;
+    padding: var(--space-2);
+    background: var(--bg-primary);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-round);
+    gap: var(--space-2);
+}
+.edit-seg-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-4);
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0 var(--space-8);
+    background: transparent;
+    color: var(--text-secondary);
+    border: 1px solid transparent;
+    border-radius: var(--radius-round);
+    font: inherit;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    cursor: pointer;
+}
+.edit-seg-btn:hover:not(:disabled) {
+    color: var(--text-primary);
+    background: var(--bg-surface);
+}
+.edit-seg-btn[aria-pressed="true"] {
+    background: var(--bg-elevated);
+    border-color: var(--accent);
+    color: var(--accent);
+}
+.edit-seg-btn:disabled {
+    opacity: var(--opacity-disabled);
+    cursor: default;
+}
+.edit-move-group .edit-seg-btn {
+    padding: 0 var(--space-4);
+}
+.edit-dock-btn {
+    min-height: 30px;
+    padding: 0 var(--space-10);
+}
+
+/* Compact floating card following the pointer while dragging a Discover section. */
+.home-drag-ghost {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-12);
+    padding: var(--space-10) var(--space-16);
+    background: var(--bg-elevated);
+    border: 1px solid var(--accent);
+    border-radius: var(--radius-xl);
+    color: var(--text-primary);
+}
+.home-drag-ghost-title {
+    font-size: var(--font-size-base);
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.home-drag-ghost-meta {
+    flex: none;
+    font-size: var(--font-size-xs);
+    color: var(--text-secondary);
+}
+
 .row-toggle {
     display: inline-flex;
     align-items: center;
@@ -350,25 +524,45 @@ button.row-icon:hover {
 }
 
 @media (max-width: 900px) {
-    .discover {
+    .discover,
+    .row-size-normal {
         --row-cols: 4;
+        --grid-cols: 4;
         --row-gap: 6px;
+    }
+    .row-size-large {
+        --row-cols: 3;
+        --grid-cols: 3;
     }
 }
 @media (max-width: 640px) {
     /* Icons only: the row's title needs the room. */
-    .row-btn span {
+    .row-btn:not(.edit-dock-btn) span {
         position: absolute;
         width: 1px;
         height: 1px;
         overflow: hidden;
         clip-path: inset(50%);
     }
-    .row-btn {
+    .row-btn:not(.edit-dock-btn) {
         min-width: var(--touch-target);
         min-height: var(--touch-target);
         justify-content: center;
         padding: 0;
+    }
+    .home-edit-bar .row-btn {
+        min-width: auto;
+        padding: 0 var(--space-12);
+    }
+    .home-edit-bar .row-btn span {
+        position: static;
+        width: auto;
+        height: auto;
+        overflow: visible;
+        clip-path: none;
+    }
+    .edit-seg-btn span {
+        display: none;
     }
 
     /* The switch alone (it's labelled): the row's title needs the room. */
@@ -379,8 +573,14 @@ button.row-icon:hover {
         padding: 0 var(--space-8);
     }
 
-    .discover {
+    .discover,
+    .row-size-normal {
         /* A little of the next card shows: there's more to the side. */
         --row-cols: 2.4;
+        --grid-cols: 3;
+    }
+    .row-size-large {
+        --row-cols: 1.7;
+        --grid-cols: 2;
     }
 }

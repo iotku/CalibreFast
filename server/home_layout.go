@@ -2,13 +2,14 @@ package main
 
 // The Discover page's layout, per user (docs/notes/Discover.md):
 //
-//   - PUT /api/me/home-layout {"order": [...], "hidden": [...]}: the order
-//     of the page's rows as the user arranged them ("k:shuffle" a section,
-//     "s:7" a pinned shelf, "t:Space Opera" a pinned tag, "r:Dune" a pinned
-//     series), and the sections
-//     they turned off. The page merges it with what's there now (a row
-//     pinned since goes beside the other pins; a section missing from the
-//     order keeps its default place), so it's stored as given.
+//   - PUT /api/me/home-layout {"order": [...], "hidden": [...], "sections": {...}}:
+//     the order of the page's rows as the user arranged them ("k:shuffle" a
+//     section, "s:7" a pinned shelf, "t:Space Opera" a pinned tag, "r:Dune" a
+//     pinned series), the sections they turned off, and optional per-section
+//     cover size ("compact", "normal", "large") and layout ("strip", "grid").
+//     The page merges it with what's there now (a row pinned since goes beside
+//     the other pins; a section missing from the order keeps its default
+//     place), so it's stored as given.
 //   - PUT / DELETE /api/me/hidden-tags/{name}: a tag the user doesn't want
 //     a "More in" row for (the row's ✕), and back.
 //
@@ -40,9 +41,23 @@ var homeSections = []string{"greeting", "stats", "wanted", "recommended", "follo
 
 const maxLayoutID = 300 // bytes: "t:" and a tag name (or "r:" and a series')
 
+var sectionSizes = []string{"", "compact", "normal", "large"}
+var sectionLayouts = []string{"", "strip", "grid"}
+
+// sectionStyle: per-section cover size and layout overrides.
+type sectionStyle struct {
+	Size   string `json:"size,omitempty"`
+	Layout string `json:"layout,omitempty"`
+}
+
 type homeLayout struct {
-	Order  []string `json:"order"`
-	Hidden []string `json:"hidden"`
+	Order    []string                `json:"order"`
+	Hidden   []string                `json:"hidden"`
+	Sections map[string]sectionStyle `json:"sections,omitempty"`
+}
+
+func validLayoutID(id string) bool {
+	return len(id) >= 3 && len(id) <= maxLayoutID && slices.Contains([]string{"k:", "s:", "t:", "r:"}, id[:2])
 }
 
 // userHomeLayout: u's layout (empty when they haven't arranged the page).
@@ -63,19 +78,28 @@ func userHomeLayout(u *User) (homeLayout, error) {
 	if l.Hidden == nil {
 		l.Hidden = []string{}
 	}
+	for id, st := range l.Sections {
+		if st.Size == "" && st.Layout == "" {
+			delete(l.Sections, id)
+		}
+	}
+	if len(l.Sections) == 0 {
+		l.Sections = nil
+	}
 	return l, nil
 }
 
 // validLayout: ids that name a row ("k:", "s:", "t:" or "r:" and something),
-// without repeats; hidden only sections that can be turned off.
+// without repeats; hidden only sections that can be turned off; sections only
+// valid row ids with known size/layout values.
 func validLayout(l homeLayout) bool {
-	if len(l.Order) > maxOrderIDs || len(l.Hidden) > len(homeSections) {
+	if len(l.Order) > maxOrderIDs || len(l.Hidden) > len(homeSections) || len(l.Sections) > maxOrderIDs {
 		return false
 	}
 	seen := map[string]bool{}
 	for _, id := range l.Order {
 		k := strings.ToLower(id)
-		if seen[k] || len(id) > maxLayoutID || len(id) < 3 || !slices.Contains([]string{"k:", "s:", "t:", "r:"}, id[:2]) {
+		if seen[k] || !validLayoutID(id) {
 			return false
 		}
 		seen[k] = true
@@ -84,6 +108,14 @@ func validLayout(l homeLayout) bool {
 		if !slices.Contains(homeSections, h) || slices.Contains(l.Hidden[:i], h) {
 			return false
 		}
+	}
+	seenSec := map[string]bool{}
+	for id, st := range l.Sections {
+		k := strings.ToLower(id)
+		if seenSec[k] || !validLayoutID(id) || !slices.Contains(sectionSizes, st.Size) || !slices.Contains(sectionLayouts, st.Layout) {
+			return false
+		}
+		seenSec[k] = true
 	}
 	return true
 }
@@ -102,6 +134,14 @@ func homeLayoutHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if l.Hidden == nil {
 		l.Hidden = []string{}
+	}
+	for id, st := range l.Sections {
+		if st.Size == "" && st.Layout == "" {
+			delete(l.Sections, id)
+		}
+	}
+	if len(l.Sections) == 0 {
+		l.Sections = nil
 	}
 	js, err := json.Marshal(l)
 	if err != nil {

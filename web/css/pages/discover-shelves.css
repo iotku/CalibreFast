@@ -1,14 +1,31 @@
 /* Discover: More shelves (web/discover.ts showMoreShelves). */
 .row-shelves {
+    --shelf-card-min: 200px;
+    --shelf-card-max: 240px;
     display: grid;
     grid-auto-flow: column;
-    grid-auto-columns: minmax(200px, 240px);
+    grid-auto-columns: minmax(var(--shelf-card-min), var(--shelf-card-max));
     gap: var(--row-gap, 12px);
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scrollbar-width: thin;
     scrollbar-color: var(--border-medium) transparent;
     padding-bottom: var(--space-10);
+}
+.row-size-compact .row-shelves {
+    --shelf-card-min: 150px;
+    --shelf-card-max: 180px;
+}
+.row-size-large .row-shelves {
+    --shelf-card-min: 260px;
+    --shelf-card-max: 320px;
+}
+.row-layout-grid .row-shelves {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(auto-fill, minmax(var(--shelf-card-min), 1fr));
+    grid-auto-columns: auto;
+    overflow-x: visible;
+    padding-bottom: 0;
 }
 
 .home-shelf-card {

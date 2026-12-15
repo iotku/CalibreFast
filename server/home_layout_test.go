@@ -30,6 +30,10 @@ func TestHomeLayout(t *testing.T) {
 		`{"hidden": ["reading"]}`,               // Continue reading can't be turned off
 		`{"hidden": ["tags", "tags"]}`,          // a repeat
 		`{"order": ["t:Space", "t:space"]}`,     // the same tag
+		`{"sections": {"bad": {"size": "large"}}}`,
+		`{"sections": {"k:followed": {"size": "huge"}}}`,
+		`{"sections": {"k:followed": {"layout": "masonry"}}}`,
+		`{"sections": {"t:Space": {"size": "large"}, "t:space": {"size": "compact"}}}`,
 		`not json`,
 	} {
 		if code := put(bad); code != http.StatusBadRequest {
@@ -41,15 +45,24 @@ func TestHomeLayout(t *testing.T) {
 	if code := put(`{"order": [], "hidden": ["unfinished", "because", "greeting"]}`); code != http.StatusNoContent {
 		t.Fatalf("new sections: status %d", code)
 	}
-	if code := put(`{"order": ["k:shuffle", "s:7", "t:Space Opera", "k:reading"], "hidden": ["tags", "recommended", "stats"]}`); code != http.StatusNoContent {
+	if code := put(`{"order": ["k:followed", "k:unfinished", "s:7", "t:Space Opera", "k:reading"], "hidden": ["tags", "recommended", "stats"], "sections": {"k:followed": {"size": "large", "layout": "grid"}, "k:unfinished": {"size": "normal"}, "s:7": {}}}`); code != http.StatusNoContent {
 		t.Fatalf("status %d", code)
 	}
 	l, err := userHomeLayout(u)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(l.Order, []string{"k:shuffle", "s:7", "t:Space Opera", "k:reading"}) || !slices.Equal(l.Hidden, []string{"tags", "recommended", "stats"}) {
+	if !slices.Equal(l.Order, []string{"k:followed", "k:unfinished", "s:7", "t:Space Opera", "k:reading"}) || !slices.Equal(l.Hidden, []string{"tags", "recommended", "stats"}) {
 		t.Errorf("stored %+v", l)
+	}
+	if got := l.Sections["k:followed"]; got.Size != "large" || got.Layout != "grid" {
+		t.Errorf("k:followed section style %+v", got)
+	}
+	if got := l.Sections["k:unfinished"]; got.Size != "normal" || got.Layout != "" {
+		t.Errorf("k:unfinished section style %+v", got)
+	}
+	if _, ok := l.Sections["s:7"]; ok {
+		t.Errorf("empty section style should be pruned: %+v", l.Sections)
 	}
 
 	tag := func(method, name string) {

@@ -32,6 +32,10 @@ import { el, icon, type SvgShape } from "./dom.js";
 export interface Reorderable {
     /** Take the handles and buttons away again. */
     stop(): void;
+    /** Move an item by delta (-1 up/back, +1 down/forward) with FLIP animation and onChange. */
+    move?(item: HTMLElement, delta: number): boolean;
+    /** Re-attach grip and keyboard attributes to any newly added items. */
+    sync?(): void;
 }
 
 /** A button of the selection bar besides the moves. */
@@ -52,6 +56,12 @@ export interface ReorderOptions {
     onChange(ids: string[]): void;
     /** Where in the item the grip goes (default: the item itself). */
     slot?(item: HTMLElement): HTMLElement;
+    /** Optional selector inside an item that starts a pointer drag (default: the whole item). */
+    handle?: string;
+    /** Optional compact drag preview element to follow the pointer instead of cloning the whole item. */
+    ghost?(item: HTMLElement): HTMLElement;
+    /** Whether tapping selects items for batch moves (default true). */
+    selectable?: boolean;
     /** A grip (⠿) to show the item can be dragged (default true). */
     grip?: boolean;
     /** More buttons for the selection bar. */
@@ -282,7 +292,7 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
     }
     function controls(item: HTMLElement): void {
         const slot = opts.slot?.(item) ?? item;
-        if (opts.grip !== false) {
+        if (opts.grip !== false && !slot.querySelector(":scope > .reorder-grip")) {
             const g = el("span", { className: "reorder-grip" }, GRIP());
             g.setAttribute("aria-hidden", "true");
             slot.prepend(g);
@@ -291,7 +301,10 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         setAttr(item, "aria-roledescription", "movable item");
         setAttr(item, "aria-describedby", hint());
     }
-    for (const item of items()) controls(item);
+    const sync = (): void => {
+        for (const item of items()) controls(item);
+    };
+    sync();
     const self = { unselect: (): void => setSelection([]) };
     arranged.add(self);
     list.classList.add("reordering");
@@ -369,11 +382,15 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         updateBar();
     }
 
+    const selectable = opts.selectable !== false;
+
     // ── Dragging with a pointer ────────────────────────────────────────
     interface Press {
         item: HTMLElement;
         id: number;
         touch: boolean;
+        /** Started directly on the drag grip: lift immediately on move, no hold delay. */
+        immediate: boolean;
         x0: number;
         y0: number;
         x: number;
@@ -416,17 +433,18 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         endPress();
         const { item } = p;
         // It joins the selection, as a tap on it would.
-        if (!selection.has(item)) {
+        if (selectable && !selection.has(item)) {
             setSelection([...selected(), item]);
             anchor = item;
         }
-        const moving = selected();
+        const moving = selectable ? selected() : [item];
         const carried = moving.filter((e) => e !== item);
         const all = items();
         const r = item.getBoundingClientRect();
         // The copy that follows the pointer. In the list, so the list's
         // styles reach it; out of its flow (fixed), so it takes no place.
-        const ghost = item.cloneNode(true) as HTMLElement;
+        const customGhost = opts.ghost?.(item);
+        const ghost = customGhost ?? (item.cloneNode(true) as HTMLElement);
         for (const n of [ghost, ...ghost.querySelectorAll("[id]")]) n.removeAttribute("id");
         ghost.removeAttribute("tabindex");
         ghost.setAttribute("aria-hidden", "true");
@@ -436,7 +454,11 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
             const badge = el("span", { className: "reorder-count" }, String(moving.length));
             ghost.append(badge);
         }
-        Object.assign(ghost.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+        if (customGhost) {
+            Object.assign(ghost.style, { left: `${r.left}px`, top: `${Math.max(r.top, p.y0 - 28)}px`, width: `${r.width}px` });
+        } else {
+            Object.assign(ghost.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+        }
         list.append(ghost);
         const o = origin(item);
         item.classList.add("reorder-placeholder");
@@ -601,11 +623,17 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         const item = itemOf(e.target);
         const control = e.target instanceof Element ? e.target.closest(CONTROLS) : null;
         if (!item || (control && item.contains(control))) return;
+        if (opts.handle) {
+            const h = e.target instanceof Element ? e.target.closest(opts.handle) : null;
+            if (!h || !item.contains(h)) return;
+        }
         const touch = e.pointerType !== "mouse" && e.pointerType !== "pen";
+        const onGrip = e.target instanceof Element && !!e.target.closest(".reorder-grip");
         press = {
             item,
             id: e.pointerId,
             touch,
+            immediate: !touch || onGrip,
             x0: e.clientX,
             y0: e.clientY,
             x: e.clientX,
@@ -613,7 +641,7 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
             run: e.shiftKey,
             timer: undefined,
         };
-        if (touch) {
+        if (touch && !onGrip) {
             item.classList.add("reorder-pressing");
             const p = press;
             p.timer = setTimeout(() => press === p && lift(p), HOLD_MS);
@@ -624,8 +652,9 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
             press.x = e.clientX;
             press.y = e.clientY;
             const d = Math.hypot(e.clientX - press.x0, e.clientY - press.y0);
-            // A finger's swipe before the hold is over scrolls the page.
-            if (press.touch) {
+            // A finger's swipe before the hold is over scrolls the page;
+            // grabbing the drag grip lifts immediately.
+            if (!press.immediate) {
                 if (d > TOUCH_SLOP) endPress();
             } else if (d > MOUSE_SLOP) lift(press);
             return;
@@ -641,6 +670,7 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
     // A press let go of before it became a drag is a tap. (Not on click:
     // iOS doesn't send one for an item without a handler of its own.)
     function tap(p: Press): void {
+        if (!selectable) return;
         if (p.run) selectRun(p.item);
         else toggle(p.item);
     }
@@ -698,7 +728,7 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         const item = itemOf(e.target);
         if (!item || e.target !== item || e.altKey || e.ctrlKey || e.metaKey) return;
         if (!held) {
-            if (e.key === "Enter") {
+            if (e.key === "Enter" && selectable) {
                 e.preventDefault();
                 toggle(item);
             } else if (e.key === " ") {
@@ -767,7 +797,22 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
     window.addEventListener("pointercancel", onUp);
     window.addEventListener("keydown", onEscape, true);
 
+    function move(item: HTMLElement, delta: number): boolean {
+        const all = items();
+        const i = all.indexOf(item);
+        if (i < 0) return false;
+        const to = Math.max(0, Math.min(all.length - 1, i + delta));
+        if (to === i) return false;
+        const o = origin(item);
+        const focus = document.activeElement instanceof HTMLElement && item.contains(document.activeElement) ? document.activeElement : item;
+        moveTo(item, to, focus);
+        announce(`${opts.label(item)}, ${place(item)}.`);
+        return changed(o);
+    }
+
     return {
+        move,
+        sync,
         stop(): void {
             endPress();
             if (drag) drop(true);
