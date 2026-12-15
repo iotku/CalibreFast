@@ -71,13 +71,31 @@
 
 .shelf-create {
     display: flex;
+    flex-direction: column;
     gap: var(--space-8);
 }
 
-.shelf-create input {
+.shelf-create-row {
+    display: flex;
+    gap: var(--space-8);
+}
+
+.shelf-create-row input {
     flex: 1;
     min-width: 0;
     width: auto;
+}
+
+.shelf-create-dynamic {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+    font-size: var(--font-size-sm);
+    color: var(--text-muted);
+}
+
+.shelf-create .shelf-query-field {
+    margin-bottom: 0;
 }
 
 /* Bookshelves page: shelf cards (templates/shelves.html, web/shelves.ts). */
@@ -364,6 +382,110 @@
 @keyframes throbber-pulse {
     0%, 80%, 100% { opacity: 0.25; transform: scale(0.8); }
     40% { opacity: 1; transform: scale(1); }
+}
+
+/* A dynamic shelf's search (web/shelf-query.ts): in the edit dialog and
+   the New shelf forms. */
+.shelf-query-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+    position: relative;
+}
+
+.shelf-query-head .info-tip-body ul {
+    margin: var(--space-6) 0;
+    padding-left: var(--space-16);
+}
+
+.shelf-edit-field .shelf-query-input {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+    resize: vertical;
+}
+
+.shelf-query-input[aria-invalid="true"] {
+    border-color: var(--danger-text);
+}
+
+/* One line held for the check, so the form doesn't jump when it arrives. */
+.shelf-query-check {
+    min-height: 1.4em;
+    margin: 0;
+    font-size: var(--font-size-xs);
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+}
+
+.shelf-query-check.shelf-query-bad {
+    color: var(--danger-text);
+}
+
+/* Calibre's virtual libraries, for admins (web/calibre-vls.ts). */
+.calibre-vl-list {
+    margin: 0 0 var(--space-12);
+    padding: 0;
+    list-style: none;
+}
+
+.calibre-vl {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-4) var(--space-16);
+    padding: var(--space-8) 0;
+    border-bottom: 1px solid var(--border-medium);
+}
+
+.calibre-vl-pick {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    min-width: 12rem;
+    font-weight: 600;
+}
+
+.calibre-vl-info {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-4) var(--space-10);
+    min-width: 0;
+    font-size: var(--font-size-sm);
+}
+
+.calibre-vl-state {
+    color: var(--text-muted);
+}
+
+.calibre-vl-calibre,
+.calibre-vl-here,
+.calibre-vl-both {
+    color: var(--text-link);
+}
+
+.calibre-vl-query {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    overflow-wrap: anywhere;
+}
+
+code.calibre-vl-here::before {
+    content: "here: ";
+    font-family: inherit;
+    color: var(--text-muted);
+}
+
+.calibre-vls-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+}
+
+.calibre-vl-write-list {
+    margin: 0 0 var(--space-8);
+    padding-left: var(--space-20);
 }
 
 @media (prefers-reduced-motion: reduce) {

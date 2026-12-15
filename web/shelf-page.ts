@@ -1,7 +1,9 @@
 // A shelf's own page (/shelf/N, templates/filtered.html): Pin to home, Edit
 // shelf (its owner, or admins and editors on a global shelf: shelf-edit.ts),
 // Make global (admins and editors their own personal shelf, admins anyone's:
-// POST /api/shelves/{id}/promote), and for admins on a global shelf, Feature; a tag's page (/tag/X) and a series'
+// POST /api/shelves/{id}/promote), and for admins on a global shelf, Feature;
+// on a dynamic shelf someone else edits, Copy to my shelves (POST
+// /api/shelves/{id}/copy); a tag's page (/tag/X) and a series'
 // (/series/X): Pin to home (shelf_pins.go, series_pins.go).
 import { api, errorMessage } from "./dom.js";
 import { editShelf } from "./shelf-edit.js";
@@ -26,6 +28,7 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>(".shelf-page-btn"
                 shared: btn.dataset["shared"] === "true",
                 private: btn.dataset["private"] === "true",
                 managePeople: btn.dataset["manage"] === "true",
+                ...(btn.dataset["dynamic"] === "true" ? { query: btn.dataset["query"] ?? "" } : {}),
             });
             if (res?.deleted) location.assign("/shelves");
             else if (res) location.reload();
@@ -33,6 +36,17 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>(".shelf-page-btn"
         }
         if (action === "promote") {
             await promote(btn, id);
+            return;
+        }
+        if (action === "copy") {
+            btn.disabled = true;
+            try {
+                const copy = await api<{ id: number }>("POST", `/api/shelves/${encodeURIComponent(id)}/copy`);
+                location.assign(`/shelf/${encodeURIComponent(String(copy.id))}`);
+            } catch (err) {
+                alert(errorMessage(err));
+                btn.disabled = false;
+            }
             return;
         }
         const on = btn.getAttribute("aria-pressed") !== "true";

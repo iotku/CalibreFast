@@ -1232,7 +1232,7 @@ type importMadeShelf struct {
 	args []any // after owner_id, as insertImportShelf takes them
 }
 
-const insertImportShelf = `INSERT INTO shelves (owner_id, name, description, private, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`
+const insertImportShelf = `INSERT INTO shelves (owner_id, name, description, private, position, created_at, updated_at, query) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
 
 func newImportShelves(w *importWriter, part *importPart, refuse func(string)) (*importShelves, error) {
 	s := &importShelves{w: w, part: part, byName: map[string]int64{}, byKey: map[int]int64{}, names: map[int64]string{},
@@ -1277,7 +1277,18 @@ func (s *importShelves) id(key int) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	args := []any{sh.Name, sh.Description, sh.Private, pos, sh.CreatedAt, nowUnix()}
+	// A dynamic shelf's search is kept as it came: it's checked whenever the
+	// shelf is shown, and says there if it can't be used here.
+	var query any
+	if sh.Query != "" {
+		if len(sh.Query) > cqMaxLen || !utf8.ValidString(sh.Query) {
+			s.refuse(fmt.Sprintf("shelf %q: its search is too long", sh.Name))
+			s.byKey[key] = 0
+			return 0, nil
+		}
+		query = sh.Query
+	}
+	args := []any{sh.Name, sh.Description, sh.Private, pos, sh.CreatedAt, nowUnix(), query}
 	s.w.ops++
 	res, err := s.w.tx.Exec(insertImportShelf, append([]any{s.w.uid}, args...)...)
 	if err != nil {
