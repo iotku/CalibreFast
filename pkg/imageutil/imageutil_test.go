@@ -2,7 +2,9 @@ package imageutil
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -223,5 +225,35 @@ func BenchmarkThumb(b *testing.B) {
 		if _, err := Thumb(buf.Bytes(), thumbWidth, 80, nil); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+// pngClaiming is a 1×1 PNG whose header says it is w×h: a decompression
+// bomb in miniature, refused before any pixel is decoded.
+func pngClaiming(t *testing.T, w, h uint32) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewGray(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatal(err)
+	}
+	data := buf.Bytes()
+	// Signature (8), IHDR length (4) and type (4), then width and height.
+	binary.BigEndian.PutUint32(data[16:], w)
+	binary.BigEndian.PutUint32(data[20:], h)
+	binary.BigEndian.PutUint32(data[29:], crc32.ChecksumIEEE(data[12:29]))
+	return data
+}
+
+func TestRefusesTooManyPixels(t *testing.T) {
+	bomb := pngClaiming(t, 20000, 20000)
+	if _, err := Thumb(bomb, 400, 80, nil); !errors.Is(err, ErrTooManyPixels) {
+		t.Errorf("Thumb: err = %v, want ErrTooManyPixels", err)
+	}
+	if _, err := CoverJPEG(bomb, CoverOptions{MaxWidth: 2560, KeepMaxBytes: 5 << 20, Quality: 92}); !errors.Is(err, ErrTooManyPixels) {
+		t.Errorf("CoverJPEG: err = %v, want ErrTooManyPixels", err)
+	}
+	// Just under the cap is only refused for its missing pixels, later.
+	if _, err := Thumb(pngClaiming(t, 4096, 4096), 400, 80, nil); err == nil || errors.Is(err, ErrTooManyPixels) {
+		t.Errorf("4096×4096: err = %v, want a decode error", err)
 	}
 }

@@ -435,3 +435,55 @@ func FuzzConvert(f *testing.F) {
 		_ = b.WriteEPUB(io.Discard)
 	})
 }
+
+// countingReaderAt counts the bytes read at each offset.
+type countingReaderAt struct {
+	r     io.ReaderAt
+	reads map[int64]int // bytes read, by offset
+	total int64
+}
+
+func (c *countingReaderAt) ReadAt(p []byte, off int64) (int, error) {
+	n, err := c.r.ReadAt(p, off)
+	c.reads[off] += n
+	c.total += int64(n)
+	return n, err
+}
+
+// Opening a book reads only its headers; converting it reads each image
+// once, when it goes into the EPUB, so a book never sits in memory whole.
+func TestReadsRecordsOnDemand(t *testing.T) {
+	for _, fx := range fixtures {
+		t.Run(fx.file, func(t *testing.T) {
+			data := readFixture(t, fx.file)
+			cr := &countingReaderAt{r: bytes.NewReader(data), reads: map[int64]int{}}
+			b, err := OpenReader(cr, int64(len(data)), Limits{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cr.total >= int64(len(data))/2 {
+				t.Errorf("opening read %d of %d bytes", cr.total, len(data))
+			}
+			res := b.resources()
+			images := 0
+			for _, r := range res {
+				if strings.HasPrefix(r.mediaType, "image/") {
+					images++
+					if r.data != nil {
+						t.Errorf("%s was read before the EPUB was written", r.name)
+					}
+				}
+			}
+			if images == 0 {
+				t.Fatal("no images in the fixture")
+			}
+			var out bytes.Buffer
+			if err := b.WriteEPUB(&out); err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(out.Bytes(), convert(t, data)) {
+				t.Error("the EPUB differs from one converted from bytes")
+			}
+		})
+	}
+}

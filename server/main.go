@@ -404,6 +404,7 @@ func main() {
 	if err := applyOptions(flag.CommandLine, *configPath); err != nil {
 		log.Fatal("config: ", err)
 	}
+	setMemoryLimit()
 	if accountMove.ImportPartMB <= 0 || accountMove.ImportMaxMB <= 0 || accountMove.ImportMaxPlaceholders < 0 {
 		log.Fatal("-account-import-part-mb and -account-import-max-mb must be above 0, -account-import-max-placeholders not below (use -account-import=false to turn imports off)")
 	}

@@ -59,6 +59,10 @@ Users can export their account and import it on another server. It's on by defau
 - **Don't turn export or import off** (`CF_ACCOUNT_EXPORT=false`): users would be locked in to your server, unable to take their reading elsewhere. Lower `CF_ACCOUNT_IMPORT_MAX_MB` or `CF_ACCOUNT_IMPORT_MAX_PLACEHOLDERS` if the cost is the worry.
 - **Behind Cloudflare's free plan**, uploads over 100 MB are refused. Exports come in parts of at most 50 MB, so the default `CF_ACCOUNT_IMPORT_PART_MB=95` fits; a proxy that takes less than 50 MB needs `CF_ACCOUNT_IMPORT_PART_MB` set to its limit, and exports made with `?part_mb=` smaller. Book uploads automatically batch multi-file uploads and split large files into 20 MB chunks (`CF_UPLOAD_CHUNK_MB`, `1`–`95`), so they fit under Cloudflare's 100 MB cap by default; lower `CF_UPLOAD_CHUNK_MB` if a proxy takes less.
 
+### Memory
+
+A memory limit on the container (`mem_limit: 2g` in compose.yaml, or `--memory 2g`) is fine for any library: books are never read whole into memory. The server sets Go's own memory limit to 90% of the container's; set `GOMEMLIMIT` (e.g. `GOMEMLIMIT=1500MiB`) in calibrefast.env to choose another.
+
 ## Stopping and restarting
 
 - **Stop server** on the Server page: the server stops cleanly and the supervisor starts it again within a second or two. Connections meanwhile wait.
