@@ -134,11 +134,23 @@ const headerHeight = (): number =>
     (document.querySelector<HTMLElement>(".top-bar")?.getBoundingClientRect().bottom ?? 0) + (document.querySelector<HTMLElement>(".page-head")?.offsetHeight ?? 0);
 const clamp = (n: number, lo: number, hi: number): number => Math.max(lo, Math.min(n, hi));
 
+const booksPadTop = (): number => parseFloat(getComputedStyle(booksEl).paddingTop) || 0;
+const scrollPos = (): number => (listView ? booksEl.scrollTop : window.scrollY);
+const scrollToTop = (top: number): void => {
+    if (listView) booksEl.scrollTo({ top, behavior: "instant" });
+    else window.scrollTo({ top, behavior: "instant" });
+};
+const scrollByY = (top: number): void => {
+    if (listView) booksEl.scrollBy({ top, behavior: "instant" });
+    else window.scrollBy({ top, behavior: "instant" });
+};
+const viewHeight = (): number => (listView ? booksEl.clientHeight : window.innerHeight - headerHeight());
+
 /** px of the grid above the screen (under the top bar or scrolled off): row r is at the top when this is r * rowH. */
-const viewTop = (): number => headerHeight() - booksEl.getBoundingClientRect().top;
+const viewTop = (): number => (listView ? booksEl.scrollTop - booksPadTop() : headerHeight() - booksEl.getBoundingClientRect().top);
 
 /** Rows on screen, counting partly visible ones. */
-const screenRows = (): number => Math.ceil((window.innerHeight - headerHeight()) / rowH) + 1;
+const screenRows = (): number => Math.ceil(viewHeight() / rowH) + 1;
 
 function setStatus(text: string): void {
     const el = maybeId("status");
@@ -156,7 +168,7 @@ function clampPage(n: number): number {
  */
 function updateProgress(): void {
     if (!pageHeadEl) return;
-    const room = rows * rowH - rowGap - (window.innerHeight - headerHeight());
+    const room = rows * rowH - rowGap - viewHeight();
     const f = totalPages > 1 && room > 0 ? clamp(viewTop() / room, 0, 1) : 0;
     const value = f.toFixed(4);
     if (value === lastProgress) return;
@@ -333,7 +345,7 @@ window.addEventListener("DOMContentLoaded", () => {
                 total,
                 row: (i) => cards.get(i),
                 book: (i) => pageCache.get(pageOf(i))?.[i % pageSize] as ListBook | undefined,
-                rowTop: (i) => booksEl.getBoundingClientRect().top + window.scrollY + Math.floor(i / cols) * rowH,
+                rowTop: (i) => booksPadTop() + Math.floor(i / cols) * rowH,
                 rowHeight: () => rowH,
                 headerHeight,
             },
@@ -617,7 +629,7 @@ function sync(): void {
     // be gone before they arrived. Skeletons until it slows.
     if ((speed * cols) / pageSize < MAX_PAGE_FETCHES / fetchSecs) fetchAround(top);
     // Covers are heavier, and only worth it once things slow down.
-    if (speed * rowH < window.innerHeight * COVERS_WAIT_SCREENS_PER_SEC) pumpCovers();
+    if (speed * rowH < viewHeight() * COVERS_WAIT_SCREENS_PER_SEC) pumpCovers();
     updatePageLabel(pageAtTop());
     updateProgress();
 }
@@ -630,9 +642,9 @@ function jumpTo(to: Anchor): void {
     setWindow(r0 * cols, Math.min(total, r1 * cols)); // the document is full height before scrolling
     // The first row: the top of the page, so what's above the grid (a
     // filtered page's picture and description) shows too.
-    if (row === 0 && to.frac === 0) window.scrollTo({ top: 0, behavior: "instant" });
-    else window.scrollBy({ top: (row + to.frac) * rowH - viewTop(), behavior: "instant" });
-    lastY = window.scrollY; // ours, not the user's: no fling, and the anchor stays exact
+    if (row === 0 && to.frac === 0) scrollToTop(0);
+    else scrollByY((row + to.frac) * rowH - viewTop());
+    lastY = scrollPos(); // ours, not the user's: no fling, and the anchor stays exact
     sync();
     scheduleHistoryUpdate();
 }
@@ -772,20 +784,20 @@ function scrollToPageTop(): void {
     const y = viewTop();
     let page = targetPage;
     if (pageTopRow(page) * rowH >= y - 2) page--;
-    if (page < 1) return window.scrollTo({ top: 0, behavior: "instant" });
+    if (page < 1) return scrollToTop(0);
     const to = pageTopRow(page) * rowH;
-    window.scrollBy({ top: to - y, behavior: "instant" });
+    scrollByY(to - y);
 }
 
 /** End: the bottom of the current page at the bottom of the screen; if already there, the next page's. */
 function scrollToPageBottom(): void {
     const y = viewTop();
-    const screen = window.innerHeight - headerHeight();
+    const screen = viewHeight();
     const bottomAt = (page: number): number => (pageBottomRow(page) + 1) * rowH - rowGap - screen;
     let page = targetPage;
     if (bottomAt(page) <= y + 2) page++;
     if (page > totalPages) return;
-    window.scrollBy({ top: bottomAt(page) - y, behavior: "instant" });
+    scrollByY(bottomAt(page) - y);
 }
 
 function updatePageLabel(page: number): void {
@@ -846,7 +858,8 @@ function setupScrollTracking(): void {
     let lastT = performance.now();
     let settleTimer: ReturnType<typeof setTimeout> | undefined;
 
-    window.addEventListener(
+    const scrollTarget: EventTarget = listView ? booksEl : window;
+    scrollTarget.addEventListener(
         "scroll",
         () => {
             if (scheduled) return;
@@ -855,7 +868,7 @@ function setupScrollTracking(): void {
                 scheduled = false;
 
                 const now = performance.now();
-                const y = window.scrollY;
+                const y = scrollPos();
                 const dy = y - lastY; // 0 after our own jumpTo
                 speed = (Math.abs(dy) / rowH / (now - lastT || 1)) * 1000;
                 lastY = y;
@@ -909,11 +922,19 @@ function setupScrollTracking(): void {
     // the columns and the row height: lay out again around the same book.
     // The observer runs after layout and before paint, so the reflowed grid
     // is never shown with stale spacers.
+    let lastHeight = booksEl.clientHeight;
     new ResizeObserver((entries) => {
-        const width = entries[0]?.contentRect.width ?? lastWidth;
-        if (width === lastWidth) return;
-        lastWidth = width;
-        relayout();
+        const rect = entries[0]?.contentRect;
+        const width = rect?.width ?? lastWidth;
+        const height = rect?.height ?? lastHeight;
+        if (width !== lastWidth) {
+            lastWidth = width;
+            lastHeight = height;
+            relayout();
+        } else if (listView && height !== lastHeight) {
+            lastHeight = height;
+            sync();
+        }
     }).observe(booksEl);
     // A new height alone (mobile URL bar) only changes how many rows to
     // render. A new width is the observer's.
@@ -958,15 +979,15 @@ function pumpCovers(): void {
     }
     if (coversPaused) return;
 
-    const header = headerHeight();
-    const vh = window.innerHeight;
+    const topEdge = listView ? booksEl.getBoundingClientRect().top : headerHeight();
+    const bottomEdge = listView ? booksEl.getBoundingClientRect().bottom : window.innerHeight;
     const down = scrollDir > 0;
     // Distance from the viewport in px (0 = on screen); covers behind the
     // scroll direction cost double.
     const distance = (img: HTMLImageElement): number => {
         const r = img.getBoundingClientRect();
-        if (r.top > vh) return (r.top - vh) * (down ? 1 : 2);
-        if (r.bottom < header) return (header - r.bottom) * (down ? 2 : 1);
+        if (r.top > bottomEdge) return (r.top - bottomEdge) * (down ? 1 : 2);
+        if (r.bottom < topEdge) return (topEdge - r.bottom) * (down ? 2 : 1);
         return 0;
     };
 

@@ -112,9 +112,14 @@ function paintToggles(open: boolean): void {
 }
 
 function setOpen(open: boolean): void {
+    const wasToggle = document.activeElement instanceof Element && document.activeElement.classList.contains("pane-toggle");
     document.body.classList.toggle("pane-open", open);
     document.cookie = open ? `${PANE_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax` : `${PANE_COOKIE}=1; Path=/; Max-Age=31536000; SameSite=Lax`;
     paintToggles(open);
+    if (wasToggle) {
+        const next = document.querySelector<HTMLButtonElement>(open ? ".book-pane > .pane-toggle" : ".page-head .pane-toggle");
+        next?.focus();
+    }
     if (open) {
         shown = null; // whatever's selected, again
         document.dispatchEvent(new Event("cf:pane-ready"));

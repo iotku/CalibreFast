@@ -41,9 +41,18 @@
 
 .book-pane-empty {
     margin: var(--space-16) 0;
+    padding-right: calc(32px + var(--space-8));
     color: var(--text-muted);
     font-size: var(--font-size-md);
     line-height: var(--leading-relaxed);
+}
+
+/* Inside the open pane: top right, clear of the tags/shelves band. */
+.book-pane > .pane-toggle {
+    position: absolute;
+    top: var(--space-10);
+    right: var(--space-12);
+    z-index: 1;
 }
 
 /* The chevron: as tall as the view switch beside it. ‹ while closed (the
@@ -109,9 +118,10 @@
     box-sizing: border-box;
     min-height: var(--pane-band, auto);
     /* to the pane's edges, over its padding; the gap below as the list's
-       under its heading (with the column's 0.6rem) */
+       under its heading (with the column's 0.6rem); right side clear of the
+       pane's toggle button */
     margin: calc(-1 * var(--space-16)) calc(-1 * var(--space-16)) var(--space-2);
-    padding: var(--space-8) var(--space-16);
+    padding: var(--space-8) calc(var(--space-12) + 32px + var(--space-8)) var(--space-8) var(--space-16);
     border-top: none;
     border-bottom: 1px solid var(--border-subtle);
 }
@@ -231,7 +241,8 @@
 }
 
 @media (min-width: 1200px) {
-    body.view-list .pane-toggle {
+    body.view-list:not(.pane-open) .page-head .pane-toggle,
+    body.view-list.pane-open .book-pane > .pane-toggle {
         display: inline-grid;
     }
 

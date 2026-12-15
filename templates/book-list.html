@@ -25,6 +25,7 @@ web/book-list.ts COLUMNS, in its order; the script shows the ones chosen
 
 {{ define "book-pane" }}
 <aside id="book-pane" class="book-pane" aria-label="Book details">
+    {{ template "pane-toggle" }}
     <div id="book-pane-body" class="book-pane-body">
         <p class="book-pane-empty">Choose a book to see its details here. ↑ and ↓ move through the list; click the book again, or press Enter, to open it.</p>
     </div>
