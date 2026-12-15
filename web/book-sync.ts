@@ -56,7 +56,7 @@ import {
     writeSavedList,
     type SavedBook,
 } from "./retention.js";
-import { pageBusy, quietFetch, untilQuiet, watchPage } from "./page-busy.js";
+import { pageBusy, quietFetch, untilQuiet, unwatchPage, watchPage } from "./page-busy.js";
 import { readSync, SYNC_NOW_EVENT, writeSync, type SyncNowDetail } from "./sync-state.js";
 
 /** "yielded": stopped for the page's own loading (page-busy.ts); goes on from there. */
@@ -655,6 +655,7 @@ function markPagesChecked(): void {
 /* ------------------------------------------------------------------ */
 
 let started = false;
+let startTimer: ReturnType<typeof setTimeout> | null = null;
 
 /**
  * A library page: download what's missing once the page has settled, and
@@ -680,5 +681,15 @@ export function startBookSync(marks?: Marks): void {
     // After the page's own requests (covers, the next page of books).
     const idle = (window as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
     if (idle) idle(() => go(), { timeout: 5000 });
-    else setTimeout(() => go(), 1500);
+    else startTimer = setTimeout(() => go(), 1500);
+}
+
+/** Cancel pending background sync startup and stop the page-busy watcher (used by tests). */
+export function stopBookSync(): void {
+    if (startTimer !== null) {
+        clearTimeout(startTimer);
+        startTimer = null;
+    }
+    unwatchPage();
+    started = false;
 }

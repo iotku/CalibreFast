@@ -91,7 +91,7 @@ function coversLoading(): boolean {
 
 /** This page is loading something the reader waits for (a hidden page isn't: nobody's waiting). */
 function busyHere(): boolean {
-    if (!watching || document.visibilityState === "hidden") return false;
+    if (!watching || typeof document === "undefined" || document.visibilityState === "hidden") return false;
     const now = Date.now();
     for (const [id, at] of inFlight) if (now - at > GIVE_UP_MS) inFlight.delete(id);
     return document.readyState !== "complete" || inFlight.size > 0 || coversLoading();
@@ -103,6 +103,8 @@ export function pageBusy(): boolean {
 }
 
 let watching = false;
+let watchTimer: ReturnType<typeof setInterval> | null = null;
+let originalFetch: typeof fetch | null = null;
 
 /**
  * Watch this page's own loading (book-sync.ts calls it on library pages):
@@ -112,7 +114,8 @@ let watching = false;
 export function watchPage(): void {
     if (watching) return;
     watching = true;
-    const original = window.fetch.bind(window);
+    originalFetch = window.fetch;
+    const original = originalFetch.bind(window);
     quietFetch = original;
     window.fetch = (...args: Parameters<typeof fetch>): Promise<Response> => {
         const id = begin();
@@ -121,9 +124,25 @@ export function watchPage(): void {
     // htmx (4) requests go through window.fetch, looked up on each request,
     // so the wrapper above counts them too: each its own, however many one
     // element sends at once.
-    setInterval(() => {
+    watchTimer = setInterval(() => {
         if (busyHere()) sayBusy();
     }, BEAT_MS);
+}
+
+/** Stop watching page activity and clear the heartbeat timer (used by tests). */
+export function unwatchPage(): void {
+    if (!watching) return;
+    watching = false;
+    if (watchTimer !== null) {
+        clearInterval(watchTimer);
+        watchTimer = null;
+    }
+    if (originalFetch !== null && typeof window !== "undefined") {
+        window.fetch = originalFetch;
+    }
+    originalFetch = null;
+    quietFetch = (...args) => fetch(...args);
+    inFlight.clear();
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
