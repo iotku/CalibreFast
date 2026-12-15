@@ -38,13 +38,23 @@ export interface FilterApply {
     fromHistory: boolean;
 }
 
+export interface FilterHooks {
+    /** Called before history.pushState on a filter change. */
+    beforePush?: () => void;
+    /** Called as soon as a grid-reloading filter refresh begins (before facets return). */
+    onStart?: () => void;
+    /** Called if a grid-reloading filter refresh ends without calling apply. */
+    onCancel?: () => void;
+}
+
 let applyHandler: ((u: FilterApply) => void) | null = null;
-let beforePushHandler: (() => void) | null = null;
+let filterHooks: FilterHooks = {};
+let gridPending = false;
 
 /** Register the grid's in-place reload handler (app-htmx.ts). */
-export function onFilterApply(fn: (u: FilterApply) => void, beforePush?: () => void): void {
+export function onFilterApply(fn: (u: FilterApply) => void, hooks?: FilterHooks): void {
     applyHandler = fn;
-    beforePushHandler = beforePush ?? null;
+    filterHooks = hooks ?? {};
 }
 
 const LOADING_DELAY_MS = 100; // DESIGN.md: no busy cue before 100 ms
@@ -170,7 +180,7 @@ function apply(params: URLSearchParams, anchor: Element | null = null): void {
     }
     const curUrl = window.location.pathname + window.location.search;
     if (nextUrl !== curUrl) {
-        beforePushHandler?.();
+        filterHooks.beforePush?.();
         history.pushState({ filter: true }, "", nextUrl);
     }
     lastFilterKey = normParams(pageFilterParams());
@@ -579,6 +589,14 @@ async function refresh(anchor: Element | null, opts: RefreshOpts): Promise<void>
     const ctrl = new AbortController();
     refreshCtrl = ctrl;
 
+    if (opts.applyGrid) {
+        gridPending = true;
+        filterHooks.onStart?.();
+    } else if (gridPending) {
+        gridPending = false;
+        filterHooks.onCancel?.();
+    }
+
     clearTimeout(loadingTimer);
     loadingTimer = setTimeout(() => {
         if (refreshCtrl === ctrl) rail.classList.add("is-loading");
@@ -591,10 +609,23 @@ async function refresh(anchor: Element | null, opts: RefreshOpts): Promise<void>
     rail.classList.remove("is-loading");
 
     if (!res) {
-        if (opts.fallbackUrl) window.location.assign(opts.fallbackUrl);
+        if (opts.fallbackUrl) {
+            window.location.assign(opts.fallbackUrl);
+            return;
+        }
+        if (gridPending) {
+            gridPending = false;
+            filterHooks.onCancel?.();
+        }
         return;
     }
-    if (filterParams().toString() !== sent) return;
+    if (filterParams().toString() !== sent) {
+        if (gridPending) {
+            gridPending = false;
+            filterHooks.onCancel?.();
+        }
+        return;
+    }
 
     const body = rail.querySelector<HTMLElement>(".filter-rail-body");
     const before = anchor?.getBoundingClientRect().top ?? 0;
@@ -654,6 +685,7 @@ async function refresh(anchor: Element | null, opts: RefreshOpts): Promise<void>
     syncMemberChips();
 
     if (opts.applyGrid) {
+        gridPending = false;
         applyHandler?.({
             params: pageFilterParams(),
             scope,

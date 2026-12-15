@@ -9,6 +9,13 @@
     grid-template-columns: repeat(auto-fill, minmax(calc((min(100%, var(--grid-six-max)) - 50px) / 6 - 1px), 1fr));
     gap: var(--space-10);
     margin: var(--topbar-total) 0 0;
+    transition: opacity var(--transition-fast);
+}
+
+/* Previous results while a filter change is loading (app-htmx.ts): dimmed
+   until the new page arrives so the swap feels natural rather than jarring. */
+#books.is-filtering {
+    opacity: var(--opacity-disabled);
 }
 
 /* A page's name (All books, Authors, an author, a series, a shelf, …),
