@@ -25,6 +25,8 @@
 
 import { el, maybeId, modalOpen } from "./dom.js";
 import { fold } from "./fuzzy.js";
+import { cachedMarks } from "./reading.js";
+import { saveAsShelf } from "./save-shelf.js";
 
 export interface FilterApply {
     /** Active filter params (without sort, rev, page, view). */
@@ -621,12 +623,8 @@ function renderWindow(state: FacetState, force: boolean): void {
 }
 
 async function fetchFacets(all?: Facet, signal?: AbortSignal): Promise<FacetsResponse | null> {
-    const p = filterParams();
+    const p = scopedParams(filterParams());
     if (all) p.set("all", all);
-    if (scope && scopeValue) {
-        p.set("scope", scope);
-        p.set("scope_value", scopeValue);
-    }
     try {
         const res = await fetch(`/api/browse/facets?${p}`, signal ? { signal } : undefined);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -778,7 +776,15 @@ function renderChips(res: FacetsResponse): void {
             chips.push(chip(labelOf(f, v), TITLES[f], () => setValue(f, value, false)));
         }
     }
-    if (chips.length > 1) {
+    const chosen = chips.length;
+    // Keeping them as a shelf: a category page is worth it as it is, All
+    // books once narrowed. Signed in only: a shelf is someone's.
+    if (cachedMarks().signedIn && (chosen > 0 || (scope && scopeValue))) {
+        const save = el("button", { type: "button", className: "btn-link filter-chips-save", textContent: "Save as shelf…" });
+        save.addEventListener("click", () => saveAsShelf(scopedParams(filterParams())));
+        chips.push(save);
+    }
+    if (chosen > 1) {
         chips.push(el("button", { type: "button", className: "btn-link filter-chips-clear", textContent: "Clear all", onclick: clearAll }));
     }
     chipsEl.replaceChildren(...chips);
@@ -804,6 +810,15 @@ function setBadge(): void {
         countEl.textContent = String(n);
     }
     rail?.querySelector<HTMLElement>(".filter-rail-clear")?.toggleAttribute("hidden", n === 0);
+}
+
+/** params with the category page's scope, as the server takes them. */
+function scopedParams(p: URLSearchParams): URLSearchParams {
+    if (scope && scopeValue) {
+        p.set("scope", scope);
+        p.set("scope_value", scopeValue);
+    }
+    return p;
 }
 
 /** Optimistically reflect the chosen checkboxes, counts and member chips before the server answers. */

@@ -436,7 +436,8 @@
     color: var(--text-primary);
 }
 
-.filter-chips-clear {
+.filter-chips-clear,
+.filter-chips-save {
     font-size: var(--font-size-sm);
     color: var(--text-muted);
 }
