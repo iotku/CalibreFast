@@ -20,6 +20,7 @@
  * the chapter as it is now, and the page goes to it.
  */
 
+import { clearScrollPadding, scrollRangeIntoView } from "./pdf-scroll.js";
 import { sentenceSpans, speakable } from "./sentences.js";
 import { setupReadAloudControls } from "./tts-controls.js";
 import type { MediaInfo } from "./tts-media.js";
@@ -40,6 +41,10 @@ export interface ReadAloudDeps {
     location: () => EpubJS.Location | null;
     /** Next page (or chapter), as the Next button does. */
     turnForward: () => void;
+    /** The EPUB reader's container (#reader-container), for scrolled-mode viewport following. */
+    container?: () => HTMLElement | null;
+    /** True when the reader is in vertical scrolling mode (flow: "scrolled"). */
+    scrolled?: () => boolean;
     /** Fires on every "relocated". */
     onRelocated: (cb: (loc: EpubJS.Location) => void) => void;
     /** Fires after the reader lays its pages out again (new settings, a new size). */
@@ -243,8 +248,47 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
             waiters.push(done);
         });
 
+    const EPUB_SCROLL_PAD = "--epub-scroll-pad-bottom";
+    let ownScrollTimer: ReturnType<typeof setTimeout> | null = null;
+
+    function clearOwnScroll(): void {
+        if (ownScrollTimer) {
+            clearTimeout(ownScrollTimer);
+            ownScrollTimer = null;
+        }
+    }
+
+    function markOwnScroll(): void {
+        clearOwnScroll();
+        const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+        ownScrollTimer = setTimeout(() => {
+            ownScrollTimer = null;
+        }, reduceMotion ? 400 : 900);
+    }
+
+    /**
+     * In scrolled mode, smoothly scrolls the chapter container so the entire
+     * sentence sits inside the unobstructed viewport with wiggle room. Returns
+     * true if scrolled mode handled it (whether or not a scroll was needed).
+     */
+    function scrollSentence(s: Sentence): boolean {
+        const host = deps.container?.() ?? null;
+        if (!deps.scrolled?.() || !host) {
+            clearScrollPadding(host, EPUB_SCROLL_PAD);
+            return false;
+        }
+        const sc = host.querySelector<HTMLElement>(".epub-container");
+        if (!sc) return false;
+        if (scrollRangeIntoView(sc, s.range, { padTarget: host, padProp: EPUB_SCROLL_PAD })) {
+            markOwnScroll();
+        }
+        return true;
+    }
+
     async function bringOnScreen(s: Sentence): Promise<void> {
         // Not while the page is following the sentence after a relayout: it's going there.
+        if (following || stale()) return;
+        if (scrollSentence(s)) return;
         for (let i = 0; i < 5 && !following && !stale() && where(s) > 0; i++) {
             const moved = waitRelocated();
             deps.turnForward();
@@ -389,6 +433,7 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
             const from = detached;
             if (!from && !show && where(cur) === 0) {
                 highlight(cur);
+                scrollSentence(cur);
                 return;
             }
             const cfi = cfiOf(cur);
@@ -403,7 +448,10 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
                 if (!loadChapter()) return;
                 if (at >= 0) n.rebase(sentences, matching(before, at, sentences));
             } else if (stale() && !resync(n)) return;
-            if (n.current) highlight(n.current);
+            if (n.current) {
+                highlight(n.current);
+                scrollSentence(n.current);
+            }
             return;
         }
     }
@@ -483,7 +531,11 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
             n.load(sentences, 0);
             return true;
         },
-        onClose: clearHighlight,
+        onClose: () => {
+            clearHighlight();
+            clearOwnScroll();
+            clearScrollPadding(deps.container?.() ?? null, EPUB_SCROLL_PAD);
+        },
         onVisible: (n) => void follow(n, false),
         mediaInfo: deps.mediaInfo,
         toast: deps.toast,
@@ -509,6 +561,8 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
             return;
         }
         if (ours || following || !narrator.playing) return;
+        // Ignore epub.js's debounced relocated fired by our own smooth scroll in scrolled mode.
+        if (ownScrollTimer && loc.start.index === chapter) return;
         // The reader moved (a page turn, a jump): carry on from there unless
         // the sentence being read is still on screen (a resize, new settings).
         const cur = narrator.current;

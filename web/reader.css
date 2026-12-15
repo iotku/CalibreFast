@@ -1257,6 +1257,13 @@ body[data-margin="wide"] #reader-container {
     }
 }
 
+/* Extra bottom scroll slack while read-aloud is active in scrolled mode so the
+   last lines of a chapter can scroll clear of bottom bars and TTS controls
+   (web/reader-tts.ts, web/pdf-scroll.ts). */
+#reader-container .epub-view {
+    margin-bottom: var(--epub-scroll-pad-bottom, 0px);
+}
+
 /* A blank screen says so (web/reader-blank.ts), in the middle of the page,
    so it isn't taken for a book still loading. */
 .r-blank {

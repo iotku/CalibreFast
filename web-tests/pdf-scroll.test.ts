@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { computeScrollDelta, unionRect, type Insets, type Rect } from "../web/pdf-scroll.ts";
+import { clipChromeToViewport, computeScrollDelta, rangeRectsInViewport, unionRect, type Insets, type Rect } from "../web/pdf-scroll.ts";
 
 const VP: Rect = { top: 0, bottom: 800, left: 0, right: 1200 };
 const CHROME_SHOWN: Insets = { top: 62, bottom: 140, left: 0, right: 0 };
@@ -129,5 +129,90 @@ describe("computeScrollDelta", () => {
         });
         expect(res.dx).toBe(0);
         expect(res.dy).toBe(0);
+    });
+});
+
+describe("clipChromeToViewport", () => {
+    test("preserves full chrome insets when viewport fills the window (PDF)", () => {
+        const clipped = clipChromeToViewport(VP, { top: 62, bottom: 140, left: 0, right: 340 }, { width: 1200, height: 800 });
+        expect(clipped).toEqual({ top: 62, bottom: 140, left: 0, right: 340 });
+    });
+
+    test("clips chrome to only the portion overlapping an inset EPUB container", () => {
+        // Desktop EPUB #reader-container: inset 58px from top, 66px from bottom, 72px on sides.
+        const epubVp: Rect = { top: 58, bottom: 734, left: 72, right: 1128 };
+        // Top bar + handle = 62px (4px overlap); bottom bar + floating TTS bar = 130px (64px overlap).
+        const clipped = clipChromeToViewport(epubVp, { top: 62, bottom: 130, left: 0, right: 0 }, { width: 1200, height: 800 });
+        expect(clipped).toEqual({ top: 4, bottom: 64, left: 0, right: 0 });
+    });
+
+    test("returns zero overlap when bars stay outside the EPUB container", () => {
+        const epubVp: Rect = { top: 58, bottom: 734, left: 72, right: 1128 };
+        const clipped = clipChromeToViewport(epubVp, { top: 48, bottom: 56, left: 0, right: 0 }, { width: 1200, height: 800 });
+        expect(clipped).toEqual({ top: 0, bottom: 0, left: 0, right: 0 });
+    });
+
+    test("scrolls a sentence cut off at the bottom of an EPUB scrolled viewport cleanly into view", () => {
+        const epubVp: Rect = { top: 58, bottom: 734, left: 72, right: 1128 };
+        const chrome = clipChromeToViewport(epubVp, { top: 62, bottom: 130, left: 0, right: 0 }, { width: 1200, height: 800 });
+        // safeTop = 62, safeBottom = 670, safeHeight = 608 -> padY = round(608 * 0.12) = 73, bandBottom = 597
+        // Sentence starts on screen at 710 and is cut off past 734 down to 765.
+        const res = computeScrollDelta({
+            viewport: epubVp,
+            target: { top: 710, bottom: 765, left: 80, right: 1000 },
+            chrome,
+            overflow: { x: false, y: true },
+        });
+        expect(res.dx).toBe(0);
+        expect(res.padY).toBe(73);
+        expect(res.dy).toBe(765 - 597);
+        expect(710 - res.dy).toBeGreaterThanOrEqual(62 + res.padY);
+        expect(765 - res.dy).toBeLessThanOrEqual(670 - res.padY);
+    });
+});
+
+describe("rangeRectsInViewport", () => {
+    test("offsets iframe-local range client rects into host-window coordinates", () => {
+        const fakeRange = {
+            startContainer: {
+                ownerDocument: {
+                    defaultView: {
+                        frameElement: {
+                            getBoundingClientRect: () => ({ top: -942, left: 72, bottom: 4058, right: 1128 }),
+                        },
+                    },
+                },
+            },
+            getClientRects: () => [
+                { top: 1600, bottom: 1624, left: 10, right: 900 },
+                { top: 1628, bottom: 1652, left: 10, right: 420 },
+            ],
+            getBoundingClientRect: () => ({ top: 1600, bottom: 1652, left: 10, right: 900 }),
+        } as unknown as Range;
+
+        const rects = rangeRectsInViewport(fakeRange);
+        expect(rects).toEqual([
+            { top: 658, bottom: 682, left: 82, right: 972 },
+            { top: 686, bottom: 710, left: 82, right: 492 },
+        ]);
+        expect(unionRect(rects)).toEqual({ top: 658, bottom: 710, left: 82, right: 972 });
+    });
+
+    test("falls back to getBoundingClientRect when getClientRects is empty", () => {
+        const fakeRange = {
+            startContainer: {
+                ownerDocument: {
+                    defaultView: {
+                        frameElement: {
+                            getBoundingClientRect: () => ({ top: 100, left: 50, bottom: 900, right: 850 }),
+                        },
+                    },
+                },
+            },
+            getClientRects: () => [],
+            getBoundingClientRect: () => ({ top: 20, bottom: 44, left: 0, right: 300 }),
+        } as unknown as Range;
+
+        expect(rangeRectsInViewport(fakeRange)).toEqual([{ top: 120, bottom: 144, left: 50, right: 350 }]);
     });
 });

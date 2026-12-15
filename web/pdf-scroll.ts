@@ -1,8 +1,9 @@
 /**
- * Chrome-aware viewport following for the PDF reader (web/reader-pdf-tts.ts).
+ * Chrome-aware viewport following for the PDF and EPUB readers
+ * (web/reader-pdf-tts.ts, web/reader-tts.ts).
  *
  * Keeps an entire highlighted sentence inside the unobstructed viewport with
- * extra wiggle room for text/image layer misalignment and reading comfort,
+ * extra wiggle room for reading comfort (and PDF text/image layer alignment),
  * while accounting for visible reader chrome (top bar, bottom bar, floating
  * TTS bar, and open sidebar).
  */
@@ -156,9 +157,91 @@ export function measureReaderChrome(doc: Document = document): Insets {
     return { top, bottom, left: 0, right };
 }
 
+/**
+ * Converts window-edge reader chrome insets into the amount each edge of
+ * `viewport` is actually overlapped by that chrome. When `viewport` fills the
+ * window (PDF), this equals `chrome`; when `viewport` is already inset from
+ * the window edges (EPUB), only the portion extending into `viewport` counts.
+ */
+export function clipChromeToViewport(viewport: Rect, chrome: Insets, winSize: { width: number; height: number }): Insets {
+    return {
+        top: Math.max(0, chrome.top - viewport.top),
+        bottom: Math.max(0, chrome.bottom - Math.max(0, winSize.height - viewport.bottom)),
+        left: Math.max(0, chrome.left - viewport.left),
+        right: Math.max(0, chrome.right - Math.max(0, winSize.width - viewport.right)),
+    };
+}
+
 /** Clears any bottom scroll clearance added for the reader's bottom chrome. */
-export function clearScrollPadding(container: HTMLElement | null): void {
-    container?.style.removeProperty("--pdf-scroll-pad-bottom");
+export function clearScrollPadding(container: HTMLElement | null, prop = "--pdf-scroll-pad-bottom"): void {
+    container?.style.removeProperty(prop);
+}
+
+/**
+ * Converts a DOM Range's client rects (including ranges inside a chapter
+ * iframe) into host-window viewport coordinates.
+ */
+export function rangeRectsInViewport(range: Range): Rect[] {
+    const doc = range.startContainer.ownerDocument;
+    const frame = doc?.defaultView?.frameElement?.getBoundingClientRect();
+    const ox = frame?.left ?? 0;
+    const oy = frame?.top ?? 0;
+    const rects: Rect[] = [];
+    for (const r of Array.from(range.getClientRects())) {
+        rects.push({ top: oy + r.top, bottom: oy + r.bottom, left: ox + r.left, right: ox + r.right });
+    }
+    if (!rects.length) {
+        const r = range.getBoundingClientRect();
+        rects.push({ top: oy + r.top, bottom: oy + r.bottom, left: ox + r.left, right: ox + r.right });
+    }
+    return rects;
+}
+
+export interface ScrollIntoViewOptions {
+    /** Which axes actually overflow and can scroll. */
+    overflow: { x: boolean; y: boolean };
+    /** Element receiving the bottom-clearance CSS custom property (defaults to `container`). */
+    padTarget?: HTMLElement;
+    /** CSS custom property name for bottom clearance (defaults to "--pdf-scroll-pad-bottom"). */
+    padProp?: string;
+}
+
+/**
+ * Scrolls `container` so all `rects` (in host-window viewport coordinates) of
+ * the active sentence are visible inside the unobstructed viewport with wiggle
+ * room. Also updates bottom scroll clearance when bottom chrome overlaps
+ * `container`. Returns true if `container` was scrolled.
+ */
+export function scrollRectsIntoView(container: HTMLElement, rects: readonly Rect[], opts: ScrollIntoViewOptions): boolean {
+    const target = unionRect(rects);
+    if (!target) return false;
+
+    const doc = container.ownerDocument;
+    const win = doc.defaultView;
+    const vp = container.getBoundingClientRect();
+    const viewport: Rect = { top: vp.top, bottom: vp.bottom, left: vp.left, right: vp.right };
+    const winSize = { width: win?.innerWidth ?? vp.right, height: win?.innerHeight ?? vp.bottom };
+    const chrome = clipChromeToViewport(viewport, measureReaderChrome(doc), winSize);
+
+    const { dx, dy, padY } = computeScrollDelta({
+        viewport,
+        target,
+        chrome,
+        overflow: opts.overflow,
+    });
+
+    const padTarget = opts.padTarget ?? container;
+    const padProp = opts.padProp ?? "--pdf-scroll-pad-bottom";
+    if (opts.overflow.y && chrome.bottom > 0) {
+        padTarget.style.setProperty(padProp, `${Math.ceil(chrome.bottom + padY)}px`);
+    } else {
+        clearScrollPadding(padTarget, padProp);
+    }
+
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return false;
+    const reduceMotion = win?.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    container.scrollBy({ left: dx, top: dy, behavior: reduceMotion ? "instant" : "smooth" });
+    return true;
 }
 
 /**
@@ -166,32 +249,28 @@ export function clearScrollPadding(container: HTMLElement | null): void {
  * the unobstructed viewport with wiggle room. Also updates bottom scroll
  * clearance when zoomed vertically with bottom chrome visible.
  */
-export function scrollSentenceIntoView(container: HTMLElement, marks: Iterable<Element>, overflow: { x: boolean; y: boolean }): void {
+export function scrollSentenceIntoView(container: HTMLElement, marks: Iterable<Element>, overflow: { x: boolean; y: boolean }): boolean {
     const rects: Rect[] = [];
     for (const el of marks) {
         const r = el.getBoundingClientRect();
         rects.push({ top: r.top, bottom: r.bottom, left: r.left, right: r.right });
     }
-    const target = unionRect(rects);
-    if (!target) return;
+    return scrollRectsIntoView(container, rects, { overflow });
+}
 
-    const doc = container.ownerDocument;
-    const chrome = measureReaderChrome(doc);
-    const vp = container.getBoundingClientRect();
-    const { dx, dy, padY } = computeScrollDelta({
-        viewport: { top: vp.top, bottom: vp.bottom, left: vp.left, right: vp.right },
-        target,
-        chrome,
-        overflow,
+/**
+ * Scrolls `container` vertically so the full DOM `range` (e.g. a sentence
+ * inside an EPUB chapter iframe) sits inside the unobstructed viewport with
+ * wiggle room. Returns true if `container` was scrolled.
+ */
+export function scrollRangeIntoView(
+    container: HTMLElement,
+    range: Range,
+    opts: { padTarget?: HTMLElement; padProp?: string } = {},
+): boolean {
+    return scrollRectsIntoView(container, rangeRectsInViewport(range), {
+        overflow: { x: false, y: true },
+        padTarget: opts.padTarget ?? container,
+        padProp: opts.padProp ?? "--epub-scroll-pad-bottom",
     });
-
-    if (overflow.y && chrome.bottom > 0) {
-        container.style.setProperty("--pdf-scroll-pad-bottom", `${Math.ceil(chrome.bottom + padY)}px`);
-    } else {
-        clearScrollPadding(container);
-    }
-
-    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
-    const reduceMotion = doc.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    container.scrollBy({ left: dx, top: dy, behavior: reduceMotion ? "instant" : "smooth" });
 }
