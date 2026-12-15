@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"strconv"
 	"strings"
 	"unicode/utf16"
@@ -469,12 +470,12 @@ func (p *reader) loadXRefStream(offset int64) (pdfDict, error) {
 		for i := 0; i < len(idxArr); i += 2 {
 			a, okA := asInt64(idxArr[i])
 			b, okB := asInt64(idxArr[i+1])
-			if !okA || !okB || a < 0 || b < 0 {
+			if !okA || !okB || a < 0 || b < 0 || a > math.MaxInt32 || b > math.MaxInt32 {
 				return nil, ErrInvalidXRef
 			}
 			index = append(index, [2]int{int(a), int(b)})
 		}
-	} else if sz, ok := asInt64(dict["Size"]); ok && sz > 0 {
+	} else if sz, ok := asInt64(dict["Size"]); ok && sz > 0 && sz <= math.MaxInt32 {
 		index = [][2]int{{0, int(sz)}}
 	} else {
 		return nil, ErrInvalidXRef
@@ -548,7 +549,10 @@ func (p *reader) resolveInt(val any, depth int) (int, bool) {
 		return 0, false
 	}
 	n, ok := asInt64(v)
-	return int(n), ok
+	if !ok || n < math.MinInt32 || n > math.MaxInt32 {
+		return 0, false
+	}
+	return int(n), true
 }
 
 func (p *reader) resolveString(val any, depth int) string {
@@ -632,18 +636,19 @@ func (p *reader) readCompressedObject(objStmNum, targetObjNum int) (any, error) 
 		}
 		nVal, okN := asInt64(dict["N"])
 		firstVal, okF := asInt64(dict["First"])
-		if !okN || !okF || nVal < 0 || firstVal < 0 || nVal > 100_000 {
+		if !okN || !okF || nVal < 0 || firstVal < 0 || nVal > 100_000 || firstVal > maxObjStmBytes {
 			return nil, errors.New("invalid /ObjStm header")
 		}
 		decoded, err := decodeStreamData(raw, dict, maxObjStmBytes)
 		if err != nil {
 			return nil, err
 		}
-		if int(firstVal) > len(decoded) {
+		first := int(firstVal)
+		if first > len(decoded) {
 			return nil, errors.New("invalid /ObjStm /First offset")
 		}
 		offsets := make(map[int]int, int(nVal))
-		sc := newScanner(decoded[:int(firstVal)])
+		sc := newScanner(decoded[:first])
 		for i := 0; i < int(nVal); i++ {
 			numTok, ok1 := sc.nextToken()
 			offTok, ok2 := sc.nextToken()
@@ -656,7 +661,7 @@ func (p *reader) readCompressedObject(objStmNum, targetObjNum int) (any, error) 
 				offsets[num] = off
 			}
 		}
-		stm = &parsedObjStm{first: int(firstVal), offsets: offsets, data: decoded}
+		stm = &parsedObjStm{first: first, offsets: offsets, data: decoded}
 		p.objStmData[objStmNum] = stm
 	}
 
@@ -789,6 +794,9 @@ func decodeStreamData(raw []byte, dict pdfDict, maxOut int64) ([]byte, error) {
 	if parms != nil {
 		pred, _ := asInt64(parms["Predictor"])
 		if pred > 1 {
+			if pred > 15 {
+				return nil, fmt.Errorf("unsupported predictor %d", pred)
+			}
 			cols, _ := asInt64(parms["Columns"])
 			if cols <= 0 {
 				cols = 1
@@ -800,6 +808,12 @@ func decodeStreamData(raw []byte, dict pdfDict, maxOut int64) ([]byte, error) {
 			bpc, _ := asInt64(parms["BitsPerComponent"])
 			if bpc <= 0 {
 				bpc = 8
+			}
+			if bpc != 8 {
+				return nil, fmt.Errorf("unsupported BitsPerComponent %d", bpc)
+			}
+			if cols > math.MaxInt32 || colors > math.MaxInt32 || cols > maxOut || colors > maxOut || cols > maxOut/colors {
+				return nil, errors.New("invalid predictor row width")
 			}
 			var err error
 			data, err = applyPredictor(data, int(pred), int(cols), int(colors), int(bpc))
@@ -820,6 +834,12 @@ func applyPredictor(data []byte, predictor, columns, colors, bpc int) ([]byte, e
 	rowBytes := columns * bpp
 	if rowBytes <= 0 {
 		return nil, errors.New("invalid predictor row width")
+	}
+	if len(data) == 0 {
+		return data, nil
+	}
+	if rowBytes > len(data) {
+		return nil, errors.New("predictor row width exceeds data length")
 	}
 
 	if predictor == 2 {
@@ -1182,15 +1202,17 @@ func (s *scanner) parseAtom() (any, error) {
 	}
 	if n, err := strconv.ParseInt(tok, 10, 64); err == nil {
 		// Check for indirect reference: "N G R"
-		saved := s.pos
-		if genTok, ok1 := s.nextToken(); ok1 {
-			if gen, errG := strconv.Atoi(genTok); errG == nil && gen >= 0 {
-				if rTok, ok2 := s.nextToken(); ok2 && rTok == "R" {
-					return pdfRef{obj: int(n), gen: gen}, nil
+		if n >= 0 && n <= math.MaxInt32 {
+			saved := s.pos
+			if genTok, ok1 := s.nextToken(); ok1 {
+				if gen, errG := strconv.Atoi(genTok); errG == nil && gen >= 0 {
+					if rTok, ok2 := s.nextToken(); ok2 && rTok == "R" {
+						return pdfRef{obj: int(n), gen: gen}, nil
+					}
 				}
 			}
+			s.pos = saved
 		}
-		s.pos = saved
 		return n, nil
 	}
 	if f, err := strconv.ParseFloat(tok, 64); err == nil {
