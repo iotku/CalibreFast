@@ -519,13 +519,33 @@
 }
 
 @media (max-width: 900px) {
-    .desk {
-        flex-direction: column;
-        align-items: stretch;
+    /* Flatten the desk and home rows into .discover's column so Finish what
+       you started sits right under the spread, above Up next. While editing,
+       .home-rows stays a box so reordering matches its DOM order. */
+    .desk,
+    .home-rows:not(.reordering) {
+        display: contents;
+    }
+    .spread {
+        flex: none;
+    }
+    .home-rows:not(.reordering) > #row-unfinished {
+        order: 1;
     }
     .desk > .up-next,
     .desk > .intro-account {
         flex-basis: auto;
+        order: 2;
+    }
+    .desk > .intro-account {
+        align-self: stretch;
+    }
+    .home-rows:not(.reordering) > *,
+    .home-rows.reordering {
+        order: 3;
+    }
+    .discover-empty {
+        order: 4;
     }
     /* Under the spread: a sideways cover row like the rest of the page,
        so scrolling down on a phone doesn't catch inside Up next. */
