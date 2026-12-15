@@ -17,6 +17,7 @@ import { getSettings, onSettingsChange, setSettings, type ReaderSettings } from 
 import { screenIsBlank } from "./reader-blank.js";
 import { noteFormatOpened } from "./last-format.js";
 import { createActivityTracker } from "./activity.js";
+import { clearScrollPadding } from "./pdf-scroll.js";
 import { setupReadAloud } from "./reader-tts.js";
 import { coverPath } from "./tts-media.js";
 import { readAloudPlace } from "./tts-place.js";
@@ -412,6 +413,7 @@ rendition.hooks.content.register((contents) =>
 onSettingsChange((s, changed) => {
     if (changed.includes("margin")) document.body.dataset.margin = s.margin;
     if (changed.includes("flow")) {
+        if (s.flow !== "scrolled") clearScrollPadding(container, "--epub-scroll-pad-bottom");
         rendition.flow(epubFlow(s));
         if (currentCfi) void rendition.display(currentCfi);
         return;
@@ -748,6 +750,8 @@ const readAloud = setupReadAloud({
     lang: () => bookLang,
     location: () => lastLocation,
     turnForward: () => turn(1, false),
+    container: () => container,
+    scrolled: () => settings().flow === "scrolled",
     onRelocated: (cb) =>
         rendition.on("relocated", (loc) => {
             if (loc?.start?.cfi) cb(loc);
