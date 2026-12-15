@@ -195,18 +195,20 @@
 }
 
 /* Delayed loading cue (> 100 ms, filter-rail.ts): fade counts gently without blanking the rail. */
-.filter-rail.is-loading .facet-count {
+.filter-rail.is-loading .facet-count,
+.facet.is-loading .facet-count {
     opacity: var(--opacity-disabled);
+}
+
+/* Virtual list spacers (filter-rail.ts): stand in for off-screen rows without DOM nodes. */
+.facet-spacer {
+    flex: none;
+    pointer-events: none;
 }
 
 /* A value no book has with the filters chosen: filtered away. */
 .facet-row.is-empty,
 .facet-chosen[hidden] {
-    display: none;
-}
-
-/* Past the first few with books (filter-rail.ts: clip), until "Show more" (or a search). */
-.facet-values.is-clipped:not(.is-expanded, .is-finding) > .facet-row.is-past {
     display: none;
 }
 

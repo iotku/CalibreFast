@@ -740,10 +740,26 @@ func (bq *browseQuery) facetList(f string, counts map[string]int, shelves []brow
 	if f == facetLang {
 		labelLangCodes(vals)
 	}
-	slices.SortFunc(vals, func(a, b facetValue) int {
-		member := func(v facetValue) bool { return f == bq.scope && bq.scopeMembers[v.Value] }
-		return cmp.Or(boolFirst(a.Selected, b.Selected), boolFirst(member(a), member(b)), cmp.Compare(b.Count, a.Count), strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)))
+	type sortableFacet struct {
+		fv     facetValue
+		lower  string
+		member bool
+	}
+	sortable := make([]sortableFacet, len(vals))
+	isScope := f == bq.scope
+	for i, v := range vals {
+		sortable[i] = sortableFacet{
+			fv:     v,
+			lower:  strings.ToLower(v.Name),
+			member: isScope && bq.scopeMembers[v.Value],
+		}
+	}
+	slices.SortFunc(sortable, func(a, b sortableFacet) int {
+		return cmp.Or(boolFirst(a.fv.Selected, b.fv.Selected), boolFirst(a.member, b.member), cmp.Compare(b.fv.Count, a.fv.Count), strings.Compare(a.lower, b.lower))
 	})
+	for i, s := range sortable {
+		vals[i] = s.fv
+	}
 	if all || len(vals) <= browseFacetLimit {
 		return facetList{Values: vals}
 	}
