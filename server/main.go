@@ -9,6 +9,7 @@ package main
 //go:generate go -C ../tools run ./jsbuild
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -295,6 +296,9 @@ type EditBookPageData struct { // TODO I Hate this, these page structs are all o
 	// PlaceholderCover: the picture of the placeholder a waiting book
 	// stands for (importPlaceholder), offered in the cover dialog; "" for none.
 	PlaceholderCover string
+	// CustomColumns: the library's custom columns with the book's values
+	// (custom_columns.go); only for a book in the library.
+	CustomColumns []customEditField
 }
 
 func writePage(page int, books []Book) error {
@@ -404,6 +408,7 @@ func main() {
 	if err := applyOptions(flag.CommandLine, *configPath); err != nil {
 		log.Fatal("config: ", err)
 	}
+	setMemoryLimit()
 	if accountMove.ImportPartMB <= 0 || accountMove.ImportMaxMB <= 0 || accountMove.ImportMaxPlaceholders < 0 {
 		log.Fatal("-account-import-part-mb and -account-import-max-mb must be above 0, -account-import-max-placeholders not below (use -account-import=false to turn imports off)")
 	}
@@ -604,19 +609,20 @@ var templates *template.Template
 
 func parseTemplates(fsys fs.FS) (*template.Template, error) {
 	return template.New("").Funcs(template.FuncMap{
-		"topbar":       topbarData,
-		"statusLabel":  statusLabel,
-		"pubDay":       pubDay,
+		"topbar":           topbarData,
+		"statusLabel":      statusLabel,
+		"pubDay":           pubDay,
 		"asset":            assetURL,
 		"booksPerPage":     func() int { return booksPerPage },
 		"uploadChunkBytes": func() int64 { return uploadChunkBytes() },
-		"join":         strings.Join,
-		"robotsMeta":   robotsMeta,
-		"appHead":      appHead,
-		"count":        countLabel,
-		"dict":         templateDict,
-		"alias":        groupAlias,
-		"capitalize":   capitalize,
+		"join":             strings.Join,
+		"robotsMeta":       robotsMeta,
+		"appHead":          appHead,
+		"count":            countLabel,
+		"dict":             templateDict,
+		"customFacets":     customFacetsJSON, // the filter rail's custom columns (custom_columns.go)
+		"alias":            groupAlias,
+		"capitalize":       capitalize,
 	}).ParseFS(fsys, "templates/*.html")
 }
 
@@ -705,9 +711,9 @@ func latestRedirectHandler(w http.ResponseWriter, r *http.Request) {
 // the sort select (headingSortLabels).
 func latestHandler(w http.ResponseWriter, r *http.Request) {
 	params := browseParams(r.URL.Query())
-	sorts := latestSorts
+	sorts := withCustomSorts(latestSorts) // and by the custom columns (custom_columns.go)
 	if params.Get("q") != "" {
-		sorts = searchSorts
+		sorts = withCustomSorts(searchSorts)
 	}
 	key := pickSort(r, sorts)
 	rev := pickReverse(r, key)
@@ -727,9 +733,9 @@ func latestHandler(w http.ResponseWriter, r *http.Request) {
 	data.Sort.Heading = data.Heading
 	data.Sort.Reverse = rev
 	for i, o := range data.Sort.Options { // as the page's heading: "Title A–Z", not "Title"
-		data.Sort.Options[i].Label = headingSortLabels[o.Key]
+		data.Sort.Options[i].Label = cmp.Or(headingSortLabels[o.Key], "By "+o.Label)
 		if rev && o.Key == key {
-			data.Sort.Options[i].Label = headingReverseLabels[o.Key]
+			data.Sort.Options[i].Label = cmp.Or(headingReverseLabels[o.Key], "By "+o.Label+", reversed")
 		}
 	}
 	data.ListView = listView(r)
@@ -852,6 +858,11 @@ func bookEditPage(w http.ResponseWriter, r *http.Request) {
 		Lookups:      !noLookups,
 		GoogleBooks:  googleBooksEnabled(),
 		Hardcover:    hardcoverEnabled(),
+	}
+	if m, err := bookEditMetadata(uuid); err != nil {
+		log.Printf("edit %s: custom columns: %v", uuid, err)
+	} else {
+		EditBookPageData.CustomColumns = bookCustomEditFields(m)
 	}
 	if dup, err := libraryBookDuplicates(calibreDB, baseDir, uuid); err != nil {
 		log.Printf("edit %s: duplicate check: %v", uuid, err)
@@ -991,6 +1002,9 @@ type ApplyMetadataRequest struct {
 	// The rating, 0–10 half-stars ("8"); nil (not sent) leaves the book's,
 	// "" or "0" removes it.
 	Rating *string `json:"rating"`
+	// Custom: the custom columns to set, by label (custom_columns.go);
+	// those not sent stay as they are.
+	Custom map[string]opf.CustomValue `json:"custom"`
 	// Override: add a book from the import queue though it looks like one
 	// already in the library (duplicates.go).
 	Override bool `json:"override"`
@@ -1125,6 +1139,7 @@ func metadataFromRequest(req ApplyMetadataRequest) OPFMetadata {
 		m.RatingSet = true
 		m.Rating = opf.ParseRating(*req.Rating)
 	}
+	m.Custom = req.Custom
 	if req.Series != nil {
 		m.SeriesSet = true
 		m.Series = strings.TrimSpace(*req.Series)
@@ -1171,6 +1186,10 @@ func applyMetadataHandler(w http.ResponseWriter, r *http.Request) {
 	before := snapBook(uuid)
 	bookPath, err := updateBookInCalibreDB(calibreDB, baseDir, uuid, &meta)
 	bulkMu.Unlock()
+	if errors.Is(err, errCustomColumn) {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	if err != nil {
 		log.Println("apply metadata error:", logsafe.Text(err))
 		http.Error(w, "Failed to update metadata: "+err.Error(), http.StatusInternalServerError)

@@ -9,7 +9,7 @@ converts them to EPUB 3. Pure Go: the only dependencies are
 | Function | What it does |
 | --- | --- |
 | `Open(data)` / `OpenLimits(data, lim)` | Parses a book from its bytes. `ErrNotMobi` for anything else, `ErrDRM` for an encrypted book. |
-| `OpenFile(path, lim)` | Reads and parses a file, refusing one over `Limits.MaxFile`. |
+| `OpenFile(path, lim)` / `OpenReader(r, size, lim)` | Parses a file, refusing one over `Limits.MaxFile`. It stays open and is read a record at a time (images only as the EPUB is written), so a large book never sits in memory whole; `Close` it when done. |
 | `(*Book).Metadata` | Title, authors, publisher, description, ISBN, ASIN, subjects, date, language and page direction from the MOBI and EXTH headers. |
 | `(*Book).KF8` | Whether the book is read as KF8 (AZW3, or a joint file's KF8 half). |
 | `(*Book).WriteEPUB(w)` | Writes the book as an EPUB 3 with an EPUB 2 NCX too. The output is deterministic: the same book always gives the same bytes. |
@@ -57,7 +57,7 @@ err = mobi.ConvertFile("book.azw3", "book.epub", mobi.Limits{})
 Book files are untrusted. Every offset, count and length in them is checked.
 The limits below are on by default, and `Limits` can lower or raise them.
 
-- The file (`OpenFile`): 512 MiB.
+- The file (`OpenFile`): 4 GiB, all a Palm database can address. It isn't read into memory: what is held is the decompressed text, the fonts and one image at a time.
 - Decompressed text: 128 MiB. PalmDOC output is capped per call. HUFF/CDIC
   caps each record and phrase at 1 MiB, caps the expansion of all phrases
   together, and rejects phrase cycles.

@@ -75,6 +75,10 @@ type BookPageData struct {
 	// number in it ("2", "2.5").
 	Series, SeriesIndex string
 	Rating              *ratingStars // Calibre's rating (rating.go); nil when unrated
+	// The book's values in the library's custom columns (custom_columns.go),
+	// in the library's order: Fields in the details list, Notes (comments
+	// columns) under the description.
+	CustomFields, CustomNotes []customField
 
 	Writable bool // server started with -allow-writes (shows the Edit button)
 
@@ -344,6 +348,7 @@ func bookHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	data.Series, data.SeriesIndex = librarySeriesFields(uuid)
 	data.Rating = starsFor(libraryRating(uuid))
+	data.CustomFields, data.CustomNotes = bookCustomFields(uuid)
 	if !pane && data.hasFormat("pdf") {
 		data.PDFPages = pdfPageCount(uuid)
 	}

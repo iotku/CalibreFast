@@ -8,7 +8,7 @@ foot). On a category page, .Scope and .Value (aggregate.go: pageRail) limit
 it to the page's value, and that facet goes first.
 */}}
 {{ define "filter-rail" }}
-<aside id="filter-rail" class="filter-rail{{ if .Closed }} is-folded{{ end }}" aria-label="Filters"{{ with .Scope }} data-scope="{{ . }}" data-scope-value="{{ $.Value }}"{{ end }}>
+<aside id="filter-rail" class="filter-rail{{ if .Closed }} is-folded{{ end }}" aria-label="Filters"{{ with .Scope }} data-scope="{{ . }}" data-scope-value="{{ $.Value }}"{{ end }} data-custom-facets="{{ customFacets }}">
     <div class="filter-rail-head">
         <h2>Filters</h2>
         <button type="button" class="btn-link filter-rail-clear" hidden>Clear all</button>

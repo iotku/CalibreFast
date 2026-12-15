@@ -158,9 +158,14 @@ How the interface should feel (speed budgets, motion, clicks) is in [DESIGN.md](
   - The modal follows the URL on both `hashchange` and `popstate`, so back/forward between entries with different `?page` still opens and closes it.
   - htmx's own history is off on these pages (`<meta name="htmx-config" content="history:false">`). Otherwise, on back/forward it re-fetches the page and replaces the whole body, grid included.
 
+## Memory
+
+The server is meant to run in a small container (2 GB is plenty), whatever the size of the books. Book files are never read whole into memory: PDFs' page counts and metadata come from `pkg/pdfmeta`, which reads only the cross-reference table and a few objects (pdfcpu, which loads every stream, only for PDFs up to 32 MiB, and for covers up to 64 MiB); EPUB and CBZ entries are read one at a time with size caps (`epubzip.ReadEntry`); MOBI/AZW3 conversion reads the file a record at a time (`mobi.OpenFile`), images only as the EPUB is written; downloads are `http.ServeFile`. At startup `setMemoryLimit` (`server/memlimit.go`) sets Go's soft memory limit to 90% of the container's (cgroup v1 or v2), so the GC works harder before the kernel would kill the server; `GOMEMLIMIT` overrides it.
+
 ## Caching
 
 - **Cover thumbnails** are generated on first request and stored in `-cachedir`. Their URL carries the book's `last_modified` (`?t=`), which a new cover changes, so a thumbnail is sent with `public, max-age=31536000, immutable` and a cover the browser has costs no request. A book with no cover gets a 404 the browser keeps for a day (`noThumb`), so coverless cards don't ask again on every view. The server handles one thumbnail request per core at a time (`imageSem` in `server/covers.go`, sized by `GOMAXPROCS`, which follows container CPU limits).
+  - An image is decoded only after its header says it has at most `imageutil.MaxDecodePixels` (64 MP), for thumbnails and for new covers alike: a small file claiming a huge size would otherwise take gigabytes.
   - A request the browser cancels (a cover scrolled away) stops before its next expensive step: waiting for a slot, reading and decoding, scaling, encoding.
   - Its thumbnail goes to a backlog (`server/thumb_backlog.go`), made one at a time once no thumbnail requests have come in for 2 seconds. A new request stops the backlog's current one, which goes back in the queue.
   - The backlog also gets the thumbnails a Discover row is known to show next (`warmThumbs`), not the whole library: a tag strip's answer queues the strip from its `next` (where the row starts on the next visit, `cf-tag-shuffle`); the first request for `/pages/shuffle/pageN.json` queues pages N and N+1 (the row walks a page a strip per visit); Recommended queues its next page (`recList.pageUUIDs`); page writes after books are added or edited queue the first 12 of `page1.json` (Recently added). Ones already in the cache cost a stat.

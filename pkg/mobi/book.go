@@ -11,14 +11,14 @@ import (
 // Limits caps what reading one book may allocate. The zero value of a
 // field means its default.
 type Limits struct {
-	MaxFile     int64 // the book file (OpenFile): 512 MiB
+	MaxFile     int64 // the book file (OpenFile): 4 GiB, all a PDB can address
 	MaxText     int   // the decompressed text: 128 MiB
 	MaxResource int   // one image or (decompressed) font: 32 MiB
 }
 
 func (l Limits) withDefaults() Limits {
 	if l.MaxFile <= 0 {
-		l.MaxFile = 512 << 20
+		l.MaxFile = 4 << 30
 	}
 	if l.MaxText <= 0 {
 		l.MaxText = 128 << 20
@@ -38,33 +38,49 @@ type Book struct {
 
 	limits Limits
 	p      *pdb
-	h      *header // the header the book is read through
+	h      *header   // the header the book is read through
+	closer io.Closer // the file OpenFile opened, or nil
 }
 
 // Open reads a book from its file's bytes, with default limits.
 func Open(data []byte) (*Book, error) { return OpenLimits(data, Limits{}) }
 
-// OpenFile reads the book at path, refusing files over Limits.MaxFile.
+// OpenFile opens the book at path, refusing files over Limits.MaxFile. The
+// file stays open, and is read a record at a time, until Close.
 func OpenFile(path string, lim Limits) (*Book, error) {
 	lim = lim.withDefaults()
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, lim.MaxFile+1))
+	fi, err := f.Stat()
 	if err != nil {
+		f.Close()
 		return nil, err
 	}
-	if int64(len(data)) > lim.MaxFile {
+	if fi.Size() > lim.MaxFile {
+		f.Close()
 		return nil, ErrTooLarge
 	}
-	return OpenLimits(data, lim)
+	b, err := OpenReader(f, fi.Size(), lim)
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	b.closer = f
+	return b, nil
 }
 
 // OpenLimits reads a book from its file's bytes. The book keeps data.
 func OpenLimits(data []byte, lim Limits) (*Book, error) {
-	p, err := parsePDB(data)
+	return OpenReader(bytes.NewReader(data), int64(len(data)), lim)
+}
+
+// OpenReader reads a book of size bytes from r, which it reads from (a
+// record at a time) for as long as the book is used.
+func OpenReader(r io.ReaderAt, size int64, lim Limits) (*Book, error) {
+	lim = lim.withDefaults()
+	p, err := parsePDB(r, size, int64(max(lim.MaxResource, maxPlainRecord)))
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +110,20 @@ func OpenLimits(data []byte, lim Limits) (*Book, error) {
 	default:
 		return nil, fmt.Errorf("mobi: unknown compression %#x", h.compression)
 	}
-	return &Book{Metadata: h.metadata(), KF8: h.kf8(), limits: lim.withDefaults(), p: p, h: h}, nil
+	return &Book{Metadata: h.metadata(), KF8: h.kf8(), limits: lim, p: p, h: h}, nil
+}
+
+// maxPlainRecord bounds the records that aren't images or fonts (headers,
+// text, indexes, HUFF/CDIC): real ones are a few KB.
+const maxPlainRecord = 4 << 20
+
+// Close closes the file OpenFile opened. A book from Open has nothing to
+// close.
+func (b *Book) Close() error {
+	if b.closer == nil {
+		return nil
+	}
+	return b.closer.Close()
 }
 
 // text returns the book's decompressed text (the "raw markup").
@@ -144,10 +173,21 @@ func (b *Book) text() ([]byte, error) {
 	return out, nil
 }
 
-// resource is an image or font from the book.
+// resource is an image or font from the book. An image's bytes stay in
+// the file (data is nil, rec its record) until the EPUB is written.
 type resource struct {
 	name, mediaType string
 	data            []byte
+	rec             int
+}
+
+// bytes returns the resource's data, reading it from the book's file if
+// it's an image not read yet.
+func (r *resource) bytes(p *pdb) []byte {
+	if r.data != nil {
+		return r.data
+	}
+	return p.record(r.rec)
 }
 
 // resources returns the book's images and fonts by their 1-based number
@@ -159,18 +199,18 @@ func (b *Book) resources() map[int]*resource {
 		return out
 	}
 	for i := int(first); i < b.p.count(); i++ {
-		rec := b.p.record(i)
-		if bytes.HasPrefix(rec, []byte("BOUNDARY")) {
+		head := b.p.recordPrefix(i, 16) // enough for BOUNDARY, FONT and imageType
+		if bytes.HasPrefix(head, []byte("BOUNDARY")) {
 			break // the end of a joint file's MOBI 6 half
 		}
 		n := i - int(first) + 1
-		if len(rec) > b.limits.MaxResource {
+		if size := b.p.recordLen(i); size < 0 || size > int64(b.limits.MaxResource) {
 			continue
 		}
-		if ext, mt := imageType(rec); ext != "" {
-			out[n] = &resource{name: fmt.Sprintf("image%05d.%s", n, ext), mediaType: mt, data: rec}
-		} else if bytes.HasPrefix(rec, []byte("FONT")) {
-			if data, ext, mt := decodeFont(rec, b.limits.MaxResource); data != nil {
+		if ext, mt := imageType(head); ext != "" {
+			out[n] = &resource{name: fmt.Sprintf("image%05d.%s", n, ext), mediaType: mt, rec: i}
+		} else if bytes.HasPrefix(head, []byte("FONT")) {
+			if data, ext, mt := decodeFont(b.p.record(i), b.limits.MaxResource); data != nil {
 				out[n] = &resource{name: fmt.Sprintf("font%05d.%s", n, ext), mediaType: mt, data: data}
 			}
 		}

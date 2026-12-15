@@ -41,6 +41,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -51,6 +52,7 @@ import (
 	"time"
 
 	"github.com/iotku/CalibreFast/pkg/logsafe"
+	"github.com/iotku/CalibreFast/pkg/opf"
 )
 
 // editLogMu serializes undoing, so two admins can't undo the same entry
@@ -234,6 +236,10 @@ type bookSnap struct {
 	// Rating: nil in entries logged before ratings were editable, which an
 	// undo then leaves alone.
 	Rating *int `json:"rating,omitempty"`
+	// Custom: every custom column, empty where the book has no value
+	// (custom_columns.go); nil in entries logged before custom columns
+	// were editable, which an undo then leaves alone.
+	Custom map[string]opf.CustomValue `json:"custom,omitempty"`
 }
 
 // snapBook is the book's metadata now; nil if it isn't in the library.
@@ -245,7 +251,7 @@ func snapBook(uuid string) *bookSnap {
 	return &bookSnap{
 		Title: m.Title, Creators: m.Creators, Description: m.Description, Publisher: m.Publisher,
 		Date: m.Date, Languages: m.Languages, Subjects: m.Subjects, Identifiers: m.Identifiers,
-		Series: m.Series, SeriesIndex: m.SeriesIndex, Rating: &m.Rating,
+		Series: m.Series, SeriesIndex: m.SeriesIndex, Rating: &m.Rating, Custom: m.Custom,
 	}
 }
 
@@ -275,6 +281,7 @@ func (s *bookSnap) metadata() OPFMetadata {
 	if s.Rating != nil {
 		m.Rating, m.RatingSet = *s.Rating, true
 	}
+	m.Custom = maps.Clone(s.Custom)
 	return m
 }
 

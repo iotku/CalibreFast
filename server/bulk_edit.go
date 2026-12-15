@@ -87,6 +87,7 @@ func bulkEditPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	logErr(templates.ExecuteTemplate(w, "library-edit.html", map[string]any{
 		"Title": SiteTitle, "CanRepair": canAdminLibrary(r), // repair-formats is an admin's
+		"CustomColumns": string(mustJSONBytes(tableCustomColumns())), // web/library-edit.ts
 	}), "render library-edit")
 }
 
@@ -117,7 +118,10 @@ type tableBook struct {
 	Size         int64    `json:"size"`     // the files metadata.db lists, in bytes
 	// Library: only for a waiting book (imports_edit.go), the list's
 	// duplicate check: "checking", "same file", "in library" or "new".
-	Library  string `json:"library,omitempty"`
+	Library string `json:"library,omitempty"`
+	// Custom: the book's values in the custom columns, by label, those it
+	// has a value in; not comments (custom_columns.go).
+	Custom   map[string]opf.CustomValue `json:"custom,omitempty"`
 	path     string
 	modified string // last_modified as stored: what a queued edit is written against (bulk_queue.go)
 }
@@ -205,6 +209,9 @@ func tableBooks(db *sql.DB, uuids []string) ([]tableBook, error) {
 			b.FormatsFromFolder = len(b.Formats) > 0
 		}
 	}
+	if err := tableBooksCustom(db, out); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
@@ -286,6 +293,9 @@ type bulkEdit struct {
 	// Identifiers: "isbn:…, goodreads:…": the book's identifiers become
 	// these ("" none); the library's own (calibre, uuid) stay as they are.
 	Identifiers *string `json:"identifiers,omitempty"`
+
+	// Custom: the custom columns to change, by label (custom_columns.go).
+	Custom map[string]*bulkCustomEdit `json:"custom,omitempty"`
 }
 
 func (e *bulkEdit) empty() bool {
@@ -293,7 +303,7 @@ func (e *bulkEdit) empty() bool {
 		e.Series == nil && e.SeriesIndex == nil &&
 		e.Tags == nil && len(e.AddTags) == 0 && len(e.RemoveTags) == 0 && e.SplitTags == "" &&
 		e.Languages == nil && len(e.AddLanguages) == 0 && len(e.RemoveLanguages) == 0 && e.Rating == nil &&
-		e.Identifiers == nil
+		e.Identifiers == nil && len(e.Custom) == 0
 }
 
 // apply makes the changes to m, and says whether anything changed.
@@ -400,6 +410,7 @@ func (e *bulkEdit) apply(m *OPFMetadata) bool {
 		langs = []string{opf.UndefinedLanguage} // "und" stays "und"
 	}
 	m.Languages = langs
+	applyBulkCustom(e.Custom, m)
 
 	after, _ := json.Marshal(m)
 	return string(before) != string(after)
@@ -462,6 +473,22 @@ func bookEditMetadata(uuid string) (*OPFMetadata, error) {
 		m.Series, m.SeriesIndex = series.String, strconv.FormatFloat(index, 'f', -1, 64)
 	}
 	m.Rating = min(max(int(rating.Int64), 0), 10) // metadata.db's, not the OPF's (opf is shadowed here)
+	// The custom columns, as metadata.db has them (custom_columns.go).
+	m.Custom = nil
+	if cols, err := loadCustomColumns(calibreDB); err != nil {
+		return nil, fmt.Errorf("couldn't read the custom columns: %w", err)
+	} else if len(cols) > 0 {
+		id, ok := currentCatalog().lookup(uuid)
+		bookID := id.ID
+		if !ok || bookID == 0 {
+			if err := calibreDB.QueryRow(`SELECT id FROM books WHERE uuid = ?`, uuid).Scan(&bookID); err != nil {
+				return nil, fmt.Errorf("%w: %s", errNoSuchBook, uuid)
+			}
+		}
+		if m.Custom, err = readBookCustom(calibreDB, bookID, cols); err != nil {
+			return nil, fmt.Errorf("couldn't read the custom columns: %w", err)
+		}
+	}
 	return &m, nil
 }
 
@@ -651,6 +678,10 @@ func bulkEditHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := req.validate(); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := cleanBulkCustom(req.Edit.Custom); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}

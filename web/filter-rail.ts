@@ -76,9 +76,19 @@ interface FacetsResponse {
     facets: Record<string, FacetList>;
 }
 
-/** The facets, in the rail's order (browse.go browseFacets). */
-const FACETS = ["status", "shelf", "author", "series", "tag", "publisher", "lang", "format", "rating", "added"] as const;
-type Facet = (typeof FACETS)[number];
+/** The library's custom columns the rail filters by ("#genre"; Go: customFacetsOf), after the others. */
+const CUSTOM_FACETS: { key: string; title: string }[] = (() => {
+    try {
+        const v = JSON.parse(document.getElementById("filter-rail")?.dataset["customFacets"] || "[]") as unknown;
+        return Array.isArray(v) ? (v as { key: string; title: string }[]).filter((f) => typeof f.key === "string" && f.key.startsWith("#")) : [];
+    } catch {
+        return [];
+    }
+})();
+
+/** The facets, in the rail's order (browse.go browseFacets, then the custom columns'). */
+const FACETS: readonly string[] = ["status", "shelf", "author", "series", "tag", "publisher", "lang", "format", "rating", "added", ...CUSTOM_FACETS.map((f) => f.key)];
+type Facet = string;
 
 const TITLES: Record<Facet, string> = {
     status: "Reading status",
@@ -91,6 +101,7 @@ const TITLES: Record<Facet, string> = {
     format: "Formats",
     rating: "Rating",
     added: "Added",
+    ...Object.fromEntries(CUSTOM_FACETS.map((f) => [f.key, f.title])),
 };
 
 /** One value at a time: a choice replaces the last. */

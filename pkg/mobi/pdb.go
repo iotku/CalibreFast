@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 )
 
 var (
@@ -37,49 +38,98 @@ func be32(b []byte, off int) uint32 {
 	return binary.BigEndian.Uint32(b[off:])
 }
 
-// pdb is a Palm database: a header and a list of records.
+// pdb is a Palm database: a header and a list of records. Records are read
+// from r as they are asked for, so a book's images are never all in memory
+// at once.
 type pdb struct {
-	data    []byte
-	offsets []int // start of each record; record i ends where i+1 starts
-	typ     string
+	r         io.ReaderAt
+	size      int64
+	offsets   []int64 // start of each record; record i ends where i+1 starts
+	typ       string
+	maxRecord int64 // record refuses records larger than this
 }
 
-func parsePDB(data []byte) (*pdb, error) {
-	if len(data) < 78 {
+func parsePDB(r io.ReaderAt, size int64, maxRecord int64) (*pdb, error) {
+	if size < 78 {
 		return nil, ErrNotMobi
 	}
-	typ := string(data[60:68])
+	var hdr [78]byte
+	if n, err := r.ReadAt(hdr[:], 0); n < len(hdr) {
+		return nil, err
+	}
+	typ := string(hdr[60:68])
 	if typ != "BOOKMOBI" {
 		return nil, ErrNotMobi
 	}
-	n := int(be16(data, 76))
-	if n == 0 || 78+8*n > len(data) {
+	n := int(be16(hdr[:], 76))
+	if n == 0 || int64(78+8*n) > size {
 		return nil, errCorrupt("record list")
 	}
-	p := &pdb{data: data, offsets: make([]int, n), typ: typ}
+	table := make([]byte, 8*n)
+	if n, err := r.ReadAt(table, 78); n < len(table) {
+		return nil, err
+	}
+	p := &pdb{r: r, size: size, offsets: make([]int64, n), typ: typ, maxRecord: maxRecord}
 	for i := range n {
-		p.offsets[i] = int(be32(data, 78+8*i))
+		p.offsets[i] = int64(be32(table, 8*i))
 	}
 	return p, nil
 }
 
 func (p *pdb) count() int { return len(p.offsets) }
 
-// record returns record i, or nil when i is out of range or its bounds are
-// bad (offsets past the end of the file or going backwards).
-func (p *pdb) record(i int) []byte {
+// bounds returns where record i starts and ends, ok false when i is out of
+// range or its bounds are bad (offsets past the end of the file or going
+// backwards).
+func (p *pdb) bounds(i int) (start, end int64, ok bool) {
 	if i < 0 || i >= len(p.offsets) {
-		return nil
+		return 0, 0, false
 	}
-	start := p.offsets[i]
-	end := len(p.data)
+	start, end = p.offsets[i], p.size
 	if i+1 < len(p.offsets) {
 		end = p.offsets[i+1]
 	}
-	if start < 0 || start > end || end > len(p.data) {
+	if start < 0 || start > end || end > p.size {
+		return 0, 0, false
+	}
+	return start, end, true
+}
+
+// recordLen is the length of record i, -1 when its bounds are bad.
+func (p *pdb) recordLen(i int) int64 {
+	start, end, ok := p.bounds(i)
+	if !ok {
+		return -1
+	}
+	return end - start
+}
+
+// record returns record i, or nil when i is out of range, its bounds are
+// bad, it is larger than maxRecord or it can't be read.
+func (p *pdb) record(i int) []byte {
+	start, end, ok := p.bounds(i)
+	if !ok || end-start > p.maxRecord {
 		return nil
 	}
-	return p.data[start:end:end]
+	buf := make([]byte, end-start)
+	if n, _ := p.r.ReadAt(buf, start); n < len(buf) {
+		return nil
+	}
+	return buf
+}
+
+// recordPrefix returns up to n bytes from the start of record i, nil as
+// record does.
+func (p *pdb) recordPrefix(i, n int) []byte {
+	start, end, ok := p.bounds(i)
+	if !ok {
+		return nil
+	}
+	buf := make([]byte, min(int64(n), end-start))
+	if n, _ := p.r.ReadAt(buf, start); n < len(buf) {
+		return nil
+	}
+	return buf
 }
 
 // recordAt is record(i) for a header's uint32 index, nil for noIndex.
