@@ -218,6 +218,10 @@ func importBulkHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	if len(req.Edit.Custom) > 0 {
+		http.Error(w, "a waiting book's custom columns are set once it's in the library", http.StatusBadRequest)
+		return
+	}
 	changed, res := imports.editMerged(uniqueStrings(req.UUIDs), &req.Edit)
 	if len(changed) > 0 {
 		log.Printf("imports: %s edited %d waiting book(s) (%d unchanged, %d failed)", currentUser(r).Username, res.Changed, res.Unchanged, len(res.Failed))

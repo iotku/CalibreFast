@@ -581,6 +581,14 @@ func updateBookIfUnchanged(db *sql.DB, baseDir string, bookUUID string, meta *OP
 		}
 	}
 
+	// The custom columns the editor sent (custom_columns.go); the others
+	// stay as they are.
+	var customWritten map[string]opf.CustomValue
+	var customCols []customColumn
+	if customWritten, customCols, err = writeBookCustom(tx, bookID, meta.Custom); err != nil {
+		return "", "", err
+	}
+
 	// As stored, to check the next change against.
 	var modified string
 	if modified, err = bookModified(tx, bookUUID); err != nil {
@@ -625,6 +633,7 @@ func updateBookIfUnchanged(db *sql.DB, baseDir string, bookUUID string, meta *OP
 			libraryIDs, _ := opf.SplitLibraryIdentifiers(existingOPF.Metadata.Identifiers)
 			existingOPF.Metadata.Identifiers = append(libraryIDs, editedIDs...)
 		}
+		syncCustomOPF(&existingOPF.Metadata, customCols, customWritten)
 		_ = opf.Write(existingOPF, opfPath, bookUUID)
 	}
 

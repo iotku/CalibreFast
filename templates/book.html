@@ -26,7 +26,7 @@
             <!-- The description, with the details beside it on wide screens
                  (above it on narrow ones), then the tags. -->
             <div class="book-info-body">
-                {{ if .Description }}<section class="book-about">
+                {{ if or .Description .CustomNotes }}<section class="book-about">
                     <h2 class="book-section-heading">About</h2>
                     {{ template "book-description" . }}
                 </section>{{ end }}
@@ -301,12 +301,19 @@
                 {{ if .PDFPages }}<div><dt>Length</dt><dd>{{ .PDFPages }} pages (PDF)</dd></div>{{ end }}
                 {{ if .Formats }}<div><dt>Formats</dt><dd class="book-details-formats">{{ range $i, $f := .Formats }}{{ if $i }}, {{ end }}{{ $f }}{{ end }}</dd></div>{{ end }}
                 {{ range .Identifiers }}<div><dt>{{ .Label }}</dt><dd class="book-details-id">{{ if .URL }}<a href="{{ .URL }}" target="_blank" rel="noopener noreferrer" title="Open {{ .Label }} {{ .Value }} on its site">{{ .Value }}</a>{{ else }}{{ .Value }}{{ end }}</dd></div>{{ end }}
+                {{ range .CustomFields }}<div><dt{{ with .Description }} title="{{ . }}"{{ end }}>{{ .Name }}</dt><dd>{{ if .Links }}{{ range $i, $l := .Links }}{{ if $i }}{{ $l.Sep }}{{ end }}<a href="{{ $l.Href }}" class="meta-link">{{ $l.Text }}</a>{{ end }}{{ else }}{{ .Text }}{{ end }}</dd></div>{{ end }}
             </dl>
 {{ end }}
 
 {{ define "book-description" }}
             {{ if .Description }}
             <div class="description">{{ .Description }}</div>
+            {{ end }}
+            {{ range .CustomNotes }}
+            <section class="book-custom-note">
+                <h3 class="book-section-heading"{{ with .Description }} title="{{ . }}"{{ end }}>{{ .Name }}</h3>
+                {{ if .HTML }}<div class="description">{{ .HTML }}</div>{{ else }}<p class="book-custom-note-text">{{ .Text }}</p>{{ end }}
+            </section>
             {{ end }}
 {{ end }}
 

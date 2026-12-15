@@ -128,6 +128,11 @@ type browseQuery struct {
 	statusOf  map[string]string // uuid → status
 	onShelves map[string]bool   // uuids on any of shelves
 	search    map[int32]bool    // slots that match q
+
+	// The custom columns' facets (custom_columns.go), all of them, in the
+	// rail's order, and what's chosen in each (nil: not filtered by it).
+	customFacets []customFacet
+	customWant   []map[string]bool
 }
 
 // browseParams: the query's filter parameters, in a fixed order, without
@@ -155,6 +160,20 @@ func browseParams(v url.Values) url.Values {
 		}
 		if len(vals) > 0 {
 			out[f] = vals
+		}
+	}
+	for _, cf := range customFacetsOf(currentCatalog()) {
+		var vals []string
+		for _, s := range v[cf.Key] {
+			if s = strings.TrimSpace(s); s != "" && !slices.Contains(vals, s) {
+				vals = append(vals, s)
+			}
+		}
+		if len(vals) > browseMaxValues {
+			vals = vals[:browseMaxValues]
+		}
+		if len(vals) > 0 {
+			out[cf.Key] = vals
 		}
 	}
 	return out
@@ -250,6 +269,16 @@ func parseBrowse(ctx context.Context, c *catalog, params url.Values, user *User)
 		for _, v := range vals {
 			if id, err := strconv.ParseInt(v, 10, 64); err == nil {
 				bq.shelves = append(bq.shelves, id)
+			}
+		}
+	}
+	bq.customFacets = customFacetsOf(c)
+	bq.customWant = make([]map[string]bool, len(bq.customFacets))
+	for k, cf := range bq.customFacets {
+		if vals := params[cf.Key]; len(vals) > 0 {
+			bq.customWant[k] = map[string]bool{}
+			for _, v := range vals {
+				bq.customWant[k][v] = true
 			}
 		}
 	}
@@ -437,11 +466,17 @@ func (bq *browseQuery) inScope(b *catalogBook) bool {
 
 // fails: the facets (bits, by index in browseFacets) book i doesn't match;
 // bit len(browseFacets) for the search text, len(browseFacets)+1 for the
-// scope (so a book outside it counts in no facet). 0: it matches.
-func (bq *browseQuery) fails(i int32) uint32 {
+// scope (so a book outside it counts in no facet), then one per custom
+// column's facet (customFacetBit). 0: it matches.
+func (bq *browseQuery) fails(i int32) uint64 {
 	b := &bq.cat.books[i]
-	var m uint32
-	bit := func(f string) uint32 { return 1 << slices.Index(browseFacets, f) }
+	var m uint64
+	bit := func(f string) uint64 { return 1 << slices.Index(browseFacets, f) }
+	for k, cf := range bq.customFacets {
+		if want := bq.customWant[k]; want != nil && !cf.matches(b, want) {
+			m |= customFacetBit(k)
+		}
+	}
 	if !bq.inScope(b) {
 		m |= 1 << (len(browseFacets) + 1)
 	}
@@ -558,6 +593,10 @@ func (bq *browseQuery) facets(all string) (facetsResponse, error) {
 	for k, s := range addedSpans {
 		since[k] = addedSince(s.Span)
 	}
+	customCounts := make([]map[string]int, len(bq.customFacets))
+	for k := range customCounts {
+		customCounts[k] = map[string]int{}
+	}
 	total := 0
 	for i := range c.books {
 		b := &c.books[i]
@@ -571,6 +610,13 @@ func (bq *browseQuery) facets(all string) (facetsResponse, error) {
 		// Counted in facet f when f is all that fails (or nothing does).
 		in := func(f string) bool { k := idx(f); return m == 0 || m == 1<<k }
 		add := func(f, v string) { counts[idx(f)][v]++ }
+		for k, cf := range bq.customFacets {
+			if m == 0 || m == customFacetBit(k) {
+				for _, v := range cf.values(b) {
+					customCounts[k][v]++
+				}
+			}
+		}
 		if in(facetAuthor) {
 			for _, id := range b.AuthorIDs {
 				add(facetAuthor, c.authorNames[id])
@@ -632,6 +678,9 @@ func (bq *browseQuery) facets(all string) (facetsResponse, error) {
 		}
 		out.Facets[f] = bq.facetList(f, counts[k], shelves, all == f)
 	}
+	for k, cf := range bq.customFacets {
+		out.Facets[cf.Key] = bq.facetList(cf.Key, customCounts[k], nil, all == cf.Key)
+	}
 	return out, nil
 }
 
@@ -660,6 +709,12 @@ func (bq *browseQuery) selected(f string) map[string]bool {
 			sel[strconv.FormatInt(id, 10)] = true
 		}
 	default:
+		if k := slices.IndexFunc(bq.customFacets, func(cf customFacet) bool { return cf.Key == f }); k >= 0 {
+			for v := range bq.customWant[k] {
+				sel[v] = true
+			}
+			return sel
+		}
 		names := bq.cat.facetNames(f)
 		for id := range bq.ids[f] {
 			sel[names[id]] = true
@@ -843,9 +898,9 @@ func browseOrder(ctx context.Context, params url.Values, user *User, key string)
 // browseSort: the sorts filtered browsing offers; with search text, best
 // match first. Reversed with ?rev=1 (orderKey).
 func browseSort(r *http.Request, params url.Values) string {
-	key := pickSort(r, latestAPISorts)
+	key := pickSort(r, withCustomSorts(latestAPISorts))
 	if params.Get("q") != "" {
-		key = pickSort(r, searchSorts)
+		key = pickSort(r, withCustomSorts(searchSorts))
 	}
 	return orderKey(key, pickReverse(r, key))
 }

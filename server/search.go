@@ -14,6 +14,9 @@ package main
 //	978-0-261-10221-7       an ISBN (10 or 13 digits, with or without dashes)
 //	rating:4                Calibre's rating: 4 stars or more; rating:=4.5
 //	                        exactly 4½, rating:0 unrated
+//	#genre:fantasy          a custom column (custom_columns.go): its words,
+//	                        "=Fantasy" exactly; #read:yes, #pages:>300,
+//	                        #readon:2024-03, #genre:true (any value), false (none)
 //
 // Text is compared without case, accents or punctuation (textkey.Fold), and a
 // word matches the start of a word ("tolk" finds Tolkien); words of four
@@ -62,6 +65,7 @@ const (
 	fieldFormat
 	fieldISBN
 	fieldRating
+	fieldCustom // #label: a custom column, searchTerm.custom
 )
 
 var searchPrefixes = map[string]searchField{
@@ -76,6 +80,7 @@ type searchTerm struct {
 	phrase string // folded words, space separated ("lord of the rings")
 	raw    string // as typed, without the prefix and quotes (lang, format, isbn)
 	isbn   string // the ISBN-13 the term is, if it is one
+	custom string // fieldCustom: the column's label, lower case
 	neg    bool
 }
 
@@ -95,7 +100,10 @@ func parseSearch(q string) []searchTerm {
 		}
 		// field:
 		if i := strings.IndexByte(rest, ':'); i > 0 && !strings.ContainsAny(rest[:i], " \t\"") {
-			if f, ok := searchPrefixes[strings.ToLower(rest[:i])]; ok {
+			if rest[0] == '#' && i > 1 {
+				t.field, t.custom = fieldCustom, strings.ToLower(rest[1:i])
+				rest = rest[i+1:]
+			} else if f, ok := searchPrefixes[strings.ToLower(rest[:i])]; ok {
 				t.field = f
 				rest = rest[i+1:]
 			}
@@ -125,6 +133,10 @@ func parseSearch(q string) []searchTerm {
 		switch {
 		case t.field == fieldISBN && searchDigits(t.raw) == "":
 			continue
+		case t.field == fieldCustom:
+			if t.raw == "" {
+				continue
+			}
 		case t.field != fieldISBN && t.phrase == "" && t.isbn == "":
 			continue
 		}
@@ -265,6 +277,7 @@ type termMatcher struct {
 	searchTerm
 	authors, series, tags, publishers map[int32]int
 	langs                             map[int32]bool
+	col                               *customColumn // fieldCustom; nil: no such column, nothing matches
 }
 
 func (ix *searchIndex) matcher(t searchTerm) *termMatcher {
@@ -281,6 +294,11 @@ func (ix *searchIndex) matcher(t searchTerm) *termMatcher {
 		}
 		if t.field == fieldAny || t.field == fieldPublisher {
 			m.publishers = nameMatches(ix.publishers, t.phrase)
+		}
+	}
+	if t.field == fieldCustom {
+		if c, ok := customColumnByLabel(ix.cat.customCols, t.custom); ok && c.inCatalog() {
+			m.col = &c
 		}
 	}
 	if t.field == fieldLang {
@@ -331,6 +349,12 @@ func (m *termMatcher) score(ix *searchIndex, i int) int {
 			return 1
 		}
 		return 0
+	case fieldCustom:
+		if m.col == nil {
+			return 0
+		}
+		cell, has := b.custom(m.col.ID)
+		return customTermScore(*m.col, cell, has, m.raw, m.phrase)
 	}
 	best := 0
 	if m.field == fieldAny && m.isbn != "" && slices.Contains(b.ISBNs, m.isbn) {
@@ -694,7 +718,9 @@ func searchKey(terms []searchTerm) string {
 		}
 		b.WriteString(strconv.Itoa(int(t.field)))
 		b.WriteByte(':')
-		if t.field == fieldLang || t.field == fieldFormat || t.field == fieldISBN || t.field == fieldRating {
+		if t.field == fieldCustom {
+			b.WriteString(t.custom + ":" + strings.ToLower(t.raw))
+		} else if t.field == fieldLang || t.field == fieldFormat || t.field == fieldISBN || t.field == fieldRating {
 			b.WriteString(strings.ToLower(t.raw))
 		} else {
 			b.WriteString(t.phrase)

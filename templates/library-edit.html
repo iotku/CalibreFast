@@ -16,7 +16,7 @@
 <!-- Every book as a table row, to find duplicates and fix metadata in bulk
      (web/library-edit.ts, bulk_edit.go); with .Queue, the books waiting in
      the import queue instead (imports_edit.go) -->
-<main class="lt-main"{{ if .Queue }} data-source="queue"{{ end }}>
+<main class="lt-main"{{ if .Queue }} data-source="queue"{{ else }} data-custom-columns="{{ .CustomColumns }}"{{ end }}>
     <div class="lt-toolbar" role="search">
         <input id="lt-search" type="search" class="lt-search" placeholder="Search every column…" aria-label="Search every column" autocomplete="off" spellcheck="false">
         <label class="lt-tool" title="Show only books that look like another: then merge them">

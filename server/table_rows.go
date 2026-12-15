@@ -113,6 +113,7 @@ func catalogTableBooks(c *catalog) ([]tableBook, []int32) {
 			b.Formats = f
 			b.FormatsFromFolder = len(f) > 0
 		}
+		b.Custom = catalogTableCustom(c.customCols, cb.Custom)
 		out = append(out, b)
 		slots = append(slots, int32(i))
 	}
@@ -157,6 +158,9 @@ func tableFold(s string) string {
 func (v *tableView) order(spec string) []int32 {
 	key, desc := strings.CutPrefix(spec, "-")
 	text, ok := tableSortKeys[key]
+	if !ok {
+		text, ok = customTableSortKey(key)
+	}
 	if !ok {
 		key, desc, text = "title", false, tableSortKeys["title"]
 	}

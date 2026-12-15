@@ -48,6 +48,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"runtime/debug"
 	"slices"
@@ -137,8 +138,10 @@ func predictRow(b tableBook, e *bulkEdit) (tableBook, bool) {
 	if b.PubDate != "" {
 		m.Date = normalizeDate(b.PubDate)
 	}
+	m.Custom = maps.Clone(b.Custom)
 	e.apply(&m)
 	out := b
+	out.Custom = nonEmptyCustom(m.Custom)
 	out.Title, out.Authors, out.Publisher = m.Title, strings.Join(m.Creators, " & "), m.Publisher
 	out.PubDate = tableDate(m.Date)
 	out.Series, out.SeriesIndex = m.Series, 1
