@@ -44,6 +44,13 @@ func TestDiscoverPage(t *testing.T) {
 			t.Errorf("Discover page lacks %q", want)
 		}
 	}
+	// Edit sits in the sticky page heading (not the top bar), and Up next has no separate Arrange button.
+	if head, edit, main := strings.Index(body, `class="page-head"`), strings.Index(body, `id="home-edit"`), strings.Index(body, `<main`); head < 0 || edit < head || edit > main {
+		t.Error("home-edit isn't in the sticky page heading")
+	}
+	if strings.Contains(body, `up-next-arrange`) {
+		t.Error("Up next still has up-next-arrange button")
+	}
 	// New from what you follow sits above Because and Recommended, before any script runs.
 	if f, b := strings.Index(body, `id="row-followed"`), strings.Index(body, `id="because-rows"`); f < 0 || f > b || !strings.Contains(body, "New from what you follow") {
 		t.Error("New from what you follow isn't above Because you read")

@@ -1106,7 +1106,7 @@ let editing: Reorderable | null = null;
  * A section's Show switch, while editing: in its own heading, or in head
  * (the reading stats line's, in the page's heading) with its own text.
  */
-function addToggle(row: HTMLElement, head = row.querySelector<HTMLElement>(":scope > .row-head"), text = "Show"): void {
+function addToggle(row: HTMLElement, head = row.querySelector<HTMLElement>(":scope > .row-head"), text = "Show", before?: Element): void {
     const key = row.dataset["key"];
     if (!key || !head || !TOGGLEABLE.includes(key) || row.classList.contains("row-na")) return;
     const label = document.createElement("label");
@@ -1122,11 +1122,12 @@ function addToggle(row: HTMLElement, head = row.querySelector<HTMLElement>(":sco
         row.classList.toggle("row-off", !box.checked);
         saveLayout();
     });
-    head.append(label);
+    if (before) before.before(label);
+    else head.append(label);
 }
 
 /**
- * Edit (the top bar's button): every row shrinks to its title, with
+ * Edit (the heading's button): every row shrinks to its title, with
  * the whole row to drag (reorder.ts) and a switch to turn it off; Done
  * puts the page back.
  */
@@ -1158,7 +1159,7 @@ function setEditing(on: boolean): void {
         for (const el of list.querySelectorAll<HTMLElement>(":scope > .home-row")) addToggle(el);
         // The reading stats line and Up next: signed in only (a guest has neither).
         if (isOwn()) {
-            addToggle(byId("greeting-stats"), document.querySelector<HTMLElement>(".page-head-row"), "Reading stats");
+            addToggle(byId("greeting-stats"), document.querySelector<HTMLElement>(".page-head-row"), "Reading stats", btn);
             addToggle(byId("up-next"));
             arrangeQueue(true, saveQueueOrder);
         }
@@ -1220,10 +1221,6 @@ function saveQueueOrder(order: string[]): void {
 
 function setupOnDeck(): void {
     const section = byId("up-next");
-    byId("up-next-arrange").addEventListener("click", () => {
-        setEditing(true);
-        section.querySelector<HTMLElement>(".next-item.is-saved")?.focus();
-    });
     section.addEventListener("click", (e) => {
         const btn = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('[data-act="deck-hide"]') : null;
         const item = btn?.closest<HTMLElement>(".next-item");
