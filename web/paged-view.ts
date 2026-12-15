@@ -49,6 +49,7 @@ export interface Drawing {
 }
 
 export interface PagedView {
+    readonly container: HTMLElement;
     readonly numPages: number;
     /** Pages on screen (last === first for a single page). */
     readonly first: number;
@@ -179,6 +180,10 @@ export function createPagedView(opts: PagedViewOptions): PagedView {
     }
 
     /** Page boxes at the current scale, on whole device pixels so canvases map 1:1. */
+    function syncOverflow(): void {
+        container.classList.toggle("pdf-overflows-y", spread.offsetHeight > container.clientHeight + 1);
+    }
+
     function applyScale(of: Page[] = views): void {
         const r = dpr();
         for (const v of of) {
@@ -186,6 +191,7 @@ export function createPagedView(opts: PagedViewOptions): PagedView {
             v.el.style.height = `${Math.round(v.h * scale * r) / r}px`;
             v.resized?.(scale);
         }
+        if (of === views) syncOverflow();
     }
 
     let settleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -228,6 +234,7 @@ export function createPagedView(opts: PagedViewOptions): PagedView {
         first = nums[0] ?? 1;
         spread.classList.toggle("rtl", layout.rtl);
         spread.replaceChildren(...next.map((v) => v.el));
+        syncOverflow();
         container.scrollTop = 0;
         // Reading starts at the leading edge: the right, for right-to-left.
         container.scrollLeft = layout.rtl ? container.scrollWidth : 0;
@@ -278,6 +285,7 @@ export function createPagedView(opts: PagedViewOptions): PagedView {
     const viewOf = (page: number): Page | undefined => views.find((v) => v.num === page);
 
     return {
+        container,
         numPages: source.numPages,
         get first() {
             return first;
@@ -289,8 +297,8 @@ export function createPagedView(opts: PagedViewOptions): PagedView {
             return scale;
         },
         overflows: () => ({
-            x: container.scrollWidth > container.clientWidth + 1,
-            y: container.scrollHeight > container.clientHeight + 1,
+            x: spread.offsetWidth > container.clientWidth + 1,
+            y: spread.offsetHeight > container.clientHeight + 1,
         }),
         show,
         neighbour(dir) {
