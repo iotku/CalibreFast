@@ -130,6 +130,35 @@ describe("computeScrollDelta", () => {
         expect(res.dx).toBe(0);
         expect(res.dy).toBe(0);
     });
+
+    test("centers the sentence vertically in the unobstructed viewport when alignY is center", () => {
+        // safeTop = 62, safeBottom = 670 -> safeCenter = 366
+        // Sentence spans 500..548 -> targetCenter = 524 -> dy = 524 - 366 = 158
+        const epubVp: Rect = { top: 58, bottom: 734, left: 72, right: 1128 };
+        const chrome = clipChromeToViewport(epubVp, { top: 62, bottom: 130, left: 0, right: 0 }, { width: 1200, height: 800 });
+        const res = computeScrollDelta({
+            viewport: epubVp,
+            target: { top: 500, bottom: 548, left: 80, right: 1000 },
+            chrome,
+            overflow: { x: false, y: true },
+            alignY: "center",
+        });
+        expect(res.dx).toBe(0);
+        expect(res.dy).toBe(158);
+        expect((500 - res.dy + (548 - res.dy)) / 2).toBe(366);
+    });
+
+    test("aligns the top of an oversized sentence even when alignY is center", () => {
+        // Landscape phone: safeTop = 48, safeBottom = 235, safeHeight = 187, smallPad = 14
+        const res = computeScrollDelta({
+            viewport: { top: 0, bottom: 375, left: 0, right: 800 },
+            target: { top: 200, bottom: 450, left: 50, right: 700 },
+            chrome: { top: 48, bottom: 140, left: 0, right: 0 },
+            overflow: { x: false, y: true },
+            alignY: "center",
+        });
+        expect(200 - res.dy).toBe(48 + 14);
+    });
 });
 
 describe("clipChromeToViewport", () => {

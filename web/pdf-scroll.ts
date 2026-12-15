@@ -35,6 +35,12 @@ export interface ScrollOptions {
     wiggleY?: number;
     /** Optional horizontal wiggle room override (px). */
     wiggleX?: number;
+    /**
+     * Vertical alignment strategy:
+     * - "nearest" (default, PDF): minimal scroll to keep the sentence within the padded safe band.
+     * - "center" (EPUB scrolled): center the sentence vertically in the unobstructed viewport.
+     */
+    alignY?: "nearest" | "center";
 }
 
 export interface ScrollDelta {
@@ -69,10 +75,19 @@ function axisPad(safeSize: number, minPad: number, ratio: number): number {
 }
 
 /**
- * Minimal scroll delta along one axis to bring [targetStart, targetEnd] into
- * [viewStart + pad, viewEnd - pad]. Positive scrolls forward (down/right).
+ * Scroll delta along one axis to position [targetStart, targetEnd] inside
+ * [viewStart, viewEnd]. "nearest" makes the minimal move into [viewStart + pad,
+ * viewEnd - pad]; "center" centers the target in [viewStart, viewEnd]. Positive
+ * scrolls forward (down/right).
  */
-function computeAxisDelta(viewStart: number, viewEnd: number, targetStart: number, targetEnd: number, pad: number): number {
+function computeAxisDelta(
+    viewStart: number,
+    viewEnd: number,
+    targetStart: number,
+    targetEnd: number,
+    pad: number,
+    align: "nearest" | "center" = "nearest",
+): number {
     const safeSize = Math.max(0, viewEnd - viewStart);
     if (safeSize <= 0) return 0;
     const targetSize = Math.max(0, targetEnd - targetStart);
@@ -81,6 +96,12 @@ function computeAxisDelta(viewStart: number, viewEnd: number, targetStart: numbe
     if (targetSize > safeSize) {
         const smallPad = Math.min(16, Math.floor(safeSize * 0.08));
         return targetStart - (viewStart + smallPad);
+    }
+
+    if (align === "center") {
+        const viewCenter = (viewStart + viewEnd) / 2;
+        const targetCenter = (targetStart + targetEnd) / 2;
+        return targetCenter - viewCenter;
     }
 
     // Shrink wiggle room if needed so the entire sentence still fits cleanly.
@@ -107,7 +128,7 @@ export function computeScrollDelta(opts: ScrollOptions): ScrollDelta {
     const padY = opts.wiggleY ?? axisPad(safeBottom - safeTop, 36, 0.12);
     const padX = opts.wiggleX ?? axisPad(safeRight - safeLeft, 24, 0.08);
 
-    const dy = opts.overflow.y ? computeAxisDelta(safeTop, safeBottom, opts.target.top, opts.target.bottom, padY) : 0;
+    const dy = opts.overflow.y ? computeAxisDelta(safeTop, safeBottom, opts.target.top, opts.target.bottom, padY, opts.alignY) : 0;
     const dx = opts.overflow.x ? computeAxisDelta(safeLeft, safeRight, opts.target.left, opts.target.right, padX) : 0;
 
     return { dx, dy, padX, padY };
@@ -200,6 +221,8 @@ export function rangeRectsInViewport(range: Range): Rect[] {
 export interface ScrollIntoViewOptions {
     /** Which axes actually overflow and can scroll. */
     overflow: { x: boolean; y: boolean };
+    /** Vertical alignment strategy (defaults to "nearest"). */
+    alignY?: "nearest" | "center";
     /** Element receiving the bottom-clearance CSS custom property (defaults to `container`). */
     padTarget?: HTMLElement;
     /** CSS custom property name for bottom clearance (defaults to "--pdf-scroll-pad-bottom"). */
@@ -228,6 +251,7 @@ export function scrollRectsIntoView(container: HTMLElement, rects: readonly Rect
         target,
         chrome,
         overflow: opts.overflow,
+        alignY: opts.alignY,
     });
 
     const padTarget = opts.padTarget ?? container;
@@ -238,9 +262,14 @@ export function scrollRectsIntoView(container: HTMLElement, rects: readonly Rect
         clearScrollPadding(padTarget, padProp);
     }
 
-    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return false;
+    const maxY = Math.max(0, container.scrollHeight - container.clientHeight);
+    const maxX = Math.max(0, container.scrollWidth - container.clientWidth);
+    const effDy = dy > 0 ? Math.min(dy, Math.max(0, maxY - container.scrollTop)) : dy < 0 ? Math.max(dy, -container.scrollTop) : 0;
+    const effDx = dx > 0 ? Math.min(dx, Math.max(0, maxX - container.scrollLeft)) : dx < 0 ? Math.max(dx, -container.scrollLeft) : 0;
+
+    if (Math.abs(effDx) < 1 && Math.abs(effDy) < 1) return false;
     const reduceMotion = win?.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    container.scrollBy({ left: dx, top: dy, behavior: reduceMotion ? "instant" : "smooth" });
+    container.scrollBy({ left: effDx, top: effDy, behavior: reduceMotion ? "instant" : "smooth" });
     return true;
 }
 
@@ -260,16 +289,17 @@ export function scrollSentenceIntoView(container: HTMLElement, marks: Iterable<E
 
 /**
  * Scrolls `container` vertically so the full DOM `range` (e.g. a sentence
- * inside an EPUB chapter iframe) sits inside the unobstructed viewport with
- * wiggle room. Returns true if `container` was scrolled.
+ * inside an EPUB chapter iframe) is centered inside the unobstructed viewport
+ * when scroll space allows. Returns true if `container` was scrolled.
  */
 export function scrollRangeIntoView(
     container: HTMLElement,
     range: Range,
-    opts: { padTarget?: HTMLElement; padProp?: string } = {},
+    opts: { padTarget?: HTMLElement; padProp?: string; alignY?: "nearest" | "center" } = {},
 ): boolean {
     return scrollRectsIntoView(container, rangeRectsInViewport(range), {
         overflow: { x: false, y: true },
+        alignY: opts.alignY ?? "center",
         padTarget: opts.padTarget ?? container,
         padProp: opts.padProp ?? "--epub-scroll-pad-bottom",
     });
