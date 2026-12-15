@@ -402,7 +402,7 @@ type followedFeed struct {
 	counts    map[string]int // "author", "series", "tag"
 }
 
-func (f *followedFeed) reason(slot int32, kind string) (whyKind, label string) {
+func (f *followedFeed) reason(slot int32, kinds []string) (whyKind, label string) {
 	b := &f.cat.books[slot]
 	matchSeries := func() (string, string, bool) {
 		if name := f.series[b.Series]; name != "" {
@@ -424,18 +424,25 @@ func (f *followedFeed) reason(slot int32, kind string) (whyKind, label string) {
 		}
 		return "", "", false
 	}
-	switch kind {
-	case "series":
-		if k, l, ok := matchSeries(); ok {
-			return k, l
-		}
-	case "author":
-		if k, l, ok := matchAuthor(); ok {
-			return k, l
-		}
-	case "tag":
-		if k, l, ok := matchTag(); ok {
-			return k, l
+	if len(kinds) > 0 {
+		for _, k := range []string{"series", "author", "tag"} {
+			if !slices.Contains(kinds, k) {
+				continue
+			}
+			switch k {
+			case "series":
+				if wk, l, ok := matchSeries(); ok {
+					return wk, l
+				}
+			case "author":
+				if wk, l, ok := matchAuthor(); ok {
+					return wk, l
+				}
+			case "tag":
+				if wk, l, ok := matchTag(); ok {
+					return wk, l
+				}
+			}
 		}
 	}
 	if k, l, ok := matchSeries(); ok {
@@ -450,7 +457,35 @@ func (f *followedFeed) reason(slot int32, kind string) (whyKind, label string) {
 	return "", ""
 }
 
-func collectFollowedFeed(u *User, m readingMarks, kind string, includeDone bool, sortKey string) (followedFeed, error) {
+var followKindOrder = []string{"author", "series", "tag"}
+
+// parseFollowKinds reads valid kind values from a query, deduplicated in canonical order.
+func parseFollowKinds(vals []string) []string {
+	var out []string
+	for _, k := range followKindOrder {
+		if slices.Contains(vals, k) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// toggleFollowKind adds or removes target from kinds, keeping canonical order.
+func toggleFollowKind(kinds []string, target string) []string {
+	var out []string
+	for _, k := range followKindOrder {
+		has := slices.Contains(kinds, k)
+		if k == target {
+			has = !has
+		}
+		if has {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+func collectFollowedFeed(u *User, m readingMarks, kinds []string, includeDone bool, sortKey string) (followedFeed, error) {
 	favs, err := userRecFavs(u)
 	if err != nil {
 		return followedFeed{}, err
@@ -535,15 +570,23 @@ func collectFollowedFeed(u *User, m readingMarks, kind string, includeDone bool,
 	feed.allCount = len(allSlots)
 
 	var slots []int32
-	switch kind {
-	case "author":
-		slots = authorSlots
-	case "series":
-		slots = seriesSlots
-	case "tag":
-		slots = tagSlots
-	default:
+	if len(kinds) == 0 {
 		slots = allSlots
+	} else {
+		byKind := map[string][]int32{
+			"author": authorSlots,
+			"series": seriesSlots,
+			"tag":    tagSlots,
+		}
+		seen := make(map[int32]bool)
+		for _, k := range kinds {
+			for _, s := range byKind[k] {
+				if !seen[s] {
+					seen[s] = true
+					slots = append(slots, s)
+				}
+			}
+		}
 	}
 	slices.SortFunc(slots, func(a, b int32) int { return cmp.Compare(ix.latestPos[a], ix.latestPos[b]) })
 	sortSlots(c, slots, sortKey)
@@ -559,7 +602,7 @@ func collectFollowedFeed(u *User, m readingMarks, kind string, includeDone bool,
 // the notifications choose); and whether u follows any author, series or
 // tag in the library at all. From the catalog: no library read.
 func followedBooks(u *User, m readingMarks, n int) (books []Book, why map[string]string, following bool, err error) {
-	feed, err := collectFollowedFeed(u, m, "", false, sortByAdded)
+	feed, err := collectFollowedFeed(u, m, nil, false, sortByAdded)
 	if err != nil {
 		return nil, nil, false, err
 	}
@@ -572,7 +615,7 @@ func followedBooks(u *User, m readingMarks, n int) (books []Book, why map[string
 			break
 		}
 		b := feed.cat.books[slot].Book
-		k, label := feed.reason(slot, "")
+		k, label := feed.reason(slot, nil)
 		b.Why = label
 		books = append(books, b)
 		why[b.UUID] = k
@@ -582,6 +625,7 @@ func followedBooks(u *User, m readingMarks, n int) (books []Book, why map[string
 
 // followFilterChip is one filter or toggle chip on /me/following.
 type followFilterChip struct {
+	Kind     string // "", "author", "series", "tag" ("" for All / DoneToggle)
 	Label    string
 	Href     string
 	Count    int
@@ -594,10 +638,10 @@ type followFilters struct {
 	DoneToggle *followFilterChip
 }
 
-func followingPageHref(kind string, includeDone bool, sortKey string) string {
+func followingPageHref(kinds []string, includeDone bool, sortKey string) string {
 	q := url.Values{}
-	if kind != "" {
-		q.Set("kind", kind)
+	if len(kinds) > 0 {
+		q["kind"] = kinds
 	}
 	if includeDone {
 		q.Set("done", "1")
@@ -611,10 +655,10 @@ func followingPageHref(kind string, includeDone bool, sortKey string) string {
 	return "/me/following"
 }
 
-func followingAPIHref(kind string, includeDone bool) string {
+func followingAPIHref(kinds []string, includeDone bool) string {
 	q := url.Values{"api": {"1"}}
-	if kind != "" {
-		q.Set("kind", kind)
+	if len(kinds) > 0 {
+		q["kind"] = kinds
 	}
 	if includeDone {
 		q.Set("done", "1")
@@ -624,12 +668,7 @@ func followingAPIHref(kind string, includeDone bool) string {
 
 // followingList builds the uuidList for GET /me/following (meListHandler).
 func followingList(u *User, r *http.Request) (uuidList, error) {
-	kind := r.URL.Query().Get("kind")
-	switch kind {
-	case "author", "series", "tag":
-	default:
-		kind = ""
-	}
+	kinds := parseFollowKinds(r.URL.Query()["kind"])
 	includeDone := r.URL.Query().Get("done") == "1"
 	sortKey := pickSort(r, latestSorts)
 
@@ -637,7 +676,7 @@ func followingList(u *User, r *http.Request) (uuidList, error) {
 	if err != nil {
 		return uuidList{}, err
 	}
-	feed, err := collectFollowedFeed(u, marks, kind, includeDone, sortKey)
+	feed, err := collectFollowedFeed(u, marks, kinds, includeDone, sortKey)
 	if err != nil {
 		return uuidList{}, err
 	}
@@ -657,9 +696,9 @@ func followingList(u *User, r *http.Request) (uuidList, error) {
 			Kinds: []followFilterChip{
 				{
 					Label:    "All",
-					Href:     followingPageHref("", includeDone, sortKey),
+					Href:     followingPageHref(nil, includeDone, sortKey),
 					Count:    feed.allCount,
-					Selected: kind == "",
+					Selected: len(kinds) == 0,
 				},
 			},
 		}
@@ -671,19 +710,21 @@ func followingList(u *User, r *http.Request) (uuidList, error) {
 			{"series", "Series", len(feed.series) > 0},
 			{"tag", "Tags", len(feed.tags) > 0},
 		} {
-			if k.hasFav || kind == k.key {
+			selected := slices.Contains(kinds, k.key)
+			if k.hasFav || selected {
 				filters.Kinds = append(filters.Kinds, followFilterChip{
+					Kind:     k.key,
 					Label:    k.label,
-					Href:     followingPageHref(k.key, includeDone, sortKey),
+					Href:     followingPageHref(toggleFollowKind(kinds, k.key), includeDone, sortKey),
 					Count:    feed.counts[k.key],
-					Selected: kind == k.key,
+					Selected: selected,
 				})
 			}
 		}
 		if feed.hasDone || includeDone {
 			filters.DoneToggle = &followFilterChip{
 				Label:    "Include finished",
-				Href:     followingPageHref(kind, !includeDone, sortKey),
+				Href:     followingPageHref(kinds, !includeDone, sortKey),
 				Selected: includeDone,
 			}
 		}
@@ -695,7 +736,7 @@ func followingList(u *User, r *http.Request) (uuidList, error) {
 		Title:     "Following",
 		EmptyText: emptyText,
 		BaseURL:   "/me/following",
-		PageURL:   followingAPIHref(kind, includeDone),
+		PageURL:   followingAPIHref(kinds, includeDone),
 		Extra:     extra,
 		Sort:      newGridSort("following", sortKey, latestSorts),
 		Count:     func() (int, error) { return len(feed.slots), nil },
@@ -719,7 +760,7 @@ func followingList(u *User, r *http.Request) (uuidList, error) {
 			}
 			for i := range books {
 				if slot, ok := byUUID[books[i].UUID]; ok {
-					_, books[i].Why = feed.reason(slot, kind)
+					_, books[i].Why = feed.reason(slot, kinds)
 				}
 			}
 		},

@@ -142,8 +142,8 @@ func TestCategoryPageRail(t *testing.T) {
 		`data-scope="lang" data-scope-value="English"`,
 		`id="filter-rail-toggle"`,
 		`href="/lang/English" aria-current="page">All</a>`,
-		`href="/lang/English?lang=eng">eng<span class="agg-count">5</span>`,
-		`href="/lang/English?lang=en">en<span class="agg-count">1</span>`,
+		`href="/lang/English?lang=eng" data-member="eng" aria-pressed="false">eng<span class="agg-count">5</span>`,
+		`href="/lang/English?lang=en" data-member="en" aria-pressed="false">en<span class="agg-count">1</span>`,
 		`data-page-url="/lang/English?api=1&sort=title&page={n}"`,
 		`data-total-books="6"`,
 	} {
@@ -155,11 +155,22 @@ func TestCategoryPageRail(t *testing.T) {
 	for _, want := range []string{
 		`data-page-url="/api/browse?lang=en&amp;scope=lang&amp;scope_value=English&sort=author&page={n}"`,
 		`data-total-books="1"`,
-		`href="/lang/English?lang=en&amp;sort=author" aria-current="page">en`,
+		`class="agg-chip is-current" href="/lang/English?sort=author" data-member="en" aria-pressed="true">en`,
+		`class="agg-chip" href="/lang/English?lang=en&amp;lang=eng&amp;sort=author" data-member="eng" aria-pressed="false">eng`,
 		`href="/lang/English?sort=author">All</a>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("/lang/English?lang=en lacks %s", want)
+		}
+	}
+	body = get("/lang/English?lang=en&lang=eng")
+	for _, want := range []string{
+		`data-total-books="6"`,
+		`class="agg-chip is-current" href="/lang/English?lang=eng" data-member="en" aria-pressed="true">en`,
+		`class="agg-chip is-current" href="/lang/English?lang=en" data-member="eng" aria-pressed="true">eng`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/lang/English?lang=en&lang=eng lacks %s", want)
 		}
 	}
 	// The page's scope is its path's, whatever the query says.

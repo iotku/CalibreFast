@@ -26,6 +26,29 @@
 import { el, maybeId, modalOpen } from "./dom.js";
 import { fold } from "./fuzzy.js";
 
+export interface FilterApply {
+    /** Active filter params (without sort, rev, page, view). */
+    params: URLSearchParams;
+    /** Scoped category facet & value, or "" on /books. */
+    scope: string;
+    scopeValue: string;
+    /** Total matching books reported by /api/browse/facets. */
+    total: number;
+    /** True when triggered by browser Back/Forward (popstate). */
+    fromHistory: boolean;
+}
+
+let applyHandler: ((u: FilterApply) => void) | null = null;
+let beforePushHandler: (() => void) | null = null;
+
+/** Register the grid's in-place reload handler (app-htmx.ts). */
+export function onFilterApply(fn: (u: FilterApply) => void, beforePush?: () => void): void {
+    applyHandler = fn;
+    beforePushHandler = beforePush ?? null;
+}
+
+const LOADING_DELAY_MS = 100; // DESIGN.md: no busy cue before 100 ms
+
 interface FacetValue {
     value: string;
     name: string;
@@ -85,14 +108,23 @@ const countEl = toggle?.querySelector<HTMLElement>(".filter-rail-count") ?? null
 /** A category page's own facet and value (browse.go: scopeParam), or none. */
 const scope = rail?.dataset["scope"] ?? "";
 const scopeValue = rail?.dataset["scopeValue"] ?? "";
+const memberNav = scope ? document.querySelector<HTMLElement>(".rail-members") : null;
 
 /** The rail's order: a category page's own facet first. */
 const ORDER: readonly Facet[] = [...FACETS].sort((a, b) => Number(b === scope) - Number(a === scope));
 
 /** The drawer's choices not yet applied to the page (null: none). */
 let pending: URLSearchParams | null = null;
+let refreshCtrl: AbortController | null = null;
+let loadingTimer: ReturnType<typeof setTimeout> | undefined;
 
-/** The filter params, the drawer's pending ones first, without the grid's (sort, page, view). */
+const normParams = (q: URLSearchParams): string =>
+    [...q]
+        .map(([k, v]) => `${k}=${v}`)
+        .sort()
+        .join("&");
+
+/** The filter params, the drawer's pending ones first, without the grid's (sort, rev, page, view). */
 function filterParams(): URLSearchParams {
     if (pending) return new URLSearchParams(pending);
     return pageFilterParams();
@@ -101,9 +133,11 @@ function filterParams(): URLSearchParams {
 /** The page's own filter params (its URL). */
 function pageFilterParams(): URLSearchParams {
     const p = new URLSearchParams(window.location.search);
-    for (const k of ["sort", "page"]) p.delete(k);
+    for (const k of ["sort", "rev", "page", "view"]) p.delete(k);
     return p;
 }
+
+let lastFilterKey = normParams(pageFilterParams());
 
 function activeCount(): number {
     const p = filterParams();
@@ -112,39 +146,59 @@ function activeCount(): number {
     return n;
 }
 
-/** Go to this page narrowed by params, from the first page of its grid. */
-function go(params: URLSearchParams): void {
+/** Build this page's URL for filter params, keeping sort/rev/view and dropping page. */
+function buildPageUrl(params: URLSearchParams): string {
+    const next = new URLSearchParams(params);
     const keep = new URLSearchParams(window.location.search);
-    for (const k of ["sort", "view"]) {
+    for (const k of ["sort", "rev", "view"]) {
         const v = keep.get(k);
-        if (v) params.set(k, v);
+        if (v) next.set(k, v);
     }
-    params.delete("page");
-    if (rail) sessionStorage.setItem(SCROLL_KEY, String(rail.querySelector(".filter-rail-body")?.scrollTop ?? 0));
-    const q = params.toString();
-    window.location.assign(window.location.pathname + (q ? `?${q}` : ""));
+    if (!next.get("q") && next.get("sort") === "best") next.delete("sort");
+    next.delete("page");
+    const q = next.toString();
+    return window.location.pathname + (q ? `?${q}` : "");
+}
+
+/** Apply params in place: push history, refresh the rail without blanking, and reload the grid. */
+function apply(params: URLSearchParams, anchor: Element | null = null): void {
+    const nextUrl = buildPageUrl(params);
+    if (!applyHandler) {
+        if (rail) sessionStorage.setItem(SCROLL_KEY, String(rail.querySelector(".filter-rail-body")?.scrollTop ?? 0));
+        window.location.assign(nextUrl);
+        return;
+    }
+    const curUrl = window.location.pathname + window.location.search;
+    if (nextUrl !== curUrl) {
+        beforePushHandler?.();
+        history.pushState({ filter: true }, "", nextUrl);
+    }
+    lastFilterKey = normParams(pageFilterParams());
+    syncSearchInput();
+    optimisticUpdate(params);
+    void refresh(anchor, { applyGrid: true, fromHistory: false, fallbackUrl: nextUrl });
 }
 
 /** The drawer is open over the page (under 1200px). */
 const drawerOpen = (): boolean => !!rail && !WIDE.matches && rail.classList.contains("is-open");
 
 /**
- * Narrow the page to params: at once, or in the open drawer, once it closes.
+ * Narrow the page to params: at once in place, or in the open drawer, once it closes.
  * `anchor` is the row chosen, kept where it is on screen as the list changes.
  */
 function change(params: URLSearchParams, anchor: Element | null = null): void {
-    if (!drawerOpen()) return go(params);
+    if (!drawerOpen()) return apply(params, anchor);
     pending = params;
-    void refresh(anchor);
+    optimisticUpdate(params);
+    void refresh(anchor, { applyGrid: false, fromHistory: false });
 }
 
-/** The drawer closed: go to the page with its choices, if they changed anything. */
+/** The drawer closed: apply its choices in place, if they changed anything. */
 function applyPending(): void {
     if (!pending) return;
     const p = pending;
     pending = null;
-    const norm = (q: URLSearchParams): string => [...q].map(([k, v]) => `${k}=${v}`).sort().join("&");
-    if (norm(p) !== norm(pageFilterParams())) go(p);
+    if (normParams(p) !== normParams(pageFilterParams())) apply(p, null);
 }
 
 function setValue(facet: Facet, value: string, on: boolean, anchor: Element | null = null): void {
@@ -276,7 +330,7 @@ function valueRow(facet: Facet, v: FacetValue): HTMLElement {
     return row;
 }
 
-async function fetchFacets(all?: Facet): Promise<FacetsResponse | null> {
+async function fetchFacets(all?: Facet, signal?: AbortSignal): Promise<FacetsResponse | null> {
     const p = filterParams();
     if (all) p.set("all", all);
     if (scope && scopeValue) {
@@ -284,11 +338,13 @@ async function fetchFacets(all?: Facet): Promise<FacetsResponse | null> {
         p.set("scope_value", scopeValue);
     }
     try {
-        const res = await fetch(`/api/browse/facets?${p}`);
+        const res = await fetch(`/api/browse/facets?${p}`, signal ? { signal } : undefined);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return (await res.json()) as FacetsResponse;
     } catch (err) {
-        console.error("filter rail:", err);
+        if (!(err instanceof DOMException && err.name === "AbortError")) {
+            console.error("filter rail:", err);
+        }
         return null;
     }
 }
@@ -418,40 +474,194 @@ function setBadge(): void {
     rail?.querySelector<HTMLElement>(".filter-rail-clear")?.toggleAttribute("hidden", n === 0);
 }
 
+/** Optimistically reflect the chosen checkboxes, counts and member chips before the server answers. */
+function optimisticUpdate(params: URLSearchParams): void {
+    if (rail) {
+        for (const box of rail.querySelectorAll<HTMLDetailsElement>("details.facet")) {
+            const f = box.dataset["facet"] as Facet;
+            const sel = new Set(params.getAll(f));
+            for (const row of box.querySelectorAll<HTMLElement>(".facet-row")) {
+                const input = row.querySelector("input");
+                if (!input) continue;
+                const on = sel.has(row.dataset["value"] ?? "");
+                input.checked = on;
+                input.dataset["on"] = on ? "1" : "";
+            }
+            const chosen = box.querySelector<HTMLElement>(".facet-chosen");
+            if (chosen) {
+                chosen.hidden = sel.size === 0;
+                chosen.textContent = String(sel.size);
+            }
+        }
+    }
+    setBadge();
+    syncMemberChips();
+}
+
+/** Keep a grouped category page's .rail-members chips synced with the active filter state. */
+function syncMemberChips(): void {
+    if (!memberNav || !scope) return;
+    const p = filterParams();
+    const chosen = new Set(p.getAll(scope));
+    for (const a of memberNav.querySelectorAll<HTMLAnchorElement>("a.agg-chip")) {
+        const member = a.dataset["member"] ?? "";
+        const next = new URLSearchParams(p);
+        next.delete(scope);
+        if (!member) {
+            const on = chosen.size === 0;
+            a.classList.toggle("is-current", on);
+            if (on) a.setAttribute("aria-current", "page");
+            else a.removeAttribute("aria-current");
+        } else {
+            const on = chosen.has(member);
+            a.classList.toggle("is-current", on);
+            a.setAttribute("aria-pressed", String(on));
+            for (const v of chosen) {
+                if (v !== member) next.append(scope, v);
+            }
+            if (!on) next.append(scope, member);
+        }
+        a.href = buildPageUrl(next);
+    }
+}
+
+function setupMemberChips(): void {
+    if (!memberNav || !scope) return;
+    memberNav.addEventListener("click", (e) => {
+        if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+        const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a.agg-chip") : null;
+        if (!a || !memberNav.contains(a)) return;
+        e.preventDefault();
+        const member = a.dataset["member"] ?? "";
+        if (!member) {
+            const p = filterParams();
+            p.delete(scope);
+            change(p);
+            return;
+        }
+        const on = !filterParams().getAll(scope).includes(member);
+        setValue(scope as Facet, member, on);
+    });
+}
+
+function shouldHideFacet(facet: Facet, list: FacetList | undefined, total: number): boolean {
+    if (!list?.values?.length) return true;
+    const only = list.values.length === 1 && !list.more ? list.values[0] : undefined;
+    return !!(only && !only.selected && only.count === total && facet !== "status" && facet !== "shelf");
+}
+
+function insertSectionInOrder(body: HTMLElement, facet: Facet, box: HTMLDetailsElement): void {
+    const idx = ORDER.indexOf(facet);
+    for (const existing of body.querySelectorAll<HTMLDetailsElement>(":scope > details.facet")) {
+        const exIdx = ORDER.indexOf(existing.dataset["facet"] as Facet);
+        if (exIdx > idx) {
+            body.insertBefore(box, existing);
+            return;
+        }
+    }
+    body.append(box);
+}
+
+interface RefreshOpts {
+    applyGrid: boolean;
+    fromHistory: boolean;
+    fallbackUrl?: string;
+}
+
 /**
- * The open drawer after a choice: the counts, choices and chips for the
- * pending filters, in the rows already there, so the list stays where it was
- * (and a list shown in full, or narrowed by its find box, stays so). A value
- * the answer leaves out is one no book has, unless the facet has more than
- * it lists; then it's left as it was.
+ * Refresh the rail in place after a choice (docked, drawer, or Back/Forward):
+ * existing rows keep their DOM nodes and scroll anchor; newly available values
+ * and sections are inserted without blanking the sidebar.
  */
-async function refresh(anchor: Element | null): Promise<void> {
+async function refresh(anchor: Element | null, opts: RefreshOpts): Promise<void> {
+    if (!rail) return;
+    refreshCtrl?.abort();
+    const ctrl = new AbortController();
+    refreshCtrl = ctrl;
+
+    clearTimeout(loadingTimer);
+    loadingTimer = setTimeout(() => {
+        if (refreshCtrl === ctrl) rail.classList.add("is-loading");
+    }, LOADING_DELAY_MS);
+
     const sent = filterParams().toString();
-    const res = await fetchFacets();
-    if (!res || !rail || filterParams().toString() !== sent) return; // a later choice answers instead
+    const res = await fetchFacets(undefined, ctrl.signal);
+    if (refreshCtrl !== ctrl) return; // a later choice answers instead
+    clearTimeout(loadingTimer);
+    rail.classList.remove("is-loading");
+
+    if (!res) {
+        if (opts.fallbackUrl) window.location.assign(opts.fallbackUrl);
+        return;
+    }
+    if (filterParams().toString() !== sent) return;
+
     const body = rail.querySelector<HTMLElement>(".filter-rail-body");
     const before = anchor?.getBoundingClientRect().top ?? 0;
-    for (const box of rail.querySelectorAll<HTMLDetailsElement>("details.facet")) {
-        const list = res.facets[box.dataset["facet"] as Facet];
-        const values = new Map((list?.values ?? []).map((v) => [v.value, v]));
-        for (const row of box.querySelectorAll<HTMLElement>(".facet-row")) {
-            const v = values.get(row.dataset["value"] ?? "");
-            if (v) setRow(row, v.count, !!v.selected);
-            else if (!list?.more) setRow(row, 0, false);
-        }
-        if (box.dataset["more"] !== "0") box.dataset["more"] = String(list?.more ?? 0); // "0" once shown in full
-        clip(box);
-        const chosen = box.querySelector<HTMLElement>(".facet-chosen");
-        const n = box.querySelectorAll(".facet-row input:checked").length;
-        if (chosen) {
-            chosen.hidden = n === 0;
-            chosen.textContent = String(n);
+    const folded = foldedSections();
+
+    if (body) {
+        for (const f of ORDER) {
+            const list = res.facets[f];
+            let box = body.querySelector<HTMLDetailsElement>(`:scope > details.facet[data-facet="${f}"]`);
+            const hide = shouldHideFacet(f, list, res.total);
+            if (!box) {
+                if (!hide && list) {
+                    box = section(f, list, folded, res.total);
+                    if (box) insertSectionInOrder(body, f, box);
+                }
+                continue;
+            }
+            box.hidden = hide;
+            if (hide || !list) continue;
+
+            const rows = box.querySelector<HTMLElement>(".facet-values");
+            const values = new Map(list.values.map((v) => [v.value, v]));
+            const seen = new Set<string>();
+            if (rows) {
+                for (const row of rows.querySelectorAll<HTMLElement>(".facet-row")) {
+                    const key = row.dataset["value"] ?? "";
+                    seen.add(key);
+                    const v = values.get(key);
+                    if (v) setRow(row, v.count, !!v.selected);
+                    else if (!list.more) setRow(row, 0, false);
+                }
+                const findInput = box.querySelector<HTMLInputElement>(".facet-find");
+                const q = fold(findInput?.value.trim() ?? "");
+                for (const v of list.values) {
+                    if (seen.has(v.value)) continue;
+                    const row = valueRow(f, v);
+                    if (q && !(row.dataset["search"] ?? "").includes(q)) row.hidden = true;
+                    rows.append(row);
+                }
+                if (!rows.classList.contains("is-expanded")) {
+                    box.dataset["more"] = String(list.more ?? 0);
+                }
+            }
+            clip(box);
+            const chosen = box.querySelector<HTMLElement>(".facet-chosen");
+            const n = box.querySelectorAll(".facet-row input:checked").length;
+            if (chosen) {
+                chosen.hidden = n === 0;
+                chosen.textContent = String(n);
+            }
         }
     }
     if (body && anchor?.isConnected) body.scrollTop += anchor.getBoundingClientRect().top - before;
     renderChips(res);
     setBadge();
     setTotal(res.total);
+    syncMemberChips();
+
+    if (opts.applyGrid) {
+        applyHandler?.({
+            params: pageFilterParams(),
+            scope,
+            scopeValue,
+            total: res.total,
+            fromHistory: opts.fromHistory,
+        });
+    }
 }
 
 async function render(): Promise<void> {
@@ -474,6 +684,12 @@ async function render(): Promise<void> {
         body.scrollTop = Number(saved) || 0;
     }
     renderChips(res);
+    syncMemberChips();
+}
+
+function syncSearchInput(): void {
+    const input = rail?.querySelector<HTMLInputElement>(".filter-rail-search input[name=q]");
+    if (input) input.value = filterParams().get("q") ?? "";
 }
 
 function setupSearch(): void {
@@ -495,5 +711,16 @@ if (rail) {
     setBadge();
     setupOpening();
     setupSearch();
+    setupMemberChips();
     void render();
+
+    window.addEventListener("popstate", () => {
+        const cur = normParams(pageFilterParams());
+        if (cur === lastFilterKey) return; // modal hash or ?page=N scroll only
+        lastFilterKey = cur;
+        pending = null;
+        syncSearchInput();
+        optimisticUpdate(pageFilterParams());
+        void refresh(null, { applyGrid: true, fromHistory: true });
+    });
 }

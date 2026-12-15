@@ -304,6 +304,17 @@ function prefetchNeighbours(): void {
     }, NEIGHBOURS_MS);
 }
 
+/** Reset list selection when the grid's contents are replaced in place (filter-rail.ts). */
+export function resetListSelection(newTotal: number): void {
+    if (!grid) return;
+    grid.total = newTotal;
+    selected = -1;
+    pending = false;
+    clearTimeout(hoverTimer);
+    clearTimeout(neighbourTimer);
+    document.getElementById("books")?.removeAttribute("aria-activedescendant");
+}
+
 /** The grid is ready in list mode: rows, keys, clicks. */
 export function setupList(g: ListGrid, books: HTMLElement): void {
     grid = g;

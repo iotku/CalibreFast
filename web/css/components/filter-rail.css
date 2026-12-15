@@ -191,6 +191,12 @@
     font-size: var(--font-size-xs);
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
+    transition: opacity var(--transition-fast);
+}
+
+/* Delayed loading cue (> 100 ms, filter-rail.ts): fade counts gently without blanking the rail. */
+.filter-rail.is-loading .facet-count {
+    opacity: var(--opacity-disabled);
 }
 
 /* A value no book has with the filters chosen: filtered away. */

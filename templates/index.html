@@ -22,6 +22,7 @@
         {{ if not .Browse }}{{ template "grid-sort" .Sort }}{{ end }}
         {{ if .Browse }}{{ template "filter-rail" (dict "Closed" .RailClosed) }}{{ end }}
         <div id="books" data-page-url="{{ with .PageURL }}{{ . }}&page={n}{{ else }}{{ .PagesDir }}page{n}.json?v={{ .Version }}{{ end }}" data-page-size="{{ booksPerPage }}" data-total-books="{{ .TotalBooks }}"{{ with .ListURL }} data-list-url="{{ . }}&page={n}"{{ end }}{{ with .EmptyText }} data-empty-text="{{ . }}"{{ end }}></div>
+        <p id="status" class="status-message"></p>
         {{ if .Browse }}{{ template "book-pane" }}{{ end }}
         <div id="book-modal" class="modal-overlay">
             <div class="modal-content">

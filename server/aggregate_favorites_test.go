@@ -685,6 +685,20 @@ func TestFollowingPageAndAPI(t *testing.T) {
 		t.Fatalf("kind=bogus fallback: got %v", got)
 	}
 
+	// Multiple kinds combine as an OR union, deduplicated and ignoring invalid kinds.
+	if got := apiUUIDs("/me/following?api=1&kind=author&kind=series&page=1"); !slices.Equal(got, []string{bSeries, bAuthorOld}) {
+		t.Fatalf("kind=author+series: got %v, want [%s %s]", got, bSeries, bAuthorOld)
+	}
+	if got := apiUUIDs("/me/following?api=1&kind=series&kind=tag&page=1"); !slices.Equal(got, []string{bTag, bSeries}) {
+		t.Fatalf("kind=series+tag: got %v, want [%s %s]", got, bTag, bSeries)
+	}
+	if got := apiUUIDs("/me/following?api=1&kind=author&kind=tag&done=1&page=1"); !slices.Equal(got, []string{bTag, bAuthorDone, bAuthorOld}) {
+		t.Fatalf("kind=author+tag&done=1: got %v", got)
+	}
+	if got := apiUUIDs("/me/following?api=1&kind=tag&kind=tag&kind=bogus&kind=author&page=1"); !slices.Equal(got, []string{bTag, bAuthorOld}) {
+		t.Fatalf("kind=tag+tag+bogus+author: got %v", got)
+	}
+
 	// Sort by title A-Z.
 	if got := apiUUIDs("/me/following?api=1&sort=title&page=1"); !slices.Equal(got, []string{bAuthorOld, bSeries, bTag}) {
 		t.Fatalf("sort=title: got %v, want [%s %s %s]", got, bAuthorOld, bSeries, bTag)
@@ -723,11 +737,13 @@ func TestFollowingPageAndAPI(t *testing.T) {
 		t.Fatalf("page=9: got %v, want empty", got)
 	}
 
-	// HTML page renders filter chips, Include finished toggle, sort select, and data-page-url carrying active params.
+	// HTML page renders multi-select filter chips, Include finished toggle, sort select, and data-page-url carrying active params.
 	html := call(t, mux, alice, "GET", "/me/following?kind=author&done=1&sort=title", "").Body.String()
 	for _, want := range []string{
 		`aria-label="Filter followed books"`,
-		`Authors<span class="agg-count">2</span>`,
+		`href="/me/following?done=1&amp;sort=title" aria-pressed="true">Authors<span class="agg-count">2</span>`,
+		`href="/me/following?done=1&amp;kind=author&amp;kind=series&amp;sort=title" aria-pressed="false">Series<span class="agg-count">1</span>`,
+		`href="/me/following?done=1&amp;kind=author&amp;kind=tag&amp;sort=title" aria-pressed="false">Tags<span class="agg-count">1</span>`,
 		`Include finished`,
 		`grid-sort-select`,
 		`data-sort-kind="following"`,
@@ -735,6 +751,20 @@ func TestFollowingPageAndAPI(t *testing.T) {
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("HTML missing %q", want)
+		}
+	}
+
+	// Multiple selected kinds mark both chips pressed and toggle each independently.
+	multiHTML := call(t, mux, alice, "GET", "/me/following?kind=author&kind=series", "").Body.String()
+	for _, want := range []string{
+		`href="/me/following">All<span class="agg-count">3</span>`,
+		`class="agg-chip is-current" href="/me/following?kind=series" aria-pressed="true">Authors`,
+		`class="agg-chip is-current" href="/me/following?kind=author" aria-pressed="true">Series`,
+		`class="agg-chip" href="/me/following?kind=author&amp;kind=series&amp;kind=tag" aria-pressed="false">Tags`,
+		`data-page-url="/me/following?api=1&amp;kind=author&amp;kind=series&sort=added&page={n}"`,
+	} {
+		if !strings.Contains(multiHTML, want) {
+			t.Errorf("multi-select HTML missing %q", want)
 		}
 	}
 }
