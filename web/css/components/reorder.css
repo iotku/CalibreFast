@@ -39,9 +39,11 @@ body:has(.reorder-bar:not([hidden])) {
     flex: none;
     align-items: center;
     justify-content: center;
-    width: 20px;
+    width: 24px;
     height: 32px;
     color: var(--text-muted);
+    cursor: grab;
+    touch-action: none; /* dragging the grip lifts immediately on touch */
 }
 
 /* A finger holding an item, before it lifts. */
