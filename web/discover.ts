@@ -1773,7 +1773,7 @@ function openFromHash(): void {
 }
 
 setupCoverStates(root);
-setupDragScroll(root, ".row-books");
+setupDragScroll(root, ".row-books, .next-list");
 setupPageDragScroll(root); // after the rows: on a row, the direction decides which
 setupGreeting();
 setupShelves();
