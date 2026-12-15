@@ -104,10 +104,11 @@ function help(): HTMLDetailsElement {
                 el("li", {}, code("title:dragon"), " contains; ", code("authors:\"~^Terry\""), " a regular expression"),
                 el("li", {}, code("series:true"), ", ", code("rating:>=4"), ", ", code("formats:epub"), ", ", code("languages:eng")),
                 el("li", {}, code("date:>30daysago"), ", ", code("pubdate:<2000"), ", ", code("identifiers:isbn:")),
+                el("li", {}, code("#genre:\"=Fantasy\""), ", ", code("#read:yes"), ", ", code("#pages:>300"), " custom columns"),
                 el("li", {}, code("vl:\"Other shelf\""), " another dynamic shelf's books"),
                 el("li", {}, code("and"), ", ", code("or"), ", ", code("not"), ", ", code("( )")),
             ),
-            el("p", {}, "Plain words, custom columns (#…) and descriptions can't be searched here."),
+            el("p", {}, "Plain words, descriptions and long-text custom columns can't be searched here."),
         ),
     );
 }

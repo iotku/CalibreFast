@@ -189,7 +189,7 @@ func TestCalibreVLImportExport(t *testing.T) {
 		t.Fatal("a reader lists Calibre's virtual libraries")
 	}
 	vls := list()
-	if vls["Fantasy"].State != "new" || vls["Genre"].State != "unsupported" || !strings.Contains(vls["Genre"].Problem, "custom columns") {
+	if vls["Fantasy"].State != "new" || vls["Genre"].State != "unsupported" || !strings.Contains(vls["Genre"].Problem, "no custom column") {
 		t.Fatalf("list: %+v", vls)
 	}
 	if vls["Both"].State != "new" {

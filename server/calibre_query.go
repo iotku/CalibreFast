@@ -22,9 +22,12 @@ package main
 //	vl:"Other library"           another dynamic shelf's books
 //	not, and, or, ( )            and is implied between terms
 //
+//	#genre:"=Fantasy", #read:yes, #pages:>300, #readon:thismonth
+//	                             custom columns (custom_columns.go), by datatype
+//
 // Refused: plain words (Calibre searches comments and custom columns with
-// them too), #custom columns, comments, and fields the catalog doesn't
-// hold. search:Name (Calibre's saved searches) is expanded when a virtual
+// them too), comments (and comments-type custom columns, kept out of the
+// catalog), and fields the catalog doesn't hold. search:Name (Calibre's saved searches) is expanded when a virtual
 // library is imported (expandSavedSearches), so a stored query never needs
 // it.
 //
@@ -378,7 +381,7 @@ func (p *cqParser) term(word string, depth int) (cqNode, error) {
 	}
 	name = strings.ToLower(name)
 	if strings.HasPrefix(name, "#") {
-		return nil, cqErrorf("custom columns (%s:) aren't supported", name)
+		return newCustomTerm(name, value)
 	}
 	if why, ok := cqRefused[name]; ok {
 		return nil, &cqError{why}
@@ -786,6 +789,10 @@ func (m *cqNumTerm) match(_ *catalog, b *catalogBook) bool {
 	if m.field == "rating" && !have {
 		v = 0 // Calibre compares an unrated book as 0 stars
 	}
+	return m.compare(v)
+}
+
+func (m *cqNumTerm) compare(v float64) bool {
 	switch {
 	case v < m.n:
 		return m.op.cmp(-1)
@@ -868,7 +875,10 @@ func (m *cqDateTerm) match(_ *catalog, b *catalogBook) bool {
 	if m.field == "pubdate" {
 		raw = b.PubDate
 	}
-	t, ok := cqParseDate(raw)
+	return m.matchDate(cqParseDate(raw))
+}
+
+func (m *cqDateTerm) matchDate(t time.Time, ok bool) bool {
 	switch m.has {
 	case 1:
 		return ok
@@ -1000,4 +1010,118 @@ func evalCalibreQuery(c *catalog, cq *cqCompiled) []int32 {
 	}
 	cqCache.results[cq.key] = out
 	return out
+}
+
+// ---------------------------------------------------------------------------
+// Custom columns
+// ---------------------------------------------------------------------------
+
+// cqCustomTerm: #label:value, matched by the column's datatype against the
+// book's cell in the catalog (catalogBook.Custom). The column is looked up
+// by label when the search is compiled, so a renamed or deleted column
+// makes the search fail with a reason rather than match nothing.
+type cqCustomTerm struct {
+	col  customColumn
+	text cqText      // text, enumeration, series
+	num  *cqNumTerm  // int, float, rating (stars)
+	date *cqDateTerm // datetime
+	want int8        // bool: 1 yes, -1 no, 0 no value
+}
+
+func newCustomTerm(name, value string) (cqNode, error) {
+	col, ok := customColumnByLabel(currentCatalog().customCols, name)
+	if !ok {
+		return nil, cqErrorf("the library has no custom column %s", name)
+	}
+	if !col.inCatalog() {
+		if col.Datatype == "comments" {
+			return nil, cqErrorf("%s is a long-text column, which isn't searchable here", name)
+		}
+		return nil, cqErrorf("%s is a kind of column CalibreFast can't search (%s)", name, col.Datatype)
+	}
+	m := &cqCustomTerm{col: col}
+	switch col.Datatype {
+	case "text", "enumeration", "series":
+		t, err := parseTextValue(value)
+		if err != nil {
+			return nil, err
+		}
+		m.text = t
+	case "int", "float", "rating":
+		n, err := newNumTerm("custom", value)
+		if err != nil {
+			return nil, cqErrorf("%s takes a number, as in %s:>=3", name, name)
+		}
+		m.num = n.(*cqNumTerm)
+	case "datetime":
+		d, err := newDateTerm("custom", value, time.Now())
+		if err != nil {
+			return nil, cqErrorf("%s takes a date such as 2020, 2020-03, 2020-03-15, today, thismonth or 30daysago", name)
+		}
+		m.date = d.(*cqDateTerm)
+	case "bool":
+		switch strings.ToLower(value) {
+		case "true", "yes", "checked":
+			m.want = 1
+		case "false", "no", "unchecked":
+			m.want = -1
+		case "empty", "blank":
+		default:
+			return nil, cqErrorf("%s takes yes, no or empty", name)
+		}
+	}
+	return m, nil
+}
+
+func (m *cqCustomTerm) match(_ *catalog, b *catalogBook) bool {
+	cell, has := b.custom(m.col.ID)
+	switch m.col.Datatype {
+	case "text", "enumeration", "series":
+		has = has && len(cell.Names) > 0
+		switch m.text.mode {
+		case cqHas:
+			return has
+		case cqNone:
+			return !has
+		}
+		for _, v := range cell.Names {
+			if m.text.one(v) {
+				return true
+			}
+		}
+		return false
+	case "int", "float", "rating":
+		v := cell.Num
+		if m.col.Datatype == "rating" {
+			v /= 2 // stars, as for rating:
+			has = has && cell.Num > 0
+		}
+		switch m.num.has {
+		case 1:
+			return has
+		case -1:
+			return !has
+		}
+		if !has {
+			if m.col.Datatype != "rating" {
+				return false // no value isn't 0
+			}
+			v = 0
+		}
+		return m.num.compare(v)
+	case "datetime":
+		if !has {
+			return m.date.matchDate(time.Time{}, false)
+		}
+		return m.date.matchDate(cqParseDate(cell.Date))
+	case "bool":
+		switch m.want {
+		case 1:
+			return has && cell.Num != 0
+		case -1:
+			return has && cell.Num == 0
+		}
+		return !has
+	}
+	return false
 }
