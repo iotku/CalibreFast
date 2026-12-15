@@ -81,3 +81,40 @@ export function reverseSort(): void {
 }
 
 box?.querySelector(".sort-dir")?.addEventListener("click", reverseSort);
+
+/**
+ * Sync the sort control when a filter search query is added or removed on
+ * /books (which adds/removes "Best match" as the default sort), and return
+ * the active sort key and reverse flag for /api/browse requests.
+ */
+export function syncSearchSort(hasQuery: boolean): { sort: string; rev: boolean } {
+    const params = new URLSearchParams(window.location.search);
+    const rev = params.get("rev") === "1";
+    if (select && box?.classList.contains("grid-sort--browse")) {
+        const headingName = box.querySelector<HTMLElement>(".sort-heading-name");
+        const dirBtn = box.querySelector<HTMLButtonElement>(".sort-dir");
+        let bestOpt = select.querySelector<HTMLOptionElement>('option[value="best"]');
+        if (hasQuery) {
+            if (!bestOpt) {
+                bestOpt = document.createElement("option");
+                bestOpt.value = "best";
+                bestOpt.textContent = "Best match";
+                select.prepend(bestOpt);
+            }
+            if (!params.get("sort")) {
+                select.value = "best";
+            }
+        } else {
+            const wasBest = select.value === "best";
+            bestOpt?.remove();
+            if (wasBest || !offered(select.value)) {
+                select.value = fallback || "added";
+            }
+        }
+        const selectedOpt = select.selectedOptions[0];
+        if (headingName && selectedOpt) headingName.textContent = selectedOpt.textContent;
+        if (dirBtn) dirBtn.hidden = select.value === "best";
+    }
+    const sort = select?.value || box?.dataset["sortCurrent"] || params.get("sort") || fallback || "";
+    return { sort, rev: rev && sort !== "best" };
+}

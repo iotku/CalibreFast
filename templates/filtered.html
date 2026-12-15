@@ -315,17 +315,17 @@
 <header class="row-head fav-books-head"><h2>Books</h2></header>
 </div>{{ end }}{{ end }}
 {{ with .Rail }}{{ with .Members }}
-{{/* A group's values: the page narrowed to one (aggregate.go: railMembers). */}}
+{{/* A group's values: multi-select toggle chips (aggregate.go: railMembers). */}}
 <nav class="rail-members" aria-label="{{ $.Display }}: its values">
     {{- range . }}
-    <a class="agg-chip{{ if .Selected }} is-current{{ end }}" href="{{ .Href }}"{{ if .Selected }} aria-current="page"{{ end }}>{{ .Label }}{{ if .Value }}<span class="agg-count">{{ .Count }}</span>{{ end }}</a>
+    <a class="agg-chip{{ if .Selected }} is-current{{ end }}" href="{{ .Href }}"{{ if .Value }} data-member="{{ .Value }}" aria-pressed="{{ if .Selected }}true{{ else }}false{{ end }}"{{ else if .Selected }} aria-current="page"{{ end }}>{{ .Label }}{{ if .Value }}<span class="agg-count">{{ .Count }}</span>{{ end }}</a>
     {{- end }}
 </nav>
 {{ end }}{{ template "filter-rail" (dict "Closed" .Closed "Scope" .Facet "Value" .Value) }}{{ end }}
 {{ with .Extra }}{{ with .FollowFilters }}
 <nav class="rail-members" aria-label="Filter followed books">
     {{- range .Kinds }}
-    <a class="agg-chip{{ if .Selected }} is-current{{ end }}" href="{{ .Href }}"{{ if .Selected }} aria-current="page"{{ end }}>{{ .Label }}<span class="agg-count">{{ .Count }}</span></a>
+    <a class="agg-chip{{ if .Selected }} is-current{{ end }}" href="{{ .Href }}"{{ if .Kind }} aria-pressed="{{ if .Selected }}true{{ else }}false{{ end }}"{{ else if .Selected }} aria-current="page"{{ end }}>{{ .Label }}<span class="agg-count">{{ .Count }}</span></a>
     {{- end }}
     {{- with .DoneToggle }}
     <a class="agg-chip{{ if .Selected }} is-current{{ end }}" href="{{ .Href }}" aria-pressed="{{ if .Selected }}true{{ else }}false{{ end }}">{{ .Label }}</a>

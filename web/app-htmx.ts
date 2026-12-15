@@ -36,9 +36,9 @@ import { markSelected, setupSelection } from "./select-books.js";
 import { setupPageDragScroll } from "./drag-scroll.js";
 import "./offline-marks.js"; // the "on this device" badge on cards
 import "./search-links.js"; // the search page's author, series and tag links
-import { sortRedirecting } from "./grid-sort.js"; // the sort select above the grid
-import "./filter-rail.js"; // All books' filter rail (browse.go)
-import { listMode, listRow, setupList, type ListBook } from "./book-list.js"; // All books' list view
+import { sortRedirecting, syncSearchSort } from "./grid-sort.js"; // the sort select above the grid
+import { onFilterApply, type FilterApply } from "./filter-rail.js"; // All books' filter rail (browse.go)
+import { listMode, listRow, resetListSelection, setupList, type ListBook } from "./book-list.js"; // All books' list view
 
 const RENDER_AHEAD = 1; // screens of rows in the DOM past the viewport, in the scroll direction
 const RENDER_BEHIND = 0.5; // ...and the other way
@@ -90,12 +90,22 @@ const topSpacer = makeSpacer();
 const bottomSpacer = makeSpacer();
 
 const cfg = booksEl.dataset;
-const total = Math.max(0, parseInt(cfg["totalBooks"] ?? "", 10) || 0);
 const pageSize = Math.max(1, parseInt(cfg["pageSize"] ?? "", 10) || 60);
-const totalPages = Math.ceil(total / pageSize);
+const initialTotal = Math.max(0, parseInt(cfg["totalBooks"] ?? "", 10) || 0);
+const initialPageUrl = cfg["pageUrl"] ?? "";
+const initialListUrl = cfg["listUrl"] ?? "";
+const initialEmptyText = cfg["emptyText"] ?? "No books found.";
+const initialUnfiltered = (() => {
+    const p = new URLSearchParams(window.location.search);
+    for (const k of ["sort", "rev", "page", "view"]) p.delete(k);
+    return [...p].length === 0;
+})();
+let total = initialTotal;
+let totalPages = Math.ceil(total / pageSize);
 // The list view (book-list.ts) asks for rows: the grid's books with more fields.
-const listView = listMode && !!cfg["listUrl"];
-const pageUrl = (n: number): string => ((listView ? cfg["listUrl"] : cfg["pageUrl"]) ?? "").replace("{n}", String(n));
+const listView = listMode && !!initialListUrl;
+let pageUrlTemplate = listView ? initialListUrl : initialPageUrl;
+const pageUrl = (n: number): string => pageUrlTemplate.replace("{n}", String(n));
 const pageOf = (index: number): number => Math.floor(index / pageSize) + 1;
 
 // Geometry, from the layout (measure).
@@ -158,14 +168,70 @@ function updateProgress(): void {
 /* Init                                                               */
 /* ------------------------------------------------------------------ */
 
-window.addEventListener("DOMContentLoaded", () => {
-    if (sortRedirecting) return; // going to this page in the remembered order
+function syncPagerChrome(): void {
     if (totalPagesEl) totalPagesEl.textContent = String(totalPages);
     if (pageInputEl) pageInputEl.max = String(totalPages); // arrow keys clamp natively
     // In the page's heading; only worth showing with more than one page.
     pageInputEl?.closest<HTMLElement>(".page-pager")?.toggleAttribute("hidden", totalPages <= 1);
     updateNavigationButtons();
-    if (!total) return setStatus(cfg["emptyText"] ?? "No books found.");
+}
+
+/** Replace the grid's contents in place when the filter rail changes. */
+function reloadForFilter(u: FilterApply): void {
+    const hasFilters = [...u.params].length > 0;
+    const { sort, rev } = syncSearchSort(!!u.params.get("q"));
+    let nextTotal = u.total;
+    let nextPageUrl: string;
+    if (!hasFilters && initialUnfiltered && (u.scope || !listView)) {
+        nextTotal = initialTotal;
+        nextPageUrl = initialPageUrl;
+    } else {
+        const q = new URLSearchParams(u.params);
+        if (u.scope && u.scopeValue) {
+            q.set("scope", u.scope);
+            q.set("scope_value", u.scopeValue);
+        }
+        if (sort) q.set("sort", sort);
+        if (rev) q.set("rev", "1");
+        if (listView) q.set("fields", "list");
+        nextPageUrl = `/api/browse?${q}&page={n}`;
+    }
+
+    for (const entry of loading.values()) entry.ctrl.abort();
+    loading.clear();
+    pageCache.clear();
+    failedAt.clear();
+    for (const i of [...cards.keys()]) dropCard(i);
+    for (const img of [...coversInflight]) cancelCover(img);
+    first = 0;
+    last = 0;
+    lastLabelPage = null;
+    targetPage = 1;
+    scrollDir = 1;
+
+    total = Math.max(0, nextTotal);
+    totalPages = Math.ceil(total / pageSize);
+    pageUrlTemplate = nextPageUrl;
+    booksEl.dataset["totalBooks"] = String(total);
+    if (listView) resetListSelection(total);
+    syncPagerChrome();
+
+    if (!total) {
+        rows = 0;
+        topSpacer.hidden = true;
+        bottomSpacer.hidden = true;
+        updateProgress();
+        setStatus(hasFilters ? "No books match these filters." : initialEmptyText);
+        return;
+    }
+    setStatus("");
+    measure();
+    jumpTo(u.fromHistory ? startAnchor() : { index: 0, frac: 0 });
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+    if (sortRedirecting) return; // going to this page in the remembered order
+    syncPagerChrome();
 
     // Make the hash-less URL the base history entry.
     const initialHash = window.location.hash;
@@ -182,8 +248,12 @@ window.addEventListener("DOMContentLoaded", () => {
     setupPageDragScroll(booksEl); // drag (and flick) the grid with the mouse, as on a phone
     booksEl.replaceChildren(topSpacer, bottomSpacer);
     lastWidth = booksEl.getBoundingClientRect().width;
-    measure();
-    jumpTo(startAnchor());
+    if (total > 0) {
+        measure();
+        jumpTo(startAnchor());
+    } else {
+        setStatus(initialEmptyText);
+    }
 
     // Re-add the hash as a new entry on top, then open the modal.
     if (initialBookUuid) {
@@ -208,7 +278,11 @@ window.addEventListener("DOMContentLoaded", () => {
             booksEl,
         );
     }
-    if (total > 0) setupSelection(booksEl);
+    setupSelection(booksEl);
+    onFilterApply(reloadForFilter, () => {
+        clearTimeout(historyTimer);
+        historyPending = false;
+    });
 });
 
 /* ------------------------------------------------------------------ */

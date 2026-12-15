@@ -809,8 +809,8 @@ func categoryRail(w http.ResponseWriter, r *http.Request, c *category, facet, va
 	return rail, true
 }
 
-// railMembers: a group's values with their books, as links that narrow
-// the page to each, after "All" (the page without that facet's filter).
+// railMembers: a group's values with their books, as multi-select toggle
+// links after "All" (the page without that facet's filter).
 // The other filters chosen, and the sort, are kept.
 func railMembers(c *category, facet, value string, members []string, params url.Values, sort string) []railMember {
 	counts := scopeMemberCounts(currentCatalog(), facet, value)
@@ -818,11 +818,25 @@ func railMembers(c *category, facet, value string, members []string, params url.
 	link := func(member string) string {
 		q := url.Values{}
 		for k, v := range params {
-			q[k] = v
+			q[k] = append([]string(nil), v...)
 		}
 		q.Del(facet)
 		if member != "" {
-			q.Set(facet, member)
+			var next []string
+			has := false
+			for _, v := range chosen {
+				if v == member {
+					has = true
+					continue
+				}
+				next = append(next, v)
+			}
+			if !has {
+				next = append(next, member)
+			}
+			if len(next) > 0 {
+				q[facet] = next
+			}
 		}
 		if sort != "" {
 			q.Set("sort", sort)
@@ -839,7 +853,7 @@ func railMembers(c *category, facet, value string, members []string, params url.
 			continue
 		}
 		out = append(out, railMember{Value: m, Label: m, Count: n, Href: link(m),
-			Selected: len(chosen) == 1 && chosen[0] == m})
+			Selected: slices.Contains(chosen, m)})
 	}
 	return out
 }
