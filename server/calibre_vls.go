@@ -470,6 +470,42 @@ func revertCalibreVLs(e *editLogEntry, by *User, undo string) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
+	relinkCalibreVLs(after, before)
 	logEdit(by, undo, logKindCalibreVL, e.Target, e.Title, after, before)
 	return nil
+}
+
+// relinkCalibreVLs: after Calibre's list went from `from` to `to` (an undo,
+// or an undo of one), each shelf linked to a name that changed is compared
+// with what Calibre has again, so the panel shows what it showed before.
+// A name the undo took out of Calibre unlinks its shelf (one made here
+// reads "made here" again); a name put back links the global dynamic shelf
+// of that name and search, if it isn't linked to another.
+func relinkCalibreVLs(from, to map[string]string) {
+	saved, _ := readCalibrePref(calibreDB, calibreSearchKey)
+	for name, q := range to {
+		if from[name] == q {
+			continue
+		}
+		as := q // as an import would have it: what the panel compares with
+		if exp, err := importQuery(q, to, saved); err == nil {
+			as = exp
+		}
+		res, err := appDB.Exec(`UPDATE shelves SET calibre_query = ? WHERE calibre_name = ?`, as, name)
+		var n int64
+		if err == nil {
+			n, _ = res.RowsAffected()
+		}
+		if err == nil && n == 0 {
+			_, err = appDB.Exec(`UPDATE shelves SET calibre_name = ?, calibre_query = ?
+				WHERE id = (SELECT id FROM shelves WHERE owner_id IS NULL AND calibre_name IS NULL AND name = ? AND query = ? LIMIT 1)`, name, as, name, as)
+		}
+		logErr(err, "calibre-vls: relink "+logsafe.Text(name))
+	}
+	for name := range from {
+		if _, ok := to[name]; !ok {
+			_, err := appDB.Exec(`UPDATE shelves SET calibre_name = NULL, calibre_query = NULL WHERE calibre_name = ?`, name)
+			logErr(err, "calibre-vls: unlink "+logsafe.Text(name))
+		}
+	}
 }

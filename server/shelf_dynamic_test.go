@@ -316,10 +316,46 @@ func TestCalibreVLImportExport(t *testing.T) {
 	if now, _ = readCalibrePref(db, calibreVLsKey); now["Fantasy"] != "search:fan" {
 		t.Fatalf("after undo: %v", now)
 	}
+	// The panel reads as it did before the write: still changed here.
+	if vls = list(); vls["Fantasy"].State != "here" {
+		t.Fatalf("after undo: %+v", vls["Fantasy"])
+	}
 	// The undo saved its own copy first: the one with the write in it.
 	backups, _ := listBackups()
 	if len(backups) != 2 || backups[0].Name == wrote.Backup {
 		t.Fatalf("backups after undo: %+v", backups)
+	}
+
+	// Undoing the undo writes it again, and links it again.
+	entries, _ = editLogQuery(0, 0, 10)
+	if r := revertEntries(entries[:1], admin); len(r) != 1 || !r[0].Done {
+		t.Fatalf("redo: %+v", r)
+	}
+	if vls = list(); vls["Fantasy"].State != "synced" {
+		t.Fatalf("after redo: %+v", vls["Fantasy"])
+	}
+
+	// A shelf made here: written, it's linked; undone, it's made here again;
+	// undone again, linked again.
+	var made Shelf
+	_ = json.Unmarshal(call(t, mux, admin, "POST", "/api/shelves", `{"name":"Made here","global":true,"query":"title:mort"}`).Body.Bytes(), &made)
+	if vls = list(); vls["Made here"].State != "local" {
+		t.Fatalf("made here: %+v", vls["Made here"])
+	}
+	if rec := call(t, mux, admin, "POST", "/api/admin/calibre-vls/export", `{"ids":[`+itoa(made.ID)+`]}`); rec.Code != http.StatusOK {
+		t.Fatalf("export made here: %d %s", rec.Code, rec.Body)
+	}
+	if vls = list(); vls["Made here"].State != "synced" {
+		t.Fatalf("made here, written: %+v", vls["Made here"])
+	}
+	for _, want := range []string{"local", "synced"} {
+		entries, _ = editLogQuery(0, 0, 10)
+		if r := revertEntries(entries[:1], admin); len(r) != 1 || !r[0].Done {
+			t.Fatalf("undo made here: %+v", r)
+		}
+		if vls = list(); vls["Made here"].State != want {
+			t.Fatalf("made here, undone: %+v, want %s", vls["Made here"], want)
+		}
 	}
 }
 
