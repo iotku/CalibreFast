@@ -154,12 +154,21 @@ export function safeUrl(url: string | null | undefined): string {
 }
 
 /**
- * A random number in [0, 1) for shuffles and picks. They needn't be
- * unguessable, but crypto keeps code scanning from taking the shuffled
- * books' uuids for secrets. Ids use randomHex.
+ * An unbiased random integer in [0, max) for shuffles and picks, using
+ * rejection sampling. They needn't be unguessable, but crypto keeps code
+ * scanning from taking the shuffled books' uuids for secrets. Ids use randomHex.
  */
-export function random(): number {
-    return crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32;
+export function randomInt(max: number): number {
+    const bound = Math.floor(max);
+    if (bound <= 1) return 0;
+    const limit = 0x1_0000_0000 - (0x1_0000_0000 % bound);
+    const buf = new Uint32Array(1);
+    let n: number;
+    do {
+        crypto.getRandomValues(buf);
+        n = buf[0]!;
+    } while (n >= limit);
+    return n % bound;
 }
 
 /** `bytes` random bytes from crypto.getRandomValues, as hex: an id's random part. */

@@ -21,7 +21,7 @@
  */
 
 import { clearable } from "./clearable.js";
-import { byId, el, random } from "./dom.js";
+import { byId, el, randomInt } from "./dom.js";
 import { booksLabel, favCard, setupFavRows } from "./fav-carousel.js";
 import { keptFavorites, loadFavorites } from "./favorites.js";
 import { bestScore, fold, type Hay, prepare, prepareQuery } from "./fuzzy.js";
@@ -227,7 +227,7 @@ function sample<T>(all: T[], n: number, skip: (t: T) => boolean): T[] {
     const out: T[] = [];
     const copy = source.slice();
     for (let i = 0; i < n && copy.length; i++) {
-        const j = Math.floor(random() * copy.length);
+        const j = randomInt(copy.length);
         out.push(copy[j] as T);
         copy[j] = copy[copy.length - 1] as T;
         copy.pop();
