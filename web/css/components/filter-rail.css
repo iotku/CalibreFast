@@ -200,10 +200,18 @@
     opacity: var(--opacity-disabled);
 }
 
-/* Virtual list spacers (filter-rail.ts): stand in for off-screen rows without DOM nodes. */
-.facet-spacer {
-    flex: none;
-    pointer-events: none;
+/* Virtualized list canvas (filter-rail.ts): fixed total height so scrollHeight
+   never shifts while scrolling; rows are positioned at y = index * rowHeight. */
+.facet-track {
+    position: relative;
+}
+
+.facet-track > .facet-row {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    box-sizing: border-box;
 }
 
 /* A value no book has with the filters chosen: filtered away. */
@@ -216,6 +224,8 @@
 .facet-values.is-finding {
     max-height: 22rem;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    overflow-anchor: none;
 }
 
 .facet-more {

@@ -124,13 +124,13 @@ interface FacetState {
     findInput: HTMLInputElement | null;
     moreBtn: HTMLButtonElement | null;
     chosenEl: HTMLElement;
-    topSpacer: HTMLElement;
-    bottomSpacer: HTMLElement;
+    track: HTMLElement;
     items: FacetItem[];
     visible: FacetItem[];
     rendered: Map<string, HTMLElement>;
     more: number;
     expanded: boolean;
+    virtual: boolean;
     loadedAll: boolean;
     loadingAll: boolean;
     loadedOtherKey: string;
@@ -138,7 +138,6 @@ interface FacetState {
     rowHeight: number;
     drawnFrom: number;
     drawnTo: number;
-    scrollRaf: number;
     lastQuery: string;
     showAll: () => Promise<void>;
 }
@@ -402,13 +401,6 @@ function valueRow(facet: Facet, v: FacetItem): HTMLElement {
     return row;
 }
 
-function makeSpacer(): HTMLElement {
-    const s = el("div", { className: "facet-spacer" });
-    s.setAttribute("aria-hidden", "true");
-    s.style.height = "0px";
-    return s;
-}
-
 /**
  * Build the list of rows that should appear in a facet: the first SHOWN
  * non-empty values when clipped, or all matching non-empty values when
@@ -451,103 +443,169 @@ function recomputeVisible(state: FacetState): void {
 }
 
 /**
- * Render only the rows around the scroll viewport between two spacers, so a
- * facet with tens of thousands of values keeps ~30 DOM nodes and stays smooth.
+ * Render only the rows around the scroll viewport inside a fixed-height
+ * .facet-track, adding/removing only rows at the edges so visible rows under
+ * the pointer are never detached mid-scroll and scrollHeight never shifts.
  */
 function renderWindow(state: FacetState, force: boolean): void {
-    const { visible, rowsEl, topSpacer, bottomSpacer } = state;
+    const { visible, rowsEl, track } = state;
     const total = visible.length;
+    const useVirtual = total > VIRTUAL_MIN;
+
     if (total === 0) {
-        topSpacer.style.height = "0px";
-        bottomSpacer.style.height = "0px";
-        if (state.rendered.size > 0 || force) {
+        if (state.rendered.size > 0 || state.virtual || force) {
             state.rendered.clear();
+            state.virtual = false;
             state.drawnFrom = 0;
             state.drawnTo = 0;
-            rowsEl.replaceChildren(topSpacer, bottomSpacer);
+            track.replaceChildren();
+            rowsEl.replaceChildren();
         }
         return;
     }
 
-    let from = 0;
-    let to = total;
-    let rowH = state.rowHeight || DEFAULT_ROW_HEIGHT;
-    if (total > VIRTUAL_MIN) {
-        const viewH = rowsEl.clientHeight || FALLBACK_VIEW_HEIGHT;
-        const maxScroll = Math.max(0, total * rowH - viewH);
-        if (rowsEl.scrollTop > maxScroll) rowsEl.scrollTop = maxScroll;
-        const scrollTop = rowsEl.scrollTop;
-        from = Math.max(0, Math.floor(scrollTop / rowH) - OVERSCAN);
-        to = Math.min(total, Math.ceil((scrollTop + viewH) / rowH) + OVERSCAN);
-    }
-
-    if (!force && from === state.drawnFrom && to === state.drawnTo) return;
-
-    const topPx = total > VIRTUAL_MIN ? from * rowH : 0;
-    const botPx = total > VIRTUAL_MIN ? (total - to) * rowH : 0;
-    topSpacer.style.height = `${topPx}px`;
-    bottomSpacer.style.height = `${botPx}px`;
-
-    // Fast path: if the exact same ordered keys remain in view, update in place
-    // so DOM nodes and keyboard focus are untouched.
-    if (to - from === state.rendered.size) {
-        let same = true;
-        let idx = from;
-        for (const key of state.rendered.keys()) {
-            if (visible[idx++]?.value !== key) {
-                same = false;
-                break;
+    if (!useVirtual) {
+        if (state.virtual) {
+            state.virtual = false;
+            state.rendered.clear();
+            track.replaceChildren();
+        }
+        // Fast path: exact same ordered keys remain rendered -> update in place.
+        if (total === state.rendered.size) {
+            let same = true;
+            let idx = 0;
+            for (const key of state.rendered.keys()) {
+                if (visible[idx++]?.value !== key) {
+                    same = false;
+                    break;
+                }
+            }
+            if (same) {
+                for (let i = 0; i < total; i++) {
+                    const item = visible[i]!;
+                    setRow(state.rendered.get(item.value)!, item.count, item.selected);
+                }
+                state.drawnFrom = 0;
+                state.drawnTo = total;
+                return;
             }
         }
-        if (same) {
-            for (let i = from; i < to; i++) {
-                const item = visible[i]!;
-                const row = state.rendered.get(item.value)!;
+        const activeEl = document.activeElement;
+        const focusedValue =
+            activeEl instanceof Element && rowsEl.contains(activeEl) ? (activeEl.closest<HTMLElement>(".facet-row")?.dataset["value"] ?? null) : null;
+        const nextRendered = new Map<string, HTMLElement>();
+        const nodes: HTMLElement[] = [];
+        for (let i = 0; i < total; i++) {
+            const item = visible[i]!;
+            let row = state.rendered.get(item.value);
+            if (row) {
                 setRow(row, item.count, item.selected);
+            } else {
+                row = valueRow(state.facet, item);
             }
-            state.drawnFrom = from;
-            state.drawnTo = to;
-            return;
+            nextRendered.set(item.value, row);
+            nodes.push(row);
+        }
+        state.rendered = nextRendered;
+        state.drawnFrom = 0;
+        state.drawnTo = total;
+        rowsEl.replaceChildren(...nodes);
+        if (state.rowHeight === 0 && nodes.length > 0) {
+            const h = Math.round(nodes[0]!.getBoundingClientRect().height);
+            if (h > 0) state.rowHeight = h;
+        }
+        if (focusedValue !== null) {
+            const keep = state.rendered.get(focusedValue)?.querySelector<HTMLInputElement>("input");
+            if (keep && document.activeElement !== keep) keep.focus({ preventScroll: true });
+        }
+        return;
+    }
+
+    // Virtualized mode: fixed-height track with absolutely positioned rows.
+    const rowH = state.rowHeight || DEFAULT_ROW_HEIGHT;
+    const viewH = rowsEl.clientHeight || FALLBACK_VIEW_HEIGHT;
+    const scrollTop = rowsEl.scrollTop;
+    const from = Math.max(0, Math.floor(scrollTop / rowH) - OVERSCAN);
+    const to = Math.min(total, Math.ceil((scrollTop + viewH) / rowH) + OVERSCAN);
+
+    if (!force && state.virtual && from === state.drawnFrom && to === state.drawnTo) return;
+
+    if (!state.virtual) {
+        state.virtual = true;
+        state.rendered.clear();
+        state.drawnFrom = -1;
+        state.drawnTo = -1;
+        track.replaceChildren();
+        rowsEl.replaceChildren(track);
+    }
+
+    const trackHeight = `${total * rowH}px`;
+    if (track.style.height !== trackHeight) track.style.height = trackHeight;
+
+    // Remove only rows that left the [from, to) window.
+    const keep = new Set<string>();
+    for (let i = from; i < to; i++) keep.add(visible[i]!.value);
+    for (const [key, row] of state.rendered) {
+        if (!keep.has(key)) {
+            row.remove();
+            state.rendered.delete(key);
         }
     }
 
-    const activeEl = document.activeElement;
-    const focusedValue =
-        activeEl instanceof Element && rowsEl.contains(activeEl) ? (activeEl.closest<HTMLElement>(".facet-row")?.dataset["value"] ?? null) : null;
-
-    const nextRendered = new Map<string, HTMLElement>();
-    const nodes: HTMLElement[] = [];
+    // Add only newly entered rows at the top/bottom edges; existing rows stay
+    // untouched in the DOM so wheel scrolling and focus are never interrupted.
+    const prependNodes: HTMLElement[] = [];
+    const appendNodes: HTMLElement[] = [];
+    let seenExisting = false;
     for (let i = from; i < to; i++) {
         const item = visible[i]!;
+        const topPx = `${i * rowH}px`;
+        const heightPx = `${rowH}px`;
         let row = state.rendered.get(item.value);
         if (row) {
-            setRow(row, item.count, item.selected);
+            seenExisting = true;
+            if (row.style.top !== topPx) row.style.top = topPx;
+            if (row.style.height !== heightPx) row.style.height = heightPx;
+            if (force) setRow(row, item.count, item.selected);
         } else {
             row = valueRow(state.facet, item);
-        }
-        nextRendered.set(item.value, row);
-        nodes.push(row);
-    }
-    state.rendered = nextRendered;
-    state.drawnFrom = from;
-    state.drawnTo = to;
-    rowsEl.replaceChildren(topSpacer, ...nodes, bottomSpacer);
-
-    // Measure actual row height once visible in layout so spacer heights are exact.
-    if (state.rowHeight === 0 && nodes.length > 0) {
-        const measured = nodes[0]!.getBoundingClientRect().height;
-        if (measured > 0) {
-            state.rowHeight = measured;
-            if (total > VIRTUAL_MIN) {
-                topSpacer.style.height = `${from * measured}px`;
-                bottomSpacer.style.height = `${(total - to) * measured}px`;
+            row.style.top = topPx;
+            row.style.height = heightPx;
+            state.rendered.set(item.value, row);
+            if (!seenExisting && state.drawnFrom >= 0 && i < state.drawnFrom) {
+                prependNodes.push(row);
+            } else {
+                appendNodes.push(row);
             }
         }
     }
+    if (prependNodes.length > 0) track.prepend(...prependNodes);
+    if (appendNodes.length > 0) track.append(...appendNodes);
 
-    if (focusedValue !== null) {
-        const keep = state.rendered.get(focusedValue)?.querySelector<HTMLInputElement>("input");
-        if (keep && document.activeElement !== keep) keep.focus({ preventScroll: true });
+    state.drawnFrom = from;
+    state.drawnTo = to;
+
+    // Measure actual row height once visible in layout if we hadn't measured it yet.
+    if (state.rowHeight === 0) {
+        const sample = state.rendered.values().next().value;
+        if (sample) {
+            sample.style.height = "";
+            const measured = Math.round(sample.getBoundingClientRect().height);
+            sample.style.height = `${measured || rowH}px`;
+            if (measured > 0) {
+                state.rowHeight = measured;
+                if (measured !== rowH) {
+                    track.style.height = `${total * measured}px`;
+                    for (let i = from; i < to; i++) {
+                        const row = state.rendered.get(visible[i]!.value);
+                        if (row) {
+                            row.style.top = `${i * measured}px`;
+                            row.style.height = `${measured}px`;
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -577,8 +635,7 @@ function section(facet: Facet, list: FacetList, folded: Set<string>, total: numb
     if (only && !only.selected && only.count === total && facet !== "status" && facet !== "shelf") return null;
 
     const rowsEl = el("div", { className: "facet-values" });
-    const topSpacer = makeSpacer();
-    const bottomSpacer = makeSpacer();
+    const track = el("div", { className: "facet-track" });
     const items = list.values.map(toItem);
     const chosen = items.filter((v) => v.selected).length;
     const chosenEl = el("span", { className: "facet-chosen", textContent: String(chosen), hidden: !chosen });
@@ -594,13 +651,13 @@ function section(facet: Facet, list: FacetList, folded: Set<string>, total: numb
         findInput: null,
         moreBtn: null,
         chosenEl,
-        topSpacer,
-        bottomSpacer,
+        track,
         items,
         visible: [],
         rendered: new Map(),
         more: list.more ?? 0,
         expanded: false,
+        virtual: false,
         loadedAll: !list.more,
         loadingAll: false,
         loadedOtherKey: otherParamsKey(filterParams(), facet),
@@ -608,7 +665,6 @@ function section(facet: Facet, list: FacetList, folded: Set<string>, total: numb
         rowHeight: 0,
         drawnFrom: -1,
         drawnTo: -1,
-        scrollRaf: 0,
         lastQuery: "",
         showAll: async () => {},
     };
@@ -656,11 +712,7 @@ function section(facet: Facet, list: FacetList, folded: Set<string>, total: numb
     rowsEl.addEventListener(
         "scroll",
         () => {
-            if (state.visible.length <= VIRTUAL_MIN || state.scrollRaf) return;
-            state.scrollRaf = requestAnimationFrame(() => {
-                state.scrollRaf = 0;
-                renderWindow(state, false);
-            });
+            if (state.visible.length > VIRTUAL_MIN) renderWindow(state, false);
         },
         { passive: true },
     );
