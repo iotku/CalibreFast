@@ -56,7 +56,7 @@ import { bookCard, coverUrl, setupCoverStates } from "./utils.js";
 import { makeReorderable, type Reorderable } from "./reorder.js";
 import { setupSelection } from "./select-books.js";
 import { showEditing } from "./editing-tag.js";
-import { setupBookClickHandlers, loadBook, HASH_PREFIX } from "./modal.js";
+import { setupBookClickHandlers, loadBook, hashUuid } from "./modal.js";
 import {
     agrees,
     applyChange,
@@ -1763,12 +1763,13 @@ function setupGreeting(): void {
 function openFromHash(): void {
     // As the grid does: the hash-less URL is the base entry, the popup one on top.
     const hash = window.location.hash;
-    if (!hash.startsWith(HASH_PREFIX)) return;
+    const uuid = hashUuid();
+    if (!uuid) return;
     history.replaceState(history.state, "", window.location.pathname + window.location.search);
     const url = new URL(window.location.href);
     url.hash = hash;
     history.pushState({ ...history.state, modal: true }, "", url);
-    loadBook(hash.substring(HASH_PREFIX.length));
+    loadBook(uuid);
 }
 
 setupCoverStates(root);
