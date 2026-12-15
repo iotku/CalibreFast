@@ -336,3 +336,62 @@ func TestInspectHostileInputs(t *testing.T) {
 		})
 	}
 }
+
+func TestIntegerBounds(t *testing.T) {
+	t.Run("predictor huge columns on empty stream", func(t *testing.T) {
+		dict := pdfDict{
+			"DecodeParms": pdfDict{
+				"Predictor": int64(12),
+				"Columns":   int64(1 << 40),
+			},
+		}
+		if _, err := decodeStreamData(nil, dict, maxXRefStreamBytes); err == nil {
+			t.Fatal("expected error for oversized predictor Columns, got nil")
+		}
+	})
+
+	t.Run("predictor columns times colors overflow", func(t *testing.T) {
+		dict := pdfDict{
+			"DecodeParms": pdfDict{
+				"Predictor": int64(12),
+				"Columns":   int64(1 << 20),
+				"Colors":    int64(1 << 20),
+			},
+		}
+		if _, err := decodeStreamData([]byte{0, 1, 2}, dict, maxXRefStreamBytes); err == nil {
+			t.Fatal("expected error for oversized predictor row width, got nil")
+		}
+	})
+
+	t.Run("predictor empty stream with valid columns", func(t *testing.T) {
+		out, err := applyPredictor(nil, 12, 1024, 1, 8)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(out) != 0 {
+			t.Fatalf("expected empty output, got %d bytes", len(out))
+		}
+	})
+
+	t.Run("indirect ref object number overflow", func(t *testing.T) {
+		sc := newScanner([]byte("9999999999999 0 R"))
+		val, err := sc.parseValue(0)
+		if err != nil {
+			t.Fatalf("parseValue failed: %v", err)
+		}
+		if _, isRef := val.(pdfRef); isRef {
+			t.Fatalf("expected oversized object number not to parse as pdfRef, got %#v", val)
+		}
+	})
+
+	t.Run("xref stream huge index rejected", func(t *testing.T) {
+		var b bytes.Buffer
+		b.WriteString("%PDF-1.5\n")
+		xrefOff := b.Len()
+		fmt.Fprintf(&b, "1 0 obj\n<< /Type /XRef /Size 999999999999 /W [1 2 1] /Length 4 >>\nstream\n\x00\x00\x00\x00\nendstream\nendobj\nstartxref\n%d\n%%%%EOF\n", xrefOff)
+		pdf := b.Bytes()
+		if _, err := Inspect(bytes.NewReader(pdf), int64(len(pdf))); err == nil {
+			t.Fatal("expected error for oversized /Size in XRef stream, got nil")
+		}
+	})
+}
