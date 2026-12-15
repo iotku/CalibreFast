@@ -272,7 +272,7 @@ function press(e: PointerEvent, ...choices: Scroller[]): void {
         const markUnder = (): void => {
             if (!s.el.classList.contains("drag-settling")) return; // moved since: the browser knows
             const hit = document.elementFromPoint(ev.clientX, ev.clientY);
-            under = hit && s.el.contains(hit) ? hit.closest<HTMLElement>(".book") : null;
+            under = hit && s.el.contains(hit) ? hit.closest<HTMLElement>(".book, .next-item") : null;
             under?.classList.add("drag-hover");
         };
 
@@ -331,8 +331,12 @@ const taken = new WeakSet<Event>();
 /** Make every row matching selector under root drag-scrollable, sideways. */
 export function setupDragScroll(root: HTMLElement, selector: string): void {
     noNativeDrag(root, selector);
-    const rowOf = (t: EventTarget | null): HTMLElement | null =>
-        t instanceof Element ? t.closest<HTMLElement>(selector) : null;
+    const rowOf = (t: EventTarget | null): HTMLElement | null => {
+        const row = t instanceof Element ? t.closest<HTMLElement>(selector) : null;
+        if (!row) return null;
+        const ox = getComputedStyle(row).overflowX;
+        return ox === "auto" || ox === "scroll" ? row : null;
+    };
     root.addEventListener(
         "wheel",
         (e) => {

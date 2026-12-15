@@ -314,6 +314,7 @@
     margin: 0;
     padding: 0;
     list-style: none;
+    overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior-y: contain;
     scrollbar-width: thin;
@@ -508,12 +509,6 @@
     }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .book-why {
-        transition: none;
-    }
-}
-
 @media (min-width: 901px) {
     /* Match #spread-more's .row-books scrollbar padding so the bottom of Up next's
        list lines up with the bottom of "More you're reading"'s cards. */
@@ -532,18 +527,170 @@
     .desk > .intro-account {
         flex-basis: auto;
     }
-    /* Under the spread: as tall as about five books, the rest scroll. */
+    /* Under the spread: a sideways cover row like the rest of the page,
+       so scrolling down on a phone doesn't catch inside Up next. */
     .desk > .up-next {
         contain: none;
         min-height: 0;
     }
     .next-list {
         flex: none;
-        max-height: 28rem;
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: calc((min(100%, var(--grid-six-max)) - (var(--row-cols) - 1) * var(--row-gap)) / var(--row-cols));
+        gap: var(--row-gap);
+        overflow-x: auto;
+        overflow-y: hidden;
+        overscroll-behavior-x: contain;
+        overscroll-behavior-y: auto;
+        padding-bottom: var(--space-16);
+        --drag-over: initial;
+    }
+    .next-list > * {
+        translate: var(--drag-over, none);
+    }
+    .next-list.drag-recoil > * {
+        transition: translate var(--duration-recoil) var(--ease-out);
+    }
+    .next-list.drag-scrolling {
+        scroll-behavior: auto;
+        cursor: grabbing;
+        user-select: none;
+    }
+    .next-list.drag-scrolling .next-item {
+        cursor: grabbing;
+    }
+    .next-item {
+        display: block;
+        aspect-ratio: 0.65;
+        padding: 0;
+        border-radius: var(--radius-xl);
+        overflow: hidden;
+        background: var(--bg-secondary);
+        box-shadow: var(--shadow-2);
+        container-type: inline-size;
+        isolation: isolate;
+    }
+    .next-item:hover {
+        background: var(--bg-secondary);
+    }
+    .next-cover {
+        width: 100%;
+        height: 100%;
+        border-radius: 0;
+        box-shadow: none;
+    }
+    .next-text {
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        justify-content: flex-end;
+        padding: clamp(10px, 7cqi, 20px);
+        color: var(--text-on-color);
+        background: linear-gradient(
+            to top,
+            color-mix(in srgb, var(--scrim) 92%, transparent) 0%,
+            var(--scrim-60) 35%,
+            var(--scrim-20) 65%,
+            transparent 100%
+        );
+        pointer-events: none;
+    }
+    .next-title {
+        color: var(--text-on-color);
+        font-size: clamp(13px, 7.5cqi, 20px);
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        overflow: hidden;
+    }
+    .next-title::after {
+        border-radius: var(--radius-xl);
+        pointer-events: auto;
+    }
+    .next-list.is-arranging .next-title::after {
+        pointer-events: none;
+    }
+    .next-author {
+        color: color-mix(in srgb, var(--text-on-color) 80%, transparent);
+        font-size: clamp(11.5px, 6cqi, 15px);
+        line-height: var(--leading-tight);
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        overflow: hidden;
+    }
+    .next-deck {
+        width: fit-content;
+        padding: var(--space-2) var(--space-6);
+        border-radius: var(--radius-round);
+        background: var(--scrim-60);
+        color: var(--text-on-color);
+    }
+    .next-series {
+        color: color-mix(in srgb, var(--text-on-color) 80%, transparent);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .next-tools {
+        position: absolute;
+        top: var(--space-8);
+        right: var(--space-8);
+        z-index: 4;
+    }
+    .next-x {
+        background: var(--scrim-60);
+        color: var(--text-on-color);
+        border-color: var(--border-medium);
+    }
+    .next-x:hover:not(:disabled),
+    .next-x:focus-visible {
+        background: var(--scrim-80);
+        border-color: var(--accent);
+    }
+    .next-tools .reorder-grip {
+        width: 28px;
+        height: 28px;
+        border-radius: var(--radius-md);
+        background: var(--scrim-60);
+        color: var(--text-on-color);
+    }
+    .next-list > .reorder-selected,
+    .next-list > .next-item:focus-visible {
+        outline-offset: -2px;
     }
     .spread-also,
     .row-compact {
         --row-cols: 6;
+    }
+}
+
+@media (max-width: 900px) and (hover: hover) {
+    .next-text {
+        opacity: 0;
+        transform: translateY(8px);
+        transition:
+            opacity var(--transition-normal),
+            transform var(--transition-normal);
+    }
+    .next-item:hover .next-text,
+    .next-item:focus-within .next-text,
+    .next-item:has(.next-cover-img.is-missing) .next-text,
+    .next-list.is-arranging .next-text {
+        opacity: 1;
+        transform: none;
+    }
+    .next-list.drag-scrolling .next-text,
+    .next-list.drag-settling .next-item:not(.drag-hover) .next-text {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    .next-list.drag-settling .next-item.drag-hover .next-text {
+        opacity: 1;
+        transform: none;
     }
 }
 
@@ -573,5 +720,16 @@
     .spread-also,
     .row-compact {
         --row-cols: 3.4;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .book-why,
+    .next-list.drag-recoil > * {
+        transition: none;
+    }
+    .next-text {
+        transform: none;
+        transition: opacity var(--transition-normal);
     }
 }
