@@ -99,6 +99,52 @@ const SINGLE = new Set<Facet>(["rating", "added"]);
 /** Shown before "Show more"; past it, a box to find a value. */
 const SHOWN = 8;
 
+/** Virtual windowing for expanded facet lists (like app-htmx.ts's grid). */
+const VIRTUAL_MIN = 40; // below this, render all visible rows directly
+const OVERSCAN = 10; // extra rows above and below the scroll viewport
+const DEFAULT_ROW_HEIGHT = 28; // fallback px before the first row is measured
+const FALLBACK_VIEW_HEIGHT = 352; // 22rem at 16px, used before layout
+
+const NON_ASCII = /[^\x00-\x7f]/;
+const fastFold = (s: string): string => (NON_ASCII.test(s) ? fold(s) : s.toLowerCase());
+
+interface FacetItem {
+    value: string;
+    name: string;
+    count: number;
+    selected: boolean;
+    /** Lazily folded label for Find filtering. */
+    search?: string;
+}
+
+interface FacetState {
+    facet: Facet;
+    box: HTMLDetailsElement;
+    rowsEl: HTMLElement;
+    findInput: HTMLInputElement | null;
+    moreBtn: HTMLButtonElement | null;
+    chosenEl: HTMLElement;
+    topSpacer: HTMLElement;
+    bottomSpacer: HTMLElement;
+    items: FacetItem[];
+    visible: FacetItem[];
+    rendered: Map<string, HTMLElement>;
+    more: number;
+    expanded: boolean;
+    loadedAll: boolean;
+    loadingAll: boolean;
+    loadedOtherKey: string;
+    allCtrl: AbortController | null;
+    rowHeight: number;
+    drawnFrom: number;
+    drawnTo: number;
+    scrollRaf: number;
+    lastQuery: string;
+    showAll: () => Promise<void>;
+}
+
+const facetStates = new Map<Facet, FacetState>();
+
 const LABELS: Partial<Record<Facet, Record<string, string>>> = {
     status: { reading: "Reading", wanted: "Saved", paused: "Paused", finished: "Finished", dropped: "Dropped", none: "No status" },
     added: { "7d": "Last 7 days", "30d": "Last 30 days", "1y": "Last year" },
@@ -130,6 +176,14 @@ let loadingTimer: ReturnType<typeof setTimeout> | undefined;
 
 const normParams = (q: URLSearchParams): string =>
     [...q]
+        .map(([k, v]) => `${k}=${v}`)
+        .sort()
+        .join("&");
+
+/** Filter params excluding one facet: tells whether other facets changed. */
+const otherParamsKey = (q: URLSearchParams, exclude: Facet): string =>
+    [...q]
+        .filter(([k]) => k !== exclude)
         .map(([k, v]) => `${k}=${v}`)
         .sort()
         .join("&");
@@ -301,8 +355,16 @@ function rememberFolded(facet: Facet, folded: boolean): void {
     }
 }
 
-const labelOf = (facet: Facet, v: FacetValue): string =>
+const labelOf = (facet: Facet, v: { value: string; name: string }): string =>
     LABELS[facet]?.[v.value] ?? (facet === "format" ? v.name.toUpperCase() : v.name);
+
+function searchKey(facet: Facet, item: FacetItem): string {
+    return (item.search ??= fastFold(labelOf(facet, item)));
+}
+
+function toItem(v: FacetValue): FacetItem {
+    return { value: v.value, name: v.name, count: v.count, selected: !!v.selected };
+}
 
 /** A value's row as it stands: chosen or not, its count, gone when no book has it. */
 function setRow(row: HTMLElement, count: number, selected: boolean): void {
@@ -316,14 +378,15 @@ function setRow(row: HTMLElement, count: number, selected: boolean): void {
     row.classList.toggle("is-empty", count === 0 && !selected);
 }
 
-function valueRow(facet: Facet, v: FacetValue): HTMLElement {
+function valueRow(facet: Facet, v: FacetItem): HTMLElement {
     const input = el("input", { type: SINGLE.has(facet) ? "radio" : "checkbox" });
     if (SINGLE.has(facet)) input.name = `facet-${facet}`;
+    const label = labelOf(facet, v);
     const row = el(
         "label",
         { className: "facet-row" },
         input,
-        el("span", { className: "facet-name", textContent: labelOf(facet, v), title: labelOf(facet, v) }),
+        el("span", { className: "facet-name", textContent: label, title: label }),
         el("span", { className: "facet-count" }),
     );
     // A radio can't be unchecked by clicking it: the same click again clears it.
@@ -334,10 +397,158 @@ function valueRow(facet: Facet, v: FacetValue): HTMLElement {
         }
     });
     input.addEventListener("change", () => setValue(facet, v.value, input.checked, row));
-    row.dataset["search"] = fold(labelOf(facet, v));
     row.dataset["value"] = v.value;
-    setRow(row, v.count, !!v.selected);
+    setRow(row, v.count, v.selected);
     return row;
+}
+
+function makeSpacer(): HTMLElement {
+    const s = el("div", { className: "facet-spacer" });
+    s.setAttribute("aria-hidden", "true");
+    s.style.height = "0px";
+    return s;
+}
+
+/**
+ * Build the list of rows that should appear in a facet: the first SHOWN
+ * non-empty values when clipped, or all matching non-empty values when
+ * expanded or filtered by its Find box.
+ */
+function recomputeVisible(state: FacetState): void {
+    const q = fastFold(state.findInput?.value.trim() ?? "");
+    const finding = q !== "";
+    if (q !== state.lastQuery) {
+        state.lastQuery = q;
+        state.rowsEl.scrollTop = 0;
+    }
+    state.rowsEl.classList.toggle("is-finding", finding);
+    state.rowsEl.classList.toggle("is-expanded", state.expanded);
+
+    const visible: FacetItem[] = [];
+    if (!state.expanded && !finding) {
+        let listed = 0;
+        for (const item of state.items) {
+            if (item.count === 0 && !item.selected) continue;
+            listed++;
+            if (visible.length < SHOWN) visible.push(item);
+        }
+        const hidden = Math.max(0, listed - SHOWN) + state.more;
+        state.rowsEl.classList.toggle("is-clipped", hidden > 0);
+        if (state.moreBtn) {
+            state.moreBtn.hidden = hidden === 0;
+            state.moreBtn.textContent = `Show ${hidden.toLocaleString()} more`;
+        }
+    } else {
+        for (const item of state.items) {
+            if (item.count === 0 && !item.selected) continue;
+            if (finding && !searchKey(state.facet, item).includes(q)) continue;
+            visible.push(item);
+        }
+        state.rowsEl.classList.remove("is-clipped");
+        if (state.moreBtn) state.moreBtn.hidden = true;
+    }
+    state.visible = visible;
+}
+
+/**
+ * Render only the rows around the scroll viewport between two spacers, so a
+ * facet with tens of thousands of values keeps ~30 DOM nodes and stays smooth.
+ */
+function renderWindow(state: FacetState, force: boolean): void {
+    const { visible, rowsEl, topSpacer, bottomSpacer } = state;
+    const total = visible.length;
+    if (total === 0) {
+        topSpacer.style.height = "0px";
+        bottomSpacer.style.height = "0px";
+        if (state.rendered.size > 0 || force) {
+            state.rendered.clear();
+            state.drawnFrom = 0;
+            state.drawnTo = 0;
+            rowsEl.replaceChildren(topSpacer, bottomSpacer);
+        }
+        return;
+    }
+
+    let from = 0;
+    let to = total;
+    let rowH = state.rowHeight || DEFAULT_ROW_HEIGHT;
+    if (total > VIRTUAL_MIN) {
+        const viewH = rowsEl.clientHeight || FALLBACK_VIEW_HEIGHT;
+        const maxScroll = Math.max(0, total * rowH - viewH);
+        if (rowsEl.scrollTop > maxScroll) rowsEl.scrollTop = maxScroll;
+        const scrollTop = rowsEl.scrollTop;
+        from = Math.max(0, Math.floor(scrollTop / rowH) - OVERSCAN);
+        to = Math.min(total, Math.ceil((scrollTop + viewH) / rowH) + OVERSCAN);
+    }
+
+    if (!force && from === state.drawnFrom && to === state.drawnTo) return;
+
+    const topPx = total > VIRTUAL_MIN ? from * rowH : 0;
+    const botPx = total > VIRTUAL_MIN ? (total - to) * rowH : 0;
+    topSpacer.style.height = `${topPx}px`;
+    bottomSpacer.style.height = `${botPx}px`;
+
+    // Fast path: if the exact same ordered keys remain in view, update in place
+    // so DOM nodes and keyboard focus are untouched.
+    if (to - from === state.rendered.size) {
+        let same = true;
+        let idx = from;
+        for (const key of state.rendered.keys()) {
+            if (visible[idx++]?.value !== key) {
+                same = false;
+                break;
+            }
+        }
+        if (same) {
+            for (let i = from; i < to; i++) {
+                const item = visible[i]!;
+                const row = state.rendered.get(item.value)!;
+                setRow(row, item.count, item.selected);
+            }
+            state.drawnFrom = from;
+            state.drawnTo = to;
+            return;
+        }
+    }
+
+    const activeEl = document.activeElement;
+    const focusedValue =
+        activeEl instanceof Element && rowsEl.contains(activeEl) ? (activeEl.closest<HTMLElement>(".facet-row")?.dataset["value"] ?? null) : null;
+
+    const nextRendered = new Map<string, HTMLElement>();
+    const nodes: HTMLElement[] = [];
+    for (let i = from; i < to; i++) {
+        const item = visible[i]!;
+        let row = state.rendered.get(item.value);
+        if (row) {
+            setRow(row, item.count, item.selected);
+        } else {
+            row = valueRow(state.facet, item);
+        }
+        nextRendered.set(item.value, row);
+        nodes.push(row);
+    }
+    state.rendered = nextRendered;
+    state.drawnFrom = from;
+    state.drawnTo = to;
+    rowsEl.replaceChildren(topSpacer, ...nodes, bottomSpacer);
+
+    // Measure actual row height once visible in layout so spacer heights are exact.
+    if (state.rowHeight === 0 && nodes.length > 0) {
+        const measured = nodes[0]!.getBoundingClientRect().height;
+        if (measured > 0) {
+            state.rowHeight = measured;
+            if (total > VIRTUAL_MIN) {
+                topSpacer.style.height = `${from * measured}px`;
+                bottomSpacer.style.height = `${(total - to) * measured}px`;
+            }
+        }
+    }
+
+    if (focusedValue !== null) {
+        const keep = state.rendered.get(focusedValue)?.querySelector<HTMLInputElement>("input");
+        if (keep && document.activeElement !== keep) keep.focus({ preventScroll: true });
+    }
 }
 
 async function fetchFacets(all?: Facet, signal?: AbortSignal): Promise<FacetsResponse | null> {
@@ -364,77 +575,125 @@ function section(facet: Facet, list: FacetList, folded: Set<string>, total: numb
     // One value every book has (one language, one format): nothing to choose.
     const only = list.values.length === 1 && !list.more ? list.values[0] : undefined;
     if (only && !only.selected && only.count === total && facet !== "status" && facet !== "shelf") return null;
-    const rows = el("div", { className: "facet-values" });
-    const fill = (values: FacetValue[]): void => {
-        rows.replaceChildren(...values.map((v) => valueRow(facet, v)));
-    };
-    fill(list.values);
-    const chosen = list.values.filter((v) => v.selected).length;
-    const summary = el("summary", {}, el("span", { textContent: TITLES[facet] }), el("span", { className: "facet-chosen", textContent: String(chosen), hidden: !chosen }));
+
+    const rowsEl = el("div", { className: "facet-values" });
+    const topSpacer = makeSpacer();
+    const bottomSpacer = makeSpacer();
+    const items = list.values.map(toItem);
+    const chosen = items.filter((v) => v.selected).length;
+    const chosenEl = el("span", { className: "facet-chosen", textContent: String(chosen), hidden: !chosen });
+    const summary = el("summary", {}, el("span", { textContent: TITLES[facet] }), chosenEl);
     const box = el("details", { className: "facet", open: !folded.has(facet) || chosen > 0 }, summary);
     box.dataset["facet"] = facet;
-    box.dataset["more"] = String(list.more ?? 0);
-    box.addEventListener("toggle", () => rememberFolded(facet, !box.open));
 
-    if (list.values.length > SHOWN || list.more) {
-        // Find one among many: filters what's listed, all of it once asked for.
-        let loadedAll = !list.more;
-        const find = el("input", { type: "search", className: "facet-find", placeholder: `Find ${TITLES[facet].toLowerCase()}…` });
-        find.setAttribute("aria-label", `Find ${TITLES[facet].toLowerCase()}`);
-        const more = el("button", { type: "button", className: "btn-link facet-more" });
-        const showAll = async (): Promise<void> => {
-            rows.classList.add("is-expanded");
-            more.hidden = true;
-            if (loadedAll) return;
-            loadedAll = true;
-            const res = await fetchFacets(facet);
-            const full = res?.facets[facet];
-            if (full) {
-                fill(full.values);
-                box.dataset["more"] = "0";
-                clip(box);
-            }
-            applyFind();
-        };
-        const applyFind = (): void => {
-            const q = fold(find.value.trim());
-            for (const row of rows.querySelectorAll<HTMLElement>(".facet-row")) {
-                row.hidden = q !== "" && !(row.dataset["search"] ?? "").includes(q);
-            }
-            rows.classList.toggle("is-finding", q !== "");
-        };
-        find.addEventListener("input", () => {
-            if (find.value.trim() && !loadedAll) void showAll();
-            applyFind();
-        });
-        more.addEventListener("click", () => void showAll());
-        box.append(find, rows, more);
-    } else {
-        box.append(rows);
-    }
-    clip(box);
+    const hasMore = items.length > SHOWN || !!list.more;
+    const state: FacetState = {
+        facet,
+        box,
+        rowsEl,
+        findInput: null,
+        moreBtn: null,
+        chosenEl,
+        topSpacer,
+        bottomSpacer,
+        items,
+        visible: [],
+        rendered: new Map(),
+        more: list.more ?? 0,
+        expanded: false,
+        loadedAll: !list.more,
+        loadingAll: false,
+        loadedOtherKey: otherParamsKey(filterParams(), facet),
+        allCtrl: null,
+        rowHeight: 0,
+        drawnFrom: -1,
+        drawnTo: -1,
+        scrollRaf: 0,
+        lastQuery: "",
+        showAll: async () => {},
+    };
+
+    const showAll = async (): Promise<void> => {
+        state.expanded = true;
+        recomputeVisible(state);
+        renderWindow(state, true);
+        if (state.loadedAll || state.loadingAll) return;
+        state.loadingAll = true;
+        state.allCtrl?.abort();
+        const ctrl = new AbortController();
+        state.allCtrl = ctrl;
+        const sent = filterParams().toString();
+        const sentOther = otherParamsKey(filterParams(), facet);
+        const timer = setTimeout(() => {
+            if (state.allCtrl === ctrl) box.classList.add("is-loading");
+        }, LOADING_DELAY_MS);
+        const res = await fetchFacets(facet, ctrl.signal);
+        clearTimeout(timer);
+        if (state.allCtrl !== ctrl) return;
+        state.allCtrl = null;
+        state.loadingAll = false;
+        box.classList.remove("is-loading");
+        if (!res || filterParams().toString() !== sent) return;
+        const full = res.facets[facet];
+        if (full) {
+            state.items = full.values.map(toItem);
+            state.more = full.more ?? 0;
+            state.loadedAll = !state.more;
+            state.loadedOtherKey = sentOther;
+            recomputeVisible(state);
+            renderWindow(state, true);
+        }
+    };
+    state.showAll = showAll;
+
+    box.addEventListener("toggle", () => {
+        rememberFolded(facet, !box.open);
+        if (box.open && state.rowHeight === 0 && state.visible.length > 0) {
+            renderWindow(state, true);
+        }
+    });
+
+    rowsEl.addEventListener(
+        "scroll",
+        () => {
+            if (state.visible.length <= VIRTUAL_MIN || state.scrollRaf) return;
+            state.scrollRaf = requestAnimationFrame(() => {
+                state.scrollRaf = 0;
+                renderWindow(state, false);
+            });
+        },
+        { passive: true },
+    );
+
+    box.append(rowsEl);
+    if (hasMore) ensureExpandControls(state);
+
+    facetStates.set(facet, state);
+    recomputeVisible(state);
+    renderWindow(state, true);
     return box;
 }
 
-/**
- * Past the first few values some book has, the rest wait for Show more (or
- * a search), which counts them with those the server didn't list.
- */
-function clip(box: HTMLElement): void {
-    const rows = box.querySelector<HTMLElement>(".facet-values");
-    if (!rows) return;
-    let listed = 0;
-    for (const row of rows.querySelectorAll<HTMLElement>(".facet-row")) {
-        if (!row.classList.contains("is-empty")) listed++;
-        row.classList.toggle("is-past", !row.classList.contains("is-empty") && listed > SHOWN);
-    }
-    const hidden = Math.max(0, listed - SHOWN) + Number(box.dataset["more"] ?? 0);
-    rows.classList.toggle("is-clipped", hidden > 0);
-    const more = box.querySelector<HTMLButtonElement>(".facet-more");
-    if (more && !rows.classList.contains("is-expanded")) {
-        more.hidden = hidden === 0;
-        more.textContent = `Show ${hidden.toLocaleString()} more`;
-    }
+/** Attach the Find box and Show more button once a facet has more than SHOWN values. */
+function ensureExpandControls(state: FacetState): void {
+    if (state.findInput && state.moreBtn) return;
+    const findInput = el("input", {
+        type: "search",
+        className: "facet-find",
+        placeholder: `Find ${TITLES[state.facet].toLowerCase()}…`,
+    });
+    findInput.setAttribute("aria-label", `Find ${TITLES[state.facet].toLowerCase()}`);
+    const moreBtn = el("button", { type: "button", className: "btn-link facet-more" });
+    findInput.addEventListener("input", () => {
+        if (findInput.value.trim() && !state.loadedAll) void state.showAll();
+        recomputeVisible(state);
+        renderWindow(state, true);
+    });
+    moreBtn.addEventListener("click", () => void state.showAll());
+    state.findInput = findInput;
+    state.moreBtn = moreBtn;
+    state.box.insertBefore(findInput, state.rowsEl);
+    state.box.append(moreBtn);
 }
 
 /** The chosen filters as chips above the grid, each with its ×. */
@@ -486,23 +745,20 @@ function setBadge(): void {
 
 /** Optimistically reflect the chosen checkboxes, counts and member chips before the server answers. */
 function optimisticUpdate(params: URLSearchParams): void {
-    if (rail) {
-        for (const box of rail.querySelectorAll<HTMLDetailsElement>("details.facet")) {
-            const f = box.dataset["facet"] as Facet;
-            const sel = new Set(params.getAll(f));
-            for (const row of box.querySelectorAll<HTMLElement>(".facet-row")) {
-                const input = row.querySelector("input");
-                if (!input) continue;
-                const on = sel.has(row.dataset["value"] ?? "");
-                input.checked = on;
-                input.dataset["on"] = on ? "1" : "";
-            }
-            const chosen = box.querySelector<HTMLElement>(".facet-chosen");
-            if (chosen) {
-                chosen.hidden = sel.size === 0;
-                chosen.textContent = String(sel.size);
-            }
+    for (const state of facetStates.values()) {
+        const sel = new Set(params.getAll(state.facet));
+        for (const item of state.items) {
+            item.selected = sel.has(item.value);
         }
+        for (const [key, row] of state.rendered) {
+            const input = row.querySelector("input");
+            if (!input) continue;
+            const on = sel.has(key);
+            input.checked = on;
+            input.dataset["on"] = on ? "1" : "";
+        }
+        state.chosenEl.hidden = sel.size === 0;
+        state.chosenEl.textContent = String(sel.size);
     }
     setBadge();
     syncMemberChips();
@@ -632,50 +888,73 @@ async function refresh(anchor: Element | null, opts: RefreshOpts): Promise<void>
     const folded = foldedSections();
 
     if (body) {
+        const curParams = filterParams();
         for (const f of ORDER) {
             const list = res.facets[f];
-            let box = body.querySelector<HTMLDetailsElement>(`:scope > details.facet[data-facet="${f}"]`);
+            const state = facetStates.get(f);
             const hide = shouldHideFacet(f, list, res.total);
-            if (!box) {
+            if (!state) {
                 if (!hide && list) {
-                    box = section(f, list, folded, res.total);
+                    const box = section(f, list, folded, res.total);
                     if (box) insertSectionInOrder(body, f, box);
                 }
                 continue;
             }
-            box.hidden = hide;
+            state.box.hidden = hide;
             if (hide || !list) continue;
 
-            const rows = box.querySelector<HTMLElement>(".facet-values");
             const values = new Map(list.values.map((v) => [v.value, v]));
+            const activeSel = new Set(curParams.getAll(f));
             const seen = new Set<string>();
-            if (rows) {
-                for (const row of rows.querySelectorAll<HTMLElement>(".facet-row")) {
-                    const key = row.dataset["value"] ?? "";
-                    seen.add(key);
-                    const v = values.get(key);
-                    if (v) setRow(row, v.count, !!v.selected);
-                    else if (!list.more) setRow(row, 0, false);
-                }
-                const findInput = box.querySelector<HTMLInputElement>(".facet-find");
-                const q = fold(findInput?.value.trim() ?? "");
-                for (const v of list.values) {
-                    if (seen.has(v.value)) continue;
-                    const row = valueRow(f, v);
-                    if (q && !(row.dataset["search"] ?? "").includes(q)) row.hidden = true;
-                    rows.append(row);
-                }
-                if (!rows.classList.contains("is-expanded")) {
-                    box.dataset["more"] = String(list.more ?? 0);
+            for (const item of state.items) {
+                seen.add(item.value);
+                const v = values.get(item.value);
+                if (v) {
+                    item.count = v.count;
+                    item.selected = !!v.selected;
+                    if (item.name !== v.name) {
+                        item.name = v.name;
+                        delete item.search;
+                        state.rendered.delete(item.value);
+                    }
+                } else if (!list.more) {
+                    item.count = 0;
+                    item.selected = false;
+                } else {
+                    item.selected = activeSel.has(item.value);
                 }
             }
-            clip(box);
-            const chosen = box.querySelector<HTMLElement>(".facet-chosen");
-            const n = box.querySelectorAll(".facet-row input:checked").length;
-            if (chosen) {
-                chosen.hidden = n === 0;
-                chosen.textContent = String(n);
+            for (const v of list.values) {
+                if (seen.has(v.value)) continue;
+                state.items.push(toItem(v));
             }
+
+            const otherKey = otherParamsKey(curParams, f);
+            if (!list.more) {
+                state.more = 0;
+                state.loadedAll = true;
+                state.loadedOtherKey = otherKey;
+            } else if (!state.expanded) {
+                state.more = list.more;
+                state.loadedAll = false;
+                state.loadedOtherKey = otherKey;
+            } else if (otherKey !== state.loadedOtherKey) {
+                // Another facet or search changed while this facet is expanded:
+                // reload its full list so counts outside the top 50 stay accurate.
+                state.more = list.more;
+                state.loadedAll = false;
+                state.loadedOtherKey = otherKey;
+                void state.showAll();
+            }
+
+            if (state.items.length > SHOWN || state.more > 0) ensureExpandControls(state);
+            recomputeVisible(state);
+            renderWindow(state, true);
+
+            let n = 0;
+            for (const item of state.items) if (item.selected) n++;
+            state.chosenEl.hidden = n === 0;
+            state.chosenEl.textContent = String(n);
         }
     }
     if (body && anchor?.isConnected) body.scrollTop += anchor.getBoundingClientRect().top - before;
@@ -707,6 +986,7 @@ async function render(): Promise<void> {
         return;
     }
     const folded = foldedSections();
+    facetStates.clear();
     const sections = ORDER.map((f) => (res.facets[f] ? section(f, res.facets[f], folded, res.total) : null)).filter((s) => s !== null);
     body.replaceChildren(...sections);
     setTotal(res.total);
