@@ -70,14 +70,25 @@ function rowScroller(row: HTMLElement): Scroller {
     };
 }
 
+function isSelfScroller(el: HTMLElement): boolean {
+    const oy = getComputedStyle(el).overflowY;
+    return oy === "auto" || oy === "scroll";
+}
+
 function pageScroller(el: HTMLElement): Scroller {
     return {
         el,
         axis: "y",
-        pos: () => window.scrollY,
-        setPos: (v) => window.scrollTo({ top: v, behavior: "instant" }),
-        max: () => Math.max(0, document.documentElement.scrollHeight - window.innerHeight),
-        size: () => window.innerHeight,
+        pos: () => (isSelfScroller(el) ? el.scrollTop : window.scrollY),
+        setPos: (v) => {
+            if (isSelfScroller(el)) el.scrollTop = v;
+            else window.scrollTo({ top: v, behavior: "instant" });
+        },
+        max: () =>
+            isSelfScroller(el)
+                ? Math.max(0, el.scrollHeight - el.clientHeight)
+                : Math.max(0, document.documentElement.scrollHeight - window.innerHeight),
+        size: () => (isSelfScroller(el) ? el.clientHeight : window.innerHeight),
         moved: () => el,
     };
 }
@@ -371,6 +382,10 @@ export function setupPageDragScroll(el: HTMLElement): void {
     el.addEventListener("pointerdown", (e) => {
         // A page too short to scroll still drags into the runway and recoils.
         if (taken.has(e) || !draggable(e)) return;
+        if (isSelfScroller(el)) {
+            const r = el.getBoundingClientRect();
+            if (e.clientX >= r.left + el.clientWidth || e.clientY >= r.top + el.clientHeight) return;
+        }
         press(e, s);
     });
 }

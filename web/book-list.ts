@@ -101,6 +101,7 @@ const VIEW_COOKIE = "cf-view"; // main.go listViewCookie
 export const listMode = document.body.classList.contains("view-list");
 
 let grid: ListGrid | null = null;
+let listEl: HTMLElement | null = null;
 let selected = -1;
 let pending = false; // the selected book's page hadn't arrived: show it when it does
 
@@ -181,19 +182,17 @@ function select(i: number, scroll = true): void {
 }
 
 function scrollIntoView(i: number): void {
-    if (!grid) return;
+    if (!grid || !listEl) return;
     const top = grid.rowTop(i);
     const h = grid.rowHeight();
-    const head = grid.headerHeight();
-    if (top < window.scrollY + head) window.scrollTo({ top: top - head });
-    else if (top + h > window.scrollY + window.innerHeight) window.scrollTo({ top: top + h - window.innerHeight });
+    if (top < listEl.scrollTop) listEl.scrollTo({ top: i === 0 ? 0 : top });
+    else if (top + h > listEl.scrollTop + listEl.clientHeight) listEl.scrollTo({ top: top + h - listEl.clientHeight });
 }
 
 /** The first row on screen, under the heading. */
 function firstOnScreen(): number {
-    if (!grid) return 0;
-    const y = window.scrollY + grid.headerHeight();
-    return Math.max(0, Math.ceil((y - grid.rowTop(0)) / grid.rowHeight()));
+    if (!grid || !listEl) return 0;
+    return Math.max(0, Math.ceil((listEl.scrollTop - grid.rowTop(0)) / grid.rowHeight()));
 }
 
 /** The selected book's popup: through its link, so the popup and history act as on a click. */
@@ -211,7 +210,8 @@ function onKey(e: KeyboardEvent): void {
     if (modalOpen() || document.body.classList.contains("selecting")) return;
     const t = e.target;
     if (t instanceof Element && t.closest("input, textarea, select, button, [contenteditable], .filter-rail, .book-pane")) return;
-    const screen = Math.max(1, Math.floor((window.innerHeight - grid.headerHeight()) / grid.rowHeight()) - 1);
+    const viewH = listEl ? listEl.clientHeight : window.innerHeight - grid.headerHeight();
+    const screen = Math.max(1, Math.floor(viewH / grid.rowHeight()) - 1);
     const from = selected < 0 ? firstOnScreen() - 1 : selected;
     let to: number;
     switch (e.key) {
@@ -318,6 +318,7 @@ export function resetListSelection(newTotal: number): void {
 /** The grid is ready in list mode: rows, keys, clicks. */
 export function setupList(g: ListGrid, books: HTMLElement): void {
     grid = g;
+    listEl = books;
     books.setAttribute("role", "listbox");
     books.setAttribute("aria-label", "Books");
     document.addEventListener("keydown", onKey);
@@ -325,8 +326,10 @@ export function setupList(g: ListGrid, books: HTMLElement): void {
     books.addEventListener("pointerover", onHover);
     books.addEventListener("pointerleave", () => clearTimeout(hoverTimer));
     // The columns that fit, again whenever the room changes (the window, the
-    // rail or the details pane opening).
-    new ResizeObserver(() => layout()).observe(document.body);
+    // rail, the details pane opening, or #books's scrollbar appearing).
+    const ro = new ResizeObserver(() => layout());
+    ro.observe(document.body);
+    ro.observe(books);
     syncSideways(books);
     // The pane opened (or came back): show what's selected.
     document.addEventListener("cf:pane-ready", () => {
@@ -376,8 +379,10 @@ function layout(pins = pinned()): void {
     // The room the page gives the list: the window less the body's padding
     // (the layout's gutters, the docked rail and the pane are in it), not
     // the body's own width, which the pinned columns stretch (book-list.css).
+    const books = listEl ?? document.getElementById("books");
+    const sb = books ? Math.max(0, books.offsetWidth - books.clientWidth) : 0;
     const css = getComputedStyle(document.body);
-    const room = document.documentElement.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+    const room = document.documentElement.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - sb;
     const shown = new Set(pins);
     if (sortColumn) shown.add(sortColumn);
     let need = FIXED_MIN + PADDING + GAP * (FIXED_TRACKS.length - 1);
@@ -394,6 +399,7 @@ function layout(pins = pinned()): void {
     body.dataset["listCols"] = cols.map((c) => c.key).join(" ");
     body.style.setProperty("--bl-cols", [...FIXED_TRACKS, ...cols.map((c) => c.track)].join(" "));
     body.style.setProperty("--bl-min", `${Math.ceil(need)}px`);
+    body.style.setProperty("--bl-scrollbar", `${sb}px`);
     // Wider than the room: the heads and rows scroll sideways (book-list.css).
     body.classList.toggle("list-wide", need > room);
 }

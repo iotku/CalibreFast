@@ -23,23 +23,58 @@ body:not([data-list-cols~="formats"]) :is(.book-list-head, .book-row) > .bl-form
     display: none;
 }
 
-/* Wider than the room: the list scrolls sideways within the page, never
-   the page itself (a page wider than a phone's screen widens what fixed
-   bars span, the top bar with it). The column heads, held on screen, carry
-   the scrollbar; the rows follow them (book-list.ts keeps the two at the
-   same place, a swipe on either moving both). */
-body.list-wide .book-list-head {
-    overflow-x: auto;
-    scrollbar-width: thin;
+/* The list itself scrolls vertically (scrollbar on the right edge of the
+   list, not the overall page), with the page head pinned above it. */
+html:has(body.view-list) {
+    height: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
+    scrollbar-gutter: auto;
 }
 
-body.list-wide #books {
+body.view-list {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    box-sizing: border-box;
+    padding-top: var(--topbar-total);
+    padding-bottom: 0;
+    overflow: hidden;
+}
+
+body.view-list .page-head {
+    position: relative;
+    top: auto;
+    flex: none;
+    margin-top: 0;
+}
+
+body.view-list #status:empty {
+    display: none;
+}
+
+body.view-list:has(#status:not(:empty)) #books {
+    flex: 0 0 auto;
+    padding-bottom: 0;
+}
+
+/* Wider than the room: the list scrolls sideways within the page, never
+   the page itself (a page wider than a phone's screen widens what fixed
+   bars span, the top bar with it). #books carries the scrollbars at the
+   list's right and bottom edges; the column heads follow it sideways
+   (book-list.ts keeps the two at the same place, a swipe on either moving
+   both). */
+body.list-wide .book-list-head {
     overflow-x: auto;
     scrollbar-width: none;
 }
 
-body.list-wide #books::-webkit-scrollbar {
+body.list-wide .book-list-head::-webkit-scrollbar {
     display: none;
+}
+
+body.list-wide #books {
+    overflow-x: auto;
 }
 
 body.list-wide #books > .book-row {
@@ -141,7 +176,7 @@ body.view-list .book-list-head {
     grid-template-columns: var(--bl-cols);
     align-items: center;
     column-gap: var(--space-12);
-    padding: 0 var(--space-10);
+    padding: 0 calc(var(--space-10) + var(--bl-scrollbar, 0px)) 0 var(--space-10);
     margin: var(--space-6) auto 0;
     font-size: var(--font-size-xs);
     color: var(--text-muted);
@@ -183,6 +218,15 @@ body.view-list .book-list-head {
 
 /* The rows */
 body.view-list #books {
+    flex: 1 1 0;
+    min-height: 0;
+    margin-top: 0;
+    padding-top: var(--space-12);
+    padding-bottom: var(--page-padding);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    align-content: start;
+    grid-auto-rows: max-content;
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
 }
