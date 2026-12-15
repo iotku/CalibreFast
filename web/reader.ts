@@ -43,6 +43,7 @@ const keeps = !preview && format === "epub";
 const container = byId("reader-container");
 const settings = getSettings;
 document.body.dataset.margin = settings().margin;
+document.body.dataset.flow = settings().flow;
 
 const chrome = setupChrome({
     onScrub: (fraction, done) => scrub(fraction, done),
@@ -275,6 +276,18 @@ function contentCss(): string {
     if (s.lineHeight) rules.push(`body, ${text}, body div { line-height: ${s.lineHeight} !important; }`);
     if (s.align !== "publisher") rules.push(`${text} { text-align: ${s.align} !important; }`);
     if (s.hyphens) rules.push(`body, ${text} { hyphens: auto !important; -webkit-hyphens: auto !important; }`);
+    // In scrolled mode epub.js sizes body to the full container width before
+    // subtracting a vertical scrollbar, which causes horizontal overflow; keep
+    // the chapter fitted to the iframe and wrap long words/code cleanly.
+    if (s.flow === "scrolled") {
+        rules.push(
+            "html, body { width: auto !important; max-width: 100% !important; overflow-x: hidden !important; box-sizing: border-box !important; }",
+            "body { overflow-wrap: break-word; word-wrap: break-word; }",
+            "pre { white-space: pre-wrap; overflow-wrap: anywhere; }",
+            "code { overflow-wrap: break-word; }",
+            "table { max-width: 100% !important; }",
+        );
+    }
     return rules.join("\n");
 }
 
@@ -413,8 +426,10 @@ rendition.hooks.content.register((contents) =>
 onSettingsChange((s, changed) => {
     if (changed.includes("margin")) document.body.dataset.margin = s.margin;
     if (changed.includes("flow")) {
+        document.body.dataset.flow = s.flow;
         if (s.flow !== "scrolled") clearScrollPadding(container, "--epub-scroll-pad-bottom");
         rendition.flow(epubFlow(s));
+        restyle();
         if (currentCfi) void rendition.display(currentCfi);
         return;
     }

@@ -1264,6 +1264,19 @@ body[data-margin="wide"] #reader-container {
     margin-bottom: var(--epub-scroll-pad-bottom, 0px);
 }
 
+/* Scrolled mode: epub.js sets .epub-container to overflow:auto and sizes the
+   view/iframe to the container's outer width (including any vertical scrollbar),
+   causing a horizontal scrollbar. Keep scrolling strictly vertical. */
+body[data-flow="scrolled"] #reader-container .epub-container {
+    overflow-x: hidden !important;
+    overflow-y: auto;
+}
+
+body[data-flow="scrolled"] #reader-container .epub-view,
+body[data-flow="scrolled"] #reader-container .epub-view iframe {
+    max-width: 100% !important;
+}
+
 /* A blank screen says so (web/reader-blank.ts), in the middle of the page,
    so it isn't taken for a book still loading. */
 .r-blank {
