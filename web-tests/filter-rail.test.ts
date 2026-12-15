@@ -90,6 +90,23 @@ class FakeElement {
         };
         for (const fn of this.listeners.get(type) ?? []) fn(event);
     }
+    remove(): void {
+        if (!this.parentElement) return;
+        const i = this.parentElement.children.indexOf(this);
+        if (i >= 0) this.parentElement.children.splice(i, 1);
+        this.parentElement = null;
+    }
+    prepend(...nodes: (FakeElement | string)[]): void {
+        const elems: FakeElement[] = [];
+        for (const n of nodes) {
+            if (typeof n !== "string") {
+                n.remove();
+                n.parentElement = this;
+                elems.push(n);
+            }
+        }
+        this.children.unshift(...elems);
+    }
     append(...nodes: (FakeElement | string)[]): void {
         for (const n of nodes) {
             if (typeof n === "string") {
@@ -311,28 +328,38 @@ describe("filter-rail virtualized facet list", () => {
         expect(fetchCalls.some((u) => u.includes("all=author"))).toBe(true);
         expect(moreBtn.hidden).toBe(true);
 
-        // Only a small window of rows is in the DOM (not 10,000!).
+        // Only a small window of rows is in the DOM (not 10,000!) inside a fixed-height track.
+        const track = rowsEl.querySelector(".facet-track")!;
+        expect(track).toBeDefined();
+        expect(track.style["height"]).toBe(`${TOTAL_AUTHORS * 28}px`);
+
         const initialRows = rowsEl.querySelectorAll(".facet-row");
         expect(initialRows.length).toBeGreaterThan(10);
         expect(initialRows.length).toBeLessThan(50);
         expect(initialRows[0]!.dataset["value"]).toBe("Author 00000");
+        expect(initialRows[0]!.style["top"]).toBe("0px");
 
-        const spacers = rowsEl.querySelectorAll(".facet-spacer");
-        expect(spacers.length).toBe(2);
-        expect(spacers[0]!.style["height"]).toBe("0px");
-        expect(parseInt(spacers[1]!.style["height"]!, 10)).toBeGreaterThan(200_000);
+        // Incremental wheel scroll (3 rows down): visible rows stay the exact same DOM nodes
+        // (never detached mid-scroll) and track height stays fixed.
+        const row10 = initialRows.find((r) => r.dataset["value"] === "Author 00010")!;
+        expect(row10).toBeDefined();
+        rowsEl.scrollTop = 3 * 28;
+        rowsEl.dispatch("scroll");
+        const afterWheelRows = rowsEl.querySelectorAll(".facet-row");
+        expect(afterWheelRows.find((r) => r.dataset["value"] === "Author 00010")).toBe(row10);
+        expect(track.style["height"]).toBe(`${TOTAL_AUTHORS * 28}px`);
 
-        // Scroll halfway down (row 5000 -> 5000 * 28 = 140,000px).
+        // Jump halfway down (row 5000 -> 5000 * 28 = 140,000px).
         rowsEl.scrollTop = 5000 * 28;
         rowsEl.dispatch("scroll");
-        flushRaf();
 
         const midRows = rowsEl.querySelectorAll(".facet-row");
         expect(midRows.length).toBeLessThan(50);
         const midValues = midRows.map((r) => r.dataset["value"]);
         expect(midValues).toContain("Author 05000");
         expect(midValues).not.toContain("Author 00000");
-        expect(parseInt(spacers[0]!.style["height"]!, 10)).toBeGreaterThan(100_000);
+        expect(midRows.find((r) => r.dataset["value"] === "Author 05000")!.style["top"]).toBe(`${5000 * 28}px`);
+        expect(track.style["height"]).toBe(`${TOTAL_AUTHORS * 28}px`);
 
         // Accent-insensitive search finds "Émile Zola" at index 5432 and resets scrollTop.
         findInput.value = "emile";
@@ -341,8 +368,7 @@ describe("filter-rail virtualized facet list", () => {
         const searchRows = rowsEl.querySelectorAll(".facet-row");
         expect(searchRows.length).toBe(1);
         expect(searchRows[0]!.dataset["value"]).toBe("Émile Zola");
-        expect(spacers[0]!.style["height"]).toBe("0px");
-        expect(spacers[1]!.style["height"]).toBe("0px");
+        expect(rowsEl.querySelector(".facet-track")).toBeNull();
 
         // Selecting a match updates optimistically and keeps DOM small after refresh.
         const input = searchRows[0]!.querySelector("input")!;
