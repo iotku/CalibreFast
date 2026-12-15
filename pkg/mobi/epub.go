@@ -46,6 +46,7 @@ func ConvertFile(src, dst string, lim Limits) error {
 	if err != nil {
 		return err
 	}
+	defer b.Close()
 	tmp, err := os.CreateTemp(filepath.Dir(dst), ".mobi-*.epub")
 	if err != nil {
 		return err
@@ -65,7 +66,11 @@ func ConvertFile(src, dst string, lim Limits) error {
 }
 
 func (b *Book) identifier() string {
-	sum := sha1.Sum(b.p.data)
+	// The SHA-1 of the whole file, read through rather than held.
+	h := sha1.New()
+	_, _ = io.Copy(h, io.NewSectionReader(b.p.r, 0, b.p.size))
+	var sum [sha1.Size]byte
+	h.Sum(sum[:0])
 	sum[6] = sum[6]&0x0F | 0x50 // a version 5 (name-based, SHA-1) UUID
 	sum[8] = sum[8]&0x3F | 0x80
 	return fmt.Sprintf("urn:uuid:%x-%x-%x-%x-%x", sum[0:4], sum[4:6], sum[6:8], sum[8:10], sum[10:16])
@@ -113,7 +118,7 @@ func (b *Book) writeEPUB(w io.Writer, c *content, res map[int]*resource) error {
 	}
 	for _, n := range sortedKeys(res) {
 		r := res[n]
-		if err := put("OEBPS/"+r.name, r.data, strings.HasPrefix(r.mediaType, "image/")); err != nil {
+		if err := put("OEBPS/"+r.name, r.bytes(b.p), strings.HasPrefix(r.mediaType, "image/")); err != nil {
 			return err
 		}
 	}

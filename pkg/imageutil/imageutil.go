@@ -28,6 +28,31 @@ const (
 	pdfPageAspectSlack = 0.08
 )
 
+// MaxDecodePixels is the most pixels an image may have to be decoded
+// (64 MP, about 256 MiB decoded): far more than any cover, and it keeps a
+// small file that claims a huge size (a decompression bomb) from taking
+// gigabytes of memory.
+const MaxDecodePixels = 64 << 20
+
+// ErrTooManyPixels: the image is larger than MaxDecodePixels.
+var ErrTooManyPixels = errors.New("image has too many pixels")
+
+// checkPixels reads an image's size from its header and refuses one over
+// MaxDecodePixels, before anything is decoded.
+func checkPixels(data []byte) error {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 {
+		return fmt.Errorf("image has no size (%d×%d)", cfg.Width, cfg.Height)
+	}
+	if int64(cfg.Width)*int64(cfg.Height) > MaxDecodePixels {
+		return fmt.Errorf("%w: %d×%d", ErrTooManyPixels, cfg.Width, cfg.Height)
+	}
+	return nil
+}
+
 // ResizeToWidth scales img to width pixels wide, keeping its shape (at
 // least 1 pixel high), with Catmull-Rom resampling.
 //
@@ -70,6 +95,9 @@ func Thumb(orig []byte, width, quality int, abort func() error) ([]byte, error) 
 	if abort == nil {
 		abort = func() error { return nil }
 	}
+	if err := checkPixels(orig); err != nil {
+		return nil, err
+	}
 	img, _, err := image.Decode(bytes.NewReader(orig))
 	if err != nil {
 		return nil, err
@@ -107,6 +135,12 @@ type CoverOptions struct {
 // or too big) is decoded, scaled down to MaxWidth if wider, and encoded once
 // at Quality. Its errors are about the image.
 func CoverJPEG(data []byte, opts CoverOptions) ([]byte, error) {
+	if err := checkPixels(data); err != nil {
+		if errors.Is(err, ErrTooManyPixels) {
+			return nil, fmt.Errorf("the image is too large (%w); use one under %d megapixels", err, MaxDecodePixels>>20)
+		}
+		return nil, fmt.Errorf("not an image that can be read (use JPG or PNG): %w", err)
+	}
 	// Decoded either way, so a kept file is known to be a whole image.
 	img, format, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
