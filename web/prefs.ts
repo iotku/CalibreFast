@@ -105,6 +105,10 @@ export function setDevicePref<K extends keyof DevicePrefs>(key: K, value: Device
 export type FormatPref = "last" | "epub" | "pdf";
 export const FORMAT_PREFS: readonly FormatPref[] = ["last", "epub", "pdf"];
 
+/** Default color filter for newly opened PDFs; individual books can override it. */
+export type PdfFilterPref = "off" | "auto" | "sepia" | "dark" | "black";
+export const PDF_FILTER_PREFS: readonly PdfFilterPref[] = ["off", "auto", "sepia", "dark", "black"];
+
 /** The account's preferences, as /api/me sends them (Go: userPrefs). */
 export interface AccountPrefs {
     format: FormatPref;
@@ -121,11 +125,23 @@ export interface AccountPrefs {
     hide_placeholders: boolean;
     /** Don't show the user's own books from another server that this library lacks (Go: hidesUserPlaceholders). */
     hide_user_placeholders: boolean;
+    /** Default PDF color filter for books without a per-book choice. */
+    pdf_filter: PdfFilterPref;
+    /** Apply the default PDF color filter only to mostly-light pages. */
+    pdf_filter_light_only: boolean;
 }
 
 const ACCOUNT_DEFAULTS: AccountPrefs = {
-    format: "last", track_reading: true, daily_pages: 0, yearly_books: 0, goal_notice: false, push_declined: false, hide_placeholders: false,
+    format: "last",
+    track_reading: true,
+    daily_pages: 0,
+    yearly_books: 0,
+    goal_notice: false,
+    push_declined: false,
+    hide_placeholders: false,
     hide_user_placeholders: false,
+    pdf_filter: "off",
+    pdf_filter_light_only: false,
 };
 
 const goal = (n: unknown): number => (typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 1000 ? n : 0);
@@ -140,6 +156,8 @@ function validAccount(v: Partial<AccountPrefs> | null): AccountPrefs {
         push_declined: v?.push_declined === true,
         hide_placeholders: v?.hide_placeholders === true,
         hide_user_placeholders: v?.hide_user_placeholders === true,
+        pdf_filter: v?.pdf_filter && PDF_FILTER_PREFS.includes(v.pdf_filter) ? v.pdf_filter : ACCOUNT_DEFAULTS.pdf_filter,
+        pdf_filter_light_only: v?.pdf_filter_light_only === true,
     };
 }
 

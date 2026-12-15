@@ -25,9 +25,10 @@ func TestReaderPages(t *testing.T) {
 	}{
 		{"reader.html", true, []string{`id="reader-container"`, `id="search-input"`, `id="search-results"`, `data-setting="flow"`}, ""},
 		{"reader-pdf.html", false, []string{`id="pdf-container"`, `id="zoom-in"`, `id="zoom-out"`, `id="zoom-actual"`, `id="zoom-label"`, `id="loupe-btn"`,
+			`id="pdf-filter-seg"`, `id="pdf-filter-light-only"`,
 			`data-setting="pdfDual"`, `data-setting="pdfRtl"`, `data-setting="pdfCover"`, `data-setting="pdfZoom"`}, `id="search-input"`},
 		{"reader-comic.html", false, []string{`id="pdf-container"`, `id="zoom-in"`, `id="zoom-out"`, `id="zoom-actual"`, `id="zoom-label"`, `id="loupe-btn"`,
-			`data-setting="comicDual"`, `data-setting="comicCover"`, `data-setting="comicZoom"`, `id="comic-rtl"`}, `id="search-input"`},
+			`data-setting="comicDual"`, `data-setting="comicCover"`, `data-setting="comicZoom"`, `id="comic-rtl"`}, `id="pdf-filter-seg"`},
 	} {
 		var buf bytes.Buffer
 		data := ReaderPageData{Title: "Library", BookTitle: `A <b>Book</b>`, Search: tc.search}

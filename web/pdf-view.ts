@@ -14,6 +14,7 @@
  */
 
 import { createPagedView, pairSpread, type Page, type PagedView, type ViewContext, type ViewLayout } from "./paged-view.js";
+import { isLightCanvas } from "./pdf-filter.js";
 
 export type { Anchor, PagePoint, ViewLayout, ZoomMode } from "./paged-view.js";
 export type PdfView = PagedView;
@@ -114,6 +115,7 @@ function pdfPage(num: number, page: PdfJS.Page, ctx: ViewContext, lib: PdfJS.Lib
         } finally {
             if (baseTask === task) baseTask = null;
         }
+        if (el.dataset.pdfLight === undefined) el.dataset.pdfLight = isLightCanvas(canvas) ? "1" : "0";
         base.replaceWith(canvas);
         base = canvas;
         baseScale = s;

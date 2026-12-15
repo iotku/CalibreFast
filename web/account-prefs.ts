@@ -14,6 +14,7 @@ import { localKey } from "./local-keys.js";
 
 const NEW_ACCOUNT_COOKIE = "cf-new-account";
 const FORMATS = ["last", "epub", "pdf"];
+const PDF_FILTERS = ["off", "auto", "sepia", "dark", "black"];
 
 declare global {
     interface Window {
@@ -38,7 +39,7 @@ function write(key: string, v: unknown): void {
     }
 }
 
-/** The account's preferences that a guest has too (format); the others are the server's alone. */
+/** The account's preferences that a guest has too (format, pdf_filter); the others are the server's alone. */
 interface AccountFields {
     format: string;
     track_reading?: boolean;
@@ -48,6 +49,8 @@ interface AccountFields {
     push_declined?: boolean;
     hide_placeholders?: boolean;
     hide_user_placeholders?: boolean;
+    pdf_filter?: string;
+    pdf_filter_light_only?: boolean;
 }
 
 const goal = (n: unknown): number => (typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 1000 ? n : 0);
@@ -56,6 +59,7 @@ const goal = (n: unknown): number => (typeof n === "number" && Number.isInteger(
 function account(given: object | null | undefined): AccountFields {
     const v = given as Record<string, unknown> | null | undefined;
     const f = v?.["format"];
+    const pf = v?.["pdf_filter"];
     const track = v?.["track_reading"];
     return {
         format: typeof f === "string" && FORMATS.includes(f) ? f : "last",
@@ -66,6 +70,8 @@ function account(given: object | null | undefined): AccountFields {
         push_declined: v?.["push_declined"] === true,
         hide_placeholders: v?.["hide_placeholders"] === true,
         hide_user_placeholders: v?.["hide_user_placeholders"] === true,
+        pdf_filter: typeof pf === "string" && PDF_FILTERS.includes(pf) ? pf : "off",
+        pdf_filter_light_only: v?.["pdf_filter_light_only"] === true,
     };
 }
 
@@ -98,7 +104,8 @@ async function settle(user: string, server: AccountFields | undefined): Promise<
         if (server) write(userAccount, account(server));
         return true;
     }
-    const prefs = { format: account(guest).format };
+    const g = account(guest);
+    const prefs = { format: g.format, pdf_filter: g.pdf_filter, pdf_filter_light_only: g.pdf_filter_light_only };
     try {
         const res = await fetch("/api/me/prefs", {
             method: "PUT",

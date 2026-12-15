@@ -6,9 +6,20 @@ import { createSyncIndicator } from "./sync-indicator.js";
 import { createAnnotationStore, parsePdfAnchor, type Annotation, type PdfAnchor } from "./annotations.js";
 import { byId, el, maybeId, modalOpen } from "./dom.js";
 import { setupPagedReader } from "./paged-reader.js";
+import {
+    bookPdfFilter,
+    pdfFilterLabel,
+    resolvePdfFilter,
+    saveBookPdfFilter,
+    togglePdfFilter,
+    type ActivePdfFilter,
+    type PdfFilterChoice,
+    type PdfFilterPref,
+} from "./pdf-filter.js";
 import { searchPageItems, type PdfSearchHit } from "./pdf-search.js";
 import { textItems, type PdfTextItem } from "./pdf-text.js";
 import { ACTUAL_SIZE, createPdfView, type PdfView } from "./pdf-view.js";
+import { accountPrefs, PDF_FILTER_PREFS } from "./prefs.js";
 import { syncGuestBook } from "./guest-sync.js";
 import { noteFormatOpened } from "./last-format.js";
 import { keepCover } from "./offline-books.js";
@@ -45,8 +56,48 @@ const chrome = setupChrome({
         if (!done) return `Page ${page} of ${numPages()}`;
         jump(page);
     },
+    onTheme: () => applyPdfFilter(),
 });
 chrome.setScrubbable(false);
+
+// ---- color filter: this book's own (falls back to /preferences default) -----
+
+const darkScheme = matchMedia("(prefers-color-scheme: dark)");
+const filterButtons = [...document.querySelectorAll<HTMLButtonElement>("#pdf-filter-seg button[data-pdf-filter]")];
+const lightOnlyBox = byId("pdf-filter-light-only", HTMLInputElement);
+const defaultFilter = (): PdfFilterChoice => {
+    const p = accountPrefs();
+    return { filter: p.pdf_filter, lightOnly: p.pdf_filter_light_only };
+};
+let pdfFilter: PdfFilterChoice = bookPdfFilter(uuid, defaultFilter());
+let lastActiveFilter: ActivePdfFilter = pdfFilter.filter === "off" ? "dark" : pdfFilter.filter;
+
+function applyPdfFilter(): void {
+    const effective = resolvePdfFilter(pdfFilter.filter, getSettings().theme, darkScheme.matches);
+    if (effective === "off") delete document.body.dataset.pdfFilter;
+    else document.body.dataset.pdfFilter = effective;
+    if (pdfFilter.lightOnly) document.body.dataset.pdfLightOnly = "1";
+    else delete document.body.dataset.pdfLightOnly;
+    for (const b of filterButtons) b.setAttribute("aria-pressed", String(b.dataset.pdfFilter === pdfFilter.filter));
+    lightOnlyBox.checked = pdfFilter.lightOnly;
+    lightOnlyBox.disabled = pdfFilter.filter === "off";
+}
+
+function setPdfFilter(next: PdfFilterChoice): void {
+    pdfFilter = next;
+    if (next.filter !== "off") lastActiveFilter = next.filter;
+    if (!preview) saveBookPdfFilter(uuid, next);
+    applyPdfFilter();
+}
+
+for (const b of filterButtons) {
+    b.addEventListener("click", () => {
+        const v = b.dataset.pdfFilter as PdfFilterPref | undefined;
+        if (v && PDF_FILTER_PREFS.includes(v)) setPdfFilter({ ...pdfFilter, filter: v });
+    });
+}
+lightOnlyBox.addEventListener("change", () => setPdfFilter({ ...pdfFilter, lightOnly: lightOnlyBox.checked }));
+applyPdfFilter();
 
 /** The book's title as the page shows it, for the Reading list kept for offline (offline-books.ts). */
 const bookTitle = (): string => document.getElementById("book-title")?.textContent?.trim() ?? "";
@@ -60,6 +111,13 @@ if (!preview) noteFormatOpened(sync.user, uuid, "pdf"); // the book's cover open
 // account first, so the place below is the synced one.
 if (sync.signedIn && !preview) await syncGuestBook(uuid, chrome.setStatus);
 const saved = await sync.loadProgress();
+// Re-resolve the fallback once the signed-in user is known (for books without a per-book choice).
+{
+    const p = accountPrefs(sync.user);
+    pdfFilter = bookPdfFilter(uuid, { filter: p.pdf_filter, lightOnly: p.pdf_filter_light_only });
+    if (pdfFilter.filter !== "off") lastActiveFilter = pdfFilter.filter;
+    applyPdfFilter();
+}
 if (!sync.signedIn && !preview) {
     chrome.setStatus("Position saved on this device");
     offerSignIn();
@@ -612,6 +670,15 @@ window.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
         openSearch();
+        return;
+    }
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "i" || e.key === "I")) {
+        if (e.target instanceof Element && e.target.closest(".r-bar, .r-sidebar, .r-sheet")) return;
+        e.preventDefault();
+        const next = togglePdfFilter(pdfFilter.filter, lastActiveFilter);
+        setPdfFilter({ ...pdfFilter, filter: next });
+        const effective = resolvePdfFilter(next, getSettings().theme, darkScheme.matches);
+        chrome.toast(`Page color: ${pdfFilterLabel(next, effective)}`);
     }
 });
 

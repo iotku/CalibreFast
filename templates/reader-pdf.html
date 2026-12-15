@@ -23,6 +23,17 @@
 
 {{ template "reader-settings-start" . }}
     <div class="r-group">
+        <h3 id="set-pdf-filter">Page color (this book)</h3>
+        <div class="r-seg" id="pdf-filter-seg" role="group" aria-labelledby="set-pdf-filter">
+            <button type="button" data-pdf-filter="auto" title="Match the reader theme">Auto</button>
+            <button type="button" data-pdf-filter="off" title="Original PDF colors">Off</button>
+            <button type="button" data-pdf-filter="sepia" title="Warm paper tint">Sepia</button>
+            <button type="button" data-pdf-filter="dark" title="Soft dark inversion (I)">Dark</button>
+            <button type="button" data-pdf-filter="black" title="True black inversion for OLED">Black</button>
+        </div>
+        <label class="r-check"><input type="checkbox" id="pdf-filter-light-only"> Only on light pages</label>
+    </div>
+    <div class="r-group">
         <h3 id="set-zoom">Zoom</h3>
         <div class="r-seg" role="group" aria-labelledby="set-zoom">
             <button type="button" data-setting="pdfZoom" data-value="page">Fit page</button>
