@@ -448,45 +448,6 @@ body[data-preview] #tab-notes {
     visibility: visible;
 }
 
-.r-update {
-    position: fixed;
-    top: calc(var(--bar-top, 52px) + var(--space-10));
-    left: 50%;
-    z-index: var(--z-reader-toast);
-    transform: translateX(-50%);
-    display: flex;
-    align-items: center;
-    gap: var(--space-8);
-    max-width: calc(100vw - var(--space-24));
-    padding: var(--space-4) var(--space-6) var(--space-4) var(--space-12);
-    border: 1px solid var(--chrome-border);
-    border-radius: var(--radius-round);
-    background: var(--chrome-bg);
-    color: var(--chrome-fg);
-    font-size: var(--font-size-xs);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
-}
-
-.r-update[hidden] {
-    display: none;
-}
-
-.r-update-btn {
-    min-height: 32px;
-    padding: 0 var(--space-12);
-    border: 1px solid var(--accent);
-    border-radius: var(--radius-round);
-    background: var(--accent-soft);
-    color: var(--accent);
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-}
-
-.r-update-btn:hover {
-    background: var(--chrome-hover);
-}
-
 /* ============================================
    Read aloud (web/reader-tts.ts): its controls hang above the bottom bar,
    inside it, so they come and go with it (and with the mouse, as it does).
