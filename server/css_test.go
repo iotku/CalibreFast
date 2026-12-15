@@ -268,3 +268,39 @@ func TestCSSVarsDefined(t *testing.T) {
 		}
 	}
 }
+
+// Selectors Level 4 forbids nesting :has() inside :has() (even via :not()):
+// browsers drop the entire rule silently, while bundlers pass it through.
+func TestNoNestedHas(t *testing.T) {
+	atRoot(t)
+	for f, src := range cssFiles(t) {
+		hasDepth := 0
+		var hasStack []int
+		parenDepth := 0
+		for i := 0; i < len(src); i++ {
+			if strings.HasPrefix(src[i:], ":has(") {
+				if hasDepth > 0 {
+					line := strings.Count(src[:i], "\n") + 1
+					t.Errorf("%s:%d: nested :has() is invalid CSS and silently ignored by browsers", f, line)
+				}
+				parenDepth++
+				hasStack = append(hasStack, parenDepth)
+				hasDepth++
+				i += len(":has(") - 1
+				continue
+			}
+			switch src[i] {
+			case '(':
+				parenDepth++
+			case ')':
+				if len(hasStack) > 0 && hasStack[len(hasStack)-1] == parenDepth {
+					hasStack = hasStack[:len(hasStack)-1]
+					hasDepth--
+				}
+				if parenDepth > 0 {
+					parenDepth--
+				}
+			}
+		}
+	}
+}

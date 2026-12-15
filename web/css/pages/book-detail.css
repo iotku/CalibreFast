@@ -280,8 +280,9 @@ body.book-standalone .book-page {
    signed out, controls not loaded): the footer holds its place, so a book
    without tags doesn't lay out with the title on top and then push it
    down when the shelves arrive. user.ts sets data-expect="out" for a
-   signed-out visitor. */
-.book-page:has(.book-user-actions:not([data-expect~="out"], :has(.book-user-controls))) > .book-page-footer {
+   signed-out visitor. Keep the two :has() separate: CSS forbids nesting
+   :has() inside :has(). */
+.book-page:has(.book-user-actions:not([data-expect~="out"])):not(:has(.book-user-controls)) > .book-page-footer {
     display: flex;
 }
 
