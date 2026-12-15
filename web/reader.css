@@ -1381,6 +1381,12 @@ body[data-margin="wide"] #reader-container {
     touch-action: pan-x pan-y;
 }
 
+/* Extra bottom scroll slack while zoomed vertically so the last lines of a page
+   can scroll clear of the bottom bar and read-aloud controls (web/pdf-scroll.ts). */
+#pdf-container.pdf-overflows-y {
+    padding-bottom: var(--pdf-scroll-pad-bottom, 0px);
+}
+
 /* Centred, but scrollable to every edge when larger than the window. */
 .pdf-spread {
     flex: none;

@@ -12,6 +12,7 @@
  */
 
 import type { PdfAnchor } from "./annotations.js";
+import { clearScrollPadding, scrollSentenceIntoView } from "./pdf-scroll.js";
 import { continues, joined, linesOf, marginKeys, paragraphsOf, textItems, textOf, type Ch, type Line, type Paragraph, type PdfTextItem } from "./pdf-text.js";
 import type { PdfView } from "./pdf-view.js";
 import { sentenceSpans, speakable } from "./sentences.js";
@@ -161,7 +162,7 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
         shownChunk = s;
         const view = deps.view();
         if (!view) return;
-        const drawn: HTMLElement[] = [];
+        const drawn: { page: number; layer: HTMLElement }[] = [];
         for (let n = view.first; n <= view.last; n++) {
             const pageEl = view.pageElement(n);
             const size = view.pageSize(n);
@@ -178,15 +179,23 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
                 mark.style.height = `${(r.h / size.h) * 100}%`;
                 layer.append(mark);
             }
-            drawn.push(layer);
+            drawn.push({ page: n, layer });
             pageEl.querySelector(".pdf-tts")?.remove();
             pageEl.append(layer);
         }
-        for (const el of document.querySelectorAll(".pdf-tts")) if (!drawn.includes(el as HTMLElement)) el.remove();
-        // Zoomed in: keep the sentence in sight.
+        const drawnEls = new Set(drawn.map((d) => d.layer));
+        for (const el of document.querySelectorAll(".pdf-tts")) if (!drawnEls.has(el as HTMLElement)) el.remove();
+        // Zoomed in: keep the full sentence in sight, clear of reader chrome.
         const view2 = deps.view();
         const o = view2?.overflows();
-        if (o && (o.x || o.y)) drawn.find((l) => l.firstElementChild)?.firstElementChild?.scrollIntoView({ block: "nearest", inline: "nearest" });
+        if (view2 && o && (o.x || o.y)) {
+            const targetLayer =
+                drawn.find((d) => d.page === s.page && d.layer.childElementCount > 0)?.layer ??
+                drawn.find((d) => d.layer.childElementCount > 0)?.layer;
+            if (targetLayer) scrollSentenceIntoView(view2.container, targetLayer.children, o);
+        } else {
+            clearScrollPadding(view2?.container ?? null);
+        }
     }
 
     // ---- following the pages ----
@@ -331,6 +340,7 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
         onClose: () => {
             shownChunk = null;
             clearHighlight();
+            clearScrollPadding(deps.view()?.container ?? null);
         },
         onVisible: (n) => void catchUp(n),
         mediaInfo: deps.mediaInfo,
