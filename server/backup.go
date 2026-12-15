@@ -54,6 +54,9 @@ const (
 	backupCheck   = time.Hour // how often the scheduler looks
 )
 
+// errBackupExists: a backup of this kind was already made this second.
+var errBackupExists = errors.New("already exists")
+
 var backupNameRe = regexp.MustCompile(`^(app|library)-(\d{8}-\d{6})\.db$`)
 
 func backupRoot() string {
@@ -222,7 +225,7 @@ func makeBackupLocked(kind string, now time.Time, force bool) (string, error) {
 	name := prefix + "-" + now.UTC().Format(backupStamp) + ".db"
 	final := filepath.Join(root, name)
 	if _, err := os.Stat(final); err == nil {
-		return "", fmt.Errorf("%s already exists", name)
+		return "", fmt.Errorf("%s: %w", name, errBackupExists)
 	}
 	partial := final + ".partial"
 	_ = os.Remove(partial) // left by a crash: VACUUM INTO won't overwrite

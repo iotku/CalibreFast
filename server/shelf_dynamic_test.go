@@ -1,8 +1,11 @@
 package main
 
 import (
+	"database/sql"
 	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -257,8 +260,39 @@ func TestCalibreVLImportExport(t *testing.T) {
 	if rec := call(t, mux, admin, "POST", "/api/admin/calibre-vls/export", `{"ids":[`+itoa(own.ID)+`]}`); rec.Code != http.StatusBadRequest {
 		t.Fatalf("export of a personal shelf: %d", rec.Code)
 	}
-	if rec := call(t, mux, admin, "POST", "/api/admin/calibre-vls/export", body); rec.Code != http.StatusOK {
+	// No copy of metadata.db, no write.
+	origDir := backupDir
+	t.Cleanup(func() { backupDir = origDir })
+	backupDir = filepath.Join(t.TempDir(), "not-a-dir")
+	if err := os.WriteFile(backupDir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if rec := call(t, mux, admin, "POST", "/api/admin/calibre-vls/export", body); rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), "nothing was written") {
+		t.Fatalf("export without a backup: %d %s", rec.Code, rec.Body)
+	}
+	if now, _ := readCalibrePref(db, calibreVLsKey); now["Fantasy"] != "search:fan" {
+		t.Fatalf("written without a backup: %v", now)
+	}
+	backupDir = t.TempDir()
+	rec = call(t, mux, admin, "POST", "/api/admin/calibre-vls/export", body)
+	if rec.Code != http.StatusOK {
 		t.Fatalf("export: %d %s", rec.Code, rec.Body)
+	}
+	var wrote struct {
+		Written int
+		Backup  string
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &wrote)
+	if wrote.Written != 1 || !strings.HasPrefix(wrote.Backup, "library-") {
+		t.Fatalf("export result: %s", rec.Body)
+	}
+	copyDB, err := sql.Open("sqlite3", filepath.Join(backupDir, wrote.Backup)+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer copyDB.Close()
+	if old, err := readCalibrePref(copyDB, calibreVLsKey); err != nil || old["Fantasy"] != "search:fan" {
+		t.Fatalf("the backup has: %v %v", old, err)
 	}
 	now, err := readCalibrePref(db, calibreVLsKey)
 	if err != nil {
@@ -281,6 +315,11 @@ func TestCalibreVLImportExport(t *testing.T) {
 	}
 	if now, _ = readCalibrePref(db, calibreVLsKey); now["Fantasy"] != "search:fan" {
 		t.Fatalf("after undo: %v", now)
+	}
+	// The undo saved its own copy first: the one with the write in it.
+	backups, _ := listBackups()
+	if len(backups) != 2 || backups[0].Name == wrote.Backup {
+		t.Fatalf("backups after undo: %+v", backups)
 	}
 }
 

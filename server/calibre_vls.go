@@ -25,11 +25,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"maps"
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/iotku/CalibreFast/pkg/logsafe"
@@ -330,6 +332,15 @@ func calibreVLExportHandler(w http.ResponseWriter, r *http.Request) {
 		write = append(write, out{s.ID, name, s.Query})
 	}
 
+	// A copy of metadata.db first, whatever -backups says: this is rare,
+	// and it writes to Calibre's own data. No copy, no write.
+	backup, err := backupBeforeVLWrite(time.Now())
+	if err != nil {
+		log.Printf("calibre-vls: backup before writing: %v", err)
+		http.Error(w, "could not save a copy of metadata.db first, so nothing was written: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
 	tx, err := calibreDB.Begin()
 	if err != nil {
 		http.Error(w, "could not write to the library", http.StatusInternalServerError)
@@ -365,7 +376,35 @@ func calibreVLExportHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	u := currentUser(r)
 	logEdit(u, "write virtual libraries to Calibre", logKindCalibreVL, calibreVLTarget, vlNames(write, func(o out) string { return o.name }), before, after)
-	writeJSON(w, http.StatusOK, map[string]int{"written": len(write)})
+	writeJSON(w, http.StatusOK, struct {
+		Written int    `json:"written"`
+		Backup  string `json:"backup"`
+	}{len(write), backup})
+}
+
+// backupBeforeVLWrite makes a library backup (backup.go) for a write to
+// Calibre's virtual libraries and returns its name. When metadata.db hasn't
+// changed since the newest library backup, that one already is the copy.
+func backupBeforeVLWrite(now time.Time) (string, error) {
+	name, err := makeBackup(backupLibrary, now, false)
+	if errors.Is(err, errBackupExists) {
+		// One made this same second, before the last write: wait for the
+		// next second's name rather than skip the copy.
+		time.Sleep(now.Truncate(time.Second).Add(time.Second).Sub(time.Now()))
+		now = time.Now()
+		name, err = makeBackup(backupLibrary, now, false)
+	}
+	if err != nil || name != "" {
+		return name, err
+	}
+	list, err := listBackups()
+	if err != nil {
+		return "", err
+	}
+	if last, ok := newestBackup(list, backupLibrary); ok {
+		return last.Name, nil
+	}
+	return makeBackup(backupLibrary, now, true) // unchanged, yet none kept: make one
 }
 
 func vlNames[T any](xs []T, name func(T) string) string {
@@ -408,6 +447,10 @@ func revertCalibreVLs(e *editLogEntry, by *User, undo string) error {
 	}
 	if err := json.Unmarshal(e.After, &after); err != nil {
 		return err
+	}
+	// Undoing writes to metadata.db too: a copy first, as for the write.
+	if _, err := backupBeforeVLWrite(time.Now()); err != nil {
+		return fmt.Errorf("could not save a copy of metadata.db first, so nothing was undone: %w", err)
 	}
 	tx, err := calibreDB.Begin()
 	if err != nil {

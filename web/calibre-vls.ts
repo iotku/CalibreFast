@@ -96,8 +96,8 @@ async function load(): Promise<void> {
         if (!(await confirmWrite(vs))) return;
         exp.disabled = true;
         try {
-            await api("POST", "/api/admin/calibre-vls/export", { ids: vs.map((v) => v.shelf_id), overwrite: true });
-            say(`Wrote ${vs.length} to Calibre. Undo it from Activity if you need to.`);
+            const res = await api<{ written: number; backup: string }>("POST", "/api/admin/calibre-vls/export", { ids: vs.map((v) => v.shelf_id), overwrite: true });
+            say(`Wrote ${res.written} to Calibre, after saving a copy of metadata.db (${res.backup}, under Backups on the Server page). Undo it from Activity if you need to.`);
             await load();
         } catch (err) {
             say(errorMessage(err), true);
@@ -116,7 +116,7 @@ function confirmWrite(vs: CalibreVL[]): Promise<boolean> {
         const note = el(
             "p",
             { className: "auth-muted" },
-            "Each becomes a virtual library in Calibre with the shelf's search, replacing one of the same name. Calibre's other virtual libraries stay. Close Calibre first: one that's open may put its own list back.",
+            "Each becomes a virtual library in Calibre with the shelf's search, replacing one of the same name. Calibre's other virtual libraries stay. A copy of metadata.db is saved first, under Backups on the Server page. Close Calibre first: one that's open may put its own list back.",
         );
         const cancel = el("button", { type: "button", className: "btn-action" }, "Cancel");
         const go = el("button", { type: "submit", className: "btn-action btn-danger" }, "Write to Calibre");
