@@ -435,6 +435,7 @@ func registerShelfRoutes() {
 	http.HandleFunc("DELETE /api/shelves/{id}/books/{uuid}", requireUser(shelfRemoveBookHandler))
 	// Dynamic shelves and Calibre's virtual libraries (shelf_dynamic.go, calibre_vls.go).
 	http.HandleFunc("GET /api/shelves/query-check", requireUser(shelfQueryCheckHandler))
+	http.HandleFunc("GET /api/shelves/from-browse", requireUser(shelfFromBrowseHandler)) // shelf_from_browse.go
 	http.HandleFunc("POST /api/shelves/{id}/copy", requireUser(shelfCopyHandler))
 	http.HandleFunc("GET /api/admin/calibre-vls", requireAdminUser(calibreVLsHandler))
 	http.HandleFunc("POST /api/admin/calibre-vls/import", requireAdminUser(calibreVLImportHandler))

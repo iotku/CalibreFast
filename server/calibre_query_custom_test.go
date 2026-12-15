@@ -3,6 +3,9 @@
 package main
 
 import (
+	"context"
+	"database/sql"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -61,6 +64,36 @@ func TestCalibreQueryCustomColumns(t *testing.T) {
 		_, err := compileCalibreQuery(q, cqResolver{})
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", q, err, want)
+		}
+	}
+}
+
+// The rail's custom-column facets, as a Calibre search, find what the rail shows.
+func TestBrowseToCalibreQueryCustom(t *testing.T) {
+	_, _, c := customLibrary(t)
+	for _, q := range []string{"%23genre=Classic", "%23genre=Sea&%23genre=Romance", "%23read=Yes", "%23read=No", "%23status=Wanted", "q=%23pages:>300"} {
+		params, _ := url.ParseQuery(q)
+		bq, err := parseBrowse(context.Background(), c, browseParams(params), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		slots, _ := bq.order(context.Background(), sortByTitle)
+		var want, got []string
+		for _, s := range slots {
+			want = append(want, c.books[s].Title)
+		}
+		cq, _ := browseToCalibreQuery(c, params, sql.NullInt64{})
+		comp, err := compileCalibreQuery(cq, cqResolver{})
+		if err != nil {
+			t.Fatalf("%s → %s: %v", q, cq, err)
+		}
+		for _, s := range evalCalibreQuery(c, comp) {
+			got = append(got, c.books[s].Title)
+		}
+		slices.Sort(want)
+		slices.Sort(got)
+		if !slices.Equal(got, want) || len(want) == 0 {
+			t.Errorf("%s → %s: %v, want %v", q, cq, got, want)
 		}
 	}
 }
