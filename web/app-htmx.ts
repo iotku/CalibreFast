@@ -29,7 +29,7 @@ import { byId, el, maybeId } from "./dom.js";
 import type { Book } from "./types.js";
 import { bookCard, coverUrl, setupCoverStates } from "./utils.js";
 import { maxCovers } from "./cover-limits.js";
-import { setupBookClickHandlers, loadBook, HASH_PREFIX } from "./modal.js";
+import { setupBookClickHandlers, loadBook, HASH_PREFIX, hashUuid } from "./modal.js";
 import { agrees, applyChange, cachedMarks, cardBook, coverAction, fetchMarks, markCard, saveMarks, type BookChange, type BookState, type Marks } from "./reading.js";
 import { startBookSync, syncBooks } from "./book-sync.js";
 import { markSelected, setupSelection } from "./select-books.js";
@@ -169,6 +169,7 @@ window.addEventListener("DOMContentLoaded", () => {
 
     // Make the hash-less URL the base history entry.
     const initialHash = window.location.hash;
+    const initialBookUuid = hashUuid();
     if (initialHash) {
         history.replaceState(history.state, "", window.location.pathname + window.location.search);
     }
@@ -185,11 +186,11 @@ window.addEventListener("DOMContentLoaded", () => {
     jumpTo(startAnchor());
 
     // Re-add the hash as a new entry on top, then open the modal.
-    if (initialHash.startsWith(HASH_PREFIX)) {
+    if (initialBookUuid) {
         const url = new URL(window.location.href);
         url.hash = initialHash;
         history.pushState({ ...history.state, modal: true }, "", url);
-        loadBook(initialHash.substring(HASH_PREFIX.length));
+        loadBook(initialBookUuid);
     }
 
     setupScrollTracking();

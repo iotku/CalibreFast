@@ -71,7 +71,7 @@ if (titleEl) {
 
 /* ------------------------------------------------------------------ */
 
-function hashUuid(): string | null {
+export function hashUuid(): string | null {
     if (!location.hash.startsWith(HASH_PREFIX)) return null;
     const raw = location.hash.slice(HASH_PREFIX.length);
     if (!raw) return null;
@@ -150,6 +150,7 @@ onServerBack(() => {
 /** A book that arrives sooner shows without a loading state in between. */
 const LOADING_DELAY_MS = 100;
 let loadingUrl: string | null = null; // the book request whose answer the modal waits for
+let loadSeq = 0; // incremented on each load or close; guards async fallbacks
 let loadingTimer: ReturnType<typeof setTimeout> | undefined;
 /** The longest the grid waits for the modal; it then loads covers anyway. */
 const BUSY_MAX_MS = 6000;
@@ -268,6 +269,7 @@ function hideModal(): void {
     shownUuid = null;
     shownCard = null;
     loadingUrl = null;
+    loadSeq++;
     waitingFor = null;
     clearTimeout(loadingTimer);
     setBusy(false);
@@ -304,8 +306,13 @@ function samePath(a: string, b: string): boolean {
 }
 
 export function loadBook(uuid: string): void {
+    // Listeners (htmx:before:swap, htmx:finally:request, close, MutationObserver)
+    // must be attached before the request starts, even when a deep link calls
+    // loadBook() before the grid finishes rendering cards.
+    ensureModalSetup();
     queuedStep = null; // another book asked for (back/forward, a link): drop a waiting step
     waitingFor = null;
+    const seq = ++loadSeq;
     const card = cardFor(uuid);
     shownUuid = uuid;
     shownCard = card;
@@ -334,12 +341,22 @@ export function loadBook(uuid: string): void {
         target: "#" + BODY_ID,
         swap: "innerHTML",
         ...(hit ? { fetch: () => hit } : {}),
-    }).catch(() => {
-        if (loadingUrl === url) {
-            showFailed(uuid, true); // no answer at all
+    })
+        .then(() => {
+            // Normally htmx:finally:request has already called doneLoading()
+            // (clearing loadingUrl). If the source element was detached while
+            // the request was in flight, the event won't bubble to document;
+            // settle the modal here so the throbber can't stick.
+            if (seq !== loadSeq || loadingUrl === null) return;
+            if (!showsBook()) showFailed(uuid, false);
             doneLoading();
-        }
-    });
+        })
+        .catch(() => {
+            if (seq === loadSeq && loadingUrl === url) {
+                showFailed(uuid, true); // no answer at all
+                doneLoading();
+            }
+        });
 }
 
 /* ------------------------------------------------------------------ */
@@ -662,13 +679,9 @@ export function closeModal(): void {
     }
 }
 
-/**
- * One-time modal setup. Safe to call more than once.
- * Expects #book-modal (overlay containing content) and #modal-body.
- * Close buttons: .modal-close or [data-modal-close].
- */
-export function setupModal(): void {
-    if (modalInitialized || !modalEl()) return;
+/** Attach modal DOM elements and listeners once. Returns true on first init. */
+function ensureModalSetup(): boolean {
+    if (modalInitialized || !modalEl()) return false;
     modalInitialized = true;
 
     // Mark that the next hash change came from a card click
@@ -760,6 +773,17 @@ export function setupModal(): void {
     window.addEventListener("pageshow", (e) => {
         if (e.persisted && loadingUrl !== null && shownUuid && isModalOpen()) loadBook(shownUuid);
     });
+
+    return true;
+}
+
+/**
+ * One-time modal setup. Safe to call more than once.
+ * Expects #book-modal (overlay containing content) and #modal-body.
+ * Close buttons: .modal-close or [data-modal-close].
+ */
+export function setupModal(): void {
+    if (!ensureModalSetup()) return;
 
     // Deep link on initial load
     if (hashUuid()) {
