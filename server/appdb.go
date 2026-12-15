@@ -1082,6 +1082,17 @@ var migrations = []string{
 	ALTER TABLE sessions ADD COLUMN user_agent TEXT NOT NULL DEFAULT '';
 	ALTER TABLE sessions ADD COLUMN last_seen_at INTEGER NOT NULL DEFAULT 0;
 	`,
+	// 69: dynamic shelves (calibre_query.go): query, a Calibre search whose
+	// matches are the shelf's books (NULL: an ordinary shelf). A global one
+	// imported from Calibre's virtual libraries (calibre_vls.go) keeps the
+	// library's name (calibre_name) and the search as last imported or
+	// written back (calibre_query), to tell which side changed since.
+	`
+	ALTER TABLE shelves ADD COLUMN query TEXT;
+	ALTER TABLE shelves ADD COLUMN calibre_name TEXT;
+	ALTER TABLE shelves ADD COLUMN calibre_query TEXT;
+	CREATE UNIQUE INDEX shelves_calibre_name ON shelves(calibre_name) WHERE calibre_name IS NOT NULL;
+	`,
 }
 
 // openAppDB opens (creating if needed) and migrates the app database.

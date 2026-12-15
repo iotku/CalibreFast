@@ -9,6 +9,7 @@
 // whatever its owner typed, and are never parsed as HTML.
 
 import { api, closeOnBackdropClick, el, errorMessage } from "./dom.js";
+import { queryField } from "./shelf-query.js";
 
 export interface ShelfInfo {
     id: string;
@@ -21,6 +22,8 @@ export interface ShelfInfo {
     private: boolean;
     /** A global shelf, for an admin or editor: who edits and helps with it, to add and remove. */
     managePeople?: boolean;
+    /** A dynamic shelf's Calibre search (shelf_dynamic.go): its books are what it finds. */
+    query?: string;
 }
 
 /** What the dialog did: the shelf as saved, or deleted. Null: cancelled. */
@@ -42,6 +45,9 @@ export function editShelf(shelf: ShelfInfo): Promise<ShelfEditResult> {
             el("label", { className: "shelf-edit-field" }, el("span", {}, "Name"), name),
             el("label", { className: "shelf-edit-field" }, el("span", {}, "Description (optional)"), desc),
         ];
+        const dynamic = shelf.query !== undefined;
+        const query = dynamic ? queryField(shelf.query ?? "", () => name.value.trim(), shelf.global) : null;
+        if (query) fields.push(query.box);
         const shared = el("input", { type: "checkbox", name: "shared", checked: shelf.shared });
         const priv = el("input", { type: "checkbox", name: "private", checked: shelf.private && !shelf.shared });
         if (!shelf.global) {
@@ -72,8 +78,9 @@ export function editShelf(shelf: ShelfInfo): Promise<ShelfEditResult> {
                 if (priv.checked) shared.checked = false;
             });
         }
-        if (!shelf.global) fields.push(peopleSection(shelf));
-        else if (shelf.managePeople) fields.push(globalPeopleSection(shelf));
+        // A dynamic shelf's books come from its search: nobody helps with them.
+        if (!dynamic && !shelf.global) fields.push(peopleSection(shelf));
+        else if (!dynamic && shelf.managePeople) fields.push(globalPeopleSection(shelf));
         const status = el("p", { className: "auth-error", role: "alert", hidden: true });
         const del = el("button", { type: "button", className: "btn-action btn-danger shelf-edit-delete" }, "Delete shelf…");
         const cancel = el("button", { type: "button", className: "btn-action" }, "Cancel");
@@ -95,19 +102,24 @@ export function editShelf(shelf: ShelfInfo): Promise<ShelfEditResult> {
         cancel.addEventListener("click", () => dialog.close());
         form.addEventListener("submit", async (e) => {
             e.preventDefault();
-            const next = {
+            const next: { name: string; description: string; shared: boolean; private: boolean; query?: string } = {
                 name: name.value.trim(),
                 description: desc.value.trim(),
                 shared: !shelf.global && shared.checked,
                 private: !shelf.global && priv.checked,
             };
+            if (query) next.query = query.value();
             if (!next.name) {
                 fail("A shelf needs a name.");
                 return;
             }
             busy(true);
             try {
-                await api("PATCH", `/api/shelves/${encodeURIComponent(shelf.id)}`, shelf.global ? { name: next.name, description: next.description } : next);
+                await api(
+                    "PATCH",
+                    `/api/shelves/${encodeURIComponent(shelf.id)}`,
+                    shelf.global ? { name: next.name, description: next.description, query: next.query } : next,
+                );
                 result = { deleted: false, shelf: { ...shelf, ...next } };
                 dialog.close();
             } catch (err) {

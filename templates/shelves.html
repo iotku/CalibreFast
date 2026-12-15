@@ -22,7 +22,7 @@
     {{ $s := .S }}
     <li class="shelf-card" data-id="{{ $s.ID }}" data-name="{{ $s.Name }}" data-description="{{ $s.Description }}"
         data-shared="{{ $s.Shared }}" data-private="{{ $s.Private }}" data-global="{{ $s.Global }}"
-        data-manage="{{ and $s.Global .U (or .U.IsAdmin .U.IsEditor) }}">
+        data-manage="{{ and $s.Global .U (or .U.IsAdmin .U.IsEditor) }}"{{ if $s.Dynamic }} data-dynamic="true" data-query="{{ $s.Query }}"{{ end }}>
         <a class="shelf-card-link" href="/shelf/{{ $s.ID }}">
             <span class="shelf-mosaic shelf-mosaic-{{ len $s.Covers }}" aria-hidden="true">
                 {{ range $s.Covers }}<img src="{{ .ThumbURL }}" alt="" loading="lazy" decoding="async">{{ end }}
@@ -31,6 +31,7 @@
                 <span class="shelf-name">{{ $s.Name }}</span>
                 <span class="shelf-count">{{ $n := $s.BookCount }}{{ if or $n (not $s.Series) }}{{ $n }} {{ if eq $n 1 }}book{{ else }}books{{ end }}{{ end }}{{ if and $n $s.Series }} · {{ end }}{{ with $s.Series }}{{ . }} series{{ end }}</span>
                 <span class="shelf-badges">
+                    {{ if $s.Dynamic }}<span class="shelf-badge" title="Its books are the ones its search finds">Dynamic</span>{{ end }}
                     {{ if $s.Featured }}<span class="shelf-badge">Featured</span>{{ end }}
                     {{ if and $s.Shared (not $s.Owner) }}<span class="shelf-badge">Shared</span>{{ end }}
                     {{ if $s.Private }}<span class="shelf-badge">Private</span>{{ end }}
@@ -51,6 +52,9 @@
             {{ end }}
             {{ if $s.CanEdit }}
             <button type="button" class="btn-standard" data-action="edit">Edit…</button>
+            {{ end }}
+            {{ if and $s.Dynamic (not $s.CanEdit) (not $s.StaffView) }}
+            <button type="button" class="btn-standard" data-action="copy" title="Make a shelf of your own with this search, to change as you like">Copy</button>
             {{ end }}
             {{ if $s.Member }}
             <button type="button" class="btn-standard" data-action="leave" data-user="{{ .U.ID }}" title="Stop helping with this shelf">Leave</button>
@@ -108,8 +112,11 @@
             {{ range .Mine }}{{ template "shelf-card" (dict "S" . "U" $.User) }}{{ else }}<li class="auth-muted shelf-empty">No shelves yet. Create one below, or from a book's Shelves menu.</li>{{ end }}
         </ul>
         <form class="shelf-create" data-global="false">
-            <input name="name" type="text" maxlength="100" placeholder="New shelf name" required autocomplete="off" aria-label="New shelf name">
-            <button type="submit" class="btn-standard">Create</button>
+            <div class="shelf-create-row">
+                <input name="name" type="text" maxlength="100" placeholder="New shelf name" required autocomplete="off" aria-label="New shelf name">
+                <button type="submit" class="btn-standard">Create</button>
+            </div>
+            <label class="shelf-create-dynamic"><input type="checkbox" name="dynamic"> Books matching a search (a dynamic shelf)</label>
         </form>
     </section>
     {{ end }}
@@ -132,11 +139,24 @@
         </ul>
         {{ if and .User (or .User.IsAdmin .User.IsEditor) }}
         <form class="shelf-create" data-global="true">
-            <input name="name" type="text" maxlength="100" placeholder="New global shelf name" required autocomplete="off" aria-label="New global shelf name">
-            <button type="submit" class="btn-standard">Create global shelf</button>
+            <div class="shelf-create-row">
+                <input name="name" type="text" maxlength="100" placeholder="New global shelf name" required autocomplete="off" aria-label="New global shelf name">
+                <button type="submit" class="btn-standard">Create global shelf</button>
+            </div>
+            <label class="shelf-create-dynamic"><input type="checkbox" name="dynamic"> Books matching a search (a dynamic shelf)</label>
         </form>
         {{ end }}
     </section>
+
+    {{ if and .User .User.IsAdmin }}
+    {{/* Calibre's virtual libraries: import as global dynamic shelves, and
+         write those back (calibre_vls.go, web/calibre-vls.ts). */}}
+    <section class="auth-card shelves-section calibre-vls" id="calibre-vls">
+        <h2>Calibre virtual libraries</h2>
+        <p class="auth-muted">Import the libraries you want as global dynamic shelves. After that they're CalibreFast's: changing one here leaves Calibre alone, and a change in Calibre shows here to import again. {{ if .CanWrite }}Writing shelves back changes Calibre's library, so close Calibre first: a Calibre that's open may put its own list back.{{ else }}Writing them back to Calibre needs the server started with -allow-writes.{{ end }}</p>
+        <div class="calibre-vls-body" data-can-write="{{ .CanWrite }}"><p class="auth-muted">Loading…</p></div>
+    </section>
+    {{ end }}
 
     {{ if .Shared }}
     <section class="auth-card shelves-section">
@@ -170,5 +190,6 @@
     {{ end }}
 </main>
 <script type="module" src="{{ asset "shelves.js" }}"></script>
+{{ if and .User .User.IsAdmin }}<script type="module" src="{{ asset "calibre-vls.js" }}"></script>{{ end }}
 </body>
 </html>

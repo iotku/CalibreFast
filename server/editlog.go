@@ -112,6 +112,8 @@ func (e *editLogEntry) Link() string {
 		return "/book/get/" + e.Target
 	case logKindAccount:
 		return "/admin/users"
+	case logKindCalibreVL:
+		return calibreVLsCardURL
 	}
 	return ""
 }
@@ -541,6 +543,8 @@ func revertEntry(e *editLogEntry, by *User) error {
 		return revertNotDup(e, by, undo)
 	case logKindImport:
 		return revertImportDiscard(e, by)
+	case logKindCalibreVL:
+		return revertCalibreVLs(e, by, undo)
 	}
 	return fmt.Errorf("can't undo a %q", e.Action)
 }

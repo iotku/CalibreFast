@@ -7,15 +7,31 @@ import { startBookSync } from "./book-sync.js";
 import { api, el, errorMessage, maybeId, statusLine } from "./dom.js";
 import { makeReorderable, type Reorderable } from "./reorder.js";
 import { editShelf } from "./shelf-edit.js";
+import { queryField, type QueryField } from "./shelf-query.js";
 
 const say = statusLine("shelf-status");
 
 for (const form of document.querySelectorAll<HTMLFormElement>(".shelf-create")) {
+    const global = form.dataset["global"] === "true";
+    const nameInput = form.querySelector<HTMLInputElement>("input[name=name]");
+    const dynamic = form.querySelector<HTMLInputElement>("input[name=dynamic]");
+    // "Books matching a search": the search box shows under the name.
+    let query: QueryField | null = null;
+    dynamic?.addEventListener("change", () => {
+        if (dynamic.checked && !query) {
+            query = queryField("", () => nameInput?.value.trim() ?? "", global);
+            form.append(query.box);
+        }
+        if (query) query.box.hidden = !dynamic.checked;
+        if (dynamic.checked) query?.input.focus();
+    });
     form.addEventListener("submit", async (e) => {
         e.preventDefault();
-        const name = form.querySelector<HTMLInputElement>("input[name=name]")?.value ?? "";
+        const name = nameInput?.value ?? "";
+        const body: { name: string; global: boolean; query?: string } = { name, global };
+        if (dynamic?.checked && query) body.query = query.value();
         try {
-            await api("POST", "/api/shelves", { name, global: form.dataset["global"] === "true" });
+            await api("POST", "/api/shelves", body);
             location.reload();
         } catch (err) {
             say(errorMessage(err), true);
@@ -46,6 +62,12 @@ document.addEventListener("click", async (e) => {
                 await api("PATCH", `/api/shelves/${encodeURIComponent(id)}`, { featured: btn.getAttribute("aria-pressed") !== "true" });
                 location.reload(); // the Featured list changes too
                 break;
+            case "copy": {
+                btn.disabled = true;
+                const copy = await api<{ id: number }>("POST", `/api/shelves/${encodeURIComponent(id)}/copy`);
+                location.assign(`/shelf/${encodeURIComponent(String(copy.id))}`); // the copy, to change its search
+                break;
+            }
             case "leave":
                 if (!confirm(`Stop helping with “${name}”? Its owner can invite you again.`)) return;
                 await api("DELETE", `/api/shelves/${encodeURIComponent(id)}/members/${encodeURIComponent(btn.dataset["user"] ?? "")}`);
@@ -61,6 +83,7 @@ document.addEventListener("click", async (e) => {
                     shared: card.dataset["shared"] === "true",
                     private: card.dataset["private"] === "true",
                     managePeople: card.dataset["manage"] === "true",
+                    ...(card.dataset["dynamic"] === "true" ? { query: card.dataset["query"] ?? "" } : {}),
                 });
                 if (!res) return;
                 if (res.deleted) {

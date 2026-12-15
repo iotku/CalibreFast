@@ -78,8 +78,17 @@ type Shelf struct {
 	// Owner: the owner's username, on a shelf shared by someone else.
 	Owner string `json:"owner,omitempty"`
 	// Covers: the first few entries, for the shelf's card (/shelves).
-	Covers  []Book `json:"covers,omitempty"`
-	ownerID sql.NullInt64
+	Covers []Book `json:"covers,omitempty"`
+	// Dynamic: its books are what Query, a Calibre search, matches
+	// (shelf_dynamic.go); QueryError: why that can't be worked out.
+	Dynamic    bool   `json:"dynamic,omitempty"`
+	Query      string `json:"query,omitempty"`
+	QueryError string `json:"query_error,omitempty"`
+	// CalibreName: the Calibre virtual library a global one came from
+	// (calibre_vls.go).
+	CalibreName  string `json:"calibre_name,omitempty"`
+	calibreQuery sql.NullString
+	ownerID      sql.NullInt64
 	// formerOwner: a promoted global shelf's former owner, who may edit it.
 	formerOwner sql.NullInt64
 	// public: shared, by an account that's in use (sharedVisibleSQL).
@@ -157,10 +166,39 @@ func liveShelfEntries(ids []int64) (map[int64][]Book, error) {
 // are shown to them; noPlaceholders leaves out the global placeholders, for
 // a viewer who'd rather not see them (prefs.go).
 func liveShelfEntriesFor(viewer *User, ids []int64, noPlaceholders bool) (map[int64][]Book, error) {
+	out, _, err := liveShelfEntriesDyn(viewer, ids, noPlaceholders)
+	return out, err
+}
+
+// liveShelfEntriesDyn is liveShelfEntriesFor, and which of the shelves are
+// dynamic: their books are what their searches match (shelf_dynamic.go).
+func liveShelfEntriesDyn(viewer *User, ids []int64, noPlaceholders bool) (map[int64][]Book, map[int64]*dynShelf, error) {
 	out := make(map[int64][]Book, len(ids))
 	if len(ids) == 0 {
-		return out, nil
+		return out, nil, nil
 	}
+	dyn, err := loadDynamicShelves(ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	for id, d := range dyn {
+		out[id] = dynamicEntries(d)
+	}
+	entries, err := listShelfEntries(viewer, ids, noPlaceholders)
+	if err != nil {
+		return nil, nil, err
+	}
+	for id, es := range entries {
+		if dyn[id] == nil {
+			out[id] = es
+		}
+	}
+	return out, dyn, nil
+}
+
+// listShelfEntries: the books kept on each (ordinary) shelf.
+func listShelfEntries(viewer *User, ids []int64, noPlaceholders bool) (map[int64][]Book, error) {
+	out := make(map[int64][]Book, len(ids))
 	args := make([]any, len(ids))
 	for i, id := range ids {
 		args[i] = id
@@ -228,11 +266,17 @@ func countShelvesFor(viewer *User, shelves []Shelf, noPlaceholders bool) error {
 	for i, s := range shelves {
 		ids[i] = s.ID
 	}
-	entries, err := liveShelfEntriesFor(viewer, ids, noPlaceholders)
+	entries, dyn, err := liveShelfEntriesDyn(viewer, ids, noPlaceholders)
 	if err != nil {
 		return err
 	}
 	for i := range shelves {
+		if d := dyn[shelves[i].ID]; d != nil {
+			s := &shelves[i]
+			s.Dynamic, s.Query, s.QueryError = true, d.query, d.err
+			s.CalibreName, s.calibreQuery = d.calibreName, d.calibreQuery
+			s.CanAdd = false // its search picks its books
+		}
 		es := entries[shelves[i].ID]
 		shelves[i].Count, shelves[i].Series = len(es), 0
 		for _, b := range es {
@@ -465,7 +509,7 @@ func shelfMarks(u *User, uuid string) []shelfMark {
 			EXISTS(SELECT 1 FROM shelf_books b WHERE b.shelf_id = s.id AND b.book_uuid = ?1),
 			m.user_id IS NOT NULL, COALESCE((SELECT username FROM users WHERE id = s.owner_id), '')
 		FROM shelves s LEFT JOIN shelf_members m ON m.shelf_id = s.id AND m.user_id = ?2
-		WHERE s.owner_id = ?2 OR s.owner_id IS NULL OR m.user_id IS NOT NULL
+		WHERE (s.owner_id = ?2 OR s.owner_id IS NULL OR m.user_id IS NOT NULL) AND s.query IS NULL
 		ORDER BY s.owner_id IS NULL, m.user_id IS NOT NULL, s.name COLLATE NOCASE`, uuid, u.ID)
 	if err != nil {
 		return out
@@ -531,9 +575,10 @@ func shelvesListHandler(w http.ResponseWriter, r *http.Request) {
 func shelfCreateHandler(w http.ResponseWriter, r *http.Request) {
 	u := currentUser(r)
 	var req struct {
-		Name        string `json:"name"`
-		Description string `json:"description"`
-		Global      bool   `json:"global"`
+		Name        string          `json:"name"`
+		Description string          `json:"description"`
+		Global      bool            `json:"global"`
+		Query       json.RawMessage `json:"query"` // a dynamic shelf's search
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
 		http.Error(w, "invalid JSON", http.StatusBadRequest)
@@ -559,9 +604,25 @@ func shelfCreateHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	var query any // NULL: an ordinary shelf
+	if q, err := decodeShelfQuery(req.Query); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	} else if q != nil {
+		ownerID := sql.NullInt64{}
+		if !req.Global {
+			ownerID = sql.NullInt64{Int64: u.ID, Valid: true}
+		}
+		clean, err := cleanShelfQuery(*q, ownerID, name)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		query = clean
+	}
 	now := nowUnix()
-	res, err := appDB.Exec(`INSERT INTO shelves (owner_id, name, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
-		owner, name, desc, now, now)
+	res, err := appDB.Exec(`INSERT INTO shelves (owner_id, name, description, query, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		owner, name, desc, query, now, now)
 	if err != nil {
 		http.Error(w, "could not create shelf", http.StatusInternalServerError)
 		return
@@ -610,6 +671,10 @@ func shelfForBooks(w http.ResponseWriter, r *http.Request) (*Shelf, bool) {
 		http.Error(w, "you can't change this shelf", http.StatusForbidden)
 		return nil, false
 	}
+	if s.Dynamic {
+		http.Error(w, "a dynamic shelf's books are the ones its search finds: change the search instead", http.StatusConflict)
+		return nil, false
+	}
 	return s, true
 }
 
@@ -624,6 +689,9 @@ func shelfUpdateHandler(w http.ResponseWriter, r *http.Request) {
 		Featured    *bool   `json:"featured"`
 		Shared      *bool   `json:"shared"`
 		Private     *bool   `json:"private"`
+		// Query: a dynamic shelf's new search. An ordinary shelf can't
+		// take one, nor a dynamic one lose it: books would be lost.
+		Query json.RawMessage `json:"query"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
 		http.Error(w, "invalid JSON", http.StatusBadRequest)
@@ -671,8 +739,26 @@ func shelfUpdateHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "a private shelf can't be shared", http.StatusBadRequest)
 		return
 	}
-	if _, err := appDB.Exec(`UPDATE shelves SET name = ?, description = ?, shared = ?, private = ?, updated_at = ? WHERE id = ?`,
-		name, desc, shared, private, nowUnix(), s.ID); err != nil {
+	query := sql.NullString{String: s.Query, Valid: s.Dynamic}
+	if q, err := decodeShelfQuery(req.Query); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	} else if q != nil {
+		if !s.Dynamic {
+			http.Error(w, "only a dynamic shelf has a search", http.StatusBadRequest)
+			return
+		}
+		if *q != s.Query {
+			clean, err := cleanShelfQuery(*q, s.ownerID, name)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			query.String = clean
+		}
+	}
+	if _, err := appDB.Exec(`UPDATE shelves SET name = ?, description = ?, shared = ?, private = ?, query = ?, updated_at = ? WHERE id = ?`,
+		name, desc, shared, private, query, nowUnix(), s.ID); err != nil {
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}
@@ -975,7 +1061,8 @@ func shelvesPageHandler(w http.ResponseWriter, r *http.Request) {
 	logErr(templates.ExecuteTemplate(w, "shelves.html", map[string]any{
 		"Title": SiteTitle, "User": u, "Mine": mine, "Global": global, "Shared": shared, "Featured": featured,
 		"Member": member, "Invites": invites, "Readers": readers,
-		"Total": len(mine) + len(global) + len(shared) + len(member) + len(readers),
+		"Total":    len(mine) + len(global) + len(shared) + len(member) + len(readers),
+		"CanWrite": allowWrites,
 	}), "render shelves")
 }
 
@@ -1013,14 +1100,26 @@ func shelfPageHandler(w http.ResponseWriter, r *http.Request) {
 	case s.Private:
 		sub = "your shelf · private"
 	}
-	key := pickSort(r, shelfSorts)
-	sort := newGridSort("shelf-"+itoa(s.ID), key, shelfSorts)
+	sorts := shelfSorts
+	if s.Dynamic {
+		// Its books come in the library's order: nothing was arranged or
+		// added to it.
+		sorts = latestSorts
+		sub += " · dynamic"
+	}
+	key := pickSort(r, sorts)
+	sort := newGridSort("shelf-"+itoa(s.ID), key, sorts)
 	for i, o := range sort.Options {
-		if o.Key == sortByAdded {
+		if o.Key == sortByAdded && !s.Dynamic {
 			sort.Options[i].Label = "Recently added to shelf"
 		}
 	}
 	extra := map[string]any{"ShelfDesc": s.Description}
+	if s.Dynamic {
+		extra["ShelfQuery"] = s.Query
+		extra["ShelfQueryError"] = s.QueryError
+		extra["ShelfCalibre"] = s.CalibreName
+	}
 	if u != nil {
 		s.Pinned = shelfPinnedFor(u, s)
 		extra["Shelf"] = s
@@ -1036,7 +1135,9 @@ func shelfPageHandler(w http.ResponseWriter, r *http.Request) {
 		if member {
 			extra["ShelfMember"] = true
 		}
-		if s.canEdit(u) || member {
+		if s.Dynamic {
+			extra["ShelfCopy"] = "/api/shelves/" + itoa(s.ID) + "/copy"
+		} else if s.canEdit(u) || member {
 			if key == sortByArranged {
 				extra["Arrange"] = "/api/shelves/" + itoa(s.ID) + "/order"
 				extra["ShelfRemove"] = "/api/shelves/" + itoa(s.ID)
@@ -1053,9 +1154,16 @@ func shelfPageHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		return sortShelfEntries(s.ID, m[s.ID], key)
 	})
+	empty := "This shelf is empty. Add books from a book's Shelves menu, select several in any grid, or add a whole series from its page."
+	if s.Dynamic {
+		empty = "No books match this shelf's search."
+		if s.QueryError != "" {
+			empty = "This shelf's search can't be used: " + s.QueryError
+		}
+	}
 	serveUUIDList(w, r, uuidList{
 		Title: s.Name, Sub: sub, BaseURL: "/shelf/" + itoa(s.ID),
-		EmptyText: "This shelf is empty. Add books from a book's Shelves menu, select several in any grid, or add a whole series from its page.",
+		EmptyText: empty,
 		Extra:     extra,
 		Sort:      sort,
 		// Counted and paged over the entries shown, so a book that left
@@ -1085,6 +1193,9 @@ func shelfPageHandler(w http.ResponseWriter, r *http.Request) {
 func sortShelfEntries(shelfID int64, es []Book, key string) ([]Book, error) {
 	if len(es) < 2 {
 		return es, nil
+	}
+	if key == sortByAdded && shelfIsDynamic(shelfID) {
+		return es, nil // already newest added to the library first
 	}
 	switch key {
 	case sortByArranged:
@@ -1132,4 +1243,10 @@ func sortShelfEntries(shelfID int64, es []Book, key string) ([]Book, error) {
 		out = append(out, byUUID[cat.books[i].UUID])
 	}
 	return append(out, rest...), nil
+}
+
+func shelfIsDynamic(id int64) bool {
+	var dyn bool
+	_ = appDB.QueryRow(`SELECT query IS NOT NULL FROM shelves WHERE id = ?`, id).Scan(&dyn)
+	return dyn
 }

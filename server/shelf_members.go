@@ -247,6 +247,10 @@ func shelfInviteHandler(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if s.Dynamic {
+		http.Error(w, "a dynamic shelf's books come from its search: there's nothing to help with", http.StatusBadRequest)
+		return
+	}
 	u := currentUser(r)
 	var req struct {
 		Username string `json:"username"`
@@ -292,6 +296,10 @@ func shelfAddMemberHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if !s.Global {
 		http.Error(w, "invite people to a personal shelf instead: its owner does", http.StatusBadRequest)
+		return
+	}
+	if s.Dynamic {
+		http.Error(w, "a dynamic shelf's books come from its search: there's nothing to help with", http.StatusBadRequest)
 		return
 	}
 	if !isEditor(u) {

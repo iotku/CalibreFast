@@ -185,6 +185,10 @@ By default read aloud uses the browser's own voices, and the book's text stays i
 
 CalibreFast writes to the same `metadata.db` and book folders that the Calibre desktop app uses. Editing in both at once can lose changes or confuse Calibre. **Close Calibre while editing through CalibreFast.**
 
+Writing dynamic shelves to Calibre's virtual libraries (admins, `-allow-writes`) changes the `virtual_libraries` row of `metadata.db`'s preferences, keeping the libraries it doesn't name, and is undone from Activity. Both first save a copy of `metadata.db` as a library backup (backup.go), even with scheduled backups off, and write nothing if the copy fails. A Calibre that's open keeps its preferences in memory and may write its own list back over it: close it first.
+
+A dynamic shelf's search (`server/calibre_query.go`) is typed by any user, or comes from `metadata.db`: it's attacker-controlled. It's only ever evaluated against the in-memory catalog (never turned into SQL), its size, nesting and number of terms are bounded, regular expressions are Go's RE2 (linear time), and `vl:` references are looked up among the shelf owner's own and global shelves only, with cycles refused. Virtual library names and searches from Calibre are shown as text only.
+
 Changes made to the library outside CalibreFast (in Calibre, `calibre-server` or by hand) show up after CalibreFast restarts: at startup it notices that `metadata.db` changed and reads the library again. Until then, pages show the library as it was.
 
 ## Where data is stored

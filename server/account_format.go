@@ -71,6 +71,9 @@ type accountShelf struct {
 	// Pinned: on the user's Home (shelf_pins), at PinPosition.
 	Pinned      bool   `json:"pinned,omitempty"`
 	PinPosition *int64 `json:"pin_position,omitempty"`
+	// Query: a dynamic shelf's Calibre search (shelf_dynamic.go). An
+	// older server ignores it, making an empty ordinary shelf.
+	Query string `json:"query,omitempty"`
 }
 
 // accountBook: one book (by its uuid on the source server) and the user's

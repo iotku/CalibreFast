@@ -695,13 +695,13 @@ func readAccountSettings(tx *sql.Tx, uid int64) (*accountSettings, error) {
 func readAccountShelves(tx *sql.Tx, uid int64, keys map[int64]int) ([]accountShelf, error) {
 	var out []accountShelf
 	err := eachRow(tx.Query(`SELECT s.id, s.name, s.description, s.private, s.position, s.created_at,
-			COALESCE(p.pinned, 0), p.position
+			COALESCE(p.pinned, 0), p.position, COALESCE(s.query, '')
 		FROM shelves s LEFT JOIN shelf_pins p ON p.shelf_id = s.id AND p.user_id = s.owner_id
 		WHERE s.owner_id = ? ORDER BY s.id`, uid))(func(rows *sql.Rows) error {
 		var id int64
 		var sh accountShelf
 		var pos, pin sql.NullInt64
-		if err := rows.Scan(&id, &sh.Name, &sh.Description, &sh.Private, &pos, &sh.CreatedAt, &sh.Pinned, &pin); err != nil {
+		if err := rows.Scan(&id, &sh.Name, &sh.Description, &sh.Private, &pos, &sh.CreatedAt, &sh.Pinned, &pin, &sh.Query); err != nil {
 			return err
 		}
 		sh.Key = len(out) + 1
