@@ -720,8 +720,12 @@
         row-gap: var(--space-4);
     }
     .head-stats {
+        order: 1;
         flex-basis: 100%;
         margin-left: 0;
+    }
+    .page-head-row > .row-toggle {
+        order: 2;
     }
     .spread-book {
         gap: var(--space-16);

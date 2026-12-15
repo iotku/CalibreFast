@@ -269,7 +269,6 @@ function showQueue(queue: QueueBook[], guest: boolean): void {
     list.replaceChildren(...items);
     list.hidden = items.length === 0;
     document.getElementById("up-next-hint")!.hidden = items.length > 0;
-    document.getElementById("up-next-arrange")!.hidden = items.filter((li) => li.classList.contains("is-saved")).length < 2;
     section.hidden = guest;
     setupBookClickHandlers(list);
 }

@@ -279,7 +279,7 @@ button.row-icon:hover {
     color: var(--text-muted);
 }
 
-/* The top bar's Edit (home page, lists and shelves): a pen, a check while editing. */
+/* The heading's Edit (home page, lists and shelves): a pen, a check while editing. */
 .edit-toggle .edit-done,
 .edit-toggle[aria-pressed="true"] .edit-pen {
     display: none;

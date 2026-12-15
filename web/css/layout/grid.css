@@ -109,6 +109,7 @@
 }
 .page-head-row > .tb-editing {
     margin-left: calc(-1 * var(--space-8));
+    margin-right: auto;
 }
 
 .page-head-sub {
