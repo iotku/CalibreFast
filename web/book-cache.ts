@@ -436,9 +436,6 @@ function tellWorker(
     }
 }
 
-/** Dispatched on window when an updated service worker takes over an open tab. */
-export const APP_UPDATED_EVENT = "cf:app-updated";
-
 let workerRegistered = false;
 
 /**
@@ -448,9 +445,5 @@ let workerRegistered = false;
 export function registerWorker(): void {
     if (workerRegistered || !isSecureContext || !("serviceWorker" in navigator)) return;
     workerRegistered = true;
-    const hadController = !!navigator.serviceWorker.controller;
-    navigator.serviceWorker.addEventListener("controllerchange", () => {
-        if (hadController) window.dispatchEvent(new CustomEvent(APP_UPDATED_EVENT));
-    });
     navigator.serviceWorker.register(scriptUrl("/sw.js")).catch((err: unknown) => console.warn("service worker:", err));
 }
