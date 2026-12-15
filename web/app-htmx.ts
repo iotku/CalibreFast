@@ -176,14 +176,40 @@ function syncPagerChrome(): void {
     updateNavigationButtons();
 }
 
-/** Replace the grid's contents in place when the filter rail changes. */
-function reloadForFilter(u: FilterApply): void {
+let filterReloadCtrl: AbortController | null = null;
+let filterReloadGen = 0;
+
+function beginFilterLoad(): void {
+    filterReloadGen++;
+    filterReloadCtrl?.abort();
+    filterReloadCtrl = null;
+    booksEl.classList.add("is-filtering");
+    booksEl.setAttribute("aria-busy", "true");
+}
+
+function endFilterLoad(): void {
+    filterReloadCtrl?.abort();
+    filterReloadCtrl = null;
+    booksEl.classList.remove("is-filtering");
+    booksEl.removeAttribute("aria-busy");
+}
+
+/**
+ * Replace the grid's contents in place when the filter rail changes.
+ * Keeps the dimmed previous results visible until the first new page arrives
+ * so the grid swaps straight into the new books without flashing skeletons.
+ */
+async function reloadForFilter(u: FilterApply): Promise<void> {
+    const gen = ++filterReloadGen;
+    filterReloadCtrl?.abort();
+    filterReloadCtrl = null;
+
     const hasFilters = [...u.params].length > 0;
     const { sort, rev } = syncSearchSort(!!u.params.get("q"));
-    let nextTotal = u.total;
+    let nextTotal = Math.max(0, u.total);
     let nextPageUrl: string;
     if (!hasFilters && initialUnfiltered && (u.scope || !listView)) {
-        nextTotal = initialTotal;
+        nextTotal = Math.max(0, initialTotal);
         nextPageUrl = initialPageUrl;
     } else {
         const q = new URLSearchParams(u.params);
@@ -197,10 +223,44 @@ function reloadForFilter(u: FilterApply): void {
         nextPageUrl = `/api/browse?${q}&page={n}`;
     }
 
+    const nextAnchor = u.fromHistory ? startAnchor(nextTotal) : { index: 0, frac: 0 };
+    const firstPage = pageOf(nextAnchor.index);
+    let preloaded: Book[] | null = null;
+    let fetchFailed = false;
+
+    if (nextTotal > 0) {
+        const ctrl = new AbortController();
+        filterReloadCtrl = ctrl;
+        try {
+            const started = performance.now();
+            const res = await fetch(nextPageUrl.replace("{n}", String(firstPage)), {
+                signal: ctrl.signal,
+                priority: "high",
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const books: unknown = await res.json();
+            if (!Array.isArray(books)) throw new Error("not a list of books");
+            if (gen !== filterReloadGen) return;
+            fetchSecs = fetchSecs * 0.7 + ((performance.now() - started) / 1000) * 0.3;
+            preloaded = books as Book[];
+        } catch (err) {
+            if (gen !== filterReloadGen) return;
+            if (!(err instanceof DOMException && err.name === "AbortError")) {
+                console.error(`Failed to fetch page ${firstPage}:`, err);
+                fetchFailed = true;
+            }
+        } finally {
+            if (filterReloadCtrl === ctrl) filterReloadCtrl = null;
+        }
+    }
+
+    if (gen !== filterReloadGen) return;
+
     for (const entry of loading.values()) entry.ctrl.abort();
     loading.clear();
     pageCache.clear();
     failedAt.clear();
+    if (fetchFailed) failedAt.set(firstPage, performance.now());
     for (const i of [...cards.keys()]) dropCard(i);
     for (const img of [...coversInflight]) cancelCover(img);
     first = 0;
@@ -209,12 +269,14 @@ function reloadForFilter(u: FilterApply): void {
     targetPage = 1;
     scrollDir = 1;
 
-    total = Math.max(0, nextTotal);
+    total = nextTotal;
     totalPages = Math.ceil(total / pageSize);
     pageUrlTemplate = nextPageUrl;
+    if (preloaded) pageCache.set(firstPage, preloaded);
     booksEl.dataset["totalBooks"] = String(total);
     if (listView) resetListSelection(total);
     syncPagerChrome();
+    endFilterLoad();
 
     if (!total) {
         rows = 0;
@@ -226,7 +288,7 @@ function reloadForFilter(u: FilterApply): void {
     }
     setStatus("");
     measure();
-    jumpTo(u.fromHistory ? startAnchor() : { index: 0, frac: 0 });
+    jumpTo(nextAnchor);
 }
 
 window.addEventListener("DOMContentLoaded", () => {
@@ -279,9 +341,13 @@ window.addEventListener("DOMContentLoaded", () => {
         );
     }
     setupSelection(booksEl);
-    onFilterApply(reloadForFilter, () => {
-        clearTimeout(historyTimer);
-        historyPending = false;
+    onFilterApply(reloadForFilter, {
+        beforePush: () => {
+            clearTimeout(historyTimer);
+            historyPending = false;
+        },
+        onStart: beginFilterLoad,
+        onCancel: endFilterLoad,
     });
 });
 
@@ -368,16 +434,17 @@ function setupReading(): void {
  * Where to start: the book history.state remembers if it's from this URL's
  * page (a reload, back/forward), else the top of ?page.
  */
-function startAnchor(): Anchor {
+function startAnchor(forTotal = total): Anchor {
+    const forPages = Math.max(1, Math.ceil(forTotal / pageSize));
     const urlPage = parseInt(new URLSearchParams(window.location.search).get("page") ?? "1", 10);
-    const page = clampPage(Number.isFinite(urlPage) ? urlPage : 1);
+    const page = clamp(Number.isFinite(urlPage) ? urlPage : 1, 1, forPages);
     const state = history.state as { page?: unknown; at?: unknown; frac?: unknown } | null;
     if (
         state?.page === page &&
         typeof state.at === "number" &&
         Number.isInteger(state.at) &&
         state.at >= 0 &&
-        state.at < total
+        state.at < forTotal
     ) {
         const frac = typeof state.frac === "number" ? clamp(state.frac, -1, 1) : 0;
         return { index: state.at, frac };
