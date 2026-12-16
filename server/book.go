@@ -67,6 +67,8 @@ type BookPageData struct {
 	// out narrow by its width like a phone's popup; the cover is the
 	// thumbnail alone and opens the popup rather than the reader.
 	Pane bool
+	// Each format's file size ("1.2 MB"), shown beside it in the details.
+	FormatSizes map[string]string
 
 	Title       string
 	Authors     []string
@@ -304,10 +306,14 @@ func bookHandler(w http.ResponseWriter, r *http.Request) {
 	files := resolveFormats(uuid, baseDir, path)
 
 	formats := make([]string, 0, len(files))
+	formatSizes := make(map[string]string, len(files))
 
 	for _, f := range files {
 		ext := strings.TrimPrefix(filepath.Ext(f), ".")
 		formats = append(formats, ext)
+		if fi, err := libraryStat(filepath.Join(baseDir, path, filepath.Base(f))); err == nil {
+			formatSizes[ext] = humanSize(fi.Size())
+		}
 	}
 
 	formattedDate := opfDoc.Metadata.Date
@@ -340,6 +346,7 @@ func bookHandler(w http.ResponseWriter, r *http.Request) {
 		),
 
 		Formats:     formats,
+		FormatSizes: formatSizes,
 		Identifiers: bookIdentifiers(opfDoc.Metadata.Identifiers),
 		PreviewLink: previewReadLink("uuid", uuid, formats),
 		ModTime:     modTime.(string),

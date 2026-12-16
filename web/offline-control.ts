@@ -89,12 +89,12 @@ async function ensureListed(box: HTMLElement, uuid: string): Promise<string | nu
 /** The toggle's look: what's kept here, and what a click does. */
 function look(pref: OfflinePref, kept: boolean, progress: number | undefined): SyncLook {
     if (progress !== undefined) {
-        return { icon: SYNC_ICONS.device, label: `Downloading ${Math.round(progress * 100)}%`, title: "Downloading to keep on this device", on: true, pressed: true, busy: true };
+        return { icon: SYNC_ICONS.device, label: `Downloading ${Math.round(progress * 100)}%`, short: `${Math.round(progress * 100)}%`, title: "Downloading to keep on this device", on: true, pressed: true, busy: true };
     }
-    if (pref === "keep") return { icon: SYNC_ICONS.deviceKept, label: "Kept offline", title: "Stop always keeping it (keep while reading)", on: true, pressed: true };
-    if (pref === "never") return { icon: SYNC_ICONS.deviceNever, label: "Not kept offline", title: "Choose how to keep it on this device", on: false };
-    if (kept) return { icon: SYNC_ICONS.deviceKept, label: "On this device", title: "Keep it on this device for good", on: true, pressed: false };
-    return { icon: SYNC_ICONS.device, label: "Keep offline", title: "Download it and keep it on this device", on: false, pressed: false };
+    if (pref === "keep") return { icon: SYNC_ICONS.deviceKept, label: "Kept offline", short: "Kept", title: "Stop always keeping it (keep while reading)", on: true, pressed: true };
+    if (pref === "never") return { icon: SYNC_ICONS.deviceNever, label: "Not kept offline", short: "Never", title: "Choose how to keep it on this device", on: false };
+    if (kept) return { icon: SYNC_ICONS.deviceKept, label: "On this device", short: "On device", title: "Keep it on this device for good", on: true, pressed: false };
+    return { icon: SYNC_ICONS.device, label: "Keep offline", short: "Keep", title: "Download it and keep it on this device", on: false, pressed: false };
 }
 
 async function show(box: HTMLElement): Promise<void> {
@@ -112,15 +112,19 @@ async function show(box: HTMLElement): Promise<void> {
     if (progress !== undefined) {
         state.textContent = "Downloading for offline reading…";
     } else if (kept.length) {
-        // Which file, when the book has more than one the readers open.
-        const which = readable(box).length > 1 ? `${kept.map((b) => (b.format ?? "epub").toUpperCase()).join(" and ")}, ` : "";
-        const size = kept.reduce((n, b) => n + b.size, 0);
+        // Kept: the button and its menu say so, and the details give the
+        // file's size. Only what they don't: which file, of a book with
+        // more than one the readers open, and anything out of the way.
+        const which = readable(box).length > 1 ? `${kept.map((b) => (b.format ?? "epub").toUpperCase()).join(" and ")} on this device` : "";
         const limit = devicePrefs().maxBookBytes;
         const big = pref === "keep" && !fitsBookLimit(Math.max(...kept.map((b) => b.size)));
-        state.textContent =
-            `On this device (${which}${megabytes(size)})${pref === "keep" ? ", kept for good" : ", kept while reading"}` +
-            (addedToSaved.has(uuid) ? ". Added to Saved" : "") +
-            (big ? `. Larger than your ${megabytes(limit)} limit; kept because you chose to` : "");
+        state.textContent = [
+            which,
+            addedToSaved.has(uuid) ? "Added to Saved" : "",
+            big ? `Larger than your ${megabytes(limit)} limit; kept because you chose to` : "",
+        ]
+            .filter(Boolean)
+            .join(". ");
     } else {
         state.textContent = pref === "never" ? "Never kept on this device" : "Not on this device";
     }

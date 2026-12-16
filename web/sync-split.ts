@@ -26,6 +26,9 @@ export const SYNC_ICONS = {
 export interface SyncLook {
     icon: () => SVGSVGElement;
     label: string;
+    /** The label where the book is laid out narrow, under a heading that
+     * names the control ("Hardcover", "Offline sync"): "Synced", "No match". */
+    short: string;
     title: string;
     /** Highlighted: it's on (kept, synced). */
     on: boolean;
@@ -37,7 +40,12 @@ export interface SyncLook {
 
 /** Paint a split button's toggle. */
 export function paintSync(btn: HTMLButtonElement, look: SyncLook): void {
-    btn.replaceChildren(look.icon(), el("span", { className: "btn-sync-label", textContent: look.label }));
+    // Both labels; the CSS shows the one for the layout (book-narrow.css).
+    btn.replaceChildren(
+        look.icon(),
+        el("span", { className: "btn-sync-label", textContent: look.label }),
+        el("span", { className: "btn-sync-label btn-sync-short", textContent: look.short }),
+    );
     btn.title = look.title;
     btn.classList.toggle("is-on", look.on);
     btn.classList.toggle("is-problem", !!look.problem);

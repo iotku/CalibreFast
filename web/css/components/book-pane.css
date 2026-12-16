@@ -83,27 +83,21 @@
 }
 
 /* The book in the pane is laid out narrow, as in a phone's popup
-   (book-narrow.css), with one touch of its own: the shelves as a band
-   across the top, down to the bottom edge of the list's sticky heading
-   (--pane-band, from book-pane.ts), so the book starts level with the
-   list's first row. It keeps its height with nothing in it yet (the
-   shelves load after), and shows signed out too, under the toggle. */
+   (book-narrow.css), with one touch of its own: a band across the top,
+   holding the pane's toggle, down to the bottom edge of the list's sticky
+   heading (--pane-band, from book-pane.ts), so the book starts level
+   with the list's first row. */
 .book-pane-body > .book-page {
     padding: 0;
 }
 
-.book-pane-body > .book-page > .book-page-footer {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    justify-content: center;
+.book-pane-body > .book-page::before {
+    content: "";
     box-sizing: border-box;
     min-height: var(--pane-band, auto);
     /* to the pane's edges, over its padding; the gap below as the list's
-       under its heading; left side clear of the pane's toggle button */
+       under its heading */
     margin: calc(-1 * var(--space-16)) calc(-1 * var(--space-16)) var(--space-2);
-    padding: var(--space-8) var(--space-16) var(--space-8) calc(var(--space-12) + 32px + var(--space-8));
-    border-top: none;
     border-bottom: 1px solid var(--border-subtle);
 }
 
