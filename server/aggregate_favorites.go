@@ -406,21 +406,21 @@ func (f *followedFeed) reason(slot int32, kinds []string) (whyKind, label string
 	b := &f.cat.books[slot]
 	matchSeries := func() (string, string, bool) {
 		if name := f.series[b.Series]; name != "" {
-			return "series", "Favorite series · " + name, true
+			return "series", "Series · " + name, true
 		}
 		return "", "", false
 	}
 	matchAuthor := func() (string, string, bool) {
 		for _, aid := range b.AuthorIDs {
 			if name := f.authors[aid]; name != "" {
-				return "author", "Favorite author · " + name, true
+				return "author", "Author · " + name, true
 			}
 		}
 		return "", "", false
 	}
 	matchTag := func() (string, string, bool) {
 		if name := f.tagMatch[slot]; name != "" {
-			return "tag", "Favorite tag · " + name, true
+			return "tag", "Tag · " + name, true
 		}
 		return "", "", false
 	}

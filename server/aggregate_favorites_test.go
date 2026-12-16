@@ -722,13 +722,13 @@ func TestFollowingPageAndAPI(t *testing.T) {
 		return m
 	}
 	gotBooks := apiBooks("/me/following?api=1&page=1")
-	if got := gotBooks[bAuthorOld].Why; got != "Favorite author · Ursula K. Le Guin" {
+	if got := gotBooks[bAuthorOld].Why; got != "Author · Ursula K. Le Guin" {
 		t.Errorf("author why = %q", got)
 	}
-	if got := gotBooks[bSeries].Why; got != "Favorite series · Dune" {
+	if got := gotBooks[bSeries].Why; got != "Series · Dune" {
 		t.Errorf("series why = %q", got)
 	}
-	if got := gotBooks[bTag].Why; got != "Favorite tag · Cyberpunk" {
+	if got := gotBooks[bTag].Why; got != "Tag · Cyberpunk" {
 		t.Errorf("tag why = %q", got)
 	}
 
