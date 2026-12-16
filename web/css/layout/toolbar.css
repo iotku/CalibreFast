@@ -49,7 +49,6 @@
     }
 
     #books {
-        grid-template-columns: repeat(4, 1fr);
         gap: var(--space-6);
     }
 }
@@ -58,9 +57,5 @@
     :root {
         --topbar-height: 104px;
         --topbar-total: var(--topbar-height);
-    }
-
-    #books {
-        grid-template-columns: repeat(2, 1fr);
     }
 }
