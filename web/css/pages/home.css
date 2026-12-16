@@ -208,6 +208,58 @@
     .drag-page.drag-recoil {
         transition: none;
     }
+    .row-loading {
+        animation: none;
+    }
+}
+
+/* A row's last place (discover.ts drawTile): Load more in the grid view,
+   See all where a row stops; card-shaped, the shape .book has. */
+.row-tile {
+    aspect-ratio: 0.65;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-8);
+    padding: var(--space-12);
+    border: 1px dashed var(--border-medium);
+    border-radius: var(--radius-xl);
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+        background-color var(--transition-fast),
+        color var(--transition-fast);
+}
+.row-tile:hover,
+.row-tile:focus-visible {
+    background: var(--accent-soft);
+    color: var(--text-primary);
+}
+.row-tile.is-busy,
+.row-tile:disabled {
+    cursor: progress;
+    opacity: var(--opacity-disabled);
+}
+/* More books on their way to a strip's end (after 100 ms). */
+.row-loading {
+    aspect-ratio: 0.65;
+    border-radius: var(--radius-xl);
+    background: var(--bg-skeleton);
+    animation: row-loading-pulse var(--duration-pulse) ease-in-out infinite;
+}
+@keyframes row-loading-pulse {
+    0%,
+    100% {
+        opacity: 0.5;
+    }
+    50% {
+        opacity: 1;
+    }
 }
 .row-books > .book {
     content-visibility: visible; /* few cards; and the sideways scroll needs their sizes */

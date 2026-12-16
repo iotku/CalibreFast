@@ -339,6 +339,14 @@ function noNativeDrag(root: HTMLElement, selector: string): void {
 /** Presses a row took (with the page it's on, if that drags too). */
 const taken = new WeakSet<Event>();
 
+/**
+ * Being dragged, flicked or recoiling: its scroll position is ours, set
+ * from where the drag began, so nothing else should move it now.
+ */
+export function isDragMoving(el: HTMLElement): boolean {
+    return flicks.has(el) || el.classList.contains("drag-scrolling") || el.classList.contains("drag-recoil");
+}
+
 /** Make every row matching selector under root drag-scrollable, sideways. */
 export function setupDragScroll(root: HTMLElement, selector: string): void {
     noNativeDrag(root, selector);
