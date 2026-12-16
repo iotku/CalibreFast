@@ -1,0 +1,46 @@
+{{/*
+A page of books (server/book_view.go: BookView): All books (index.html),
+the category pages, shelves and lists (filtered.html) and search
+(search.html) all draw their books with these, in this order:
+
+  <body{{ template "book-view-class" .BookView }}>
+  <div class="page-head"><div class="page-head-row">
+      the page's name and its own actions,
+      {{ template "book-view-head-end" .BookView }}</div>
+      {{ template "book-view-head" .BookView }}</div>
+  the page's own blocks (a description, an author's series, …),
+  {{ template "book-view" .BookView }}
+
+On All books (.Sort.Browse) the sort select is the page's name
+(grid-sort.html), so the page draws it in its heading, and its list keeps
+its own scroll under the head with the column heads in it; elsewhere the
+page scrolls (body.list-flow) and the heads follow the toolbar.
+*/}}
+
+{{/* The body's class: the list view, and its details pane. */}}
+{{ define "book-view-class" }}{{ if .ListView }} class="view-list{{ if not .Sort.Browse }} list-flow{{ end }}{{ if not .PaneClosed }} pane-open{{ end }}"{{ end }}{{ end }}
+
+{{/* The end of the heading's row: the pager, then the pane's chevron. */}}
+{{ define "book-view-head-end" }}{{ template "page-pager" (gt .TotalBooks booksPerPage) }}{{ if .ListView }}{{ template "pane-toggle" }}{{ end }}{{ end }}
+
+{{/* Under the heading's row, in the sticky head: All books' column heads. */}}
+{{ define "book-view-head" }}{{ if .Sort.Browse }}{{ template "book-list-head" .Sort }}{{ end }}{{ end }}
+
+{{/*
+The rail, the toolbar, the column heads, the books and the pane. #books
+reads its pages from PageURL (or the page files in PagesDir) and, in the
+list view, from ListURL (web/app-htmx.ts). With neither, there is nothing
+to show yet (search without a query), and nothing is said about it.
+*/}}
+{{ define "book-view" }}
+{{- with .Rail }}{{ template "filter-rail" (dict "Closed" .Closed "Scope" .Facet "Value" .Value) }}{{ end }}
+{{ if not .Sort.Browse }}{{ template "grid-sort" .Sort }}{{ end }}
+{{ if and .ListView (not .Sort.Browse) }}{{ template "book-list-head" .Sort }}{{ end }}
+<div id="books"
+    {{- if or .PageURL .PagesDir }} data-page-url="{{ with .PageURL }}{{ . }}&page={n}{{ else }}{{ .PagesDir }}page{n}.json?v={{ .Version }}{{ end }}"{{ with .EmptyText }} data-empty-text="{{ . }}"{{ end }}
+    {{- else }} data-empty-text=""{{ end }}
+    {{- with .ListURL }} data-list-url="{{ . }}&page={n}"{{ end }} data-page-size="{{ booksPerPage }}" data-total-books="{{ .TotalBooks }}"
+    {{- with .ShelfBooks }} data-shelf-books="{{ . }}"{{ end }}></div>
+<p id="status" class="status-message"></p>
+{{ if .ListView }}{{ template "book-pane" }}{{ end }}
+{{- end }}

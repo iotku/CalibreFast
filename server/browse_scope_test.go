@@ -145,7 +145,7 @@ func TestCategoryPageRail(t *testing.T) {
 		`href="/lang/English" aria-current="page">All</a>`,
 		`href="/lang/English?lang=eng" data-member="eng" aria-pressed="false">eng<span class="agg-count">5</span>`,
 		`href="/lang/English?lang=en" data-member="en" aria-pressed="false">en<span class="agg-count">1</span>`,
-		`data-page-url="/lang/English?api=1&sort=title&page={n}"`,
+		`data-page-url="/lang/English?api=1&amp;sort=title&page={n}"`,
 		`data-total-books="6"`,
 	} {
 		if !strings.Contains(body, want) {
@@ -154,7 +154,7 @@ func TestCategoryPageRail(t *testing.T) {
 	}
 	body = get("/lang/English?lang=en&sort=author")
 	for _, want := range []string{
-		`data-page-url="/api/browse?lang=en&amp;scope=lang&amp;scope_value=English&sort=author&page={n}"`,
+		`data-page-url="/api/browse?lang=en&amp;scope=lang&amp;scope_value=English&amp;sort=author&page={n}"`,
 		`data-total-books="1"`,
 		`class="agg-chip is-current" href="/lang/English?sort=author" data-member="en" aria-pressed="true">en`,
 		`class="agg-chip" href="/lang/English?lang=en&amp;lang=eng&amp;sort=author" data-member="eng" aria-pressed="false">eng`,

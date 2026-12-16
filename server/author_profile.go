@@ -191,7 +191,7 @@ func authorHeaderData(r *http.Request, value string) (FilteredPageData, bool) {
 		}
 	}
 	data := FilteredPageData{Name: name, Display: name, Category: c.Key, Members: members,
-		TotalBooks: getFilteredTotal(c, name, members)}
+		BookView: BookView{TotalBooks: getFilteredTotal(c, name, members)}}
 	if data.TotalBooks == 0 {
 		return data, false
 	}

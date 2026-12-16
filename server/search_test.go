@@ -260,7 +260,7 @@ func TestSearchPageEscapes(t *testing.T) {
 	}
 	libraryCatalog.Store(c)
 	res, _ := runSearch(context.Background(), "alert")
-	data := SearchPageData{Title: "T", Query: `alert"><script>`, TotalBooks: len(res.slots), Links: res.links()}
+	data := SearchPageData{Title: "T", Query: `alert"><script>`, BookView: BookView{TotalBooks: len(res.slots)}, Links: res.links()}
 	if len(data.Links) == 0 {
 		t.Fatal("expected links")
 	}
@@ -503,7 +503,7 @@ func TestSearchLinksShowAll(t *testing.T) {
 		t.Errorf("shown %d, hidden %d, more %d", len(g.Shown()), len(g.Hidden()), g.More)
 	}
 	var b strings.Builder
-	if err := templates.ExecuteTemplate(&b, "search.html", SearchPageData{Title: "T", Query: "smith", TotalBooks: len(res.slots), Links: groups}); err != nil {
+	if err := templates.ExecuteTemplate(&b, "search.html", SearchPageData{Title: "T", Query: "smith", BookView: BookView{TotalBooks: len(res.slots)}, Links: groups}); err != nil {
 		t.Fatal(err)
 	}
 	out := b.String()

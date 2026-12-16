@@ -13,10 +13,6 @@
     margin-top: var(--space-8);
 }
 
-.search-intro .grid-sort {
-    margin: var(--space-8) 0 0;
-}
-
 .grid-sort-select {
     margin-left: var(--space-6);
     font: inherit;

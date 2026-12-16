@@ -19,12 +19,14 @@ func shuffleHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data := IndexPageData{
-		Title:      "Shuffle — " + SiteTitle,
-		Heading:    "Shuffle",
-		Active:     "shuffle",
-		TotalBooks: int(shuffleTotal.Load()),
-		PagesDir:   "/pages/shuffle/",
-		Version:    currentPagesVersion(),
+		Title:   "Shuffle — " + SiteTitle,
+		Heading: "Shuffle",
+		Active:  "shuffle",
+		BookView: BookView{
+			TotalBooks: int(shuffleTotal.Load()),
+			PagesDir:   "/pages/shuffle/",
+			Version:    currentPagesVersion(),
+		},
 	}
 	logErr(templates.ExecuteTemplate(w, "index.html", data), "render shuffle page")
 }
