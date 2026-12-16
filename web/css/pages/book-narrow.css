@@ -252,13 +252,14 @@
         padding-right: 0;
     }
 
-    /* The pane: its band over everything (book-pane.css). */
+    /* The pane: the top row in its band (book-pane.css), the cover
+       straight under it. */
     .book-pane-body > .book-page {
-        grid-template-rows: [band] auto [top] auto [book] auto [rating] auto [note] 1fr [rest];
+        grid-template-rows: [top] auto [book] auto [rating] auto [note] 1fr [rest];
     }
 
     .book-pane-body > .book-page::before {
-        grid-area: band / 1 / auto / -1;
+        grid-area: top / 1 / auto / -1;
     }
 }
 

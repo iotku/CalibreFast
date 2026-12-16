@@ -31,7 +31,7 @@
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: var(--space-16) var(--space-16) var(--space-32);
+    padding: 0 var(--space-16) var(--space-32);
     transition: opacity var(--transition-fast);
 }
 
@@ -47,13 +47,13 @@
     line-height: var(--leading-relaxed);
 }
 
-/* Inside the open pane: top left, by the list it closes toward; the
-   shelves band keeps clear of it. */
+/* Inside the open pane: top left, by the list it closes toward, centred
+   in the band (below); the band's buttons keep clear of it. */
 .book-pane > .pane-toggle {
     position: absolute;
-    top: var(--space-10);
+    top: max(var(--space-10), calc((var(--pane-band, 0px) - 32px) / 2));
     left: var(--space-12);
-    z-index: 1;
+    z-index: 3; /* over the band's top row */
 }
 
 /* The chevron: as tall as the view switch beside it. ‹ while closed (the
@@ -84,21 +84,42 @@
 
 /* The book in the pane is laid out narrow, as in a phone's popup
    (book-narrow.css), with one touch of its own: a band across the top,
-   holding the pane's toggle, down to the bottom edge of the list's sticky
-   heading (--pane-band, from book-pane.ts), so the book starts level
-   with the list's first row. */
+   down to the bottom edge of the list's sticky heading (--pane-band,
+   from book-pane.ts), holding the pane's toggle and the top row
+   (Favorite and the reading status, or the throbber, or the hint to sign
+   in: placed there by book-narrow.css). The band stays put while the
+   rest scrolls under it, and the cover starts level with the list's
+   first row. */
 .book-pane-body > .book-page {
     padding: 0;
 }
 
-.book-pane-body > .book-page::before {
-    content: "";
+.book-pane-body > .book-page::before,
+.book-pane-body .book-user-row,
+.book-pane-body .book-user-actions > .throbber,
+.book-pane-body .user-signin-hint {
     box-sizing: border-box;
     min-height: var(--pane-band, auto);
     /* to the pane's edges, over its padding; the gap below as the list's
        under its heading */
-    margin: calc(-1 * var(--space-16)) calc(-1 * var(--space-16)) var(--space-2);
+    margin: 0 calc(-1 * var(--space-16)) var(--space-2);
     border-bottom: 1px solid var(--border-subtle);
+    background: var(--bg-secondary);
+}
+
+.book-pane-body > .book-page::before {
+    content: "";
+}
+
+/* The top row is the band itself once it's there, held at the top. */
+.book-pane-body .book-user-row,
+.book-pane-body .book-user-actions > .throbber,
+.book-pane-body .user-signin-hint {
+    position: sticky;
+    top: 0;
+    z-index: 2; /* over the book scrolling under it, its menus too */
+    align-content: center; /* the hint's line, in a block */
+    padding: var(--space-6) var(--space-16) var(--space-6) calc(var(--space-12) + 32px + var(--space-12));
 }
 
 @media (min-width: 1200px) {
