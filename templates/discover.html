@@ -20,6 +20,8 @@
              a line of the user's reading stats on its right (stats-data.ts). */}}
         <div class="page-head"><div class="page-head-row">
             <h1 id="greeting-hello">Welcome</h1>
+            {{/* The quote of the day, on wide screens only (discover.ts, desk.css). */}}
+            <p class="head-quote" id="greeting-quote"></p>
             <div class="head-stats" id="greeting-stats" data-key="stats" data-name="Reading stats" hidden></div>
             {{/* Arrange the page: reorder its rows, turn sections off (discover.ts). */}}
             <button type="button" class="tb-icon edit-toggle" id="home-edit" aria-pressed="false" aria-label="Edit home page" title="Edit home page">
