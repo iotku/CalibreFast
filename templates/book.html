@@ -36,6 +36,7 @@
                  description. Narrow: the details, then the tags (two
                  lines), then the description. -->
             <div class="book-info-body">
+                {{ if .Tags }}<h2 class="book-control-heading">Tags</h2>{{ end }}
                 {{ template "book-tag-links-row" . }}
                 {{ if or .Description .CustomNotes }}<section class="book-about">
                     <h2 class="book-section-heading">About</h2>
@@ -168,6 +169,9 @@
                  small Download button beside it; then the others, Download
                  across the row. -->
             <div class="book-actions">
+                {{/* Headings over the buttons where the book is laid out
+                     narrow (book-narrow.css); beside the cover, none. */}}
+                <h2 class="book-control-heading">{{ if gt (len .Formats) 1 }}Formats{{ else }}Format{{ end }}</h2>
                 {{ range .Formats }}{{ if or (eq . "epub") (eq . "pdf") (eq . $kindle) (eq . $comic) }}
                 <a class="btn-action btn-action-read" data-format="{{ . }}" title="Read {{ . }}" aria-label="Read {{ . }}" href="{{ if eq . "epub" }}/read?uuid={{ $.UUID }}{{ else if eq . "pdf" }}/read-pdf?uuid={{ $.UUID }}{{ else if eq . $comic }}/read-comic?uuid={{ $.UUID }}&format={{ . }}{{ else }}/read?uuid={{ $.UUID }}&format={{ . }}{{ end }}">
                     <svg class="action-icon" viewBox="0 0 24 24" width="16" height="16" fill="none"
@@ -215,6 +219,7 @@
                 data-authors="{{ range $i, $a := $.Authors }}{{ if $i }}, {{ end }}{{ $a }}{{ end }}" hidden>
                 <!-- Keep offline (a toggle, painted by offline-control.ts) with
                      the menu of how to keep it as its caret, like Save's. -->
+                <h2 class="book-control-heading">Offline sync</h2>
                 <div class="sync-split">
                     <button type="button" class="btn-action btn-sync btn-offline"></button>
                     <select class="sync-menu book-offline-pref" title="Keep on this device" aria-label="Keep this book on this device">
@@ -279,7 +284,7 @@
                 {{ if .Publisher }}<div><dt>Publisher</dt><dd><a href="/publisher/{{ .Publisher }}" class="meta-link">{{ alias "publisher" .Publisher }}</a></dd></div>{{ end }}
                 {{ if .Languages }}<div><dt>{{ if gt (len .Languages) 1 }}Languages{{ else }}Language{{ end }}</dt><dd>{{ range $i, $l := .Languages }}{{ if $i }}, {{ end }}<a href="/lang/{{ $l.Code }}" class="meta-link" title="{{ $l.Code }}">{{ $l.Name }}</a>{{ end }}</dd></div>{{ end }}
                 {{ if .PDFPages }}<div><dt>Length</dt><dd>{{ .PDFPages }} pages (PDF)</dd></div>{{ end }}
-                {{ if .Formats }}<div><dt>Formats</dt><dd class="book-details-formats">{{ range $i, $f := .Formats }}{{ if $i }}, {{ end }}{{ $f }}{{ end }}</dd></div>{{ end }}
+                {{ if .Formats }}<div><dt>Formats</dt><dd class="book-details-formats">{{ range $i, $f := .Formats }}{{ if $i }}, {{ end }}{{ $f }}{{ with index $.FormatSizes $f }} <span class="book-details-size">({{ . }})</span>{{ end }}{{ end }}</dd></div>{{ end }}
                 {{ range .Identifiers }}<div><dt>{{ .Label }}</dt><dd class="book-details-id">{{ if .URL }}<a href="{{ .URL }}" target="_blank" rel="noopener noreferrer" title="Open {{ .Label }} {{ .Value }} on its site">{{ .Value }}</a>{{ else }}{{ .Value }}{{ end }}</dd></div>{{ end }}
                 {{ range .CustomFields }}<div><dt{{ with .Description }} title="{{ . }}"{{ end }}>{{ .Name }}</dt><dd>{{ if .Links }}{{ range $i, $l := .Links }}{{ if $i }}{{ $l.Sep }}{{ end }}<a href="{{ $l.Href }}" class="meta-link">{{ $l.Text }}</a>{{ end }}{{ else }}{{ .Text }}{{ end }}</dd></div>{{ end }}
             </dl>

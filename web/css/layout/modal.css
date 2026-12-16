@@ -490,3 +490,14 @@
         right: calc(var(--nav-edge) + 36px + 0.5rem);
     }
 }
+
+/* Phones: the close button centred at the top, level with Favorite and the
+   reading status either side of it (book-narrow.css). */
+@media (max-width: 640px) {
+    #modal-close {
+        top: max(var(--space-20), calc(var(--space-12) + env(safe-area-inset-top)));
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+    }
+}

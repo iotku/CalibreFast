@@ -241,6 +241,10 @@ body.book-standalone .book-page {
     text-transform: uppercase;
 }
 
+.book-details-size {
+    color: var(--text-muted);
+}
+
 /* An ISBN or other identifier: code-like text. */
 .book-details-id {
     font-family: var(--font-mono);
@@ -267,14 +271,22 @@ body.book-standalone .book-page {
     overflow-wrap: anywhere;
 }
 
-/* A section's small heading ("About"), like the details' labels. */
-.book-section-heading {
+/* A section's small heading ("About"), like the details' labels; the
+   buttons' own ("Format", "Hardcover") only where the book is laid out
+   narrow (book-narrow.css). */
+.book-section-heading,
+.book-control-heading {
     margin: 0 0 var(--space-10);
     color: var(--text-muted);
     font-size: var(--font-size-2xs);
     font-weight: 600;
     letter-spacing: var(--tracking-eyebrow);
     text-transform: uppercase;
+}
+
+.book-control-heading,
+.btn-sync-short {
+    display: none;
 }
 
 /* The user's shelves. Beside the cover (the @media block at the end) a

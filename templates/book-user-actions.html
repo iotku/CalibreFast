@@ -90,11 +90,13 @@
          under the offline control, below the Read/Download buttons
          (beside it, laid out narrow: book-narrow.css). */}}
     <div class="book-hardcover" data-hardcover>
+        <h2 class="book-control-heading">Hardcover</h2>
         <div class="sync-split">
             <button type="button" class="btn-action btn-sync btn-hardcover{{ if .Shared }} is-on{{ end }}" data-hardcover-toggle
                 aria-pressed="{{ .Shared }}"
                 title="{{ if .Shared }}Stop sending this book to Hardcover{{ else }}Send this book's reading status to your Hardcover account{{ end }}">
-                <span>{{ if .Shared }}Synced to Hardcover{{ else }}Sync to Hardcover{{ end }}</span>
+                <span class="btn-sync-label">{{ if .Shared }}Synced to Hardcover{{ else }}Sync to Hardcover{{ end }}</span>
+                <span class="btn-sync-label btn-sync-short">{{ if .Shared }}Synced{{ else }}Sync{{ end }}</span>
             </button>
             <select class="sync-menu" data-hardcover-menu title="Hardcover sync" aria-label="Hardcover sync">
                 <option value="on" {{ if .Shared }}selected{{ end }}>Sync to Hardcover</option>

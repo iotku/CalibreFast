@@ -167,6 +167,19 @@ func TestBookPaneView(t *testing.T) {
 	}
 }
 
+// The details give each format's file size beside it.
+func TestBookFormatSizes(t *testing.T) {
+	data := BookPageData{UUID: "u-1", Title: "T", Formats: []string{"epub", "pdf"}, FormatSizes: map[string]string{"epub": "1.2 MB"}}
+	var buf bytes.Buffer
+	if err := templates.ExecuteTemplate(&buf, "book.html", data); err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	if !strings.Contains(html, `epub <span class="book-details-size">(1.2 MB)</span>, pdf</dd>`) {
+		t.Error("details: no size beside the EPUB, or one beside the PDF")
+	}
+}
+
 func TestSplitBookTitle(t *testing.T) {
 	for _, c := range []struct{ in, name, sub, ed string }{
 		{"Eloquent JavaScript: A Modern Introduction to Programming (4th Edition)", "Eloquent JavaScript", "A Modern Introduction to Programming", "4th Edition"},

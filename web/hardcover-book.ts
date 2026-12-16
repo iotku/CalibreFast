@@ -76,24 +76,24 @@ function look(st: Status): SyncLook {
     const off = st.all ? "Leave this book out of sharing every book with Hardcover" : "Stop sending this book to Hardcover";
     switch (st.state) {
         case "off":
-            return { icon: SYNC_ICONS.sync, label: "Sync to Hardcover", title: "Send this book's reading status to your Hardcover account", on: false, pressed };
+            return { icon: SYNC_ICONS.sync, label: "Sync to Hardcover", short: "Sync", title: "Send this book's reading status to your Hardcover account", on: false, pressed };
         case "not_found":
             if (!st.can_choose)
-                return { icon: SYNC_ICONS.problem, label: "Not found on Hardcover", title: off, on: true, pressed, problem: true };
-            return { icon: SYNC_ICONS.problem, label: "Find on Hardcover", title: "Hardcover couldn't find this book: choose it", on: false, problem: true };
+                return { icon: SYNC_ICONS.problem, label: "Not found on Hardcover", short: "No match", title: off, on: true, pressed, problem: true };
+            return { icon: SYNC_ICONS.problem, label: "Find on Hardcover", short: "No match", title: "Hardcover couldn't find this book: choose it", on: false, problem: true };
         case "failing":
-            return { icon: SYNC_ICONS.problem, label: "Hardcover sync failing", title: off, on: true, pressed, problem: true };
+            return { icon: SYNC_ICONS.problem, label: "Hardcover sync failing", short: "Failing", title: off, on: true, pressed, problem: true };
         case "waiting":
-            return { icon: SYNC_ICONS.sync, label: "Syncing to Hardcover", title: off, on: true, pressed };
+            return { icon: SYNC_ICONS.sync, label: "Syncing to Hardcover", short: "Syncing", title: off, on: true, pressed };
         case "broken":
-            return { icon: SYNC_ICONS.problem, label: "Hardcover link broken", title: off, on: true, pressed, problem: true };
+            return { icon: SYNC_ICONS.problem, label: "Hardcover link broken", short: "Link broken", title: off, on: true, pressed, problem: true };
         case "no_status":
-            return { icon: SYNC_ICONS.sync, label: "Sharing with Hardcover", title: off, on: true, pressed };
+            return { icon: SYNC_ICONS.sync, label: "Sharing with Hardcover", short: "Sharing", title: off, on: true, pressed };
         case "sent":
-            if (st.placeholder) return { icon: SYNC_ICONS.sync, label: "On your Want to Read", title: off, on: true, pressed };
-            return { icon: SYNC_ICONS.sync, label: "Synced to Hardcover", title: off, on: true, pressed };
+            if (st.placeholder) return { icon: SYNC_ICONS.sync, label: "On your Want to Read", short: "Want to Read", title: off, on: true, pressed };
+            return { icon: SYNC_ICONS.sync, label: "Synced to Hardcover", short: "Synced", title: off, on: true, pressed };
         default:
-            return { icon: SYNC_ICONS.sync, label: "Synced to Hardcover", title: off, on: true, pressed };
+            return { icon: SYNC_ICONS.sync, label: "Synced to Hardcover", short: "Synced", title: off, on: true, pressed };
     }
 }
 
