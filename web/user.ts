@@ -86,12 +86,28 @@ async function loadControls(container: HTMLElement, fresh = false): Promise<void
         return;
     }
     serverHtml(container, html); // html/template output from our server
+    pointSignInHere(container);
     placeShelves(container);
     const controls = container.querySelector<HTMLElement>(".book-user-controls");
     if (controls) applyPending(controls, uuid);
     paintFormatProgress(container);
     reportState(container, uuid);
 }
+
+/**
+ * Signed out, the controls are a Sign in link. The server points it at the
+ * book's own page; send it back to where the book is shown instead: the
+ * grid or list with its #book/<uuid> popup, or the pane. Again on click, as
+ * the page may have moved on since the controls loaded.
+ */
+function pointSignInHere(root: ParentNode): void {
+    const next = encodeURIComponent(location.pathname + location.search + location.hash);
+    for (const a of root.querySelectorAll<HTMLAnchorElement>("a.user-signin-hint")) a.href = `/login?next=${next}`;
+}
+document.addEventListener("click", (e) => {
+    const a = (e.target as Element | null)?.closest?.("a.user-signin-hint");
+    if (a?.parentElement) pointSignInHere(a.parentElement);
+}, true);
 
 /**
  * The book page, the popup and the list view's pane keep the shelves with

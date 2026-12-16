@@ -10,7 +10,6 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -672,7 +671,7 @@ type bookHardcover struct {
 // is never left stuck on an error response.
 func bookUserActionsHandler(w http.ResponseWriter, r *http.Request) {
 	uuid := r.PathValue("uuid")
-	data := BookUserActionsData{UUID: uuid, Next: url.QueryEscape("/book/get/" + uuid)}
+	data := BookUserActionsData{UUID: uuid, Next: "/book/get/" + uuid} // html/template escapes it for the URL
 	if u := currentUser(r); u != nil {
 		data.SignedIn = true
 		var one int

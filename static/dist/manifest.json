@@ -7,7 +7,7 @@
   "admin-users.js": "admin-users-VTNJA3YE.js",
   "aggregate-fav.js": "aggregate-fav-CJUSVBJO.js",
   "aggregate.js": "aggregate-3EPRH2JQ.js",
-  "app-htmx.js": "app-htmx-7WPTXDKH.js",
+  "app-htmx.js": "app-htmx-X4CMQHHA.js",
   "auth.css": "auth-J4MZARGT.css",
   "author-profile.js": "author-profile-NHMTW2WV.js",
   "book-compare.js": "book-compare-5HWAXBN5.js",
@@ -15,7 +15,7 @@
   "book-target.js": "book-target-BM2YC2LF.js",
   "calibre-vls.js": "calibre-vls-YYU5NT6C.js",
   "cover-dialog.js": "cover-dialog-FQ3U7AAP.js",
-  "discover.js": "discover-EEBOTYAE.js",
+  "discover.js": "discover-43QCXTLB.js",
   "edit-duplicates.js": "edit-duplicates-IQQRAIEU.js",
   "editor-preview.js": "editor-preview-H7SZ64YU.js",
   "hardcover-link.js": "hardcover-link-HFBRHOLS.js",
@@ -52,5 +52,5 @@
   "upload.css": "upload-OFHSMKQH.css",
   "upload.js": "upload-YNITKA4V.js",
   "user-unmatched.js": "user-unmatched-MF4TG4CO.js",
-  "user.js": "user-FWVJV2GB.js"
+  "user.js": "user-KCKQ3D6S.js"
 }
