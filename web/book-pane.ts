@@ -137,7 +137,8 @@ function openPopup(uuid: string): void {
 type HtmxCtxEvent = CustomEvent<{ ctx?: { target?: Element | null; title?: string; request?: { action?: string } } }>;
 
 /**
- * The band at the pane's top, holding its toggle (book-pane.css), reaches
+ * The band at the pane's top, holding its toggle and the book's top row
+ * (book-pane.css), reaches
  * down to the bottom edge of the list's sticky heading, so the book starts
  * level with the list's first row. The heading rises a little as the page
  * scrolls, until the top bar holds it; the band follows it.
