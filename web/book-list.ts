@@ -12,13 +12,17 @@
  *   Ctrl+click, long press    selecting several (select-books.ts)
  *
  * The view is a cookie (main.go listViewCookie), so the server draws the
- * page in it from the start.
+ * page in it from the start: All books, where the list scrolls by itself
+ * under the page's head, and the category pages (an author's, a tag's, …:
+ * body.list-flow), where the page scrolls, the heads held under its name.
  *
- * Columns: the cover, Title and Author always; then COLUMNS. Those the user
- * pins (Columns, kept in localStorage) and the one sorted by always show, and the list scrolls
- * sideways (heads and rows together, not the page) when they don't fit; the
- * default ones (`auto`) show besides as room allows. Every row carries every
- * column; body[data-list-cols] says which show, and --bl-cols lays them out.
+ * Columns: the cover, Title and Author always; then those of COLUMNS the
+ * user chose (Columns, kept in localStorage), and no others. The list
+ * scrolls sideways (heads and rows together, not the page) when they don't
+ * fit. Every row carries every column; body[data-list-cols] says which
+ * show, and --bl-cols lays them out. A head's right edge resizes its column
+ * (a drag, or ←/→ on the focused handle; a double click, the usual width),
+ * kept in localStorage too.
  *
  * Every value is book metadata: text only (el, textContent).
  */
@@ -46,7 +50,6 @@ interface Column {
     label: string;
     track: string; // its grid track
     min: number; // px it needs
-    auto?: number; // shown unpinned when there's room: the lower, the sooner
     text(b: ListBook): string;
 }
 
@@ -63,24 +66,29 @@ const ratingText = (r: number): string => {
 
 /** The columns after Author, in their order (templates/book-list.html has their heads). */
 const COLUMNS: Column[] = [
-    { key: "series", label: "Series", track: "minmax(120px, 2fr)", min: 120, auto: 1, text: (b) => (b.series ? `${b.series} #${formatIndex(b.series_index)}` : "") },
-    { key: "rating", label: "Rating", track: "88px", min: 88, auto: 2, text: (b) => ratingText(b.rating ?? 0) },
-    { key: "added", label: "Added", track: "96px", min: 96, auto: 3, text: (b) => b.added ?? "" },
+    { key: "series", label: "Series", track: "minmax(120px, 2fr)", min: 120, text: (b) => (b.series ? `${b.series} #${formatIndex(b.series_index)}` : "") },
+    { key: "rating", label: "Rating", track: "88px", min: 88, text: (b) => ratingText(b.rating ?? 0) },
+    { key: "added", label: "Added", track: "96px", min: 96, text: (b) => b.added ?? "" },
     { key: "published", label: "Published", track: "80px", min: 80, text: (b) => year(b.pubdate) },
     { key: "publisher", label: "Publisher", track: "minmax(120px, 2fr)", min: 120, text: (b) => b.publisher ?? "" },
     { key: "tags", label: "Tags", track: "minmax(160px, 2fr)", min: 160, text: (b) => (b.tags ?? []).join(", ") },
     { key: "lang", label: "Language", track: "minmax(90px, 1fr)", min: 90, text: (b) => (b.languages ?? []).join(", ") },
-    { key: "formats", label: "Formats", track: "84px", min: 84, auto: 4, text: (b) => (b.formats ?? []).map((f) => f.toUpperCase()).join(" ") },
+    { key: "formats", label: "Formats", track: "84px", min: 84, text: (b) => (b.formats ?? []).map((f) => f.toUpperCase()).join(" ") },
 ];
 
-/** The cover, Title and Author: always there. */
-const FIXED_TRACKS = ["36px", "minmax(120px, 3fr)", "minmax(80px, 2fr)"];
-const FIXED_MIN = 36 + 120 + 80;
+/** Title and Author: always there, after the cover. */
+const FIXED: Pick<Column, "key" | "track" | "min">[] = [
+    { key: "title", track: "minmax(120px, 3fr)", min: 120 },
+    { key: "author", track: "minmax(80px, 2fr)", min: 80 },
+];
+const COVER_TRACK = "36px";
 const GAP = 12; // book-list.css column-gap
 const PADDING = 20; // its row padding, both sides
-/** Room Title and Author keep beyond their minimum before a default column joins them. */
-const COMFORT = 100;
 const PINS_KEY = "cf-list-columns";
+const WIDTHS_KEY = "cf-list-widths";
+/** The least a resized column keeps, and the most it takes. */
+const MIN_WIDTH = 48;
+const MAX_WIDTH = 1200;
 
 /** What the list needs from the grid (app-htmx.ts). */
 export interface ListGrid {
@@ -89,11 +97,13 @@ export interface ListGrid {
     row(i: number): HTMLElement | undefined;
     /** Book i, if its page has arrived (else asks for it). */
     book(i: number): ListBook | undefined;
-    /** Where row i's top is, in document coordinates; and the row pitch. */
+    /** Where row i's top is, from the top of #books; and the row pitch. */
     rowTop(i: number): number;
     rowHeight(): number;
-    /** The fixed bar and sticky heading's height. */
-    headerHeight(): number;
+    /** The part of the list on screen (under the heads), as rowTop measures. */
+    visible(): { top: number; bottom: number };
+    /** Scroll the list (or, on a category page, the page) by dy px. */
+    scrollBy(dy: number): void;
 }
 
 const VIEW_COOKIE = "cf-view"; // main.go listViewCookie
@@ -182,17 +192,18 @@ function select(i: number, scroll = true): void {
 }
 
 function scrollIntoView(i: number): void {
-    if (!grid || !listEl) return;
+    if (!grid) return;
     const top = grid.rowTop(i);
     const h = grid.rowHeight();
-    if (top < listEl.scrollTop) listEl.scrollTo({ top: i === 0 ? 0 : top });
-    else if (top + h > listEl.scrollTop + listEl.clientHeight) listEl.scrollTo({ top: top + h - listEl.clientHeight });
+    const view = grid.visible();
+    if (top < view.top) grid.scrollBy((i === 0 ? 0 : top) - view.top);
+    else if (top + h > view.bottom) grid.scrollBy(top + h - view.bottom);
 }
 
 /** The first row on screen, under the heading. */
 function firstOnScreen(): number {
-    if (!grid || !listEl) return 0;
-    return Math.max(0, Math.ceil((listEl.scrollTop - grid.rowTop(0)) / grid.rowHeight()));
+    if (!grid) return 0;
+    return Math.max(0, Math.ceil((grid.visible().top - grid.rowTop(0)) / grid.rowHeight()));
 }
 
 /** The selected book's popup: through its link, so the popup and history act as on a click. */
@@ -210,7 +221,8 @@ function onKey(e: KeyboardEvent): void {
     if (modalOpen() || document.body.classList.contains("selecting")) return;
     const t = e.target;
     if (t instanceof Element && t.closest("input, textarea, select, button, [contenteditable], .filter-rail, .book-pane")) return;
-    const viewH = listEl ? listEl.clientHeight : window.innerHeight - grid.headerHeight();
+    const view = grid.visible();
+    const viewH = view.bottom - view.top;
     const screen = Math.max(1, Math.floor(viewH / grid.rowHeight()) - 1);
     const from = selected < 0 ? firstOnScreen() - 1 : selected;
     let to: number;
@@ -357,47 +369,66 @@ function setPinned(keys: Set<string>): void {
     } catch {
         /* storage blocked: this page only */
     }
-    layout(keys);
+    layout();
+}
+
+/** Columns the user resized: key → px. */
+let widths: Record<string, number> = (() => {
+    try {
+        const kept = JSON.parse(localStorage.getItem(WIDTHS_KEY) ?? "{}") as unknown;
+        const out: Record<string, number> = {};
+        if (kept && typeof kept === "object") {
+            for (const [k, v] of Object.entries(kept)) {
+                if (typeof v === "number" && Number.isFinite(v)) out[k] = clampWidth(v);
+            }
+        }
+        return out;
+    } catch {
+        return {};
+    }
+})();
+
+function clampWidth(px: number): number {
+    return Math.round(Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, px)));
+}
+
+function saveWidths(): void {
+    try {
+        if (Object.keys(widths).length) localStorage.setItem(WIDTHS_KEY, JSON.stringify(widths));
+        else localStorage.removeItem(WIDTHS_KEY);
+    } catch {
+        /* storage blocked: this page only */
+    }
 }
 
 /**
- * The column the list is sorted by (its head is aria-current, from the
- * server: templates/book-list.html), if it's one of COLUMNS: it always
- * shows, so the order can be seen. Title and Author always show anyway.
+ * Which columns show (Title, Author and the chosen ones), their grid
+ * tracks (a resized one at its width), and the least width they need.
  */
-const sortColumn = ((): string | null => {
-    const key = document.querySelector<HTMLElement>('.book-list-head button[data-sort][aria-current="true"]')?.dataset["sort"] ?? "";
-    return COLUMNS.some((c) => c.key === key) ? key : null;
-})();
-
-/**
- * Which columns show: the pinned ones and the sort's, then the default ones while Title and
- * Author keep some room; and the grid tracks and least width for them.
- */
-function layout(pins = pinned()): void {
+function layout(): void {
     if (!listMode) return;
     // The room the page gives the list: the window less the body's padding
     // (the layout's gutters, the docked rail and the pane are in it), not
-    // the body's own width, which the pinned columns stretch (book-list.css).
+    // the body's own width, which wide columns stretch (book-list.css).
     const books = listEl ?? document.getElementById("books");
     const sb = books ? Math.max(0, books.offsetWidth - books.clientWidth) : 0;
     const css = getComputedStyle(document.body);
     const room = document.documentElement.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - sb;
-    const shown = new Set(pins);
-    if (sortColumn) shown.add(sortColumn);
-    let need = FIXED_MIN + PADDING + GAP * (FIXED_TRACKS.length - 1);
-    for (const c of COLUMNS) if (shown.has(c.key)) need += c.min + GAP;
-    for (const c of COLUMNS.filter((c) => c.auto).sort((a, b) => (a.auto ?? 0) - (b.auto ?? 0))) {
-        if (shown.has(c.key)) continue;
-        if (need + c.min + GAP + COMFORT > room) break; // in order: Series goes last
-
-        shown.add(c.key);
-        need += c.min + GAP;
+    const shown = pinned();
+    const cols = [...FIXED, ...COLUMNS.filter((c) => shown.has(c.key))];
+    let need = PADDING + 36;
+    const tracks = [COVER_TRACK];
+    for (const c of cols) {
+        const w = widths[c.key];
+        tracks.push(w ? `${w}px` : c.track);
+        need += GAP + (w ?? c.min);
     }
-    const cols = COLUMNS.filter((c) => shown.has(c.key));
     const body = document.body;
-    body.dataset["listCols"] = cols.map((c) => c.key).join(" ");
-    body.style.setProperty("--bl-cols", [...FIXED_TRACKS, ...cols.map((c) => c.track)].join(" "));
+    body.dataset["listCols"] = cols
+        .slice(FIXED.length)
+        .map((c) => c.key)
+        .join(" ");
+    body.style.setProperty("--bl-cols", tracks.join(" "));
     body.style.setProperty("--bl-min", `${Math.ceil(need)}px`);
     body.style.setProperty("--bl-scrollbar", `${sb}px`);
     // Wider than the room: the heads and rows scroll sideways (book-list.css).
@@ -415,36 +446,109 @@ function syncSideways(books: HTMLElement): void {
     books.addEventListener("scroll", follow(books, head), { passive: true });
 }
 
-/** Columns: a menu of the columns to keep showing. */
+/**
+ * The handles at the heads' right edges: a drag (mouse, pen or finger)
+ * sets that column's width; ←/→ on a focused one by 16px (Shift: 64px);
+ * a double click, or Delete, gives it back its usual width.
+ */
+function setupResize(): void {
+    const minOf = (key: string): number => Math.max(MIN_WIDTH, [...FIXED, ...COLUMNS].find((c) => c.key === key)?.min ?? MIN_WIDTH);
+    const set = (key: string, px: number | null, handle: HTMLElement): void => {
+        if (px === null) delete widths[key];
+        else widths[key] = Math.max(minOf(key), clampWidth(px));
+        layout();
+        const now = handle.parentElement?.getBoundingClientRect().width;
+        if (now) handle.setAttribute("aria-valuenow", String(Math.round(now)));
+    };
+    for (const handle of document.querySelectorAll<HTMLElement>(".book-list-head .bl-resize")) {
+        const cell = handle.parentElement;
+        const key = cell?.dataset["col"];
+        if (!cell || !key) continue;
+        handle.setAttribute("aria-valuemin", String(minOf(key)));
+        handle.setAttribute("aria-valuemax", String(MAX_WIDTH));
+        handle.addEventListener("pointerdown", (e) => {
+            if (e.button !== 0) return;
+            e.preventDefault(); // no text selection, no scroll
+            const startX = e.clientX;
+            const startW = cell.getBoundingClientRect().width;
+            handle.setPointerCapture(e.pointerId);
+            document.body.classList.add("bl-resizing");
+            let frame = 0;
+            let x = startX;
+            const move = (ev: PointerEvent): void => {
+                x = ev.clientX;
+                if (frame) return;
+                frame = requestAnimationFrame(() => {
+                    frame = 0;
+                    set(key, startW + x - startX, handle);
+                });
+            };
+            const end = (): void => {
+                handle.removeEventListener("pointermove", move);
+                handle.removeEventListener("pointerup", end);
+                handle.removeEventListener("pointercancel", end);
+                document.body.classList.remove("bl-resizing");
+                if (x !== startX) saveWidths();
+            };
+            handle.addEventListener("pointermove", move);
+            handle.addEventListener("pointerup", end);
+            handle.addEventListener("pointercancel", end);
+        });
+        handle.addEventListener("dblclick", () => {
+            set(key, null, handle);
+            saveWidths();
+        });
+        handle.addEventListener("keydown", (e) => {
+            const step = e.shiftKey ? 64 : 16;
+            const w = cell.getBoundingClientRect().width;
+            if (e.key === "ArrowLeft") set(key, w - step, handle);
+            else if (e.key === "ArrowRight") set(key, w + step, handle);
+            else if (e.key === "Delete" || e.key === "Backspace") set(key, null, handle);
+            else return;
+            e.preventDefault();
+            saveWidths();
+        });
+    }
+}
+
+/** Columns: a menu of the columns to show besides Title and Author. */
 function setupColumnsMenu(): void {
     const btn = document.querySelector<HTMLButtonElement>(".list-columns-btn");
     if (!btn) return;
     btn.replaceChildren(icon(lineIcon(16), "M4 5h16v14H4zM10 5v14M15 5v14"));
-    const menu = el("div", { className: "popover list-columns-menu", hidden: true, role: "group", ariaLabel: "Columns to always show" });
+    const menu = el("div", { className: "popover list-columns-menu", hidden: true, role: "group", ariaLabel: "Columns to show" });
     const pins = pinned();
     const box = (text: string, checked: boolean, disabled: boolean, onChange?: (on: boolean) => void): HTMLElement => {
         const input = el("input", { type: "checkbox", checked, disabled });
         if (onChange) input.addEventListener("change", () => onChange(input.checked));
         return el("label", { className: "list-columns-item" }, input, ` ${text}`);
     };
+    const reset = el("button", { type: "button", className: "btn-link list-columns-reset", textContent: "Usual widths" });
+    reset.hidden = Object.keys(widths).length === 0;
+    reset.addEventListener("click", () => {
+        widths = {};
+        saveWidths();
+        layout();
+        reset.hidden = true;
+    });
     menu.append(
-        el("p", { className: "list-columns-note", textContent: "Always show (the list scrolls sideways if they don't fit). Series, Rating, Added and Formats also show when there's room." }),
+        el("p", { className: "list-columns-note", textContent: "Title and Author always show. The list scrolls sideways if the columns don't fit; drag a column's edge to resize it." }),
         box("Title", true, true),
         box("Author", true, true),
         ...COLUMNS.map((c) =>
-            c.key === sortColumn
-                ? box(`${c.label} (sorted by)`, true, true) // shows while the list is sorted by it
-                : box(c.label, pins.has(c.key), false, (on) => {
-                      const now = pinned();
-                      if (on) now.add(c.key);
-                      else now.delete(c.key);
-                      setPinned(now);
-                  }),
+            box(c.label, pins.has(c.key), false, (on) => {
+                const now = pinned();
+                if (on) now.add(c.key);
+                else now.delete(c.key);
+                setPinned(now);
+            }),
         ),
+        reset,
     );
     document.body.append(menu); // not in the heads, which may scroll (and clip it)
     const setShown = (open: boolean): void => {
         if (open) {
+            reset.hidden = Object.keys(widths).length === 0;
             const r = btn.getBoundingClientRect();
             menu.style.top = `${Math.round(r.bottom + 6)}px`;
             menu.style.left = `${Math.round(Math.max(8, r.left))}px`;
@@ -456,6 +560,7 @@ function setupColumnsMenu(): void {
     // Its button moves with the heads: the menu closes rather than float apart.
     document.querySelector(".book-list-head")?.addEventListener("scroll", () => setShown(false), { passive: true });
     window.addEventListener("resize", () => setShown(false));
+    if (document.body.classList.contains("list-flow")) window.addEventListener("scroll", () => setShown(false), { passive: true });
     btn.addEventListener("click", () => setShown(btn.getAttribute("aria-expanded") !== "true"));
     document.addEventListener("pointerdown", (e) => {
         if (!menu.hidden && e.target instanceof Node && !menu.contains(e.target) && !btn.contains(e.target)) setShown(false);
@@ -471,6 +576,7 @@ function setupColumnsMenu(): void {
 if (listMode) {
     layout();
     setupColumnsMenu();
+    setupResize();
 }
 
 /* ------------------------------------------------------------------ */

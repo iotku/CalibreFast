@@ -1,5 +1,6 @@
 /* ============================================
-   The details pane beside All books' list (web/book-pane.ts): the book's
+   The details pane beside the list view (web/book-pane.ts), on All books
+   and the category pages: the book's
    details and actions in a narrow column on the right, from 1200px, in
    the list view, while open. A chevron beside the view switch shows and
    hides it, pointing the way the pane goes.
@@ -132,13 +133,20 @@
         display: flex;
     }
 
-    /* The list runs up to the pane, its scrollbar against the pane's
-       edge; the page head keeps the page's padding before it. */
+    /* The page keeps its padding before the pane. On All books the list
+       runs up to the pane instead, its scrollbar against the pane's edge,
+       and only the page head keeps the padding; a category page's list
+       (body.list-flow) scrolls with the page, whose scrollbar is the
+       window's. */
     body.view-list.pane-open {
+        padding-right: calc(var(--page-inset) + var(--book-pane-width));
+    }
+
+    body.view-list.pane-open:not(.list-flow) {
         padding-right: calc(var(--gutter) + var(--book-pane-width));
     }
 
-    body.view-list.pane-open .page-head {
+    body.view-list.pane-open:not(.list-flow) .page-head {
         margin-right: 0;
         padding-right: var(--page-padding);
     }

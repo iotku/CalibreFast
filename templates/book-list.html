@@ -1,27 +1,38 @@
 {{/*
-All books' list view (web/book-list.ts): the column heads, held under the
-page's name with it, and the details pane beside the list (web/book-pane.ts).
-A head that's a sort (catalog_sort.go) sorts by it; the current one is
-marked; a click on it sorts the other way (?rev=1, data-reverse). The
-argument is the page's gridSort. The columns after Author are
-web/book-list.ts COLUMNS, in its order; the script shows the ones chosen
-(Columns) and those that fit (body[data-list-cols]).
+The list view's column heads (web/book-list.ts), on All books held under
+the page's name with it, on a category page above the rows; and All books'
+details pane beside the list (web/book-pane.ts). The argument is the page's
+gridSort. A head whose column is one of its sorts (catalog_sort.go) sorts
+by it; the current one is marked, and a click on it sorts the other way
+(?rev=1, data-reverse). Each head but the cover's has a handle at its right
+edge that resizes its column. The columns after Author are web/book-list.ts
+COLUMNS, in its order; the script shows the ones chosen (Columns:
+body[data-list-cols]).
 */}}
 {{ define "book-list-head" }}
 <div class="book-list-head" role="row"{{ if .Reverse }} data-reverse{{ end }}>
     <span class="bl-cover list-columns"><button type="button" class="list-columns-btn" aria-haspopup="true" aria-expanded="false" aria-label="Columns" title="Choose the list's columns"></button></span>
-    <button type="button" class="bl-title" data-sort="title"{{ if eq $.Current "title" }} aria-current="true"{{ end }}>Title</button>
-    <button type="button" class="bl-author" data-sort="author"{{ if eq $.Current "author" }} aria-current="true"{{ end }}>Author</button>
-    <button type="button" class="bl-series" data-sort="series"{{ if eq $.Current "series" }} aria-current="true"{{ end }}>Series</button>
-    <button type="button" class="bl-rating" data-sort="rating"{{ if eq $.Current "rating" }} aria-current="true"{{ end }}>Rating</button>
-    <button type="button" class="bl-added" data-sort="added"{{ if eq $.Current "added" }} aria-current="true"{{ end }}>Added</button>
-    <button type="button" class="bl-published" data-sort="published"{{ if eq $.Current "published" }} aria-current="true"{{ end }}>Published</button>
-    <span class="bl-publisher">Publisher</span>
-    <span class="bl-tags">Tags</span>
-    <span class="bl-lang">Language</span>
-    <span class="bl-formats">Formats</span>
+    {{- template "bl-head" (dict "S" . "Col" "title" "Key" "title" "Label" "Title") }}
+    {{- template "bl-head" (dict "S" . "Col" "author" "Key" "author" "Label" "Author") }}
+    {{- template "bl-head" (dict "S" . "Col" "series" "Key" "series" "Label" "Series") }}
+    {{- template "bl-head" (dict "S" . "Col" "rating" "Key" "rating" "Label" "Rating") }}
+    {{- template "bl-head" (dict "S" . "Col" "added" "Key" "added" "Label" "Added") }}
+    {{- template "bl-head" (dict "S" . "Col" "published" "Key" "published" "Label" "Published") }}
+    {{- template "bl-head" (dict "S" . "Col" "publisher" "Key" "" "Label" "Publisher") }}
+    {{- template "bl-head" (dict "S" . "Col" "tags" "Key" "" "Label" "Tags") }}
+    {{- template "bl-head" (dict "S" . "Col" "lang" "Key" "" "Label" "Language") }}
+    {{- template "bl-head" (dict "S" . "Col" "formats" "Key" "" "Label" "Formats") }}
 </div>
 {{ end }}
+
+{{/* One column's head: .S the gridSort, .Col its class (bl-<Col>), .Key its sort ("" for none). */}}
+{{ define "bl-head" }}
+    <span class="bl-{{ .Col }} bl-head" data-col="{{ .Col }}">
+        {{- if and .Key (.S.Has .Key) }}<button type="button" data-sort="{{ .Key }}"{{ if eq .S.Current .Key }} aria-current="true"{{ end }}>{{ .Label }}</button>
+        {{- else }}<span class="bl-head-label">{{ .Label }}</span>{{ end -}}
+        <span class="bl-resize" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Width of the {{ .Label }} column" title="Drag to resize; double-click for the usual width"></span>
+    </span>
+{{- end }}
 
 {{ define "book-pane" }}
 <aside id="book-pane" class="book-pane" aria-label="Book details">

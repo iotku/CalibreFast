@@ -221,6 +221,12 @@ type FilteredPageData struct {
 	// Rail: the filter rail (browse.go, templates/filter-rail.html), scoped
 	// to this page's value; nil on pages without one (shelves, lists).
 	Rail *pageRail
+	// ListView: the books as rows (web/book-list.ts, listViewCookie), from
+	// ListURL (/api/browse, scoped to the page; before &page={n}). Only on
+	// pages with a Rail, whose books /api/browse can list.
+	ListView   bool
+	ListURL    string
+	PaneClosed bool // the list's details pane closed (paneClosedCookie)
 }
 
 // pageRail: what a category page's filter rail needs.
@@ -685,8 +691,13 @@ func filteredPageHandler(c *category) http.HandlerFunc {
 				return // the visitor left
 			}
 			data.Rail = rail
+			data.Sort.List = true
+			if listView(r) {
+				categoryList(r, facet, value, &data)
+			}
 		}
-		if data.Rail == nil || !data.Rail.Filtered {
+		// Placeholders are the cover grid's: the list's rows are the library's (/api/browse).
+		if (data.Rail == nil || !data.Rail.Filtered) && !data.ListView {
 			if !hidesPlaceholders(currentUser(r)) {
 				data.Missing = len(placeholdersFor(c, members))
 			}
@@ -807,6 +818,26 @@ func categoryRail(w http.ResponseWriter, r *http.Request, c *category, facet, va
 	data.PageURL = "/api/browse?" + params.Encode() // the template adds &sort= and &page={n}
 	data.EmptyText = "No books match these filters."
 	return rail, true
+}
+
+// categoryList: a category page as a list (web/book-list.ts): its rows
+// from /api/browse, scoped to value, with the rail's filters, in the
+// page's sort, which the list's heads can also turn round (?rev=1).
+func categoryList(r *http.Request, facet, value string, data *FilteredPageData) {
+	key := data.Sort.Current
+	rev := pickReverse(r, key)
+	data.ListView = true
+	data.PaneClosed = paneClosed(r)
+	data.Sort.Reverse = rev
+	lp := browseParams(r.URL.Query())
+	lp.Set(scopeParam, facet)
+	lp.Set(scopeValueParam, value)
+	lp.Set("sort", key)
+	if rev {
+		lp.Set("rev", "1")
+	}
+	lp.Set("fields", "list")
+	data.ListURL = "/api/browse?" + lp.Encode() // the template adds &page={n}
 }
 
 // railMembers: a group's values with their books, as multi-select toggle
