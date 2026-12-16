@@ -87,7 +87,8 @@
          (hardcover_account.go): Sync (a toggle) with its menu as the caret,
          like Save's; hardcover-book.ts repaints it from how the sync
          stands, and adds choosing the book on Hardcover. The CSS puts it
-         under the offline control, below the Read/Download buttons. */}}
+         under the offline control, below the Read/Download buttons
+         (beside it, laid out narrow: book-narrow.css). */}}
     <div class="book-hardcover" data-hardcover>
         <div class="sync-split">
             <button type="button" class="btn-action btn-sync btn-hardcover{{ if .Shared }} is-on{{ end }}" data-hardcover-toggle

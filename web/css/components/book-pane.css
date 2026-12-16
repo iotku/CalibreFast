@@ -93,7 +93,6 @@
 }
 
 .book-pane-body > .book-page > .book-page-footer {
-    order: 0;
     display: flex;
     flex-direction: column;
     align-items: stretch;
