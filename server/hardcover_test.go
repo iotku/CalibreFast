@@ -224,7 +224,7 @@ func TestHardcoverSeries(t *testing.T) {
 	if err := json.Unmarshal(do(admin, "POST", "/api/hardcover/apply", body, http.StatusOK), &res); err != nil {
 		t.Fatal(err)
 	}
-	if res.Placeholders != 2 || res.Tagged != 1 || len(res.Errors) != 0 {
+	if res.Placeholders != 2 || res.Tagged != 1 || len(res.BulkJobs) != 1 || res.BulkJobs[0].UUID != four || res.BulkJobs[0].ID <= 0 || len(res.Errors) != 0 {
 		t.Fatalf("apply: %+v", res)
 	}
 	waitBulkEdits()
@@ -413,5 +413,95 @@ func TestHardcoverNotAMatch(t *testing.T) {
 	do(admin, "POST", "/api/hardcover/undismiss", `{"series":"Discworld","ids":[]}`, http.StatusNoContent)
 	if rev := review(); len(rev.Untagged) != 1 || len(rev.Dismissed) != 0 {
 		t.Fatalf("after Restore all: untagged %+v dismissed %+v", rev.Untagged, rev.Dismissed)
+	}
+}
+
+// Applying series tags queues background bulk edits; while those writes are
+// still in flight, /missing/hardcover shows the progress bar and marks each
+// pending row so refreshing doesn't look like nothing happened.
+func TestHardcoverApplyBulkProgress(t *testing.T) {
+	db, _, _ := seriesFixture(t)
+	four := addTestBook(t, db, "Other Four", []string{"Writer"}, nil, "", "epub")
+	five := addTestBook(t, db, "Other Five", []string{"Writer"}, nil, "", "epub")
+	if err := writeLibraryPages(); err != nil {
+		t.Fatal(err)
+	}
+	origClient, origWrites, origHook := hcClient, allowWrites, bulkEditBookHook
+	hcClient, allowWrites = hardcover.New(hardcover.Config{URL: "https://127.0.0.1:1/", Token: "test-token"}), true
+	started := make(chan string, 2)
+	release := make(chan struct{})
+	bulkEditBookHook = func(uuid string) {
+		started <- uuid
+		<-release
+	}
+	t.Cleanup(func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+		waitBulkEdits()
+		hcClient, allowWrites, bulkEditBookHook = origClient, origWrites, origHook
+	})
+
+	writer := []string{"Writer"}
+	if err := hcLinks.SaveLink("Other", &hardcover.SeriesDetail{
+		Series: hardcover.Series{ID: 77, Name: "Other", Slug: "other"},
+		Entries: []hardcover.Entry{
+			{BookID: 1, Title: "Other One", Position: pos(1), Authors: writer},
+			{BookID: 2, Title: "Other Two", Position: pos(2), Authors: writer},
+			{BookID: 4, Title: "Other Four", Position: pos(4), Authors: writer},
+			{BookID: 5, Title: "Other Five", Position: pos(5), Authors: writer},
+		},
+	}, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	admin, _ := createUser("boss", "a long enough password", true)
+	mux := hardcoverMux()
+	body := `{"series":"Other","placeholders":[],"tag":[{"uuid":"` + four + `","hcBookId":4},{"uuid":"` + five + `","hcBookId":5}],"dismiss":[]}`
+	rec := call(t, mux, admin, "POST", "/api/hardcover/apply", body)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("apply: %d %s", rec.Code, rec.Body)
+	}
+	var res hcApplyResult
+	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.Tagged != 2 || len(res.BulkJobs) != 2 {
+		t.Fatalf("apply result: %+v", res)
+	}
+
+	// Wait until the worker has picked up the first book so one job is running
+	// and the second is queued.
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("bulk worker didn't start")
+	}
+
+	jobIDs := strconv.FormatInt(res.BulkJobs[0].ID, 10) + "," + strconv.FormatInt(res.BulkJobs[1].ID, 10)
+	page := call(t, mux, admin, "GET", "/missing/hardcover?series=Other", "").Body.String()
+	for _, want := range []string{
+		`id="hc-bulk-progress"`,
+		`data-bulk-jobs="` + jobIDs + `"`,
+		`data-bulk-job="` + strconv.FormatInt(res.BulkJobs[0].ID, 10) + `" data-bulk-state="running"`,
+		`data-bulk-job="` + strconv.FormatInt(res.BulkJobs[1].ID, 10) + `" data-bulk-state="queued"`,
+		"Writing…",
+		"Queued",
+		"disabled>",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("in-flight review page lacks %q", want)
+		}
+	}
+
+	// Let both edits finish; refreshing afterwards clears the progress banner.
+	close(release)
+	waitBulkEdits()
+
+	after := call(t, mux, admin, "GET", "/missing/hardcover?series=Other", "").Body.String()
+	if strings.Contains(after, `id="hc-bulk-progress"`) || strings.Contains(after, `data-bulk-job=`) {
+		t.Error("finished review page still shows pending bulk edits")
 	}
 }

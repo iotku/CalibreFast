@@ -6,7 +6,7 @@
 // server built and checked (https://hardcover.app/…) become hrefs.
 
 import { api, el, errorMessage, maybeId, statusLine } from "./dom.js";
-import type { HardcoverCandidate, HardcoverJob, HardcoverJobAnswer, HardcoverUsage } from "./types.js";
+import type { BulkJob, HardcoverCandidate, HardcoverJob, HardcoverJobAnswer, HardcoverUsage } from "./types.js";
 
 const say = statusLine("hc-status");
 
@@ -218,6 +218,7 @@ if (review) {
         const { at, boxes } = saved ? (JSON.parse(saved) as { at: number; boxes: Record<string, boolean> }) : { at: 0, boxes: {} };
         if (Date.now() - at < 60_000) {
             for (const b of review.querySelectorAll<HTMLInputElement>("input.hc-tick")) {
+                if (b.disabled) continue;
                 const was = boxes[boxKey(b)];
                 if (typeof was === "boolean") b.checked = was;
             }
@@ -227,6 +228,214 @@ if (review) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Live progress for metadata writes queued by "Apply ticked"
+// ---------------------------------------------------------------------------
+
+type TrackedBulkState = "queued" | "running" | "done" | "failed" | "unknown";
+
+interface BulkJobRef {
+    id: number;
+    uuid: string;
+}
+
+interface TrackedBulkJob {
+    id: number;
+    uuid: string;
+    state: TrackedBulkState;
+    error?: string;
+}
+
+const bulkTracked = new Map<number, TrackedBulkJob>();
+let bulkPolling = false;
+let bulkHadImmediateErrors = false;
+
+function findBulkRow(jobId: number, uuid: string): HTMLLIElement | null {
+    if (!review) return null;
+    for (const li of review.querySelectorAll<HTMLLIElement>("li.hc-row[data-bulk-job]")) {
+        if (Number(li.dataset["bulkJob"]) === jobId) return li;
+    }
+    if (!uuid) return null;
+    for (const box of review.querySelectorAll<HTMLInputElement>('input.hc-tick[data-kind="tag"]')) {
+        if (box.dataset["uuid"] === uuid) return box.closest<HTMLLIElement>("li.hc-row");
+    }
+    return null;
+}
+
+function setRowBulkState(row: HTMLLIElement | null, jobId: number, state: TrackedBulkState, error?: string): void {
+    if (!row) return;
+    row.dataset["bulkJob"] = String(jobId);
+    row.dataset["bulkState"] = state;
+    const box = row.querySelector<HTMLInputElement>("input.hc-tick");
+    if (box) {
+        box.checked = false;
+        box.disabled = true;
+    }
+    const body = row.querySelector<HTMLElement>(".hc-body");
+    if (!body) return;
+    let badge = body.querySelector<HTMLSpanElement>(".hc-bulk-badge");
+    if (!badge) {
+        badge = el("span", { className: "hc-badge hc-bulk-badge" });
+        body.append(badge);
+    }
+    switch (state) {
+        case "running":
+            badge.className = "hc-badge hc-bulk-badge hc-bulk-running";
+            badge.textContent = "Writing…";
+            break;
+        case "queued":
+            badge.className = "hc-badge hc-bulk-badge hc-bulk-queued";
+            badge.textContent = "Queued";
+            break;
+        case "done":
+            badge.className = "hc-badge hc-bulk-badge hc-bulk-done";
+            badge.textContent = "Saved";
+            break;
+        case "unknown":
+            badge.className = "hc-badge hc-bulk-badge hc-bulk-done";
+            badge.textContent = "Done";
+            break;
+        case "failed":
+            badge.className = "hc-badge hc-bulk-badge hc-bulk-failed";
+            badge.textContent = error ? `Failed: ${error}` : "Failed";
+            break;
+    }
+}
+
+function renderBulkProgress(waitingTotal?: number): void {
+    const total = bulkTracked.size;
+    if (!total) return;
+    let done = 0;
+    let failed = 0;
+    let running = 0;
+    for (const j of bulkTracked.values()) {
+        if (j.state === "done" || j.state === "failed" || j.state === "unknown") done++;
+        if (j.state === "failed") failed++;
+        if (j.state === "running") running++;
+    }
+    const books = `${total} book${total === 1 ? "" : "s"}`;
+    let text: string;
+    if (done < total) {
+        const remaining = total - done;
+        if (running === 0 && waitingTotal !== undefined && waitingTotal > remaining) {
+            text = `Waiting in the edit queue: ${done} of ${books} done… You can leave this page; edits finish in the background.`;
+        } else {
+            text = `Writing metadata to the library: ${done} of ${books} done… You can leave this page; edits finish in the background.`;
+        }
+    } else if (failed > 0) {
+        text = `Metadata written for ${total - failed} of ${books}. ${failed} failed (see the row notes or the bulk editor).`;
+    } else {
+        text = `Metadata written for ${books}.`;
+    }
+    const updatePanel = (panelId: string, textId: string, barId: string): void => {
+        const panel = maybeId(panelId);
+        if (!panel || panel.hidden) return;
+        const p = maybeId(textId);
+        const bar = maybeId(barId, HTMLProgressElement);
+        if (p) p.textContent = text;
+        if (bar) {
+            bar.max = Math.max(1, total);
+            bar.value = done;
+        }
+    };
+    updatePanel("hc-bulk-progress", "hc-bulk-progress-text", "hc-bulk-progress-bar");
+    updatePanel("hc-apply-progress", "hc-apply-progress-text", "hc-apply-progress-bar");
+}
+
+function trackBulkJobs(refs: BulkJobRef[], showApplyPanel: boolean): void {
+    for (const ref of refs) {
+        if (!(ref.id > 0) || bulkTracked.has(ref.id)) continue;
+        const row = findBulkRow(ref.id, ref.uuid);
+        const initial: TrackedBulkState = row?.dataset["bulkState"] === "running" ? "running" : "queued";
+        bulkTracked.set(ref.id, { id: ref.id, uuid: ref.uuid, state: initial });
+        setRowBulkState(row, ref.id, initial);
+    }
+    if (showApplyPanel) {
+        const panel = maybeId("hc-apply-progress");
+        if (panel) panel.hidden = false;
+    }
+    renderBulkProgress();
+    void pollBulkJobs();
+}
+
+async function pollBulkJobs(): Promise<void> {
+    if (bulkPolling) return;
+    bulkPolling = true;
+    try {
+        for (;;) {
+            const open = [...bulkTracked.values()]
+                .filter((j) => j.state === "queued" || j.state === "running")
+                .map((j) => j.id);
+            if (!open.length) break;
+            try {
+                const batch = open.slice(0, 200);
+                const data = await api<{ jobs: Record<string, BulkJob>; waiting: number }>(
+                    "GET",
+                    `/api/library/bulk/jobs?ids=${batch.join(",")}`,
+                );
+                for (const id of batch) {
+                    const tracked = bulkTracked.get(id);
+                    if (!tracked) continue;
+                    const job = data.jobs[String(id)];
+                    let next: TrackedBulkState;
+                    let errMsg: string | undefined;
+                    if (!job || job.state === "unknown") {
+                        next = "unknown";
+                    } else if (job.state === "queued" || job.state === "running") {
+                        next = job.state;
+                    } else {
+                        const fail = job.result?.failed?.[0];
+                        if (fail) {
+                            next = "failed";
+                            errMsg = fail.error;
+                        } else {
+                            next = "done";
+                        }
+                    }
+                    if (tracked.state !== next || tracked.error !== errMsg) {
+                        tracked.state = next;
+                        tracked.error = errMsg;
+                        setRowBulkState(findBulkRow(id, tracked.uuid), id, next, errMsg);
+                    }
+                }
+                renderBulkProgress(data.waiting);
+                const stillOpen = [...bulkTracked.values()].some((j) => j.state === "queued" || j.state === "running");
+                if (!stillOpen) break;
+                await sleep(700);
+            } catch {
+                await sleep(3000);
+            }
+        }
+    } finally {
+        bulkPolling = false;
+    }
+    renderBulkProgress(0);
+    const anyFailed = [...bulkTracked.values()].some((j) => j.state === "failed");
+    if (!anyFailed && !bulkHadImmediateErrors) {
+        setTimeout(() => reloadKeepingTicks(), 800);
+    }
+}
+
+// Resume live progress if the page loaded while metadata edits for this series
+// are already running in the bulk edit queue.
+const initialBulkProgress = maybeId("hc-bulk-progress");
+if (initialBulkProgress) {
+    const rowUUIDByJob = new Map<number, string>();
+    if (review) {
+        for (const li of review.querySelectorAll<HTMLLIElement>("li.hc-row[data-bulk-job]")) {
+            const id = Number(li.dataset["bulkJob"] ?? "0");
+            const uuid = li.querySelector<HTMLInputElement>("input.hc-tick")?.dataset["uuid"] ?? "";
+            if (id > 0) rowUUIDByJob.set(id, uuid);
+        }
+    }
+    const refs: BulkJobRef[] = (initialBulkProgress.dataset["bulkJobs"] ?? "")
+        .split(",")
+        .map((s) => Number(s.trim()))
+        .filter((id) => id > 0)
+        .map((id) => ({ id, uuid: rowUUIDByJob.get(id) ?? "" }));
+    if (refs.length) trackBulkJobs(refs, false);
+}
+
 review?.addEventListener("submit", (e) => {
     e.preventDefault();
     const boxes = ticked();
@@ -234,17 +443,44 @@ review?.addEventListener("submit", (e) => {
         sayApply("Nothing is ticked.", true);
         return;
     }
+    const submitBtn = review.querySelector<HTMLButtonElement>('button[type="submit"]');
+    const placeholderBoxes = boxes.filter((b) => b.dataset["kind"] === "placeholder");
     const body = {
         series,
-        placeholders: boxes.filter((b) => b.dataset["kind"] === "placeholder").map(idOf),
+        placeholders: placeholderBoxes.map(idOf),
         tag: boxes
             .filter((b) => b.dataset["kind"] === "tag")
             .map((b) => ({ uuid: b.dataset["uuid"] ?? "", hcBookId: idOf(b) })),
         dismiss: [] as number[],
     };
+    if (submitBtn) submitBtn.disabled = true;
     sayApply("Applying…");
-    api<{ placeholders: number; tagged: number; errors?: string[] }>("POST", "/api/hardcover/apply", body)
+    api<{ placeholders: number; tagged: number; bulkJobs?: BulkJobRef[]; errors?: string[] }>("POST", "/api/hardcover/apply", body)
         .then((res) => {
+            if (res.bulkJobs?.length) {
+                if (res.placeholders > 0 && !res.errors?.length) {
+                    for (const box of placeholderBoxes) {
+                        box.checked = false;
+                        box.disabled = true;
+                        const rowBody = box.closest("li.hc-row")?.querySelector<HTMLElement>(".hc-body");
+                        if (rowBody && !rowBody.querySelector(".hc-bulk-badge")) {
+                            rowBody.append(el("span", { className: "hc-badge hc-bulk-badge hc-bulk-done" }, "Placeholder added"));
+                        }
+                    }
+                }
+                if (res.errors?.length) {
+                    bulkHadImmediateErrors = true;
+                    const done = `${res.placeholders} placeholder${res.placeholders === 1 ? "" : "s"} made, ${res.tagged} book${res.tagged === 1 ? "" : "s"} queued for tagging.`;
+                    sayApply(`${done} Not done: ${res.errors.join("; ")}`, true);
+                } else if (res.placeholders > 0) {
+                    sayApply(`${res.placeholders} placeholder${res.placeholders === 1 ? "" : "s"} made.`);
+                } else {
+                    const statusEl = maybeId("hc-apply-status");
+                    if (statusEl) statusEl.hidden = true;
+                }
+                trackBulkJobs(res.bulkJobs, true);
+                return;
+            }
             const done = `${res.placeholders} placeholder${res.placeholders === 1 ? "" : "s"} made, ${res.tagged} book${res.tagged === 1 ? "" : "s"} queued for tagging.`;
             if (res.errors?.length) sayApply(`${done} Not done: ${res.errors.join("; ")}`, true);
             else {
@@ -252,7 +488,10 @@ review?.addEventListener("submit", (e) => {
                 setTimeout(() => location.reload(), 1200);
             }
         })
-        .catch((err: unknown) => sayApply(errorMessage(err), true));
+        .catch((err: unknown) => sayApply(errorMessage(err), true))
+        .finally(() => {
+            if (submitBtn) submitBtn.disabled = false;
+        });
 });
 
 maybeId("hc-dismiss")?.addEventListener("click", () => {

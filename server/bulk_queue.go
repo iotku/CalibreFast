@@ -666,6 +666,48 @@ func pendingBulkRows(books []tableBook) {
 	}
 }
 
+// pendingBulkJob is an active (queued or running) bulk edit touching a book.
+type pendingBulkJob struct {
+	ID    int64
+	State string // "queued" or "running"
+}
+
+// pendingBulkEditsFor reports which of uuids currently have unfinished edits
+// in the bulk edit queue, and the ordered, deduplicated ids of those jobs.
+func pendingBulkEditsFor(uuids map[string]bool) (map[string]pendingBulkJob, []int64) {
+	if len(uuids) == 0 {
+		return nil, nil
+	}
+	q := &bulkQueue
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if len(q.waiting) == 0 {
+		return nil, nil
+	}
+	byUUID := map[string]pendingBulkJob{}
+	var ids []int64
+	for _, job := range q.waiting {
+		state := "queued"
+		if bj := q.jobs[job.id]; bj != nil && bj.State == "running" {
+			state = "running"
+		}
+		matched := false
+		for i, u := range job.uuids {
+			if !uuids[u] || job.outcome[i] != "" {
+				continue
+			}
+			matched = true
+			if _, exists := byUUID[u]; !exists {
+				byUUID[u] = pendingBulkJob{ID: job.id, State: state}
+			}
+		}
+		if matched {
+			ids = append(ids, job.id)
+		}
+	}
+	return byUUID, ids
+}
+
 // waitBulkEdits waits until the queue is empty. false: the server is
 // stopping, and the caller mustn't change the library (it would go ahead
 // of what's left in the queue). Never call it holding bulkMu: the worker

@@ -135,6 +135,46 @@
     margin-bottom: var(--space-8);
 }
 
-#hc-link-row[hidden] {
+#hc-link-row[hidden],
+.hc-bulk-progress[hidden] {
     display: none;
+}
+
+/* Live progress of metadata edits queued from Apply ticked */
+.hc-bulk-progress {
+    margin-top: var(--space-12);
+    padding: var(--space-10) var(--space-12);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--accent-line);
+    background: var(--accent-soft);
+}
+
+.hc-bulk-progress-text {
+    margin: 0 0 var(--space-8);
+    font-size: var(--font-size-sm);
+}
+
+.hc-bulk-progress progress {
+    display: block;
+    width: 100%;
+    height: 8px;
+    accent-color: var(--accent);
+}
+
+.hc-bulk-badge.hc-bulk-running {
+    color: var(--accent-light);
+    border-color: var(--accent-line);
+    background: var(--accent-soft);
+}
+
+.hc-bulk-badge.hc-bulk-done {
+    color: var(--success-text);
+    border-color: var(--success-line);
+    background: var(--success-soft);
+}
+
+.hc-bulk-badge.hc-bulk-failed {
+    color: var(--danger-text);
+    border-color: var(--danger-line);
+    background: var(--danger-soft);
 }
