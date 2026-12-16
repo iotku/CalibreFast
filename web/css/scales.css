@@ -27,9 +27,21 @@
     --gutter: max(0px, (100vw - var(--layout-max)) / 2);
     /* From the window's edge to the page's content. */
     --page-inset: calc(var(--page-padding) + var(--gutter));
-    /* Six covers across fit in this; a wider page shows more columns of
-       that size rather than bigger covers (the grid and Discover's rows). */
+    /* The reading desk's own small cards (desk.css .spread-also, the
+       docked Up next on a phone) are counted across this width. */
     --grid-six-max: 1600px;
+    /* Cover card widths, the same on every page: the library grid and
+       other cover grids are Medium (stretched a little to fill a line),
+       Discover's rows Small, Medium or Large (exactly, in a row that
+       scrolls sideways). A wider window shows more books, not bigger
+       ones. 120px is about the least that keeps a card's title and
+       author (book-card.css, sized from the card's width) readable. */
+    --cover-sm: 120px;
+    --cover-md: 160px;
+    --cover-lg: 200px;
+    /* A grid's columns start this much under its size and stretch to fill
+       the line, so its cards come out around the size, not above it. */
+    --cover-stretch: var(--space-8);
     /* The sticky page head (.page-head): its padding, row and rule. Things
        that stick under it add this to --topbar-total. */
     --page-head-height: calc(var(--space-8) + 36px + var(--space-12) + 1px);

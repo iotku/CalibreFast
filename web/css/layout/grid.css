@@ -1,12 +1,13 @@
 /* ============================================
    Layout - Books Grid
    ============================================ */
-/* Six across up to --grid-six-max, then as many more of that width as fit:
-   a wide screen shows more books rather than bigger covers. The 1px keeps
-   rounding from losing the sixth. */
+/* As many Medium covers as fit, a little under or over to fill the line
+   (--cover-stretch): a wide screen shows more books rather than bigger
+   covers. Never fewer
+   than two across (the narrowest phones). */
 #books {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(calc((min(100%, var(--grid-six-max)) - 50px) / 6 - 1px), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(calc(var(--cover-md) - var(--cover-stretch)), calc(50% - var(--space-6))), 1fr));
     gap: var(--space-10);
     margin: var(--topbar-total) 0 0;
     transition: opacity var(--transition-fast);
