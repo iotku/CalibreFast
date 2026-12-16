@@ -1357,6 +1357,11 @@ function setEditing(on: boolean): void {
             label: (el) => el.dataset["name"] ?? "",
             slot: (el) => el.querySelector<HTMLElement>(":scope > .row-head")!,
             onChange: commitRowOrder,
+            // While a section is dragged, every section folds to its
+            // heading: each place is a short step away, and the dragged
+            // one leaves a heading-sized gap rather than its whole height.
+            onLift: () => document.body.classList.add("home-drag-folded"),
+            onDrop: () => document.body.classList.remove("home-drag-folded"),
         });
         for (const row of list.querySelectorAll<HTMLElement>(":scope > .home-row:not(.row-na)")) addSectionEditControls(row);
         // The reading stats line and Up next: signed in only (a guest has neither).
@@ -1373,6 +1378,7 @@ function setEditing(on: boolean): void {
         arrangeQueue(false, saveQueueOrder);
         for (const c of document.querySelectorAll(".row-edit-controls, .row-toggle")) c.remove();
         document.body.classList.remove("home-editing-compact");
+        document.body.classList.remove("home-drag-folded");
         const compactBtn = maybeId("home-edit-compact");
         if (compactBtn) compactBtn.setAttribute("aria-pressed", "false");
         applyLayout();
