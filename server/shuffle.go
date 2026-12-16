@@ -8,13 +8,15 @@ package main
 //   - Signed in: the same order without the books the user has finished
 //     (they're probably looking for something new), served from the
 //     catalog: nothing is read from the library.
+//   - As a list (web/book-list.ts), for everyone: ?api=1&fields=list, the
+//     rows in the same order, from the catalog.
 
 import (
 	"net/http"
 )
 
 func shuffleHandler(w http.ResponseWriter, r *http.Request) {
-	if u := currentUser(r); u != nil {
+	if u := currentUser(r); u != nil || r.URL.Query().Get("api") == "1" {
 		serveUUIDList(w, r, shuffleList(u))
 		return
 	}
@@ -28,15 +30,26 @@ func shuffleHandler(w http.ResponseWriter, r *http.Request) {
 			Version:    currentPagesVersion(),
 		},
 	}
+	// The list's rows: the page files are the grid's only.
+	data.Sort.List = true
+	if data.ListView = listView(r); data.ListView {
+		data.PaneClosed = paneClosed(r)
+		data.ListURL = "/shuffle?api=1&fields=list"
+	}
 	logErr(templates.ExecuteTemplate(w, "index.html", data), "render shuffle page")
 }
 
 const shuffleEmpty = "Nothing left to shuffle: you've finished (or dropped) every book here."
 
 // shuffleList is the catalog's random order without the books u finished
-// or dropped.
+// or dropped (signed out, u nil: all of them, as the page files).
 func shuffleList(u *User) uuidList {
-	finished := func() (map[string]bool, error) { return userDoneWith(u) }
+	finished := func() (map[string]bool, error) {
+		if u == nil {
+			return nil, nil
+		}
+		return userDoneWith(u)
+	}
 	// walk calls f with each book to show, in order, until it returns false.
 	walk := func(f func(uuid string) bool) error {
 		skip, err := finished()

@@ -941,25 +941,7 @@ func browseHandler(w http.ResponseWriter, r *http.Request) {
 	rows := make([]listBook, len(books))
 	from := (page - 1) * booksPerPage
 	for i, b := range books {
-		cb := &c.books[slots[from+i]]
-		rows[i] = listBook{Book: b, Rating: cb.Rating, Formats: cb.Formats}
-		if cb.Series != 0 {
-			rows[i].Series = c.seriesNames[cb.Series]
-		}
-		if cb.Publisher != 0 {
-			rows[i].Publisher = c.publisherNames[cb.Publisher]
-		}
-		for _, id := range cb.TagIDs {
-			rows[i].Tags = append(rows[i].Tags, c.tagNames[id])
-		}
-		for _, id := range cb.LangIDs {
-			rows[i].Languages = append(rows[i].Languages, languageLabel(c.langCodes[id]))
-		}
-		rows[i].Added, _, _ = strings.Cut(cb.Timestamp, " ")
-		rows[i].Added, _, _ = strings.Cut(rows[i].Added, "T")
-		if rows[i].Formats == nil {
-			rows[i].Formats = []string{}
-		}
+		rows[i] = listRow(c, b, &c.books[slots[from+i]])
 	}
 	writeJSON(w, http.StatusOK, rows)
 }

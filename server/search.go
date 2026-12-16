@@ -431,13 +431,23 @@ func (r *searchResult) inOrder(key string) []int32 {
 	if key == sortByBest {
 		return r.slots
 	}
+	base, rev := strings.CutSuffix(key, revSuffix) // orderKey: the other way round
+	var fwd []int32
+	if rev {
+		fwd = r.inOrder(base)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if o, ok := r.sorted[key]; ok {
 		return o
 	}
-	o := slices.Clone(r.slots)
-	sortSlots(r.ix.cat, o, key)
+	var o []int32
+	if rev {
+		o = reverseSlots(r.ix.cat, fwd, base)
+	} else {
+		o = slices.Clone(r.slots)
+		sortSlots(r.ix.cat, o, key)
+	}
 	if r.sorted == nil {
 		r.sorted = map[string][]int32{}
 	}
@@ -745,6 +755,7 @@ func searchPageHandler(w http.ResponseWriter, r *http.Request) {
 		data.Sort = newGridSort("search", pickSort(r, searchSorts), searchSorts)
 		data.PageURL = "/api/search?" + url.Values{"q": {q}, "sort": {data.Sort.Current}}.Encode()
 		data.EmptyText = "No results found."
+		data.setList(r)
 		res, err := runSearch(r.Context(), q)
 		if err != nil {
 			return // the visitor left
@@ -760,7 +771,8 @@ func searchPageHandler(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// searchHandler: GET /api/search?q=…&page=N, a page of results for the grid.
+// searchHandler: GET /api/search?q=…&page=N, a page of results for the
+// grid; with &fields=list, the list's rows, and &rev=1 turns the sort round.
 func searchHandler(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	if q == "" {
@@ -775,7 +787,13 @@ func searchHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "search cancelled", http.StatusServiceUnavailable)
 		return
 	}
-	writeJSON(w, http.StatusOK, res.pageOf(pickSort(r, searchSorts), page, !hidesPlaceholders(currentUser(r))))
+	key := pickSort(r, searchSorts)
+	books := res.pageOf(orderKey(key, pickReverse(r, key)), page, !hidesPlaceholders(currentUser(r)))
+	if wantsList(r) {
+		writeJSON(w, http.StatusOK, listRows(res.ix.cat, books))
+		return
+	}
+	writeJSON(w, http.StatusOK, books)
 }
 
 // The top bar's suggestions while typing (web/search-suggest.ts): the best
