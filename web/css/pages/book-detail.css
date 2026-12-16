@@ -74,6 +74,15 @@ body.book-standalone .book-page {
     overflow-wrap: break-word;
 }
 
+/* "Name (2nd Edition)": the edition as a pill after the name, at the size
+   of the words around it, as on the reading desk (desk.css). */
+.book-edition {
+    vertical-align: middle;
+    font-family: var(--font-family);
+    letter-spacing: 0;
+    white-space: nowrap;
+}
+
 /* "Name: Subheading": the subheading on its own line, smaller. */
 .book-subtitle {
     display: block;
