@@ -94,12 +94,15 @@ func TestBookPageDetails(t *testing.T) {
 		`<dt>Goodreads</dt><dd class="book-details-id"><a href="https://www.goodreads.com/book/show/123"`,
 		`<div class="book-series-kicker"><a href="/series/Saga">Saga</a> · Book 2</div>`,
 		`<span class="book-subtitle">Sub</span></h1>`,
-		`<dt>Edition</dt><dd>2nd Edition</dd>`,
+		`<h1>T <span class="pill book-edition">2nd Edition</span> <a href="/book/get/`,
 		`<title>T: Sub (2nd Edition)</title>`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("missing %s", want)
 		}
+	}
+	if strings.Contains(html, `<dt>Edition</dt>`) {
+		t.Error("the edition is after the title, not in the details too")
 	}
 	if n := strings.Count(html, `class="book-details-id"`); n != 2 {
 		t.Errorf("%d identifiers shown, want 2 (no library ones, blanks or repeats)", n)

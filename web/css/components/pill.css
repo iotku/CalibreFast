@@ -15,10 +15,11 @@
 
 /* Facts as small pills: account moves (account-move.css), the user's books
    not in the library (user-unmatched.css) and admins' view of them
-   (missing-users.css), and the edition after the reading desk's title
-   (desk.css). */
+   (missing-users.css), and the edition after a book's title, on the reading desk
+   (desk.css) and the book page and popup (book-detail.css). */
 .move-pills .pill,
 .spread-title .pill,
+.book-edition,
 .move-book .pill,
 .unmatched-facts .pill,
 .user-ph-members .pill {
