@@ -3,15 +3,22 @@
    it's shown in, a phone's popup and the list view's details pane alike,
    chosen by the box's own width rather than the screen's.
 
-   Favorite and the reading status on top, then a small cover beside the
-   title and authors, the tags (two lines), the read buttons, the details,
-   the description, the shelves and Admin. Wider, the page's own layout
-   (book-detail.css): the cover in a column beside the text.
+   Favorite and the reading status on top; then a small cover, with the
+   title, authors, your rating and the reading note beside it; the tags
+   (two lines); the read buttons, two formats to a row; keeping it
+   offline and syncing to Hardcover side by side, how each stands under
+   both; the details, the description, the shelves and Admin. Wider, the
+   page's own layout (book-detail.css): the cover in a column beside the
+   text.
 
    The book's wrappers (the text, the cover column, the per-user
    controls) step aside (display: contents), so every piece is an item of
-   one grid and takes its place by `order`. The pane keeps one touch of
-   its own: the shelves as a band on top (book-pane.css).
+   one grid. The top rows are named (the cover spans the ones beside it,
+   the last of them taking up any slack so the title's lines stay
+   together); the rest flow after them by `order`. Three columns: the
+   cover's, then the text's split in two halves of the whole width, for
+   the side-by-side buttons. The pane keeps one touch of its own: the
+   shelves as a band on top (book-pane.css).
    ============================================ */
 
 /* What the book is sized against: the page's wrapper, the popup's body,
@@ -25,11 +32,16 @@
 
 @container book-view (max-width: 640px) {
     .book-page {
+        --cover-w: 88px;
+        --col-gap: var(--space-16);
         display: grid;
-        grid-template-columns: 88px minmax(0, 1fr);
-        grid-template-rows: none;
+        grid-template-columns:
+            var(--cover-w)
+            minmax(0, calc(50% - var(--cover-w) - 1.5 * var(--col-gap)))
+            minmax(0, 1fr);
+        grid-template-rows: [top] auto [book] auto [rating] auto [note] 1fr [rest];
         grid-template-areas: none;
-        column-gap: var(--space-16);
+        column-gap: var(--col-gap);
         row-gap: var(--space-12);
         align-items: start;
         height: auto;
@@ -40,17 +52,21 @@
     .book-page-main,
     .book-page-side,
     .book-page-info,
-    .book-info-body {
+    .book-info-body,
+    .book-offline:not([hidden]),
+    .book-hardcover {
         display: contents;
     }
 
-    /* Every piece across the width, in this order... */
+    /* Every piece across the width, after the named rows, in this order... */
     .book-page > *,
     .book-page-main > *,
     .book-info-body > *,
     .book-page-side > *,
     .book-user-actions > *,
-    .book-user-controls > * {
+    .book-user-controls > *,
+    .book-offline > *,
+    .book-hardcover > * {
         grid-area: auto / 1 / auto / -1;
         width: auto;
         max-width: none;
@@ -58,40 +74,69 @@
         margin-inline: 0;
     }
 
-    .book-user-row,
-    .book-user-actions > .throbber,
-    .user-signin-hint { order: 10; }
-    .book-status-note { order: 11; }
-    /* ...but the cover and the title side by side. */
-    .book-page-side > .book-page-cover { order: 20; grid-area: auto / 1 / auto / 2; }
-    .book-page-main > .book-header { order: 21; grid-area: auto / 2 / auto / 3; }
     .book-info-body > .book-tags { order: 30; }
-    .book-my-rating-row { order: 31; }
     .book-page-side > .book-actions { order: 40; }
-    .book-page-side > .book-offline { order: 41; }
-    .book-hardcover { order: 42; }
+    .book-offline > .sync-split,
+    .book-hardcover > .sync-split { order: 41; }
+    .book-offline > .book-offline-state,
+    .book-hardcover > .book-hardcover-status { order: 42; }
     .book-info-body > .book-details { order: 50; }
     .book-info-body > .book-about { order: 51; }
     .book-page > .book-page-footer { order: 60; }
     .book-page > .book-admin { order: 70; }
 
+    /* ...but the top rows: Favorite and the reading status (or the
+       throbber, or the hint to sign in), then the cover with the title,
+       your rating and the reading note beside it. */
     .book-user-row,
     .book-user-actions > .throbber,
     .user-signin-hint {
+        grid-area: top / 1 / auto / -1;
         margin-bottom: 0;
     }
 
+    .book-page-side > .book-page-cover { grid-area: book / 1 / rest / 2; }
+    .book-page-main > .book-header { grid-area: book / 2 / auto / -1; }
+    .book-my-rating-row { grid-area: rating / 2 / auto / -1; }
+    .book-status-note { grid-area: note / 2 / auto / -1; }
+
+    .book-my-rating-row {
+        flex-wrap: wrap;
+        justify-content: flex-start;
+        gap: 0 var(--space-8);
+        min-height: 0;
+    }
+
     .book-status-note {
-        margin-top: calc(-1 * var(--space-4));
+        margin-top: calc(-1 * var(--space-8));
         text-align: left;
     }
 
-    .book-my-rating-row {
-        justify-content: flex-start;
+    /* Two formats to a row, each Read with its Download, the halves
+       lined up with the sync buttons' under them. */
+    .book-actions:has(> .btn-action-read ~ .btn-action-read) {
+        grid-template-columns: minmax(0, 1fr) var(--side) var(--col-gap) minmax(0, 1fr) var(--side);
     }
 
-    .book-offline,
-    .book-hardcover,
+    .book-actions:has(> .btn-action-read ~ .btn-action-read) > a:nth-of-type(4n + 3) { grid-column: 4; }
+    .book-actions:has(> .btn-action-read ~ .btn-action-read) > a:nth-of-type(4n + 4) { grid-column: 5; }
+
+    /* Keeping it offline and Hardcover's sync side by side when there are
+       both, how each stands under both. */
+    .book-page:has(.book-offline:not([hidden])):has(.book-hardcover) .book-offline > .sync-split {
+        grid-column: 1 / 3;
+    }
+
+    .book-page:has(.book-offline:not([hidden])):has(.book-hardcover) .book-hardcover > .sync-split {
+        grid-column: 3 / -1;
+    }
+
+    .book-offline > .book-offline-state,
+    .book-hardcover > .book-hardcover-status {
+        margin-top: calc(var(--space-2) - var(--space-12));
+    }
+
+    .book-actions,
     .book-page > .book-admin {
         margin-top: 0;
     }
@@ -182,5 +227,14 @@
 
     .modal-content .title-row {
         padding-right: 0;
+    }
+
+    /* The pane: its shelves band over everything (book-pane.css). */
+    .book-pane-body > .book-page {
+        grid-template-rows: [band] auto [top] auto [book] auto [rating] auto [note] 1fr [rest];
+    }
+
+    .book-pane-body > .book-page > .book-page-footer {
+        grid-area: band / 1 / auto / -1;
     }
 }
