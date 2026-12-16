@@ -40,18 +40,19 @@
 }
 
 .book-pane-empty {
-    margin: var(--space-16) 0;
-    padding-right: calc(32px + var(--space-8));
+    /* under the pane's toggle button, at the top left */
+    margin: var(--space-40) 0 var(--space-16);
     color: var(--text-muted);
     font-size: var(--font-size-md);
     line-height: var(--leading-relaxed);
 }
 
-/* Inside the open pane: top right, clear of the tags/shelves band. */
+/* Inside the open pane: top left, by the list it closes toward; the
+   tags/shelves band keeps clear of it. */
 .book-pane > .pane-toggle {
     position: absolute;
     top: var(--space-10);
-    right: var(--space-12);
+    left: var(--space-12);
     z-index: 1;
 }
 
@@ -109,21 +110,35 @@
 /* The tags and shelves: a band across the top, down to the bottom edge
    of the list's sticky heading (--pane-band, from book-pane.ts), so the
    book's cover and title start level with the list's first row. It keeps
-   its height with nothing in it yet (the shelves load after). */
+   its height with nothing in it yet (the shelves load after). The tags on
+   one line, the shelves on the next: the pane is too narrow for both. */
 .book-pane-view > .book-page-footer.pane-top {
     display: flex;
+    flex-direction: column;
+    align-items: stretch;
     align-self: stretch;
     justify-content: center;
     gap: var(--space-8);
     box-sizing: border-box;
     min-height: var(--pane-band, auto);
     /* to the pane's edges, over its padding; the gap below as the list's
-       under its heading (with the column's 0.6rem); right side clear of the
+       under its heading (with the column's 0.6rem); left side clear of the
        pane's toggle button */
     margin: calc(-1 * var(--space-16)) calc(-1 * var(--space-16)) var(--space-2);
-    padding: var(--space-8) calc(var(--space-12) + 32px + var(--space-8)) var(--space-8) var(--space-16);
+    padding: var(--space-8) var(--space-16) var(--space-8) calc(var(--space-12) + 32px + var(--space-8));
     border-top: none;
     border-bottom: 1px solid var(--border-subtle);
+}
+
+/* Undo the page's one-row layout (book-detail.css, from 769px). */
+.book-pane-view > .pane-top > .book-tags {
+    flex: none;
+    min-width: 0;
+}
+
+.book-pane-view > .pane-top > .book-shelves-row {
+    flex: none;
+    max-width: none;
 }
 
 /* The page's pieces, in a flex column (.book-page lines them up at the
