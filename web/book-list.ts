@@ -1,6 +1,7 @@
 /**
  * The list view: the grid (app-htmx.ts) as one column of rows, with
- * the column heads in the page's sticky heading (templates/book-list.html).
+ * the column heads held under the page's sticky heading
+ * (templates/book-list.html).
  * The grid keeps doing what it does (rows are fetched and rendered around
  * the screen); this module builds the rows and owns the selection:
  *
@@ -13,11 +14,10 @@
  *   Ctrl+click, long press    selecting several (select-books.ts)
  *
  * The view is a cookie (main.go listViewCookie), so the server draws the
- * page in it from the start, on every page of books (book_view.go): All
- * books, where the list scrolls by itself under the page's head, and the
- * others (body.list-flow), where the page scrolls, the heads held under its
- * name. Each page's rows come from its own API, in its own order
- * (?fields=list: browse.go, userdata.go serveUUIDList, search.go).
+ * page in it from the start, on every page of books (book_view.go). The
+ * page scrolls, as with covers, the heads held under its name. Each page's
+ * rows come from its own API, in its own order (?fields=list: browse.go,
+ * userdata.go serveUUIDList, search.go).
  *
  * Columns: the cover, Title and Author always; then those of COLUMNS the
  * user chose (Columns, kept in localStorage), and no others. The list
@@ -105,7 +105,7 @@ export interface ListGrid {
     rowHeight(): number;
     /** The part of the list on screen (under the heads), as rowTop measures. */
     visible(): { top: number; bottom: number };
-    /** Scroll the list (or, on a category page, the page) by dy px. */
+    /** Scroll the page by dy px. */
     scrollBy(dy: number): void;
 }
 
@@ -114,7 +114,6 @@ const VIEW_COOKIE = "cf-view"; // main.go listViewCookie
 export const listMode = document.body.classList.contains("view-list");
 
 let grid: ListGrid | null = null;
-let listEl: HTMLElement | null = null;
 let selected = -1;
 let pending = false; // the selected book's page hadn't arrived: show it when it does
 
@@ -379,7 +378,6 @@ export function resetListSelection(newTotal: number): void {
 /** The grid is ready in list mode: rows, keys, clicks. */
 export function setupList(g: ListGrid, books: HTMLElement): void {
     grid = g;
-    listEl = books;
     books.setAttribute("role", "listbox");
     books.setAttribute("aria-label", "Books");
     document.addEventListener("keydown", onKey);
@@ -459,10 +457,8 @@ function layout(): void {
     // The room the page gives the list: the window less the body's padding
     // (the layout's gutters, the docked rail and the pane are in it), not
     // the body's own width, which wide columns stretch (book-list.css).
-    const books = listEl ?? document.getElementById("books");
-    const sb = books ? Math.max(0, books.offsetWidth - books.clientWidth) : 0;
     const css = getComputedStyle(document.body);
-    const room = document.documentElement.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - sb;
+    const room = document.documentElement.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
     const shown = pinned();
     const cols = [...FIXED, ...COLUMNS.filter((c) => shown.has(c.key))];
     let need = PADDING + 36;
@@ -479,7 +475,6 @@ function layout(): void {
         .join(" ");
     body.style.setProperty("--bl-cols", tracks.join(" "));
     body.style.setProperty("--bl-min", `${Math.ceil(need)}px`);
-    body.style.setProperty("--bl-scrollbar", `${sb}px`);
     // Wider than the room: the heads and rows scroll sideways (book-list.css).
     body.classList.toggle("list-wide", need > room);
 }
@@ -609,7 +604,7 @@ function setupColumnsMenu(): void {
     // Its button moves with the heads: the menu closes rather than float apart.
     document.querySelector(".book-list-head")?.addEventListener("scroll", () => setShown(false), { passive: true });
     window.addEventListener("resize", () => setShown(false));
-    if (document.body.classList.contains("list-flow")) window.addEventListener("scroll", () => setShown(false), { passive: true });
+    window.addEventListener("scroll", () => setShown(false), { passive: true });
     btn.addEventListener("click", () => setShown(btn.getAttribute("aria-expanded") !== "true"));
     document.addEventListener("pointerdown", (e) => {
         if (!menu.hidden && e.target instanceof Node && !menu.contains(e.target) && !btn.contains(e.target)) setShown(false);

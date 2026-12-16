@@ -170,8 +170,8 @@ type HtmxCtxEvent = CustomEvent<{ ctx?: { target?: Element | null; title?: strin
  * (book-pane.css), reaches
  * down to the bottom edge of the list's sticky heading, so the book starts
  * level with the list's first row. The heading rises a little as the page
- * scrolls, until the top bar holds it; the band follows it. On a category
- * page the column heads come lower, under the page's header, until the
+ * scrolls, until the top bar holds it; the band follows it. The column
+ * heads come lower, under the toolbar and the page's header, until the
  * page scrolls them up under its name: the band reaches where they're
  * held, not further.
  */
@@ -195,7 +195,7 @@ function sizeBand(head: HTMLElement): void {
             pane.style.setProperty("--pane-toggle-top", `${top}px`);
         }
     }
-    const listHead = document.body.classList.contains("list-flow") ? document.querySelector<HTMLElement>(".book-list-head") : null;
+    const listHead = document.querySelector<HTMLElement>(".book-list-head");
     const bottom = head.getBoundingClientRect().bottom + (listHead?.offsetHeight ?? 0);
     const band = Math.round(bottom - paneTop);
     if (band <= 0 || band === bandPx) return;

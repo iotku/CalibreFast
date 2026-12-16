@@ -210,7 +210,7 @@ func TestCategoryPageList(t *testing.T) {
 	}
 	body = get(lang, "/lang/English?lang=en&sort=author&rev=1", true)
 	for _, want := range []string{
-		`<body class="view-list list-flow pane-open">`,
+		`<body class="view-list pane-open">`,
 		`<aside id="book-pane" class="book-pane"`,
 		`class="pane-toggle"`,
 		`data-list-url="/api/browse?fields=list&amp;lang=en&amp;rev=1&amp;scope=lang&amp;scope_value=English&amp;sort=author&page={n}"`,
@@ -228,7 +228,7 @@ func TestCategoryPageList(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: paneClosedCookie, Value: "1"})
 	rec := httptest.NewRecorder()
 	filteredPageHandler(lang)(rec, req)
-	if !strings.Contains(rec.Body.String(), `<body class="view-list list-flow">`) {
+	if !strings.Contains(rec.Body.String(), `<body class="view-list">`) {
 		t.Errorf("/lang/English with the pane closed: want no pane-open")
 	}
 	// A series page doesn't sort by author: its Author head is only a name.

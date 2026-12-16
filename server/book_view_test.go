@@ -113,7 +113,7 @@ func TestUUIDListPageOffersList(t *testing.T) {
 		`data-list-url="/me/fixed?api=1&amp;sort=title&amp;fields=list&amp;rev=1&page={n}"`,
 		`id="book-pane"`,
 		`class="book-list-head" role="row" data-reverse`,
-		`class="view-list list-flow pane-open"`,
+		`class="view-list pane-open"`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("list view lacks %s", want)
