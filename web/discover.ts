@@ -83,12 +83,14 @@ import {
     cleanLayout,
     DEFAULT_ORDER,
     effectiveSectionStyle,
+    isBeside,
     isUpNextUndocked,
     mergeOrder,
     normalizeOrder,
     TOGGLEABLE,
     updateSectionStyle,
     type Layout,
+    type SectionStyle,
     type SectionSize,
     type SectionView,
 } from "./discover-layout.js";
@@ -161,6 +163,8 @@ const BACK_ICON = () => icon(lineIcon(16), "M9 14L4 9l5-5", "M4 9h11a5 5 0 0 1 0
 const UP_ICON = () => icon(lineIcon(16), "M18 15l-6-6-6 6");
 const DOWN_ICON = () => icon(lineIcon(16), "M6 9l6 6 6-6");
 const STRIP_ICON = () => icon(lineIcon(16), "M3 6h18", "M3 10h18", "M3 14h18", "M3 18h18");
+const BESIDE_ICON = () =>
+    icon(lineIcon(16), ["rect", { x: 3, y: 4, width: 7.5, height: 16, rx: 1 }], ["rect", { x: 13.5, y: 4, width: 7.5, height: 16, rx: 1 }]);
 const GRID_ICON = () =>
     icon(
         lineIcon(16),
@@ -1077,6 +1081,46 @@ function syncUpNextPlacement(): void {
     }
 }
 
+/** Two rows to a line from here (home.css's min-width: 900px). */
+const wide = matchMedia("(min-width: 900px)");
+
+/**
+ * The rows that sit beside the one before them (layout.sections' beside),
+ * two to a line on a wide screen: each pair's rows get .row-pair (home.css
+ * lays them out). A row whose neighbour isn't shown (turned off, or with
+ * nothing to show) takes the whole line. Each row's Side by side button
+ * says whether it's beside the one before.
+ */
+function pairRows(): void {
+    const list = byId("home-rows");
+    const rows = [...list.querySelectorAll<HTMLElement>(":scope > .home-row:not(.reorder-ghost)")];
+    const paired = new Set<HTMLElement>();
+    rows.forEach((row, i) => {
+        const prev = rows[i - 1];
+        const beside = isBeside(layout, row.dataset["id"] ?? "");
+        const shown = (e: HTMLElement): boolean => getComputedStyle(e).display !== "none";
+        if (beside && prev && !paired.has(prev) && !prev.classList.contains("row-na") && shown(prev) && shown(row)) {
+            paired.add(prev).add(row);
+        }
+        row.querySelector('[data-act="row-beside"]')?.setAttribute("aria-pressed", String(beside));
+    });
+    for (const row of rows) row.classList.toggle("row-pair", paired.has(row));
+}
+
+/** The pairs again whenever a row is shown or hidden (rows fill in as they load). */
+function watchPairs(): void {
+    const list = byId("home-rows");
+    let queued = false;
+    new MutationObserver((records) => {
+        if (queued || !records.some((r) => r.target instanceof HTMLElement && r.target.parentElement === list)) return;
+        queued = true;
+        requestAnimationFrame(() => {
+            queued = false;
+            pairRows();
+        });
+    }).observe(list, { subtree: true, attributes: true, attributeFilter: ["hidden", "class"] });
+}
+
 /** The rows in the layout's order, their cover sizes/layouts, and the sections turned off. */
 function applyLayout(force = false): void {
     if (editing && !force) return;
@@ -1106,6 +1150,7 @@ function applyLayout(force = false): void {
         const key = el.dataset["key"];
         el.classList.toggle("row-off", !!key && layout.hidden.includes(key));
     }
+    pairRows();
     pumpSoon();
 }
 
@@ -1132,6 +1177,8 @@ function setTagHidden(name: string, hide: boolean): void {
 }
 
 let editing: Reorderable | null = null;
+/** layout.sections when a drag began: the pairs to put back on Escape. */
+let besideBefore: Record<string, SectionStyle> | undefined;
 
 /**
  * A section's Show switch, while editing: in its own heading, or in head
@@ -1181,6 +1228,8 @@ function updateMoveButtons(): void {
         const down = row.querySelector<HTMLButtonElement>('[data-act="row-down"]');
         if (up) up.disabled = i === 0;
         if (down) down.disabled = i === rows.length - 1;
+        const beside = row.querySelector<HTMLButtonElement>('[data-act="row-beside"]');
+        if (beside) beside.disabled = i === 0 && !isBeside(layout, row.dataset["id"] ?? "");
     });
 }
 
@@ -1267,7 +1316,27 @@ function addSectionEditControls(row: HTMLElement): void {
     down.addEventListener("click", () => editing?.move?.(row, 1));
     moveGroup.append(up, down);
 
-    controls.append(sizeGroup, viewGroup, moveGroup);
+    // Side by side with the section above, on a wide screen (also by
+    // dragging it to the left or right of a section).
+    const beside = rowButton(
+        "row-btn edit-beside-btn",
+        {
+            "data-act": "row-beside",
+            "aria-pressed": String(isBeside(layout, id)),
+            title: "Side by side with the section above (on a wide screen)",
+            "aria-label": `${name}: side by side with the section above`,
+        },
+        BESIDE_ICON(),
+        el("span", {}, "Side by side"),
+    );
+    beside.addEventListener("click", () => {
+        layout = updateSectionStyle(layout, id, { beside: !isBeside(layout, id) });
+        pairRows();
+        saveLayout();
+        pumpSoon();
+    });
+
+    controls.append(sizeGroup, viewGroup, moveGroup, beside);
 
     // Up next can dock back beside Continue reading in one click.
     if (id === "k:wanted") {
@@ -1360,8 +1429,32 @@ function setEditing(on: boolean): void {
             // While a section is dragged, every section folds to its
             // heading: each place is a short step away, and the dragged
             // one leaves a heading-sized gap rather than its whole height.
-            onLift: () => document.body.classList.add("home-drag-folded"),
-            onDrop: () => document.body.classList.remove("home-drag-folded"),
+            onLift: () => {
+                besideBefore = structuredClone(layout.sections);
+                document.body.classList.add("home-drag-folded");
+            },
+            onDrop: (_row, keep) => {
+                document.body.classList.remove("home-drag-folded");
+                // Put back (Escape): the pairs as they were too. Kept: saved
+                // if only the pairs changed (a new order saves in onChange).
+                const was = besideBefore;
+                besideBefore = undefined;
+                if (!keep) {
+                    layout = cleanLayout({ ...layout, sections: was });
+                    pairRows();
+                } else if (JSON.stringify(was ?? {}) !== JSON.stringify(layout.sections ?? {})) {
+                    updateMoveButtons();
+                    saveLayout();
+                }
+            },
+            beside: {
+                on: () => wide.matches,
+                get: (row) => isBeside(layout, row.dataset["id"] ?? ""),
+                set: (row, on) => {
+                    layout = updateSectionStyle(layout, row.dataset["id"] ?? "", { beside: on });
+                },
+                update: pairRows,
+            },
         });
         for (const row of list.querySelectorAll<HTMLElement>(":scope > .home-row:not(.row-na)")) addSectionEditControls(row);
         // The reading stats line and Up next: signed in only (a guest has neither).
@@ -2012,6 +2105,7 @@ function openFromHash(): void {
 }
 
 setupCoverStates(root);
+watchPairs();
 setupDragScroll(root, ".row-books, .next-list");
 setupPageDragScroll(root); // after the rows: on a row, the direction decides which
 setupGreeting();
