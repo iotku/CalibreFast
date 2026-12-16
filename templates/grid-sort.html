@@ -7,7 +7,7 @@ is the page's heading (its name, .Heading, is read before it), and the row
 also holds the filter rail's button and the chosen filters
 (web/filter-rail.ts), and the grid/list switch (web/book-list.ts). A
 category page's rail (.Rail) puts its button and chosen filters at the
-start of the row.
+start of the row, and its grid/list switch (.List) at the end.
 */}}
 {{ define "filter-rail-toggle" }}
     <button type="button" id="filter-rail-toggle" class="btn-standard filter-rail-toggle" aria-controls="filter-rail" aria-expanded="false" title="Filters">
@@ -40,7 +40,7 @@ start of the row.
     </div>
     {{- end }}
     <div class="grid-sort-end">
-    {{- if .Browse }}
+    {{- if or .Browse .List }}
     <div class="view-switch" role="group" aria-label="View">
         <button type="button" class="view-switch-btn" data-view="grid" aria-pressed="true" aria-label="Covers" title="Covers"></button>
         <button type="button" class="view-switch-btn" data-view="list" aria-pressed="false" aria-label="List" title="List"></button>

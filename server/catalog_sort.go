@@ -99,7 +99,19 @@ type gridSort struct {
 	Reverse bool   // the order the other way round (?rev=1; All books' list heads)
 	Browse  bool   // All books: the filter rail's button and chips go in its row, and the select is the heading
 	Rail    bool   // a category page's filter rail: its button and chips go in the row, before the select
+	List    bool   // the grid/list switch (web/book-list.ts): All books and the category pages
 	Heading string // with Browse: the page's name, read before the select (the h1's)
+}
+
+// Has: whether key is one of the sorts offered (a list head sorts by its
+// column only if so: templates/book-list.html).
+func (g gridSort) Has(key string) bool {
+	for _, o := range g.Options {
+		if o.Key == key {
+			return true
+		}
+	}
+	return false
 }
 
 type sortOption struct {

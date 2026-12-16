@@ -12,7 +12,7 @@
     <script src="/static/vendor/htmx.org@4.0.1/dist/htmx.min.js"></script>
     <script src="/static/vendor/htmx.org@4.0.1/dist/ext/hx-preload.min.js"></script>
 </head>
-<body>
+<body{{ if .ListView }} class="view-list list-flow"{{ end }}>
 {{ $tb := topbar "Active" .Active }}
 {{ template "topbar-start" $tb }}
         {{/* The page's actions. Your own (pin to home, add to a shelf) are
@@ -342,7 +342,8 @@
 </nav>
 {{ end }}{{ end }}
 {{ template "grid-sort" .Sort }}
-<div id="books" data-page-url="{{ .PageURL }}{{ with .Sort.Options }}&sort={{ $.Sort.Current }}{{ end }}&page={n}" data-page-size="{{ booksPerPage }}" data-total-books="{{ .TotalBooks }}"{{ if .EmptyText }} data-empty-text="{{ .EmptyText }}"{{ end }}{{ with .Extra }}{{ with .ShelfBooks }} data-shelf-books="{{ . }}"{{ end }}{{ end }}></div>
+{{ if .ListView }}{{ template "book-list-head" .Sort }}{{ end }}
+<div id="books" data-page-url="{{ .PageURL }}{{ with .Sort.Options }}&sort={{ $.Sort.Current }}{{ end }}&page={n}"{{ with .ListURL }} data-list-url="{{ . }}&page={n}"{{ end }} data-page-size="{{ booksPerPage }}" data-total-books="{{ .TotalBooks }}"{{ if .EmptyText }} data-empty-text="{{ .EmptyText }}"{{ end }}{{ with .Extra }}{{ with .ShelfBooks }} data-shelf-books="{{ . }}"{{ end }}{{ end }}></div>
 <p id="status" class="status-message"></p>
 <div id="book-modal" class="modal-overlay">
     <div class="modal-content">
