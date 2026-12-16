@@ -62,6 +62,7 @@
     /* Every piece across the width, after the named rows, in this order... */
     .book-page > *,
     .book-page-main > *,
+    .book-page-info > *, /* a placeholder's or series' rows (placeholder.html) */
     .book-info-body > *,
     .book-page-side > *,
     .book-user-actions > *,

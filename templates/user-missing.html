@@ -51,11 +51,19 @@
      when the arrows step onto its card): laid out like a placeholder's. */}}
 {{ define "user-missing-popup" }}<title>{{ .P.Title }}</title>
 <div class="book-page placeholder-popup">
-    <div class="book-header">
-        <div class="title-row">
-            <h1>{{ .P.Title }}</h1>
+    <div class="book-page-main">
+        <div class="book-header">
+            <div class="title-row">
+                <h1>{{ .P.Title }}</h1>
+            </div>
+            {{ if .P.Authors }}<div class="book-authors">by {{ .P.Authors }}</div>{{ end }}
         </div>
-        {{ if .P.Authors }}<div class="book-authors">by {{ .P.Authors }}</div>{{ end }}
+        <div class="book-page-info">
+            <p class="meta-row auth-muted">You brought this book from another server; this library doesn't have it.</p>
+            {{ if .P.Series }}<div class="meta-row">Book {{ or .P.Number "1" }} in {{ .P.Series }}</div>{{ end }}
+            {{ range .P.ISBNs }}<div class="meta-row">ISBN {{ . }}</div>{{ end }}
+            <div class="meta-row"><a href="{{ .P.Href }}" class="meta-link">Find it in the library, or delete it</a></div>
+        </div>
     </div>
     <div class="book-page-side">
         <div class="book-page-cover">
@@ -70,11 +78,5 @@
         <div class="book-user-actions" data-uuid="{{ .P.UUID }}">
             <div class="throbber" role="status" aria-label="Loading"><span class="throbber-dot"></span><span class="throbber-dot"></span><span class="throbber-dot"></span></div>
         </div>
-    </div>
-    <div class="book-page-info">
-        <p class="meta-row auth-muted">You brought this book from another server; this library doesn't have it.</p>
-        {{ if .P.Series }}<div class="meta-row">Book {{ or .P.Number "1" }} in {{ .P.Series }}</div>{{ end }}
-        {{ range .P.ISBNs }}<div class="meta-row">ISBN {{ . }}</div>{{ end }}
-        <div class="meta-row"><a href="{{ .P.Href }}" class="meta-link">Find it in the library, or delete it</a></div>
     </div>
 </div>{{ end }}
