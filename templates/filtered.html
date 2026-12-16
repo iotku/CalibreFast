@@ -325,12 +325,32 @@
 </div>{{ end }}{{ end }}
 {{ with .Rail }}{{ with .Members }}
 {{/* A group's values: multi-select toggle chips (aggregate.go: railMembers). */}}
-<nav class="rail-members" aria-label="{{ $.Display }}: its values">
+<nav class="rail-members" data-facet="{{ $.Rail.Facet }}" aria-label="{{ $.Display }}: its values">
     {{- range . }}
     <a class="agg-chip{{ if .Selected }} is-current{{ end }}" href="{{ .Href }}"{{ if .Value }} data-member="{{ .Value }}" aria-pressed="{{ if .Selected }}true{{ else }}false{{ end }}"{{ else if .Selected }} aria-current="page"{{ end }}>{{ .Label }}{{ if .Value }}<span class="agg-count">{{ .Count }}</span>{{ end }}</a>
     {{- end }}
 </nav>
 {{ end }}{{ end }}
+{{ with .Rail }}{{ with .Authors }}
+{{/* A series' authors (aggregate.go: railSeriesAuthors): with two or more,
+     toggle chips that narrow the page to their books (web/filter-rail.ts);
+     one author is a link to their page. */}}
+<nav class="rail-members"{{ if gt (len .) 1 }} data-facet="author"{{ end }} aria-label="Authors in this series">
+    <span class="rail-members-label">By</span>
+    {{- range . }}
+    <a class="agg-chip{{ if .Selected }} is-current{{ end }}" href="{{ .Href }}"{{ if .Value }} data-member="{{ .Value }}" aria-pressed="{{ if .Selected }}true{{ else }}false{{ end }}"{{ else if .Selected }} aria-current="page"{{ end }}>{{ .Label }}{{ with .Count }}<span class="agg-count">{{ . }}</span>{{ end }}</a>
+    {{- end }}
+</nav>
+{{ end }}{{ end }}
+{{ with .HardcoverSeries }}
+{{/* The Hardcover series this one is linked to: one, or the parts Hardcover splits it into (author_profile.go: hcSeriesPages). */}}
+<nav class="rail-members" aria-label="This series on Hardcover">
+    <span class="rail-members-label">On Hardcover</span>
+    {{- range . }}
+    <a class="agg-chip" href="{{ .URL }}" rel="noopener noreferrer" target="_blank" title="{{ .Name }} on Hardcover{{ if .Books }}: {{ count .Books "book" "books" }}{{ end }}">{{ .Name }}{{ with .Books }}<span class="agg-count">{{ . }}</span>{{ end }}</a>
+    {{- end }}
+</nav>
+{{ end }}
 {{ with .Extra }}{{ with .FollowFilters }}
 <nav class="rail-members" aria-label="Filter followed books">
     {{- range .Kinds }}

@@ -200,6 +200,9 @@ type FilteredPageData struct {
 	// Hardcover: where editors identify this series, or this author's
 	// series, on Hardcover (internal/hardcoverseries); "" when it isn't set up.
 	Hardcover string
+	// HardcoverSeries: for a series linked to Hardcover, its page there, or
+	// the pages of the parts Hardcover splits it into (author_profile.go).
+	HardcoverSeries []hcSeriesPage
 	// A series: how much of it is here (series_complete.go), and for
 	// editors,
 	SeriesStatus *seriesStatus
@@ -234,6 +237,9 @@ type pageRail struct {
 	// Members: a group's values, each with its books, to narrow the page to
 	// one ("All · eng 40 · en 6"); none for a single value.
 	Members []railMember
+	// Authors: a series' authors, to narrow the page to one or more
+	// (railSeriesAuthors).
+	Authors []railMember
 }
 
 type railMember struct {
@@ -799,6 +805,9 @@ func categoryRail(w http.ResponseWriter, r *http.Request, c *category, facet, va
 	if data.Grouped && len(data.Members) > 1 {
 		rail.Members = railMembers(c, facet, value, data.Members, params, r.URL.Query().Get("sort"))
 	}
+	if c.Key == "series" {
+		rail.Authors = railSeriesAuthors(c, value, params, r.URL.Query().Get("sort"))
+	}
 	if !rail.Filtered {
 		return rail, true
 	}
@@ -841,6 +850,19 @@ func categoryList(r *http.Request, facet, value string, data *FilteredPageData) 
 // The other filters chosen, and the sort, are kept.
 func railMembers(c *category, facet, value string, members []string, params url.Values, sort string) []railMember {
 	counts := scopeMemberCounts(currentCatalog(), facet, value)
+	var vals []railMember
+	for _, m := range members {
+		if n := counts[m]; n > 0 {
+			vals = append(vals, railMember{Value: m, Label: m, Count: n})
+		}
+	}
+	return railToggles(c, value, facet, vals, params, sort)
+}
+
+// railToggles: vals as multi-select toggle links on facet, after "All" (the
+// page without that facet's filter), each keeping the other filters and the
+// sort. vals carry Value, Label and Count; Href and Selected are set here.
+func railToggles(c *category, value, facet string, vals []railMember, params url.Values, sort string) []railMember {
 	chosen := params[facet]
 	link := func(member string) string {
 		q := url.Values{}
@@ -874,15 +896,37 @@ func railMembers(c *category, facet, value string, members []string, params url.
 		return c.href(value) + "?" + q.Encode()
 	}
 	out := []railMember{{Label: "All", Href: link(""), Selected: len(chosen) == 0}}
-	for _, m := range members {
-		n := counts[m]
-		if n == 0 {
-			continue
-		}
-		out = append(out, railMember{Value: m, Label: m, Count: n, Href: link(m),
-			Selected: slices.Contains(chosen, m)})
+	for _, m := range vals {
+		m.Href, m.Selected = link(m.Value), slices.Contains(chosen, m.Value)
+		out = append(out, m)
 	}
 	return out
+}
+
+// railSeriesAuthors: the authors of a series page's books (its group's,
+// when grouped), most books first. With two or more, toggle links that
+// narrow the page to their books (the rail's author facet); one author
+// links to their page instead, as there's nothing to narrow.
+func railSeriesAuthors(c *category, value string, params url.Values, sort string) []railMember {
+	counts := scopeFacetCounts(currentCatalog(), facetSeries, value, facetAuthor)
+	vals := make([]railMember, 0, len(counts))
+	for name, n := range counts {
+		vals = append(vals, railMember{Value: name, Label: name, Count: n})
+	}
+	slices.SortFunc(vals, func(a, b railMember) int {
+		if a.Count != b.Count {
+			return b.Count - a.Count
+		}
+		return strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label))
+	})
+	switch len(vals) {
+	case 0:
+		return nil
+	case 1:
+		a := vals[0]
+		return []railMember{{Label: a.Label, Count: a.Count, Href: categoryByKey("author").href(a.Value)}}
+	}
+	return railToggles(c, value, facetAuthor, vals, params, sort)
 }
 
 // aggPageFirst: the cloud entries drawn with the page. A big library has
