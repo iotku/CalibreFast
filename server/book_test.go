@@ -154,7 +154,7 @@ func TestBookPaneView(t *testing.T) {
 	}
 	html := render(true, "epub", "mobi")
 	for _, want := range []string{`class="book-page"`, `data-pane-open`, `class="book-user-actions" data-uuid="u-1"`,
-		`href="/read?uuid=u-1"`, `href="/download/u-1/mobi"`, `class="book-offline"`, `class="book-page-footer"`, `class="book-shelves-slot"`, `Book 2`} {
+		`href="/read?uuid=u-1"`, `href="/download/u-1/mobi"`, `class="book-offline"`, `class="book-shelves-block"`, `class="book-shelves-slot"`, `Book 2`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("pane: missing %s", want)
 		}

@@ -349,9 +349,8 @@
     .modal-content .book-page {
         height: 100%;
         grid-template-columns: 316px minmax(0, 1fr);
-        grid-template-rows: auto minmax(0, 1fr) auto;
+        grid-template-rows: minmax(0, 1fr) auto;
         grid-template-areas:
-            "cover footer"
             "cover main"
             "admin main";
         column-gap: 0;
@@ -392,10 +391,10 @@
         background: var(--bg-secondary);
     }
 
-    /* Under the shelves by the Favorite row's margin, so the
-       title starts level with the cover. */
+    /* From the same top as the cover side's, so the title starts level
+       with the Favorite row. */
     .modal-content .book-header {
-        padding: var(--space-12) var(--space-40) 0 var(--space-40);
+        padding: var(--space-32) var(--space-40) 0 var(--space-40);
     }
 
     .modal-content .book-page-info {
@@ -410,23 +409,6 @@
     /* The end of the text clears the arrows at the bottom right. */
     .modal-content .book-page-info {
         padding-bottom: calc(var(--space-16) + 36px + var(--space-24));
-    }
-
-    /* The shelves (laid out as a row by book-detail.css, as on the
-       book's page): over the text side, as high as the Favorite row
-       beside it (from the same top), so the title below lines up with the
-       cover. Clear of the close button; a long list of shelves wraps, and
-       past 12rem scrolls itself. */
-    .modal-content .book-page-footer {
-        min-height: calc(1.75rem + var(--touch-target));
-        max-height: 12rem;
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        scrollbar-width: thin;
-        box-sizing: border-box;
-        padding: var(--space-32) 4.25rem 0 var(--space-40);
-        border-top: none;
-        background: var(--bg-secondary);
     }
 
     .modal-content {

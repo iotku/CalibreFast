@@ -31,13 +31,20 @@
             </div>
         </div>
         <div class="book-page-info">
-            <!-- The tags, the description and the details. Wide: the tags
-                 under the authors (one line), the details beside the
-                 description. Narrow: the details, then the tags (two
-                 lines), then the description. -->
+            <!-- The tags and the user's shelves, each under its heading,
+                 then the description and the details: beside it when
+                 there's room, else over it (laid out narrow, elsewhere:
+                 book-narrow.css). -->
             <div class="book-info-body">
-                {{ if .Tags }}<h2 class="book-control-heading">Tags</h2>{{ end }}
-                {{ template "book-tag-links-row" . }}
+                {{ if .Tags }}<section class="book-tags-block">
+                    <h2 class="book-section-heading">Tags</h2>
+                    {{ template "book-tag-links-row" . }}
+                </section>{{ end }}
+                <!-- user.ts moves the shelves here from the controls it loads. -->
+                <section class="book-shelves-block">
+                    <h2 class="book-section-heading">Shelves</h2>
+                    <div class="book-shelves-slot"></div>
+                </section>
                 {{ if or .Description .CustomNotes }}<section class="book-about">
                     <h2 class="book-section-heading">About</h2>
                     {{ template "book-description" . }}
@@ -45,15 +52,6 @@
                 {{ template "book-details" . }}
             </div>
         </div>
-        </div>
-        <!-- The user's shelves: under the text on narrow screens, over the
-             title beside the cover on wide ones (user.ts moves them here
-             from the controls it loads). -->
-        <div class="book-page-footer">
-            <div class="book-shelves-row">
-                <span class="book-footer-label">Shelves</span>
-                <div class="book-shelves-slot"></div>
-            </div>
         </div>
         <div class="book-page-side">
             <div class="book-page-cover">
