@@ -262,9 +262,12 @@
     color: var(--text-primary);
     text-decoration: underline;
 }
+/* After the title's name, at the size of the words around it, not the title's. */
 .spread-edition {
-    margin-left: var(--space-8);
+    margin-left: var(--space-4);
     vertical-align: middle;
+    font-weight: 400;
+    white-space: nowrap;
 }
 .spread-progress {
     display: flex;

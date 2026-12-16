@@ -125,7 +125,7 @@ function spread(b: Book, p: HomeProgress | undefined, href: string | undefined, 
     const title = b.title || "Untitled";
     const parts = splitBookTitle(title);
     // What the book is: its label, the title split as the book page splits
-    // it (the subheading under the name, the edition beside the authors).
+    // it (the edition after the name, the subheading under it).
     const head = el(
         "div",
         { className: "spread-head" },
@@ -133,10 +133,9 @@ function spread(b: Book, p: HomeProgress | undefined, href: string | undefined, 
         el("p", { className: "spread-label" }, start && !p ? "Up next" : "Reading"),
         el("h3", { className: "spread-title" }, popupLink(b, "spread-title-link", parts.name || title)),
     );
+    if (parts.edition) head.lastElementChild!.append(" ", el("span", { className: "pill spread-edition" }, parts.edition));
     if (parts.subtitle) head.append(el("p", { className: "spread-subtitle" }, parts.subtitle));
-    const byline = el("p", { className: "spread-author" }, ...authorLinks(b.authors));
-    if (parts.edition) byline.append(el("span", { className: "pill spread-edition" }, parts.edition));
-    head.append(byline);
+    head.append(el("p", { className: "spread-author" }, ...authorLinks(b.authors)));
     const text = el("div", { className: "spread-text" }, head);
     // Where the reader is: the bar and when it was last read, together.
     const where = el("div", { className: "spread-where" });
