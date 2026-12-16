@@ -407,14 +407,19 @@ button.row-icon:hover {
 .home-rows.reordering > .home-row > .row-head h2 {
     flex: 1 1 180px;
 }
-/* Compact edit view: collapse covers to title-only bars for fast reordering. */
-.home-editing-compact .home-rows.reordering {
+/* Compact edit view: collapse covers to title-only bars for fast reordering.
+   Every section folds the same way while one is dragged (home-drag-folded,
+   discover.ts), with its controls too, so each place is a short step away. */
+.home-editing-compact .home-rows.reordering,
+.home-drag-folded .home-rows.reordering {
     gap: var(--space-8);
 }
-.home-editing-compact .home-rows.reordering > .home-row {
+.home-editing-compact .home-rows.reordering > .home-row,
+.home-drag-folded .home-rows.reordering > .home-row {
     padding: var(--space-6) var(--space-10);
 }
-.home-editing-compact .home-rows.reordering > .home-row > .row-head {
+.home-editing-compact .home-rows.reordering > .home-row > .row-head,
+.home-drag-folded .home-rows.reordering > .home-row > .row-head {
     margin-bottom: 0;
 }
 .home-editing-compact .home-rows.reordering .row-books,
@@ -422,7 +427,9 @@ button.row-icon:hover {
 .home-editing-compact .home-rows.reordering .next-list,
 .home-editing-compact .home-rows.reordering .row-hint,
 .home-editing-compact .home-rows.reordering .because-list,
-.home-editing-compact .home-rows.reordering .tag-list {
+.home-editing-compact .home-rows.reordering .tag-list,
+.home-drag-folded .home-rows.reordering > .home-row > :not(.row-head),
+.home-drag-folded .home-rows.reordering .row-head > :not(h2, .reorder-grip) {
     display: none;
 }
 .home-rows.reordering .hidden-tags {
