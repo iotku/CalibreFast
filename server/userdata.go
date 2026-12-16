@@ -10,6 +10,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -170,10 +171,13 @@ type uuidList struct {
 	Page      func(limit, offset int) ([]string, error)
 	Annotate  func(books []Book) // optional per-page book decoration (e.g. Why on /me/following)
 	Extra     map[string]any     // template extras (e.g. shelf controls)
-	Sort      gridSort       // the sort select; none when empty (most lists keep their order)
+	Sort      gridSort           // the sort select; none when empty (most lists keep their order)
 }
 
-// serveUUIDList renders the grid page, or a JSON page of books with ?api=1.
+// serveUUIDList renders the grid page, or a JSON page of books with
+// ?api=1: grid entries, or with &fields=list the list's rows (listRows),
+// the other way round with &rev=1 (the list's heads) when the list has
+// sorts.
 func serveUUIDList(w http.ResponseWriter, r *http.Request, l uuidList) {
 	if r.URL.Query().Get("api") == "1" {
 		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
@@ -181,11 +185,13 @@ func serveUUIDList(w http.ResponseWriter, r *http.Request, l uuidList) {
 			page = 1
 		}
 		limit, offset := booksPerPage, (page-1)*booksPerPage
-		if r.URL.Query().Get("all") == "1" { // the whole list, to arrange (list_order.go)
+		all := r.URL.Query().Get("all") == "1"
+		if all { // the whole list, to arrange (list_order.go)
 			limit, offset = maxArrangeBooks, 0
 		}
+		rev := !all && len(l.Sort.Options) > 0 && pickReverse(r, l.Sort.Current)
 		done := timeStage(r, "list")
-		uuids, err := l.Page(limit, offset)
+		uuids, err := pageOfList(l, limit, offset, rev)
 		done()
 		if err != nil {
 			http.Error(w, "query failed", http.StatusInternalServerError)
@@ -200,6 +206,10 @@ func serveUUIDList(w http.ResponseWriter, r *http.Request, l uuidList) {
 		}
 		if l.Annotate != nil {
 			l.Annotate(books)
+		}
+		if wantsList(r) {
+			writeJSONTagged(w, r, listRows(currentCatalog(), books))
+			return
 		}
 		writeJSONTagged(w, r, books) // 304 when the browser's copy is current (the offline Reading list)
 		return
@@ -232,7 +242,28 @@ func serveUUIDList(w http.ResponseWriter, r *http.Request, l uuidList) {
 		data.ShelfBooks = s
 	}
 	data.addSort()
+	data.setList(r)
 	logErr(templates.ExecuteTemplate(w, "filtered.html", data), "render list page")
+}
+
+// pageOfList: limit of l's books from offset; with rev, counted from the
+// end, last first.
+func pageOfList(l uuidList, limit, offset int, rev bool) ([]string, error) {
+	if !rev {
+		return l.Page(limit, offset)
+	}
+	n, err := l.Count()
+	if err != nil {
+		return nil, err
+	}
+	end := n - offset
+	if end <= 0 {
+		return []string{}, nil
+	}
+	start := max(0, end-limit)
+	uuids, err := l.Page(end-start, start)
+	slices.Reverse(uuids)
+	return uuids, err
 }
 
 func scanStrings(rows *sql.Rows, err error) ([]string, error) {

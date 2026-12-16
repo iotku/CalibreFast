@@ -364,6 +364,16 @@ body.view-list.selecting #books > .book-row.selected {
     color: var(--text-primary);
 }
 
+/* After a title: what an entry that isn't a library book is (a
+   placeholder, a shelf's whole series: book-list.ts entryRow), or why a
+   book is listed (/me/following: Book.why). */
+.book-row .bl-note {
+    margin-left: var(--space-8);
+    font-weight: 400;
+    font-size: var(--font-size-xs);
+    color: var(--text-muted);
+}
+
 .book-row .bl-author,
 .book-row .bl-series,
 .book-row .bl-added,

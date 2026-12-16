@@ -1,6 +1,6 @@
 /**
  * The details pane beside the list view (templates/book-list.html), on
- * All books and the category pages (an author's, a tag's, …):
+ * every page of books (templates/book-view.html):
  * the book's details and what can be done with it (/book/get/{uuid}?view=pane,
  * book.html laid out narrow with a small cover, swapped in by htmx), for
  * the row selected in the list (book-list.ts). Only in the list view and
@@ -16,7 +16,7 @@
  * from the start.
  */
 
-import { maybeId } from "./dom.js";
+import { el, maybeId, safeUrl } from "./dom.js";
 import { prefetchControls } from "./user.js";
 import "./htmx-security.js"; // htmx swaps under Trusted Types
 
@@ -49,6 +49,28 @@ export function showInPane(uuid: string): void {
     clearTimeout(timer);
     pane?.classList.add("is-loading");
     timer = setTimeout(() => load(uuid), SETTLE_MS);
+}
+
+/**
+ * A list entry that isn't a library book (book-list.ts entryOf: a
+ * placeholder, a shelf's whole series): what it is, its name, and a link
+ * to its page, in place of a book's details. key: the row's uuid.
+ */
+export function showEntryInPane(key: string, entry: { kind: string; title: string; href: string }): void {
+    if (!body || `entry:${key}` === shown) return;
+    shown = `entry:${key}`;
+    clearTimeout(timer);
+    pane?.classList.remove("is-loading");
+    body.replaceChildren(
+        el(
+            "div",
+            { className: "book-pane-entry" },
+            el("p", { className: "book-pane-entry-kind" }, entry.kind),
+            el("h2", { className: "book-pane-entry-title" }, entry.title || "Untitled"),
+            el("a", { className: "btn-standard", href: safeUrl(entry.href) }, "Open its page"),
+        ),
+    );
+    body.scrollTop = 0;
 }
 
 const paneUrl = (uuid: string): string => `/book/get/${encodeURIComponent(uuid)}`;

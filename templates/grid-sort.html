@@ -2,13 +2,14 @@
 The sort select above a book grid (catalog_sort.go: gridSort). Changing it
 reloads the page with ?sort= (web/grid-sort.ts), which also remembers the
 choice in this browser for pages of the same Kind. With one sort, just its
-name; nothing when the page has no sorts. On All books (.Browse) the select
+name; with none, only the grid/list switch (.List), or nothing. On All books (.Browse) the select
 is the page's heading (its name, .Heading, is read before it), and the row
 also holds the filter rail's button (its funnel, named by its title) and
 the chosen filters (web/filter-rail.ts), and the grid/list switch
-(web/book-list.ts). A category page's rail (.Rail) puts its chosen filters
-at the start of the row, and its grid/list switch (.List) at the end; its
-button is at the start of the page's heading (filtered.html).
+(web/book-list.ts). Every other page of books has the switch (.List) at the
+row's end (book_view.go: setList); a category page's rail (.Rail) puts its
+chosen filters at the row's start, and its button at the start of the
+page's heading (filtered.html).
 */}}
 {{ define "filter-rail-toggle" }}
     <button type="button" id="filter-rail-toggle" class="btn-standard filter-rail-toggle" aria-controls="filter-rail" aria-expanded="false" title="Filters">
@@ -16,7 +17,7 @@ button is at the start of the page's heading (filtered.html).
         <span class="sr-only">Filters</span><span class="filter-rail-count" hidden></span>
     </button>
 {{ end }}
-{{ define "grid-sort" }}{{ if .Options }}
+{{ define "grid-sort" }}{{ if or .Options .List }}
 <div class="grid-sort{{ if .Browse }} grid-sort--browse{{ else if .Rail }} grid-sort--rail{{ end }}"{{ if gt (len .Options) 1 }} data-sort-kind="{{ .Kind }}" data-sort-default="{{ .Default }}" data-sort-current="{{ .Current }}"{{ end }}>
     {{- if .Browse }}
     {{/* Filters first, then the heading: the order's name is the text
@@ -48,6 +49,7 @@ button is at the start of the page's heading (filtered.html).
     </div>
     {{- end }}
     {{- if .Browse }}{{/* the select is the heading, at the start */}}
+    {{- else if not .Options }}{{/* a list in its own order: the switch alone */}}
     {{- else if eq (len .Options) 1 }}
     <span>Sorted by <span class="grid-sort-fixed">{{ (index .Options 0).Label }}</span></span>
     {{- else }}

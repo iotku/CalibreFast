@@ -40,6 +40,26 @@
     opacity: 0.55;
 }
 
+/* An entry that isn't a library book (book-pane.ts showEntryInPane). */
+.book-pane-entry {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-8);
+    margin: calc(var(--pane-band, var(--space-40)) + var(--space-12)) 0 var(--space-16);
+}
+
+.book-pane-entry-kind {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+}
+
+.book-pane-entry-title {
+    margin: 0 0 var(--space-4);
+    font-size: var(--font-size-lg);
+    color: var(--text-primary);
+}
+
 .book-pane-empty {
     /* below the band, where a book's cover would start, so the toggle,
        held in the band, never covers it */

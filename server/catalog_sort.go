@@ -99,7 +99,7 @@ type gridSort struct {
 	Reverse bool   // the order the other way round (?rev=1; All books' list heads)
 	Browse  bool   // All books: the filter rail's button and chips go in its row, and the select is the heading
 	Rail    bool   // a category page's filter rail: its button and chips go in the row, before the select
-	List    bool   // the grid/list switch (web/book-list.ts): All books and the category pages
+	List    bool   // the grid/list switch (web/book-list.ts): every page of books (BookView)
 	Heading string // with Browse: the page's name, read before the select (the h1's)
 }
 

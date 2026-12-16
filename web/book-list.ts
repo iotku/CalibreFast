@@ -1,20 +1,23 @@
 /**
- * All books' list view: the grid (app-htmx.ts) as one column of rows, with
+ * The list view: the grid (app-htmx.ts) as one column of rows, with
  * the column heads in the page's sticky heading (templates/book-list.html).
  * The grid keeps doing what it does (rows are fetched and rendered around
  * the screen); this module builds the rows and owns the selection:
  *
  *   ↑/↓, PgUp/PgDn, Home/End  move it, scrolling it into view
- *   Enter                     opens the selected book's popup
+ *   Enter                     opens the selected book's popup (a
+ *                             placeholder's or a series' page)
  *   a click                   selects (and shows the book in the details
  *                             pane, book-pane.ts); with no pane, opens it
  *   a click on the selected   opens its popup (so a double click does too)
  *   Ctrl+click, long press    selecting several (select-books.ts)
  *
  * The view is a cookie (main.go listViewCookie), so the server draws the
- * page in it from the start: All books, where the list scrolls by itself
- * under the page's head, and the category pages (an author's, a tag's, …:
- * body.list-flow), where the page scrolls, the heads held under its name.
+ * page in it from the start, on every page of books (book_view.go): All
+ * books, where the list scrolls by itself under the page's head, and the
+ * others (body.list-flow), where the page scrolls, the heads held under its
+ * name. Each page's rows come from its own API, in its own order
+ * (?fields=list: browse.go, userdata.go serveUUIDList, search.go).
  *
  * Columns: the cover, Title and Author always; then those of COLUMNS the
  * user chose (Columns, kept in localStorage), and no others. The list
@@ -27,10 +30,10 @@
  * Every value is book metadata: text only (el, textContent).
  */
 
-import { el, icon, lineIcon, modalOpen } from "./dom.js";
+import { el, icon, lineIcon, modalOpen, safeUrl } from "./dom.js";
 import type { Book } from "./types.js";
-import { coverUrl } from "./utils.js";
-import { paneActive, prefetchPane, showInPane } from "./book-pane.js";
+import { coverUrl, seriesLabel } from "./utils.js";
+import { paneActive, prefetchPane, showEntryInPane, showInPane } from "./book-pane.js";
 import { prefetchPopup } from "./modal.js";
 import { reverseSort, sortBy } from "./grid-sort.js";
 
@@ -115,8 +118,52 @@ let listEl: HTMLElement | null = null;
 let selected = -1;
 let pending = false; // the selected book's page hadn't arrived: show it when it does
 
+/** An entry on a list that isn't a library book. */
+interface Entry {
+    kind: string; // what it is: "Not in library", "Series · 5 books"
+    title: string;
+    href: string; // its page
+    cover: string; // its picture's URL, "" for none
+}
+
+/** A row's entry, when it isn't a library book: a placeholder, or a shelf's whole series (as bookCard draws them). */
+function entryOf(book: ListBook): Entry | null {
+    const s = book.series_card;
+    if (s) return { kind: seriesLabel(s.count), title: s.name || book.title, href: s.href, cover: coverUrl(book) };
+    const p = book.placeholder;
+    if (p) return { kind: p.mine ? "Not in this library" : "Not in library", title: book.title, href: p.href, cover: p.cover ?? "" };
+    return null;
+}
+
+/**
+ * An entry's row: its picture, its name with what it is, and its author,
+ * linking to its page; no other columns. Like its card, no data-uuid, so
+ * reading marks pass it by (data-placeholder, data-series-key instead).
+ */
+function entryRow(book: ListBook, entry: Entry, i: number): HTMLElement {
+    const link = el("a", { href: safeUrl(entry.href), className: "book-link bl-cover", tabIndex: -1 });
+    if (entry.cover) link.append(el("img", { className: "book-cover loaded", src: safeUrl(entry.cover), alt: "" }));
+    link.setAttribute("aria-label", `${entry.title || "Untitled"}, ${entry.kind}`);
+    const row = el(
+        "div",
+        { className: "book book-row book-row--entry", id: `bl-row-${i}` },
+        link,
+        el("span", { className: "bl-title", title: entry.title }, entry.title || "Untitled", el("span", { className: "bl-note" }, entry.kind)),
+        el("span", { className: "bl-author", textContent: book.authors, title: book.authors }),
+        ...COLUMNS.map((c) => el("span", { className: `bl-${c.key}` })),
+    );
+    row.setAttribute("role", "option");
+    if (book.placeholder) row.dataset["placeholder"] = book.uuid;
+    else row.dataset["seriesKey"] = book.uuid;
+    row.dataset["index"] = String(i);
+    markRow(row, i);
+    return row;
+}
+
 /** A book's row. i: its index in the list. */
 export function listRow(book: ListBook, i: number, coverReady: boolean): HTMLElement {
+    const entry = entryOf(book);
+    if (entry) return entryRow(book, entry, i);
     const id = encodeURIComponent(book.uuid);
     const img = el("img", { className: coverReady ? "book-cover loaded" : "book-cover", alt: "" });
     if (coverReady) img.src = coverUrl(book);
@@ -134,7 +181,7 @@ export function listRow(book: ListBook, i: number, coverReady: boolean): HTMLEle
         "div",
         { className: "book book-row", id: `bl-row-${i}` },
         link,
-        el("span", { className: "bl-title", textContent: book.title || "Untitled", title: book.title }),
+        el("span", { className: "bl-title", title: book.title }, book.title || "Untitled", ...(book.why ? [el("span", { className: "bl-note" }, book.why)] : [])),
         el("span", { className: "bl-author", textContent: book.authors || "Unknown Author", title: book.authors }),
         ...COLUMNS.map((c) => {
             const text = c.text(book);
@@ -170,7 +217,9 @@ function showSelected(): void {
         return;
     }
     if (paneActive()) {
-        showInPane(book.uuid);
+        const entry = entryOf(book);
+        if (entry) showEntryInPane(book.uuid, entry);
+        else showInPane(book.uuid);
         prefetchNeighbours();
     }
     document.getElementById("books")?.setAttribute("aria-activedescendant", `bl-row-${selected}`);
@@ -290,7 +339,7 @@ let neighbourTimer: ReturnType<typeof setTimeout> | undefined;
 /** What a click on row i opens: the pane, or (the selected row, or no pane) the popup. */
 function prefetchRow(i: number): void {
     const book = grid?.book(i);
-    if (!book) return;
+    if (!book || entryOf(book)) return; // a link to its page: nothing to fetch
     if (paneActive() && i !== selected) prefetchPane(book.uuid);
     else prefetchPopup(book.uuid);
 }
@@ -311,7 +360,7 @@ function prefetchNeighbours(): void {
         if (!paneActive()) return;
         for (const i of [selected + 1, selected - 1]) {
             const book = grid?.book(i);
-            if (book) prefetchPane(book.uuid);
+            if (book && !entryOf(book)) prefetchPane(book.uuid);
         }
     }, NEIGHBOURS_MS);
 }

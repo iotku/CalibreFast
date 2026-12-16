@@ -188,11 +188,11 @@ type FilteredPageData struct {
 	Key         string // value from the URL (used to address the group)
 	Members     []string
 	Grouped     bool
-	GroupsError string   // non-empty when grouping is read-only
-	Writable    bool     // an admin, with -allow-writes (shows the group editor)
-	Featured    bool     // on the aggregate page's Featured list
-	Description string   // the entry's description (aggregate_meta)
-	ImageURL    string   // the entry's picture, "" for none
+	GroupsError string // non-empty when grouping is read-only
+	Writable    bool   // an admin, with -allow-writes (shows the group editor)
+	Featured    bool   // on the aggregate page's Featured list
+	Description string // the entry's description (aggregate_meta)
+	ImageURL    string // the entry's picture, "" for none
 	// Missing: placeholders among the books (placeholders.go), counted in
 	// TotalBooks. NewPlaceholder: where admins start one for this page.
 	Missing        int
@@ -217,8 +217,9 @@ type FilteredPageData struct {
 	// The books (templates/book-view.html): PageURL is the API's, with its
 	// sort (addSort); the Sort is none on lists with an arranged order. The
 	// Rail is scoped to the page's value; nil on pages without one
-	// (shelves, lists). The list's rows (ListView) come from /api/browse,
-	// scoped to the page, so only pages with a Rail have them.
+	// (shelves, lists). A category page's list rows (ListView) come from
+	// /api/browse, scoped to the page (categoryList); a list's from its own
+	// API (serveUUIDList, setList).
 	BookView
 }
 
