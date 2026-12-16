@@ -41,18 +41,21 @@
 }
 
 .book-pane-empty {
-    /* under the pane's toggle button, at the top left */
-    margin: var(--space-40) 0 var(--space-16);
+    /* below the band, where a book's cover would start, so the toggle,
+       held in the band, never covers it */
+    margin: calc(var(--pane-band, var(--space-40)) + var(--space-12)) 0 var(--space-16);
     color: var(--text-muted);
     font-size: var(--font-size-md);
     line-height: var(--leading-relaxed);
 }
 
-/* Inside the open pane: top left, by the list it closes toward, centred
-   in the band (below); the band's buttons keep clear of it. */
+/* Inside the open pane: top left, by the list it closes toward, level
+   with the closed one in the page's heading (--pane-toggle-top, from
+   book-pane.ts), so a second click finds it where the first was; the
+   band's buttons keep clear of it. */
 .book-pane > .pane-toggle {
     position: absolute;
-    top: max(var(--space-10), calc((var(--pane-band, 0px) - 32px) / 2));
+    top: var(--pane-toggle-top, var(--space-10));
     left: var(--space-12);
     z-index: 3; /* over the band's top row */
 }
@@ -149,6 +152,17 @@
     body.view-list.pane-open:not(.list-flow) .page-head {
         margin-right: 0;
         padding-right: var(--page-padding);
+    }
+
+    /* A category page's Manage sidebar (filtered.css) takes the pane's
+       place while it's open: the pane steps aside, and comes back as it
+       was when the sidebar closes. */
+    body.view-list.pane-open:has(.manage-panel:not([hidden])) .book-pane {
+        display: none;
+    }
+
+    body.view-list.pane-open:has(.manage-panel:not([hidden])) {
+        padding-right: calc(var(--page-inset) + var(--manage-panel-width));
     }
 }
 

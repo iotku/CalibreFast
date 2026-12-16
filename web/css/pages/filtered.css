@@ -19,12 +19,14 @@
     gap: var(--space-6);
 }
 
-/* A page's actions (filtered.html). Your own (pin, add to shelf) are icons
-   in the bar, named by their title and a label kept for screen readers;
-   the library's tools are in the Manage menu, with their labels. The two
-   share .tb-actions-pop, which is only a box when folded (below). */
+/* A page's actions (filtered.html), in its heading before the pager. Your
+   own (pin, add to shelf) are icons, named by their title and a label kept
+   for screen readers; the library's tools are in the Manage menu, with
+   their labels. The two share .tb-actions-pop, which is only a box when
+   folded, on a phone (at the end). */
 .tb-actions {
     position: relative;
+    flex: none;
     display: flex;
     align-items: center;
     gap: var(--space-6);
@@ -45,14 +47,14 @@
     display: none;
 }
 
-.site-bar .tb-own-actions .btn-group-toggle {
+.tb-own-actions .btn-group-toggle {
     width: 36px;
     height: 36px;
     padding: 0;
     justify-content: center;
 }
 
-.site-bar .tb-own-actions .tb-label {
+.tb-own-actions .tb-label {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -61,7 +63,7 @@
     white-space: nowrap;
 }
 
-.site-bar .tb-manage-btn {
+.tb-manage-btn {
     height: 36px;
 }
 
@@ -84,7 +86,7 @@
     flex-direction: column;
     gap: var(--space-2);
     min-width: 210px;
-    max-height: calc(100dvh - var(--topbar-bottom) - 20px - env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - var(--topbar-bottom) - var(--page-head-height) - 20px - env(safe-area-inset-bottom, 0px));
     overflow-y: auto;
     overscroll-behavior: contain;
 }
@@ -93,9 +95,14 @@
     display: none;
 }
 
-/* Items: menu rows, not the bar's dashed buttons. */
-.site-bar .tb-manage-menu .btn-group-toggle,
-.site-bar.tb-fold .tb-own-actions .btn-group-toggle {
+/* Open, the heading rises over the list's sticky column heads, which come
+   after it at the same layer, so the menu hangs over them too. */
+.page-head:has(.tb-actions.open) {
+    z-index: var(--z-menu);
+}
+
+/* Items: menu rows, not the heading's dashed buttons. */
+.tb-manage-menu .btn-group-toggle {
     width: 100%;
     box-sizing: border-box; /* the padding inside the 100% */
     height: auto;
@@ -110,114 +117,21 @@
     text-align: left;
 }
 
-.site-bar .tb-manage-menu .btn-group-toggle:hover,
-.site-bar .tb-own-actions .btn-group-toggle:hover {
+.tb-manage-menu .btn-group-toggle:hover,
+.tb-own-actions .btn-group-toggle:hover {
     color: var(--text-primary);
 }
 
-.site-bar .tb-manage-menu .btn-group-toggle:hover,
-.site-bar.tb-fold .tb-own-actions .btn-group-toggle:hover {
+.tb-manage-menu .btn-group-toggle:hover {
     background: var(--tint-soft);
 }
 
-.site-bar .tb-manage-menu .btn-group-toggle .tb-label {
-    display: inline;
-}
-
-.site-bar .tb-manage-menu .btn-group-toggle[aria-pressed="true"] {
+.tb-manage-menu .btn-group-toggle[aria-pressed="true"] {
     color: var(--text-primary);
 }
 
-.site-bar .tb-manage-menu .btn-group-toggle[aria-pressed="true"] svg,
-.site-bar .tb-actions-pop .btn-group-toggle[aria-pressed="true"] svg {
+.tb-actions-pop .btn-group-toggle[aria-pressed="true"] svg {
     color: var(--accent);
-}
-
-/* A crowded bar (nav.ts): Manage is its icon. */
-.site-bar.tb-tight .tb-manage-btn {
-    width: 36px;
-    padding: 0;
-    justify-content: center;
-}
-
-.site-bar.tb-tight .tb-manage-btn .tb-label,
-.site-bar.tb-tight .tb-manage-caret {
-    display: none;
-}
-
-/* Folded, on a phone or a bar still too full (nav.ts: tb-fold): your own
-   actions join the Manage menu, and its button is ⋯. */
-.site-bar.tb-fold .tb-actions {
-    position: static;
-}
-
-.site-bar.tb-fold .tb-actions-pop {
-    position: absolute;
-    top: calc(100% + 8px);
-    /* Against the screen, not the button: never past either edge, and on a
-       very narrow one the full width. */
-    left: auto;
-    right: 8px;
-    max-width: calc(100vw - 16px);
-    z-index: var(--z-menu);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    min-width: 210px;
-    max-height: calc(100dvh - var(--topbar-bottom) - 20px - env(safe-area-inset-bottom, 0px));
-    overflow-y: auto;
-    overscroll-behavior: contain;
-}
-
-.site-bar.tb-fold .tb-actions:not(.open) .tb-actions-pop {
-    display: none;
-}
-
-.site-bar.tb-fold .tb-own-actions,
-.site-bar.tb-fold .tb-manage-menu {
-    position: static;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    min-width: 0;
-    padding: 0;
-    border: 0;
-    box-shadow: none;
-    background: none;
-    order: 0;
-}
-
-.site-bar.tb-fold .tb-own-actions:has(*) + .tb-manage-menu:has(*) {
-    margin-top: var(--space-4);
-    padding-top: var(--space-6);
-    border-top: 1px solid var(--border-medium);
-    border-radius: 0;
-}
-
-.site-bar.tb-fold .tb-own-actions .btn-group-toggle .tb-label {
-    display: inline;
-    position: static;
-    width: auto;
-    height: auto;
-    clip-path: none;
-}
-
-.site-bar.tb-fold .tb-manage-btn,
-.site-bar.tb-fold .tb-actions:not(:has(.tb-manage-menu > *)) .tb-manage-btn {
-    display: inline-flex;
-    width: 36px;
-    padding: 0;
-    justify-content: center;
-}
-
-.site-bar.tb-fold .tb-manage-icon,
-.site-bar.tb-fold .tb-manage-btn .tb-label,
-.site-bar.tb-fold .tb-manage-caret {
-    display: none;
-}
-
-.site-bar.tb-fold .tb-fold-icon {
-    display: block;
 }
 
 .btn-group-toggle:hover,
@@ -466,12 +380,105 @@ body:has(.manage-panel:not([hidden])) {
     background: var(--accent-soft);
 }
 
-@media (max-width: 640px) {
-    .site-bar .btn-group-toggle {
+@media (max-width: 900px) {
+    /* A narrower heading: Manage is its icon. */
+    .tb-manage-btn {
         width: 36px;
-        height: 36px;
         padding: 0;
         justify-content: center;
+    }
+
+    .tb-manage-btn .tb-label,
+    .tb-manage-caret {
+        display: none;
+    }
+}
+
+@media (max-width: 640px) {
+    /* Folded: your own actions join the Manage menu, and its button is ⋯.
+       The menu hangs from the heading, against the screen's right edge. */
+    .tb-actions {
+        position: static;
+    }
+
+    .tb-actions-pop {
+        position: absolute;
+        top: calc(100% + 8px);
+        right: 8px;
+        max-width: calc(100vw - 16px);
+        z-index: var(--z-menu);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+        min-width: 210px;
+        max-height: calc(100dvh - var(--topbar-bottom) - var(--page-head-height) - 20px - env(safe-area-inset-bottom, 0px));
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    .tb-actions:not(.open) .tb-actions-pop {
+        display: none;
+    }
+
+    .tb-own-actions,
+    .tb-manage-menu {
+        position: static;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+        min-width: 0;
+        max-height: none;
+        padding: 0;
+        border: 0;
+        box-shadow: none;
+        background: none;
+        order: 0;
+    }
+
+    .tb-own-actions:has(*) + .tb-manage-menu:has(*) {
+        margin-top: var(--space-4);
+        padding-top: var(--space-6);
+        border-top: 1px solid var(--border-medium);
+        border-radius: 0;
+    }
+
+    .tb-own-actions .btn-group-toggle {
+        width: 100%;
+        box-sizing: border-box;
+        height: auto;
+        padding: var(--space-10);
+        justify-content: flex-start;
+        gap: var(--space-10);
+        border: 0;
+        border-radius: var(--radius-sm);
+        color: var(--text-secondary);
+        font-size: var(--font-size-md);
+        text-decoration: none;
+        text-align: left;
+    }
+
+    .tb-own-actions .btn-group-toggle:hover {
+        background: var(--tint-soft);
+    }
+
+    .tb-own-actions .btn-group-toggle .tb-label {
+        position: static;
+        width: auto;
+        height: auto;
+        clip-path: none;
+    }
+
+    .tb-manage-btn,
+    .tb-actions:not(:has(.tb-manage-menu > *)) .tb-manage-btn {
+        display: inline-flex;
+    }
+
+    .tb-manage-icon {
+        display: none;
+    }
+
+    .tb-fold-icon {
+        display: block;
     }
 
     :root {

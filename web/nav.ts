@@ -182,12 +182,13 @@ function init(bar: HTMLElement): void {
     }
     // A tap off the bar while one of its menus is open only closes the menu:
     // it isn't passed on, so it doesn't also open the book under it (or
-    // follow a link). Taps on the bar itself go through (to another menu).
+    // follow a link). Taps on the bar itself go through (to another menu),
+    // as do those on the page's actions in its heading (the Manage menu).
     document.addEventListener(
         "click",
         (e) => {
             if (!toggles.some((t) => t.btn.getAttribute("aria-expanded") === "true")) return;
-            if (e.target instanceof Element && e.target.closest(".site-bar")) return;
+            if (e.target instanceof Element && e.target.closest(".site-bar, .tb-actions")) return;
             e.preventDefault();
             e.stopPropagation();
             closeAll();
@@ -235,23 +236,23 @@ function init(bar: HTMLElement): void {
         });
     }
 
-    // A page's actions: the Manage menu, and when folded your own actions
-    // with it (filtered.html); picking one closes it, as any click does.
-    const actions = bar.querySelector<HTMLElement>(".tb-actions");
-    register(bar.querySelector(".tb-manage-btn"), (open) => actions?.classList.toggle("open", open));
+    // A page's actions, in its heading: the Manage menu, and on a phone your
+    // own actions with it (filtered.html); picking one closes it, as any
+    // click does.
+    const actions = document.querySelector<HTMLElement>(".page-head .tb-actions");
+    register(actions?.querySelector<HTMLElement>(".tb-manage-btn") ?? null, (open) => actions?.classList.toggle("open", open));
 
     // Keep the whole bar on screen. The breakpoints in style.css size it for
     // a typical page, but a long title, an admin's shortcuts and a page's
     // tools can still add up to more than the window: then it steps down,
     // a level at a time, until it fits (tb-tight: shortcuts and labels go,
     // as on a phone; tb-tighter: the browse links go into ☰; tb-tightest: the
-    // search box becomes its icon; tb-fold: the page's own actions go into
-    // its ⋯ menu). Without this the user menu, last in the bar, would be
-    // pushed off the edge.
+    // search box becomes its icon). Without this the user menu, last in the
+    // bar, would be pushed off the edge.
     // Measured by the user part's right edge, not scrollWidth, which an open
     // dropdown would count too; the page title, which shrinks first, counts
     // as crowded once it's cut to less than TITLE_MIN.
-    const levels = ["tb-tight", "tb-tighter", "tb-tightest", "tb-fold"];
+    const levels = ["tb-tight", "tb-tighter", "tb-tightest"];
     const TITLE_MIN = 140;
     const last = user ?? bar.querySelector<HTMLElement>(".tb-tools");
     const title = bar.querySelector<HTMLElement>(".tb-title");
