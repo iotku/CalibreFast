@@ -10,6 +10,8 @@ export type SectionView = "strip" | "grid";
 export interface SectionStyle {
     size?: SectionSize;
     layout?: SectionView;
+    /** On a wide screen, beside the row before it (two to a line). */
+    beside?: boolean;
 }
 
 /** Go: homeLayout. order: the rows' ids; hidden: sections turned off; sections: per-section size/layout. */
@@ -67,7 +69,8 @@ export function cleanLayout(v: unknown): Layout {
             const r = raw as Partial<SectionStyle>;
             if (typeof r.size === "string" && (VALID_SIZES as readonly string[]).includes(r.size)) st.size = r.size as SectionSize;
             if (typeof r.layout === "string" && (VALID_VIEWS as readonly string[]).includes(r.layout)) st.layout = r.layout as SectionView;
-            if (st.size || st.layout) sections[id] = st;
+            if (r.beside === true) st.beside = true;
+            if (st.size || st.layout || st.beside) sections[id] = st;
         }
     }
     return Object.keys(sections).length ? { order, hidden, sections } : { order, hidden };
@@ -104,8 +107,17 @@ export function isUpNextUndocked(layout: Layout): boolean {
     return st?.layout === "strip" || st?.layout === "grid";
 }
 
-/** Update a single section's size/layout, pruning redundant default values. */
-export function updateSectionStyle(layout: Layout, id: string, patch: { size?: SectionSize; layout?: SectionView | "" }): Layout {
+/** Whether a section sits beside the row before it (on a wide screen). */
+export function isBeside(layout: Layout, id: string): boolean {
+    return storedSectionStyle(layout, id)?.beside === true;
+}
+
+/** Update a single section's size/layout/beside, pruning redundant default values. */
+export function updateSectionStyle(
+    layout: Layout,
+    id: string,
+    patch: { size?: SectionSize; layout?: SectionView | ""; beside?: boolean },
+): Layout {
     const nextSections: Record<string, SectionStyle> = {};
     const lc = id.toLowerCase();
     let cur: SectionStyle = {};
@@ -121,7 +133,8 @@ export function updateSectionStyle(layout: Layout, id: string, patch: { size?: S
     // For k:wanted, an explicit "strip" or "grid" marks it as undocked in #home-rows;
     // for other sections, "strip" is the default and can be omitted.
     if (nextView && (lc === "k:wanted" || nextView !== "strip")) clean.layout = nextView;
-    if (clean.size || clean.layout) nextSections[id] = clean;
+    if (patch.beside ?? cur.beside) clean.beside = true;
+    if (clean.size || clean.layout || clean.beside) nextSections[id] = clean;
 
     return Object.keys(nextSections).length
         ? { order: [...layout.order], hidden: [...layout.hidden], sections: nextSections }
