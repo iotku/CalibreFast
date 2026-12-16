@@ -370,12 +370,18 @@
     min-width: 0;
 }
 
+/* The funnel that opens the rail, at the start of the page's heading: its
+   name is its title (and .sr-only), and the number of filters chosen, if
+   any, follows the icon. */
 .filter-rail-toggle {
+    flex: none;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: var(--space-6);
+    min-width: 32px;
     height: 32px;
-    padding: 0 var(--space-12);
+    padding: 0 var(--space-8);
     font-size: var(--font-size-sm);
 }
 
@@ -442,8 +448,7 @@
     color: var(--text-muted);
 }
 
-/* Narrow: All books' heading is one row. Filters is its icon (and count;
-   its name is still read, as .sr-only), the heading a little smaller, and
+/* Narrow: All books' heading is one row. The heading a little smaller, and
    no page box: the grid scrolls through every book, and the address keeps
    the page for a reload or Back. */
 @media (max-width: 640px) {
@@ -474,19 +479,6 @@
     .grid-sort--browse .browse-bar > *,
     .grid-sort--browse .filter-chips > * {
         flex-shrink: 0;
-    }
-
-    .filter-rail-toggle {
-        padding: 0 var(--space-8);
-    }
-
-    .filter-rail-label {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-        white-space: nowrap;
     }
 }
 

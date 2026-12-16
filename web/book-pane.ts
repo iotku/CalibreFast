@@ -31,9 +31,15 @@ const body = maybeId("book-pane-body");
 let shown: string | null = null; // the book in the pane, or on its way
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-/** Whether a row shows its book here (rather than opening the popup). */
+/** Whether a row shows its book here (rather than opening the popup): not while a category page's Manage sidebar has its place (book-pane.css). */
 export function paneActive(): boolean {
-    return !!pane && WIDE.matches && document.body.classList.contains("view-list") && document.body.classList.contains("pane-open");
+    return (
+        !!pane &&
+        WIDE.matches &&
+        document.body.classList.contains("view-list") &&
+        document.body.classList.contains("pane-open") &&
+        maybeId("manage-panel")?.hidden !== false
+    );
 }
 
 /** Show this book in the pane, once the selection settles. */
@@ -148,13 +154,28 @@ type HtmxCtxEvent = CustomEvent<{ ctx?: { target?: Element | null; title?: strin
  * held, not further.
  */
 let bandPx = -1;
+let togglePx = -1;
 let bandFrame = 0;
+/** The chevron's height: as tall as the view switch beside it (book-pane.css). */
+const TOGGLE_PX = 32;
 function sizeBand(head: HTMLElement): void {
     bandFrame = 0;
     if (!pane) return;
+    const paneTop = parseFloat(getComputedStyle(pane).top) || 0;
+    // The open pane's chevron sits level with the closed one, centred on the
+    // heading's first row, so it stays under the pointer as it's clicked.
+    const row = head.querySelector<HTMLElement>(".page-head-row");
+    if (row) {
+        const r = row.getBoundingClientRect();
+        const top = Math.max(0, Math.round(r.top + r.height / 2 - TOGGLE_PX / 2 - paneTop));
+        if (top !== togglePx) {
+            togglePx = top;
+            pane.style.setProperty("--pane-toggle-top", `${top}px`);
+        }
+    }
     const listHead = document.body.classList.contains("list-flow") ? document.querySelector<HTMLElement>(".book-list-head") : null;
     const bottom = head.getBoundingClientRect().bottom + (listHead?.offsetHeight ?? 0);
-    const band = Math.round(bottom - (parseFloat(getComputedStyle(pane).top) || 0));
+    const band = Math.round(bottom - paneTop);
     if (band <= 0 || band === bandPx) return;
     bandPx = band;
     pane.style.setProperty("--pane-band", `${band}px`);

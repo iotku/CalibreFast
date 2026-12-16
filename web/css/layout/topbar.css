@@ -421,8 +421,7 @@
    script sets them before the first paint, so there's one set of rules):
    tb-tight: as on a phone, the shortcuts (all in the user menu too) and
    the user name go; tb-tighter (≤ 1000px, or a crowded bar): the browse
-   links go into the ☰ menu; tb-tightest: the search box becomes its icon;
-   tb-fold (filtered.css): the page's own actions go into its ⋯ menu. */
+   links go into the ☰ menu; tb-tightest: the search box becomes its icon. */
 .site-bar.tb-tighter .tb-menu-btn {
     display: inline-flex !important;
 }
@@ -469,7 +468,7 @@
     display: block;
 }
 
-/* ≤ 640px, besides the levels (all four, from topbar.html's script):
+/* ≤ 640px, besides the levels (all three, from topbar.html's script):
    a tighter bar, and the title takes the brand's place. */
 @media (max-width: 640px) {
     .site-bar {
@@ -487,10 +486,6 @@
 
     .page-pager .input-page {
         width: 44px;
-    }
-
-    .site-bar .btn-group-toggle .tb-label {
-        display: none;
     }
 }
 
