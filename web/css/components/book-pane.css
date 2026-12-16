@@ -132,8 +132,15 @@
         display: flex;
     }
 
+    /* The list runs up to the pane, its scrollbar against the pane's
+       edge; the page head keeps the page's padding before it. */
     body.view-list.pane-open {
-        padding-right: calc(var(--page-inset) + var(--book-pane-width));
+        padding-right: calc(var(--gutter) + var(--book-pane-width));
+    }
+
+    body.view-list.pane-open .page-head {
+        margin-right: 0;
+        padding-right: var(--page-padding);
     }
 }
 
