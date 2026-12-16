@@ -436,6 +436,16 @@ button.row-icon:hover {
     padding: var(--space-4) 0 var(--space-8) var(--space-8);
 }
 
+/* Side by side: only where there's room for two to a line (the media
+   block at the end lays the pairs out). */
+.edit-beside-btn {
+    display: none;
+}
+.edit-beside-btn[aria-pressed="true"] {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
 /* Per-section inline controls: size (S/M/L), layout (Row/Grid), move up/down. */
 .row-edit-controls {
     display: inline-flex;
@@ -490,7 +500,12 @@ button.row-icon:hover {
     padding: 0 var(--space-10);
 }
 
-/* Compact floating card following the pointer while dragging a Discover section. */
+/* Compact floating card following the pointer while dragging a Discover
+   section. As wide as the section, so not scaled up (reorder.css): that
+   would take it past the page's sides. */
+.home-drag-ghost.reorder-ghost {
+    scale: none;
+}
 .home-drag-ghost {
     display: flex;
     align-items: center;
@@ -589,5 +604,35 @@ button.row-icon:hover {
     .row-size-large {
         --row-cols: 1.7;
         --grid-cols: 2;
+    }
+}
+@media (min-width: 900px) {
+    /* Two rows to a line where the user put one beside another
+       (discover.ts pairRows); every other row takes the whole line. */
+    .home-rows {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .home-rows > * {
+        grid-column: 1 / -1;
+    }
+    .home-rows > .row-pair {
+        grid-column: auto;
+    }
+    /* Half as many covers across, so they keep their size. */
+    .home-rows > .row-pair.row-size-compact {
+        --row-cols: 6;
+        --grid-cols: 6;
+    }
+    .home-rows > .row-pair.row-size-normal {
+        --row-cols: 3;
+        --grid-cols: 3;
+    }
+    .home-rows > .row-pair.row-size-large {
+        --row-cols: 2;
+        --grid-cols: 2;
+    }
+    .edit-beside-btn {
+        display: inline-flex;
     }
 }

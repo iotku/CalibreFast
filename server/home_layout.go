@@ -6,7 +6,8 @@ package main
 //     the order of the page's rows as the user arranged them ("k:shuffle" a
 //     section, "s:7" a pinned shelf, "t:Space Opera" a pinned tag, "r:Dune" a
 //     pinned series), the sections they turned off, and optional per-section
-//     cover size ("compact", "normal", "large") and layout ("strip", "grid").
+//     cover size ("compact", "normal", "large"), layout ("strip", "grid")
+//     and beside (true: on a wide screen, beside the row before it).
 //     The page merges it with what's there now (a row pinned since goes beside
 //     the other pins; a section missing from the order keeps its default
 //     place), so it's stored as given.
@@ -44,11 +45,16 @@ const maxLayoutID = 300 // bytes: "t:" and a tag name (or "r:" and a series')
 var sectionSizes = []string{"", "compact", "normal", "large"}
 var sectionLayouts = []string{"", "strip", "grid"}
 
-// sectionStyle: per-section cover size and layout overrides.
+// sectionStyle: per-section cover size and layout overrides, and whether
+// the row sits beside the one before it on a wide screen.
 type sectionStyle struct {
 	Size   string `json:"size,omitempty"`
 	Layout string `json:"layout,omitempty"`
+	Beside bool   `json:"beside,omitempty"`
 }
+
+// empty: nothing set, so not worth keeping.
+func (st sectionStyle) empty() bool { return st.Size == "" && st.Layout == "" && !st.Beside }
 
 type homeLayout struct {
 	Order    []string                `json:"order"`
@@ -79,7 +85,7 @@ func userHomeLayout(u *User) (homeLayout, error) {
 		l.Hidden = []string{}
 	}
 	for id, st := range l.Sections {
-		if st.Size == "" && st.Layout == "" {
+		if st.empty() {
 			delete(l.Sections, id)
 		}
 	}
@@ -136,7 +142,7 @@ func homeLayoutHandler(w http.ResponseWriter, r *http.Request) {
 		l.Hidden = []string{}
 	}
 	for id, st := range l.Sections {
-		if st.Size == "" && st.Layout == "" {
+		if st.empty() {
 			delete(l.Sections, id)
 		}
 	}

@@ -3,6 +3,7 @@ import {
     cleanLayout,
     DEFAULT_ORDER,
     effectiveSectionStyle,
+    isBeside,
     isUpNextUndocked,
     mergeOrder,
     normalizeOrder,
@@ -36,6 +37,8 @@ describe("discover-layout", () => {
                 "k:FOLLOWED": { size: "compact" },
                 "s:7": { size: "huge", layout: "masonry" },
                 "t:Fantasy": { size: "compact" },
+                "r:Dune": { beside: true },
+                "s:8": { beside: "yes" },
                 bad: { size: "large" },
             },
         });
@@ -45,8 +48,20 @@ describe("discover-layout", () => {
             sections: {
                 "k:followed": { size: "large", layout: "grid" },
                 "t:Fantasy": { size: "compact" },
+                "r:Dune": { beside: true },
             },
         });
+    });
+
+    test("updateSectionStyle keeps beside apart from size and layout, and prunes it when off", () => {
+        let l = cleanLayout({ order: ["k:followed", "k:latest"], hidden: [] });
+        l = updateSectionStyle(l, "k:latest", { beside: true });
+        expect(isBeside(l, "k:latest")).toBe(true);
+        l = updateSectionStyle(l, "k:latest", { size: "large" });
+        expect(l.sections?.["k:latest"]).toEqual({ size: "large", beside: true });
+        l = updateSectionStyle(l, "k:latest", { size: "normal", beside: false });
+        expect(l.sections?.["k:latest"]).toBeUndefined();
+        expect(isBeside(l, "k:latest")).toBe(false);
     });
 
     test("effectiveSectionStyle defaults k:unfinished to compact strip and others to normal strip", () => {

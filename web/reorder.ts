@@ -74,7 +74,26 @@ export interface ReorderOptions {
      * slide to their new places.
      */
     onLift?(item: HTMLElement): void;
-    onDrop?(item: HTMLElement): void;
+    /** keep: false when Escape put it back (undo what onLift's caller changed). */
+    onDrop?(item: HTMLElement, keep: boolean): void;
+    /**
+     * Items that can sit two to a line, each beside the one before it (the
+     * Discover page's sections on a wide screen). While on(), dragging an
+     * item well to the left or right of the line under it puts it beside
+     * that line's item there; in the middle, it takes a line of its own.
+     * Moved any other way (the keys, Move up / down), it leaves its pair.
+     */
+    beside?: Beside;
+}
+
+export interface Beside {
+    /** Whether items sit two to a line now (the screen is wide enough). */
+    on(): boolean;
+    /** Whether item sits beside the one before it. */
+    get(item: HTMLElement): boolean;
+    set(item: HTMLElement, beside: boolean): void;
+    /** Lay the pairs out again after a change. */
+    update(): void;
 }
 
 const HOLD_MS = 250; // a finger's press before the item lifts
@@ -183,6 +202,7 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
     }
     /** More than one item to a line: left and right matter, not just up and down. */
     function isGrid(): boolean {
+        if (opts.beside) return false; // two to a line are pairs in a column, not a grid
         const boxes = [...layout.values()];
         return boxes.some((a, i) => {
             const b = boxes[i + 1];
@@ -251,14 +271,54 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         const hadFocus = item.contains(document.activeElement);
         refocusing = true;
         rearrange(() => {
+            unpair(item);
             const others = items().filter((e) => e !== item);
             const ref = others[index];
             if (ref) ref.before(item);
             else others.at(-1)?.after(item);
+            alone(item);
         });
         if (hadFocus) focus.focus({ preventScroll: true });
         refocusing = false;
         item.scrollIntoView({ block: "nearest", behavior: still() ? "auto" : "smooth" });
+    }
+
+    // ── Pairs (opts.beside) ─────────────────────────────────────────────
+    const nextOf = (item: HTMLElement): HTMLElement | undefined => {
+        const all = items();
+        return all[all.indexOf(item) + 1];
+    };
+    /** Takes item out of its pair, before it moves: the one beside it stays, alone. */
+    function unpair(item: HTMLElement): void {
+        const b = opts.beside;
+        if (!b) return;
+        const n = nextOf(item);
+        if (n && b.get(n)) b.set(n, false);
+        b.set(item, false);
+    }
+    /** After item has moved in on a line of its own: what follows starts its own. */
+    function alone(item: HTMLElement): void {
+        const b = opts.beside;
+        if (!b) return;
+        const n = nextOf(item);
+        if (n && b.get(n)) b.set(n, false);
+        b.update();
+    }
+    /** Puts item beside target, on that side of it; what was beside target goes to a line of its own. */
+    function placeBeside(item: HTMLElement, target: HTMLElement, side: "left" | "right"): void {
+        const b = opts.beside!;
+        unpair(item);
+        const n = nextOf(target);
+        if (n && n !== item && b.get(n)) b.set(n, false);
+        if (side === "right") {
+            b.set(target, false);
+            target.after(item);
+            b.set(item, true);
+        } else {
+            target.before(item);
+            b.set(target, true);
+        }
+        b.update();
     }
 
     // ── The selection ──────────────────────────────────────────────────
@@ -535,8 +595,16 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         list.style.paddingBottom = "";
     }
 
+    /** The copy follows the pointer, never past the list's sides (off the screen). */
     function follow(): void {
-        if (drag) drag.ghost.style.translate = `${drag.x - drag.x0}px ${drag.y - drag.y0}px`;
+        if (!drag) return;
+        const { ghost } = drag;
+        const lb = list.getBoundingClientRect();
+        const left = parseFloat(ghost.style.left);
+        const min = lb.left - left;
+        const max = Math.max(min, lb.right - left - ghost.offsetWidth);
+        const dx = Math.min(max, Math.max(min, drag.x - drag.x0));
+        ghost.style.translate = `${dx}px ${drag.y - drag.y0}px`;
     }
 
     /**
@@ -561,6 +629,12 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         const move = (change: () => void): void => {
             cur.moved = { x, y };
             rearrange(change);
+            // Half a line or a whole one: the copy is as wide as its place.
+            const now = layout.get(item);
+            if (opts.beside && now) {
+                cur.ghost.style.width = `${now.r - now.l}px`;
+                follow();
+            }
         };
         const inside = (b: Box): boolean => x >= b.l && x <= b.r && y >= b.t && y <= b.b;
         const own = layout.get(item);
@@ -586,6 +660,10 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
             move(() => (later ? under.after(item) : under.before(item)));
             return;
         }
+        if (opts.beside?.on()) {
+            besideReposition(item, own, x, y, move);
+            return;
+        }
         // Where each place would open: the others laid out without the
         // item (those after it up by its height and a gap), and the item
         // in front of one of them, or after the last.
@@ -609,6 +687,75 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         if (to < 0 || to === i) return;
         const ref = rest[to];
         move(() => (ref ? ref.before(item) : rest.at(-1)!.after(item)));
+    }
+
+    /**
+     * reposition() for items that can sit two to a line. Where the middle
+     * of the copy would be without the list's sides holding it back (x),
+     * across the list, says the side: the left or right third, beside the
+     * line under it; the middle, a line of its own. Lines open as in a
+     * column (half a line's height moves it); one of a pair stays in it
+     * until it's taken up or down out of its line.
+     */
+    function besideReposition(item: HTMLElement, own: Box, x: number, y: number, move: (change: () => void) => void): void {
+        const lb = list.getBoundingClientRect();
+        const u = (x - scrollX - lb.left) / lb.width;
+        const side = u < 0.35 ? "left" : u > 0.65 ? "right" : null;
+        // The lines, top to bottom: one item, or two beside each other.
+        const lines: HTMLElement[][] = [];
+        const span = (line: HTMLElement[]): { t: number; b: number } => ({
+            t: Math.min(...line.map((e) => layout.get(e)!.t)),
+            b: Math.max(...line.map((e) => layout.get(e)!.b)),
+        });
+        for (const e of layout.keys()) {
+            const last = lines.at(-1);
+            const b = layout.get(e)!;
+            if (last && b.t < span(last).b && span(last).t < b.b) last.push(e);
+            else lines.push([e]);
+        }
+        const mine = lines.find((l) => l.includes(item))!;
+        const at = lines.find((l) => y >= span(l).t && y <= span(l).b);
+        if (side && at) {
+            if (at === mine) {
+                // In a pair, to the other side of it: they swap.
+                const other = at.find((e) => e !== item);
+                const isLeft = at[0] === item;
+                if (other && (side === "left") !== isLeft) move(() => placeBeside(item, other, side));
+                return;
+            }
+            const target = at.length === 1 ? at[0]! : side === "left" ? at[0]! : at.at(-1)!;
+            move(() => placeBeside(item, target, side));
+            return;
+        }
+        // In the middle of its pair's line it stays in the pair (so it can
+        // be swept across to the other side): up or down, out of the line,
+        // takes it out.
+        if (at === mine) return;
+        // A line of its own: where the openings would be with it taken out.
+        const k = lines.indexOf(mine);
+        const solo = mine.length === 1;
+        const h = own.b - own.t;
+        const near = lines[k + 1] ?? lines[k - 1];
+        const gap = !near ? 0 : near === lines[k + 1] ? span(near).t - span(mine).b : span(mine).t - span(near).b;
+        const rest = lines.map((l, j) => ({ l: l.filter((e) => e !== item), up: solo && j > k ? h + gap : 0 })).filter((r) => r.l.length);
+        const opening = (j: number): number => {
+            const r = rest[j] ?? rest.at(-1)!;
+            const s = span(r.l);
+            return j < rest.length ? s.t - r.up : s.b - r.up + gap;
+        };
+        let to = -1;
+        if (y < opening(0)) to = 0;
+        else if (y > opening(rest.length) + h) to = rest.length;
+        else for (let j = 0; j <= rest.length && to < 0; j++) if (y >= opening(j) && y <= opening(j) + h) to = j;
+        if (to < 0 || (solo && to === k)) return;
+        const before = rest[to]?.l[0];
+        const last = rest.at(-1)?.l.at(-1);
+        move(() => {
+            unpair(item);
+            if (before) before.before(item);
+            else last?.after(item);
+            alone(item);
+        });
     }
 
     function autoScroll(): void {
@@ -644,7 +791,7 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
             }
             if (opts.onDrop) {
                 unpad();
-                opts.onDrop(d.item);
+                opts.onDrop(d.item, keep);
                 keepAt(d.item, stack.top);
             }
         }, stack);
