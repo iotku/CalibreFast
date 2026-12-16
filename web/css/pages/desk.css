@@ -258,8 +258,7 @@
 /* A quieter row (Compact cover size, default for Finish what you started):
    small cards and a compact heading, like the others being read under the spread. */
 .row-size-compact {
-    --row-cols: 12; /* across the page: the size of the 9 across the spread beside Up next */
-    --grid-cols: 12;
+    --row-cover: var(--cover-sm);
 }
 .row-size-compact .row-head h2 {
     font-size: var(--font-size-sm);
@@ -285,7 +284,7 @@
     flex: none;
     display: grid;
     grid-auto-flow: column;
-    grid-auto-columns: calc((min(100%, var(--grid-six-max)) - (var(--row-cols) - 1) * var(--row-gap)) / var(--row-cols));
+    grid-auto-columns: var(--row-cover);
     gap: var(--row-gap);
     overflow-x: auto;
     overflow-y: hidden;
@@ -296,7 +295,7 @@
 }
 .up-next.up-next-row.row-layout-grid .next-list {
     grid-auto-flow: row;
-    grid-template-columns: repeat(auto-fill, minmax(calc((min(100%, var(--grid-six-max)) - (var(--grid-cols) - 1) * var(--row-gap)) / var(--grid-cols)), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(calc(var(--row-cover) - var(--cover-stretch)), calc(50% - var(--row-gap) / 2)), 1fr));
     grid-auto-columns: auto;
     overflow-x: visible;
     padding-bottom: 0;
@@ -417,6 +416,8 @@
 }
 .spread-also > .row-books {
     grid-column: 1 / -1;
+    /* Counted across the desk, not the standard sizes: they sit under the spread. */
+    grid-auto-columns: calc((min(100%, var(--grid-six-max)) - (var(--row-cols) - 1) * var(--row-gap)) / var(--row-cols));
 }
 .spread-all[hidden] {
     display: none;
@@ -671,7 +672,7 @@
         flex: none;
         display: grid;
         grid-auto-flow: column;
-        grid-auto-columns: calc((min(100%, var(--grid-six-max)) - (var(--row-cols) - 1) * var(--row-gap)) / var(--row-cols));
+        grid-auto-columns: var(--row-cover);
         gap: var(--row-gap);
         overflow-x: auto;
         overflow-y: hidden;
@@ -796,10 +797,8 @@
     .next-list > .next-item:focus-visible {
         outline-offset: -2px;
     }
-    .spread-also,
-    .row-size-compact {
+    .spread-also {
         --row-cols: 6;
-        --grid-cols: 6;
     }
 }
 
@@ -856,10 +855,8 @@
         flex: 1 1 auto;
         justify-content: center;
     }
-    .spread-also,
-    .row-size-compact {
+    .spread-also {
         --row-cols: 3.4;
-        --grid-cols: 4;
     }
 }
 
