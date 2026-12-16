@@ -238,3 +238,91 @@ func TestCategoryPageList(t *testing.T) {
 		t.Errorf("/series/Discworld's Author head should not sort")
 	}
 }
+
+// A series page: its books' authors as chips, which narrow it (a comma in a
+// name kept as such, not metadata.db's "|"); one author is a link to their
+// page; and the Hardcover series it is linked to, every part.
+func TestSeriesPageAuthorsAndHardcover(t *testing.T) {
+	ids := scopeFixture(t)
+	series := categoryByKey("series")
+	get := func(target string) string {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		filteredPageHandler(series)(rec, httptest.NewRequest("GET", target, nil))
+		return rec.Body.String()
+	}
+	body := get("/series/Discworld")
+	if want := `href="/author/Terry%20Pratchett">Terry Pratchett<span class="agg-count">2</span></a>`; !strings.Contains(body, want) {
+		t.Errorf("one author: lacks %s", want)
+	}
+	if strings.Contains(body, `data-facet="author"`) {
+		t.Error("one author is offered as a filter")
+	}
+
+	// A second author, with a comma, on one book.
+	tx, err := calibreDB.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	aid, err := upsertAuthor(tx, "Ashton, Hugh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(`INSERT INTO books_authors_link (book, author) SELECT id, ? FROM books WHERE uuid = ?`, aid, ids["mort"]); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	c, err := buildCatalog(calibreDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	libraryCatalog.Store(c)
+	refreshAllCaches()
+
+	body = get("/series/Discworld")
+	for _, want := range []string{
+		`data-facet="author" aria-label="Authors in this series"`,
+		`href="/series/Discworld" aria-current="page">All</a>`,
+		`href="/series/Discworld?author=Terry&#43;Pratchett" data-member="Terry Pratchett" aria-pressed="false">Terry Pratchett<span class="agg-count">2</span>`,
+		`href="/series/Discworld?author=Ashton%2C&#43;Hugh" data-member="Ashton, Hugh" aria-pressed="false">Ashton, Hugh<span class="agg-count">1</span>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/series/Discworld lacks %s", want)
+		}
+	}
+	if strings.Index(body, ">Terry Pratchett<") > strings.Index(body, ">Ashton, Hugh<") {
+		t.Error("authors aren't most books first")
+	}
+	body = get("/series/Discworld?author=Ashton%2C+Hugh")
+	for _, want := range []string{
+		`data-total-books="1"`,
+		`class="agg-chip is-current" href="/series/Discworld" data-member="Ashton, Hugh" aria-pressed="true">`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/series/Discworld?author=Ashton, Hugh lacks %s", want)
+		}
+	}
+	if strings.Contains(body, "Ashton| Hugh") {
+		t.Error(`an author's name in metadata.db's "|" form`)
+	}
+
+	// Linked to Hardcover in two parts.
+	mustExec(t, appDB, `INSERT INTO hardcover_series (name, hc_id, hc_slug, hc_name, identified_at) VALUES ('Discworld', 1, 'discworld', 'Discworld', 1)`)
+	mustExec(t, appDB, `INSERT INTO hardcover_series_parts (name, hc_id, hc_slug, hc_name, books) VALUES
+		('Discworld', 1, 'discworld', 'Discworld', 41), ('Discworld', 2, 'discworld-companions', 'Discworld Companions', 5), ('Discworld', 3, 'bad slug"', 'Bad', 1)`)
+	body = get("/series/Discworld")
+	for _, want := range []string{
+		`aria-label="This series on Hardcover"`,
+		`href="https://hardcover.app/series/discworld" rel="noopener noreferrer" target="_blank" title="Discworld on Hardcover: 41 books">Discworld<span class="agg-count">41</span></a>`,
+		`href="https://hardcover.app/series/discworld-companions"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("Hardcover links: lacks %s", want)
+		}
+	}
+	if strings.Contains(body, ">Bad<") {
+		t.Error("a part with an invalid slug is linked")
+	}
+}

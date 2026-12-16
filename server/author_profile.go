@@ -12,6 +12,7 @@ package main
 // hot-linked.
 
 import (
+	"cmp"
 	"log"
 	"net/http"
 	"net/url"
@@ -164,16 +165,45 @@ func hcFillAuthorProfile(r *http.Request, data *FilteredPageData) {
 // hcFillSeriesDescription adds the description Hardcover gave a linked
 // series (fetched with its books, internal/hardcoverseries) where the page has none of
 // its own. Plain text, shown escaped like an author's bio.
+// It also lists the Hardcover series it is linked to (hcSeriesPages).
 func hcFillSeriesDescription(data *FilteredPageData) {
-	if data.Category != "series" || data.Description != "" || appDB == nil {
+	if data.Category != "series" || appDB == nil {
 		return
 	}
 	l, err := hcLinks.LinkFor(data.Name)
-	if err != nil || l == nil || l.Snapshot == nil || l.Snapshot.Description == "" {
+	if err != nil || l == nil {
+		return
+	}
+	data.HardcoverSeries = hcSeriesPages(l)
+	if data.Description != "" || l.Snapshot == nil || l.Snapshot.Description == "" {
 		return
 	}
 	data.Description = l.Snapshot.Description
 	data.Profile = &AuthorProfile{FromHardcover: true, HardcoverURL: l.URL()}
+}
+
+// hcSeriesPage: one Hardcover series a library series is linked to.
+type hcSeriesPage struct {
+	Name  string
+	URL   string // its page on hardcover.app
+	Books int    // as Hardcover counts them, 0 when not known
+}
+
+// hcSeriesPages: the pages on Hardcover of the series l links to, largest
+// first: one, or several when Hardcover splits it into parts.
+func hcSeriesPages(l *hardcoverseries.Link) []hcSeriesPage {
+	var out []hcSeriesPage
+	for _, p := range l.Parts {
+		if u := p.URL(); u != "" {
+			out = append(out, hcSeriesPage{Name: cmp.Or(p.Name, l.Name), URL: u, Books: p.Books})
+		}
+	}
+	if len(out) == 0 {
+		if u := l.URL(); u != "" {
+			out = append(out, hcSeriesPage{Name: cmp.Or(l.HCName, l.Name), URL: u})
+		}
+	}
+	return out
 }
 
 // authorHeaderData is what the top of the author's page shows, for
