@@ -14,6 +14,8 @@
 import { el, icon, lineIcon, safeUrl } from "./dom.js";
 import type { Book } from "./types.js";
 import { coverUrl } from "./utils.js";
+import { splitAuthors } from "./authors.js";
+import { splitBookTitle } from "./book-title.js";
 import { setupBookClickHandlers } from "./modal.js";
 import { makeReorderable, type Reorderable } from "./reorder.js";
 
@@ -85,6 +87,16 @@ function lastRead(p: HomeProgress, guest: boolean): string {
     return `Last read ${where}, ${ago(p.at)}`;
 }
 
+/** The authors, each a link to their page, separated by commas. */
+function authorLinks(authors: string | undefined): (Node | string)[] {
+    const names = splitAuthors(authors);
+    if (!names.length) return ["Unknown Author"];
+    return names.flatMap((name, i) => {
+        const a = el("a", { className: "spread-author-link", href: `/author/${encodeURIComponent(name)}` }, name);
+        return i ? [", ", a] : [a];
+    });
+}
+
 /** A link that opens the book's popup, as a card's cover does (modal.ts). */
 function popupLink(b: Book, className: string, ...children: (Node | string)[]): HTMLAnchorElement {
     const id = encodeURIComponent(b.uuid);
@@ -111,12 +123,23 @@ const PLAY = () => icon({ width: 16, height: 16 }, ["path", { d: "M8 5v14l11-7z"
  */
 function spread(b: Book, p: HomeProgress | undefined, href: string | undefined, start: boolean, guest: boolean): HTMLElement {
     const title = b.title || "Untitled";
-    const text = el(
+    const parts = splitBookTitle(title);
+    // What the book is: its label, the title split as the book page splits
+    // it (the subheading under the name, the edition beside the authors).
+    const head = el(
         "div",
-        { className: "spread-text" },
-        el("p", { className: "spread-title" }, popupLink(b, "spread-title-link", title)),
-        el("p", { className: "spread-author" }, b.authors || "Unknown Author"),
+        { className: "spread-head" },
+        // Labelled as Up next and Also reading are; a book not started is Up next's first.
+        el("p", { className: "spread-label" }, start && !p ? "Up next" : "Reading"),
+        el("h3", { className: "spread-title" }, popupLink(b, "spread-title-link", parts.name || title)),
     );
+    if (parts.subtitle) head.append(el("p", { className: "spread-subtitle" }, parts.subtitle));
+    const byline = el("p", { className: "spread-author" }, ...authorLinks(b.authors));
+    if (parts.edition) byline.append(el("span", { className: "pill spread-edition" }, parts.edition));
+    head.append(byline);
+    const text = el("div", { className: "spread-text" }, head);
+    // Where the reader is: the bar and when it was last read, together.
+    const where = el("div", { className: "spread-where" });
     if (p) {
         const pct = Math.round(p.percent * 100);
         const bar = el("div", { className: "spread-bar" }, el("span"));
@@ -126,11 +149,12 @@ function spread(b: Book, p: HomeProgress | undefined, href: string | undefined, 
         bar.setAttribute("aria-valuenow", String(pct));
         bar.setAttribute("aria-label", `${pct}% read`);
         (bar.firstElementChild as HTMLElement).style.width = `${Math.max(0, Math.min(100, pct))}%`;
-        text.append(el("div", { className: "spread-progress" }, bar, el("span", { className: "spread-pct" }, `${pct}%`)));
-        if (p.at) text.append(el("p", { className: "spread-when" }, lastRead(p, guest)));
+        where.append(el("div", { className: "spread-progress" }, bar, el("span", { className: "spread-pct" }, `${pct}%`)));
+        if (p.at) where.append(el("p", { className: "spread-when" }, lastRead(p, guest)));
     } else if (start) {
-        text.append(el("p", { className: "spread-when" }, "First in Up next"));
+        where.append(el("p", { className: "spread-when" }, "First in Up next"));
     }
+    if (where.childElementCount) text.append(where);
     const actions = el("div", { className: "spread-actions" });
     if (href) actions.append(el("a", { className: "btn-standard btn-primary spread-go", href: safeUrl(href) }, PLAY(), start ? "Start reading" : "Resume"));
     actions.append(popupLink(b, "btn-standard spread-details", "Details"));

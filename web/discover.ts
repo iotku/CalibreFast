@@ -35,7 +35,8 @@
  *     /api/tag-strip as it nears the screen and walked a strip at a time
  *     with its own Shuffle and Previous, like the Shuffle row.
  *   - Recently added: the start of pages/page1.json.
- *   - The heading: a greeting and a line of the user's reading stats; for
+ *   - The heading: a greeting, the quote of the day (wide screens) and a
+ *     line of the user's reading stats; for
  *     signed-out visitors, the sign-in line beside the desk.
  *
  * The rows are one list, in the order the user arranged it with Edit (in
@@ -2071,6 +2072,36 @@ function showAccountLine(): void {
     if (line) line.hidden = signedIn() !== false;
 }
 
+/** Quotes about reading, one a day (all long out of copyright). */
+const QUOTES: [string, string][] = [
+    ["I declare after all there is no enjoyment like reading!", "Jane Austen"],
+    ["There is no frigate like a book to take us lands away.", "Emily Dickinson"],
+    ["Some books are to be tasted, others to be swallowed, and some few to be chewed and digested.", "Francis Bacon"],
+    ["Reading is to the mind what exercise is to the body.", "Richard Steele"],
+    ["If you have a garden and a library, you have everything you need.", "Cicero"],
+    ["Books are the quietest and most constant of friends.", "Charles W. Eliot"],
+    ["The reading of all good books is like a conversation with the finest minds of past centuries.", "René Descartes"],
+    ["A good book is the precious life-blood of a master spirit.", "John Milton"],
+    ["Many a man has dated a new era in his life from the reading of a book.", "Henry David Thoreau"],
+    ["Books are the treasured wealth of the world and the fit inheritance of generations and nations.", "Henry David Thoreau"],
+    ["I cannot live without books.", "Thomas Jefferson"],
+    ["When I get a little money I buy books; and if any is left I buy food and clothes.", "Erasmus"],
+    ["No entertainment is so cheap as reading, nor any pleasure so lasting.", "Mary Wortley Montagu"],
+    ["A house without books is like a room without windows.", "Horace Mann"],
+    ["In books lies the soul of the whole past time.", "Thomas Carlyle"],
+    ["Reading maketh a full man; conference a ready man; and writing an exact man.", "Francis Bacon"],
+    ["'Tis the good reader that makes the good book.", "Ralph Waldo Emerson"],
+    ["One must be an inventor to read well.", "Ralph Waldo Emerson"],
+    ["Literature is my Utopia.", "Helen Keller"],
+    ["Wear the old coat and buy the new book.", "Austin Phelps"],
+    ["The best of a book is not the thought which it contains, but the thought which it suggests.", "Oliver Wendell Holmes Sr."],
+    ["Except a living man, there is nothing more wonderful than a book.", "Charles Kingsley"],
+    ["Books are the bees which carry the quickening pollen from one to another mind.", "James Russell Lowell"],
+    ["It is a great thing to start life with a small number of really good books which are your very own.", "Arthur Conan Doyle"],
+    ["A book must be the axe for the frozen sea within us.", "Franz Kafka"],
+    ["Books, the children of the brain.", "Jonathan Swift"],
+];
+
 /** "Good morning", "Good afternoon", "Good evening", by the visitor's clock. */
 function partOfDay(): string {
     const h = new Date().getHours();
@@ -2083,8 +2114,19 @@ function showGreeting(): void {
     showAccountLine();
 }
 
+/** The quote of the day after the greeting, on wide screens (desk.css). */
+function showQuote(): void {
+    // The same quote all day (the visitor's day), the next one tomorrow.
+    const day = Math.floor((Date.now() - new Date().getTimezoneOffset() * 60_000) / 86_400_000);
+    const [text, who] = QUOTES[day % QUOTES.length]!;
+    const slot = byId("greeting-quote");
+    slot.replaceChildren(el("q", {}, text), el("span", { className: "head-quote-who" }, `— ${who}`));
+    slot.title = `“${text}” — ${who}`;
+}
+
 function setupGreeting(): void {
     showGreeting();
+    showQuote();
     document.addEventListener("cf:me", showGreeting);
 }
 
