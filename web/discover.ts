@@ -75,7 +75,7 @@ import {
 import { forgetLocalReading, localReading, LOCAL_FINISHED } from "./local-reading.js";
 import { readerUrl } from "./formats.js";
 import { maxCovers } from "./cover-limits.js";
-import { setupDragScroll, setupPageDragScroll } from "./drag-scroll.js";
+import { isDragMoving, setupDragScroll, setupPageDragScroll } from "./drag-scroll.js";
 import "./offline-marks.js"; // the "on this device" badge on cards
 import { startBookSync, syncBooks } from "./book-sync.js";
 import { fetchStats, keepStats, statsLine, statsSkeleton } from "./stats-data.js";
@@ -223,31 +223,412 @@ function booksFile(url: string): Promise<Book[] | null> {
 /* ------------------------------------------------------------------ */
 
 const loadedCovers = new Set<string>(); // cover URLs the browser has: shown at once
+const missingCovers = new Set<string>(); // cover URLs that failed: drawn without, not asked for again
+
+/*
+ * Row feeds. Each row keeps every book it has fetched (a RowFeed), and a
+ * source of more (a Pager) where there is one: as a strip nears its end
+ * the next books are fetched and added (up to ROW_CAP; after that the
+ * random rows go round again through what they have, and the others end
+ * in See all). In the grid view (Edit) a row shows two rows of covers,
+ * the last place Load more, which adds two rows. Rows with a fixed list
+ * (Recommended, Because you read…) have no pager: their grid shows the
+ * rest of it.
+ */
+
+/** Books a row fetches at most: past it, the endless rows loop. */
+const ROW_CAP = 240;
+/** Grid rows shown at first, and added by each Load more. */
+const GRID_ROWS = 2;
+/** px left to scroll in a strip when its next books are fetched. */
+const NEAR_END = 1200;
+
+/** The next books of a row: null when they couldn't be had (offline); done when there are none after these. */
+type Pager = () => Promise<{ books: Book[]; done: boolean } | null>;
+
+interface RowSource {
+    more?: Pager;
+    /** Random rows (Shuffle, tags): past ROW_CAP they go round again. */
+    endless?: boolean;
+    /** See all, at the end of a row that stops at ROW_CAP. */
+    href?: string;
+    /** More to a card than bookCard draws (why it's there, Not interested). */
+    decorate?: (card: HTMLElement, book: Book) => void;
+    /** Leave out what the user finished or dropped (default: as the row's first books came). */
+    skipDone?: boolean;
+}
+
+interface RowFeed extends RowSource {
+    section: HTMLElement;
+    books: Book[]; // every book fetched, in order, once each
+    seen: Set<string>;
+    done: boolean; // no more to fetch
+    busy: boolean;
+    failed: boolean; // the last fetch failed: tried again on the user's next move
+    rows: number; // grid rows shown
+    /** A looping strip's cards no longer match books one to one: where its next card comes from. */
+    loop: number | null;
+    gen: number; // a refill makes earlier fetches stale
+}
+
+/** By the row's data-id where it has one (pinned rows are rebuilt on every answer), else by its element. */
+const feedsById = new Map<string, RowFeed>();
+const feedsByEl = new WeakMap<HTMLElement, RowFeed>();
+
+function feedOf(section: HTMLElement): RowFeed | undefined {
+    const id = section.dataset["id"];
+    const f = id ? feedsById.get(id) : feedsByEl.get(section);
+    return f && f.section === section ? f : undefined;
+}
+
+function setFeed(section: HTMLElement, f: RowFeed): void {
+    const id = section.dataset["id"];
+    if (id) feedsById.set(id, f);
+    else feedsByEl.set(section, f);
+}
+
+const rowList = (section: HTMLElement): HTMLElement | null => section.querySelector<HTMLElement>(":scope > .row-books");
+const inGrid = (list: HTMLElement): boolean => list.closest(".row-layout-grid") !== null;
+/** A row's cards (not its Load more or See all). */
+const cardsOf = (list: HTMLElement): HTMLElement[] => [...list.querySelectorAll<HTMLElement>(":scope > .book")];
 
 /**
  * Fill a row. With hint, an empty row stays, showing how to fill it (the
  * layout is the same for everyone); without, it's hidden. all shows its
- * "See all" link.
+ * "See all" link. A source gives it more as it's scrolled (or Load more).
+ * The same books again (a fresh answer) keep what was added after them.
  */
-function fillRow(row: string | HTMLElement, books: Book[], { hint = false, all = false } = {}): void {
+function fillRow(row: string | HTMLElement, books: Book[], { hint = false, all = false, ...source }: { hint?: boolean; all?: boolean } & RowSource = {}): void {
     const section = typeof row === "string" ? byId(row) : row;
-    const list = section.querySelector<HTMLElement>(".row-books");
+    const list = rowList(section) ?? section.querySelector<HTMLElement>(".row-books");
     if (!list) return;
-    list.replaceChildren(...books.map((b) => bookCard(b, loadedCovers.has(coverUrl(b)))));
-    for (const card of list.querySelectorAll<HTMLElement>(".book")) markCard(card, marks);
-    setupBookClickHandlers(list);
+    const id = section.dataset["id"];
+    const old = id ? feedsById.get(id) : feedsByEl.get(section);
+    const same = !!old && books.length > 0 && books.length <= old.books.length && books.every((b, i) => old.books[i]?.uuid === b.uuid);
+    let feed: RowFeed;
+    if (old && same) {
+        // A refill with what the row starts with: it keeps the rest. A
+        // rebuilt row (pinned rows are) is drawn again from the books.
+        feed = Object.assign(old, source);
+        feed.gen++;
+        feed.busy = false;
+        if (old.section !== section) {
+            feed.section = section;
+            feed.loop = null;
+            list.replaceChildren();
+        }
+    } else {
+        feed = {
+            ...source,
+            section,
+            books: [],
+            seen: new Set(),
+            done: !source.more,
+            busy: false,
+            failed: false,
+            rows: GRID_ROWS,
+            loop: null,
+            gen: (old?.gen ?? 0) + 1,
+        };
+        for (const b of books) addBook(feed, b, false);
+        list.replaceChildren();
+    }
+    setFeed(section, feed);
+    if (feed.loop === null) {
+        // Repainted: marks may have changed since these cards were drawn.
+        for (const card of cardsOf(list)) markCard(card, marks);
+    }
     const hintEl = section.querySelector<HTMLElement>(".row-hint");
     if (hintEl) hintEl.hidden = !(hint && books.length === 0);
     list.hidden = books.length === 0;
     const allEl = section.querySelector<HTMLElement>(".row-all");
     if (allEl) allEl.hidden = !all;
     section.hidden = books.length === 0 && !hint;
+    watchRow(list);
+    drawRow(feed);
+}
+
+/** Into the feed, unless it's there already (or, skipDone, finished or dropped). */
+function addBook(feed: RowFeed, b: Book, filter = true): boolean {
+    if (feed.seen.has(b.uuid)) return false;
+    if (filter && feed.skipDone && (marks.finished.has(b.uuid) || marks.dropped.has(b.uuid))) return false;
+    feed.seen.add(b.uuid);
+    feed.books.push(b);
+    return true;
+}
+
+function makeCard(feed: RowFeed, b: Book): HTMLElement {
+    const url = coverUrl(b);
+    const card = bookCard(b, loadedCovers.has(url));
+    if (missingCovers.has(url)) {
+        // As setupCoverStates leaves a cover that failed (a looping row draws books again).
+        const img = card.querySelector<HTMLImageElement>("img.book-cover");
+        img?.parentElement?.classList.add("no-cover");
+        img?.remove();
+    }
+    markCard(card, marks);
+    feed.decorate?.(card, b);
+    return card;
+}
+
+/** Columns of a grid row as laid out now (a guess while it's hidden). */
+function gridColumns(list: HTMLElement): number {
+    const cols = getComputedStyle(list).gridTemplateColumns;
+    const n = cols && cols !== "none" ? cols.trim().split(/\s+/).length : 0;
+    return n > 0 ? n : 6;
+}
+
+/**
+ * The row's cards as its feed and view say: a strip, every book fetched; a
+ * grid, its rows' worth, the last place Load more while there's more. A
+ * grid short of its rows fetches more.
+ */
+function drawRow(feed: RowFeed): void {
+    const list = rowList(feed.section) ?? feed.section.querySelector<HTMLElement>(".row-books");
+    if (!list) return;
+    const grid = inGrid(list);
+    if (grid && feed.loop !== null) {
+        // A strip that went round, now a grid: from the start again.
+        feed.loop = null;
+        list.replaceChildren();
+    }
+    let want = feed.books.length;
+    let tile: "more" | "all" | null = null;
+    if (grid) {
+        const room = Math.min(feed.rows * gridColumns(list), ROW_CAP);
+        if (feed.books.length > room || !feed.done) {
+            want = Math.min(feed.books.length, room - 1);
+            tile = room >= ROW_CAP ? "all" : "more";
+        }
+    } else if (feed.done && !feed.endless && feed.books.length >= ROW_CAP) {
+        tile = "all";
+    }
+    if (tile === "all" && !feed.href) tile = null;
+    if (feed.loop === null) {
+        const cards = cardsOf(list);
+        for (const c of cards.slice(want)) c.remove();
+        const add = feed.books.slice(cards.length, want).map((b) => makeCard(feed, b));
+        if (add.length) {
+            list.querySelector(":scope > .row-tile")?.before(...add);
+            if (!add[0]!.isConnected) list.append(...add);
+            setupBookClickHandlers(list);
+        }
+    }
+    drawTile(list, feed, tile);
     pumpAfterFill();
+    // The grid's rows not all fetched yet: the rest of them now.
+    if (grid && !feed.done && !feed.failed && feed.books.length < Math.min(feed.rows * gridColumns(list), ROW_CAP)) void loadMore(feed);
+    if (!grid) queueMicrotask(() => nearEnd(list));
+}
+
+/** The grid's Load more, or See all where a row stops; none otherwise. */
+function drawTile(list: HTMLElement, feed: RowFeed, tile: "more" | "all" | null): void {
+    const old = list.querySelector<HTMLElement>(":scope > .row-tile");
+    if (old?.dataset["tile"] === (tile ?? "") && old === list.lastElementChild) {
+        if (old instanceof HTMLButtonElement) old.disabled = feed.busy;
+        return;
+    }
+    old?.remove();
+    if (!tile) return;
+    const name = feed.section.dataset["name"] ?? "";
+    let t: HTMLElement;
+    if (tile === "more") {
+        t = rowButton("row-tile", { "data-act": "row-more", "data-tile": "more", "aria-label": name ? `Load more books in ${name}` : "Load more books" }, PLUS_ICON(), el("span", {}, "Load more"));
+        (t as HTMLButtonElement).disabled = feed.busy;
+    } else {
+        t = el("a", { className: "row-tile", href: safeUrl(feed.href ?? "/") }, CHEVRON_ICON(), el("span", {}, "See all"));
+        t.dataset["tile"] = "all";
+        if (name) t.setAttribute("aria-label", `See all of ${name}`);
+    }
+    list.append(t);
+}
+
+const PLUS_ICON = () => icon(lineIcon(24), "M12 5v14M5 12h14");
+const CHEVRON_ICON = () => icon(lineIcon(24), "M9 6l6 6-6 6");
+
+/** Fetch the row's next books, and draw them. */
+async function loadMore(feed: RowFeed): Promise<void> {
+    if (feed.busy || feed.done || !feed.more) return;
+    feed.busy = true;
+    feed.failed = false;
+    const gen = feed.gen;
+    const list = rowList(feed.section) ?? feed.section.querySelector<HTMLElement>(".row-books");
+    // Past 100 ms, a card that says more is coming.
+    const slow = setTimeout(() => {
+        if (gen !== feed.gen || !list) return;
+        list.querySelector(":scope > .row-tile")?.classList.add("is-busy");
+        if (!inGrid(list) && !list.querySelector(":scope > .row-loading")) {
+            const wait = el("div", { className: "row-loading" });
+            wait.setAttribute("aria-hidden", "true");
+            list.append(wait);
+        }
+    }, 100);
+    let got: Awaited<ReturnType<Pager>> = null;
+    try {
+        got = await feed.more();
+    } catch {
+        got = null;
+    }
+    clearTimeout(slow);
+    list?.querySelector(":scope > .row-loading")?.remove();
+    list?.querySelector(":scope > .row-tile")?.classList.remove("is-busy");
+    if (gen !== feed.gen) return; // refilled meanwhile: its own feed now
+    feed.busy = false;
+    if (!got) {
+        feed.failed = true; // offline: again on the next scroll or click
+        const more = list?.querySelector<HTMLButtonElement>(":scope > button.row-tile");
+        if (more) more.disabled = false;
+        return;
+    }
+    for (const b of got.books) {
+        if (feed.books.length >= ROW_CAP) break;
+        addBook(feed, b);
+    }
+    if (got.done || feed.books.length >= ROW_CAP) feed.done = true;
+    if (feed.loop === null) drawRow(feed);
+    else if (list) nearEnd(list);
+}
+
+/*
+ * Strips fetch more as their end nears: while on screen (rowsOnScreen),
+ * on scrolling sideways, and after each fill.
+ */
+const rowsOnScreen = new Set<HTMLElement>();
+const rowSeen = new IntersectionObserver(
+    (entries) => {
+        for (const e of entries) {
+            const list = e.target as HTMLElement;
+            if (e.isIntersecting) {
+                rowsOnScreen.add(list);
+                nearEnd(list);
+            } else rowsOnScreen.delete(list);
+        }
+    },
+    { rootMargin: "400px 0px" },
+);
+const watched = new WeakSet<HTMLElement>();
+/** Grids draw again when their columns change. */
+const gridResize = new ResizeObserver((entries) => {
+    for (const e of entries) {
+        const list = e.target as HTMLElement;
+        const section = list.parentElement;
+        const feed = section && feedOf(section);
+        if (feed && inGrid(list)) drawRow(feed);
+    }
+});
+
+function watchRow(list: HTMLElement): void {
+    if (watched.has(list)) return;
+    watched.add(list);
+    rowSeen.observe(list);
+    gridResize.observe(list);
+    list.addEventListener("scroll", () => nearEnd(list), { passive: true });
+}
+
+/** A strip near its end: its next books, or round again. */
+function nearEnd(list: HTMLElement): void {
+    if (!rowsOnScreen.has(list) || list.hidden || inGrid(list)) return;
+    const section = list.parentElement;
+    const feed = section && feedOf(section);
+    if (!feed || feed.busy) return;
+    if (list.scrollWidth - list.scrollLeft - list.clientWidth > NEAR_END) return;
+    if (!feed.done) {
+        feed.failed = false;
+        void loadMore(feed);
+    } else if (feed.endless && feed.books.length >= ROW_CAP) {
+        loopRow(list, feed);
+    }
+}
+
+/**
+ * A random row at ROW_CAP goes round again through what it has, a strip
+ * at a time, so it never visibly ends. Past twice the cap, the cards it
+ * scrolled past longest ago go, its scroll moved back by as much (not mid
+ * drag, whose place is counted from where it began).
+ */
+function loopRow(list: HTMLElement, feed: RowFeed): void {
+    let at = feed.loop ?? feed.books.length;
+    const add: HTMLElement[] = [];
+    for (let k = 0; k < STRIP; k++) {
+        add.push(makeCard(feed, feed.books[at % feed.books.length]!));
+        at++;
+    }
+    feed.loop = at;
+    list.querySelector(":scope > .row-tile")?.remove();
+    list.append(...add);
+    setupBookClickHandlers(list);
+    const cards = cardsOf(list);
+    const excess = cards.length - ROW_CAP;
+    if (cards.length > ROW_CAP * 2 && !isDragMoving(list)) {
+        const shift = cards[excess]!.offsetLeft - cards[0]!.offsetLeft;
+        for (const c of cards.slice(0, excess)) c.remove();
+        list.scrollLeft -= shift;
+    }
+    pumpAfterFill();
+}
+
+/** Load more, in a grid. */
+function setupRowMore(): void {
+    root.addEventListener("click", (e) => {
+        const btn = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('[data-act="row-more"]') : null;
+        const list = btn?.parentElement;
+        const section = list?.parentElement;
+        const feed = section && feedOf(section);
+        if (!btn || !feed || btn.disabled) return;
+        e.preventDefault();
+        // What's fetched already shows at once; the rest when it comes.
+        const first = cardsOf(list!).length;
+        feed.rows += GRID_ROWS;
+        feed.failed = false;
+        drawRow(feed);
+        // Gone (nothing more): the focus on to the first card it added.
+        if (!btn.isConnected) {
+            cardsOf(list!)[first]?.querySelector<HTMLElement>("a, button")?.focus({ preventScroll: true });
+        }
+    });
+}
+
+/** The row's view changed (Edit: Row or Grid): drawn again for it. */
+function redrawRows(section: HTMLElement): void {
+    for (const list of section.querySelectorAll<HTMLElement>(".row-books")) {
+        const s = list.parentElement;
+        const feed = s && feedOf(s);
+        if (feed) drawRow(feed);
+    }
 }
 
 async function latestRow(): Promise<void> {
     if (!totalBooks) return;
-    fillRow("row-latest", (await pageFile("/pages/", 1)).slice(0, STRIP), { all: true });
+    const pages = Math.ceil(totalBooks / pageSize);
+    let n = 1; // the page the next books come from: the rest of the first, then on
+    const more: Pager = async () => {
+        const list = await pageFileOrNull("/pages/", n);
+        if (list === null) return null;
+        n++;
+        return { books: list, done: n > pages || list.length < pageSize };
+    };
+    fillRow("row-latest", (await pageFile("/pages/", 1)).slice(0, STRIP), { all: true, more, href: "/books?sort=added" });
+}
+
+/**
+ * A grid page's books, a page at a time (?api=1&page=N: the same JSON the
+ * See all page reads), books not in the library left out.
+ */
+function gridPager(url: string, keep: (b: Book) => boolean = () => true): Pager {
+    let n = 1;
+    return async () => {
+        let res: Response;
+        try {
+            res = await fetch(`${url}${url.includes("?") ? "&" : "?"}api=1&page=${n}`, { credentials: "same-origin" });
+        } catch {
+            return null; // offline: again later
+        }
+        // Not this visitor's to see, or gone: the row ends where it is.
+        if (!res.ok) return res.status >= 500 ? null : { books: [], done: true };
+        const list = ((await res.json()) as Book[] | null) ?? [];
+        n++;
+        return { books: list.filter((b) => !b.placeholder && !b.series_card && keep(b)), done: list.length < pageSize };
+    };
 }
 
 /*
@@ -323,11 +704,29 @@ async function showStrip(start: number, push: boolean): Promise<void> {
         if (push) shuffle.starts = [...shuffle.starts, start].slice(-SHUFFLE_HISTORY);
         shuffle.next = end;
         store.set(CURSOR_KEY, JSON.stringify(shuffle));
-        fillRow("row-shuffle", books);
+        fillRow("row-shuffle", books, { more: shuffleMore(start, end), endless: true, skipDone: true });
     } finally {
         shuffling = false;
         updateShuffleButtons();
     }
+}
+
+/**
+ * The Shuffle row's books after its strip: the strips after it, each where
+ * Shuffle would start next, so nothing scrolled past comes back on Shuffle
+ * or the next load. Done once the whole order has gone by.
+ */
+function shuffleMore(start: number, end: number): Pager {
+    let walked = (end - start + shuffleTotal) % shuffleTotal || shuffleTotal;
+    return async () => {
+        const at = shuffle.next;
+        const { books, end: next, failed } = await stripFrom(at);
+        if (failed) return null;
+        walked += (next - at + shuffleTotal) % shuffleTotal || shuffleTotal;
+        shuffle.next = next;
+        store.set(CURSOR_KEY, JSON.stringify(shuffle));
+        return { books, done: walked >= shuffleTotal };
+    };
 }
 
 const PRELOAD_STRIPS = 2;
@@ -459,6 +858,7 @@ function onCoverSettled(e: Event): void {
     const img = e.target;
     if (!(img instanceof HTMLImageElement) || !img.classList.contains("book-cover")) return;
     if (e.type === "load") loadedCovers.add(img.getAttribute("src") ?? "");
+    else missingCovers.add(img.getAttribute("src") ?? "");
     if (coversInflight.delete(img)) pumpCovers();
     drainPreloads();
 }
@@ -659,12 +1059,18 @@ function showHome(h: HomeAnswer): void {
     showRecommended(h.recommended ?? []);
     // Following nothing, the row says how to; following only what's all
     // read, it's hidden.
-    fillRow("row-followed", h.followed ?? [], { hint: !h.following, all: !!h.following });
-    const followed = byId("row-followed").querySelectorAll<HTMLElement>(".row-books > .book");
-    (h.followed ?? []).forEach((b, i) => {
-        if (b.why) return; // already rendered by bookCard
-        const why = h.followed_why?.[b.uuid];
-        if (followed[i] && why) addWhy(followed[i], { series: "Favorite series", author: "Favorite author", tag: "Favorite tag" }[why]);
+    const whyOf = h.followed_why ?? {};
+    fillRow("row-followed", h.followed ?? [], {
+        hint: !h.following,
+        all: !!h.following,
+        // Its See all page's books, newest first as here.
+        more: h.following ? gridPager("/me/following?sort=added") : undefined,
+        skipDone: true,
+        href: "/me/following",
+        decorate: (card, b) => {
+            const why = whyOf[b.uuid];
+            if (!b.why && why) addWhy(card, { series: "Favorite series", author: "Favorite author", tag: "Favorite tag" }[why]); // b.why: drawn by bookCard
+        },
     });
     affinityTags = (h.tags ?? []).map((t) => t.toLowerCase());
     showHiddenTags();
@@ -944,7 +1350,13 @@ function showShelves(shelves: HomeShelf[], own: boolean): void {
         if (series) section.append(el("p", { className: "row-hint", hidden: true }, "You’ve finished every book in this series."));
         section.append(el("div", { className: "row-books" }));
         slot.before(section);
-        fillRow(section, s.books, { all: true, hint: series });
+        const last = walker?.cur.starts[walker.cur.starts.length - 1] ?? 0;
+        const source: RowSource = walker
+            ? tagSource(walker, last, walker.cur.next, s.count)
+            : series
+              ? { more: gridPager(s.href, (b) => !!s.show_finished || !(marks.finished.has(b.uuid) || marks.dropped.has(b.uuid))), href: s.href }
+              : { more: gridPager(`/shelf/${encodeURIComponent(String(s.id))}`), href: s.href };
+        fillRow(section, s.books, { all: true, hint: series, ...source });
         if (walker) {
             tagWalkers.set(section, walker);
             updateTagButtons(section, walker);
@@ -1060,7 +1472,9 @@ function applySectionStyle(row: HTMLElement): void {
     row.classList.toggle("row-size-compact", size === "compact");
     row.classList.toggle("row-size-normal", size === "normal");
     row.classList.toggle("row-size-large", size === "large");
+    const was = row.classList.contains("row-layout-grid");
     row.classList.toggle("row-layout-grid", view === "grid");
+    if (was !== (view === "grid")) redrawRows(row);
 }
 
 /**
@@ -1577,22 +1991,33 @@ function showBecause(rows: BecauseRow[]): void {
 /** Recommended for you, each card saying why, with Not interested. */
 function showRecommended(recs: RecBook[]): void {
     const section = byId("row-recommended");
-    fillRow(section, recs.map((r) => r.book), { hint: true });
+    const recOf = new Map(recs.map((r) => [r.book.uuid, r]));
+    fillRow(
+        section,
+        recs.map((r) => r.book),
+        {
+            hint: true,
+            decorate: (card, b) => {
+                const r = recOf.get(b.uuid);
+                if (r) decorateRec(card, r);
+            },
+        },
+    );
     byId("rec-next").hidden = recs.length === 0;
-    recs.forEach((r, i) => {
-        const card = section.querySelectorAll<HTMLElement>(".row-books > .book")[i];
-        if (!card) return;
-        const hide = document.createElement("button");
-        hide.type = "button";
-        hide.className = "cover-action rec-hide";
-        hide.dataset["act"] = "rec-hide";
-        hide.title = "Not interested";
-        hide.setAttribute("aria-label", `Not interested in ${r.book.title || "this book"}`);
-        hide.append(HIDE_ICON());
-        card.append(hide);
-        if (!r.because && r.kind !== "discover") return;
-        addWhy(card, r.kind === "discover" ? "Something different" : r.kind === "series" ? `Next after ${r.because}` : `Like ${r.because}`);
-    });
+}
+
+/** A recommendation's card: Not interested, and why it's there. */
+function decorateRec(card: HTMLElement, r: RecBook): void {
+    const hide = document.createElement("button");
+    hide.type = "button";
+    hide.className = "cover-action rec-hide";
+    hide.dataset["act"] = "rec-hide";
+    hide.title = "Not interested";
+    hide.setAttribute("aria-label", `Not interested in ${r.book.title || "this book"}`);
+    hide.append(HIDE_ICON());
+    card.append(hide);
+    if (!r.because && r.kind !== "discover") return;
+    addWhy(card, r.kind === "discover" ? "Something different" : r.kind === "series" ? `Next after ${r.because}` : `Like ${r.because}`);
 }
 
 /** On a card's cover, always shown: why it's in its row. */
@@ -1865,13 +2290,33 @@ async function showTagStrip(section: HTMLElement, w: TagWalker, start: number | 
         saveTagCursor(w.row.name.toLowerCase(), w.cur);
         if (books.length) {
             w.books = books;
-            fillRow(section, books, { all: true });
+            fillRow(section, books, { all: true, ...tagSource(w, s.start, s.next, s.count) });
         }
         return books.length > 0;
     } finally {
         w.busy = false;
         updateTagButtons(section, w);
     }
+}
+
+/**
+ * A tag row's books after its strip: on through the tag from where Shuffle
+ * would start next (moving that on, so they don't come back), until the
+ * whole tag has gone by.
+ */
+function tagSource(w: TagWalker, start: number, next: number | null, count: number): RowSource {
+    let walked = next === null || count <= 0 ? count : (next - start + count) % count || count;
+    const more: Pager = async () => {
+        const at = w.cur.next;
+        if (at === null || walked >= count) return { books: [], done: true };
+        const s = await tagStrip(w.row.name, at, PIN_STRIP);
+        if (!s) return null;
+        walked += (s.next - s.start + s.count) % s.count || s.count;
+        w.cur.next = s.next;
+        saveTagCursor(w.row.name.toLowerCase(), w.cur);
+        return { books: s.books, done: walked >= s.count };
+    };
+    return { more, endless: true, skipDone: true, href: w.row.href };
 }
 
 /** Rows showing a tag hidden or pinned since they were filled take another. */
@@ -2153,6 +2598,7 @@ setupPageDragScroll(root); // after the rows: on a row, the direction decides wh
 setupGreeting();
 setupShelves();
 setupTagSteps();
+setupRowMore();
 setupRecommended();
 setupOnDeck();
 // Ctrl+click or a long press selects books, from any row, as in the
