@@ -193,8 +193,6 @@ type FilteredPageData struct {
 	Featured    bool     // on the aggregate page's Featured list
 	Description string   // the entry's description (aggregate_meta)
 	ImageURL    string   // the entry's picture, "" for none
-	PageURL     string   // API base URL; template appends the sort and &page={n}
-	Sort        gridSort // the sort select (catalog_sort.go); none on lists with an arranged order
 	// Missing: placeholders among the books (placeholders.go), counted in
 	// TotalBooks. NewPlaceholder: where admins start one for this page.
 	Missing        int
@@ -210,28 +208,23 @@ type FilteredPageData struct {
 	// the ones to offer.
 	VerifiedTotal, VerifiedBooks int
 	SuggestTotal, SuggestBooks   int
-	TotalBooks                   int
-	EmptyText                    string         // shown when there are no books (default: "No books found.")
 	Series                       []AuthorSeries // an author's series, shown above the books
 	Profile                      *AuthorProfile // an author's, from Hardcover (author_profile.go)
 	Extra                        map[string]any // page-specific extras (e.g. shelf controls)
 	// FavKind: the category's key when the entry can be favorited (the ★
 	// after its name, web/aggregate-fav.ts); the same for everyone.
 	FavKind string
-	// Rail: the filter rail (browse.go, templates/filter-rail.html), scoped
-	// to this page's value; nil on pages without one (shelves, lists).
-	Rail *pageRail
-	// ListView: the books as rows (web/book-list.ts, listViewCookie), from
-	// ListURL (/api/browse, scoped to the page; before &page={n}). Only on
-	// pages with a Rail, whose books /api/browse can list.
-	ListView   bool
-	ListURL    string
-	PaneClosed bool // the list's details pane closed (paneClosedCookie)
+	// The books (templates/book-view.html): PageURL is the API's, with its
+	// sort (addSort); the Sort is none on lists with an arranged order. The
+	// Rail is scoped to the page's value; nil on pages without one
+	// (shelves, lists). The list's rows (ListView) come from /api/browse,
+	// scoped to the page, so only pages with a Rail have them.
+	BookView
 }
 
-// pageRail: what a category page's filter rail needs.
+// pageRail: what a page's filter rail needs.
 type pageRail struct {
-	Facet  string // the scope's facet: "lang"
+	Facet  string // a category page's scope: "lang" ("": the whole library)
 	Value  string // the page's value, as in its URL
 	Closed bool   // folded away on a wide screen (railClosedCookie)
 	// Filtered: the rail narrows the page, whose books come from
@@ -252,11 +245,10 @@ type railMember struct {
 
 // SearchPageData is passed to search.html.
 type SearchPageData struct {
-	Title      string // site title
-	Query      string // pre-filled query from URL
-	TotalBooks int
-	Links      []searchLinkGroup // matching authors, series and tags (search.go)
-	Sort       gridSort
+	Title string            // site title
+	Query string            // pre-filled query from URL
+	Links []searchLinkGroup // matching authors, series and tags (search.go)
+	BookView
 }
 
 // ---------------------------------------------------------------------------
@@ -679,10 +671,12 @@ func filteredPageHandler(c *category) http.HandlerFunc {
 			Key:         value,
 			Members:     members,
 			Grouped:     grouped,
-			PageURL:     c.href(value) + "?api=1",
-			Sort:        newGridSort(c.Key, pickSort(r, c.sorts()), c.sorts()),
-			TotalBooks:  getFilteredTotal(c, name, members),
 			Writable:    canAdminLibrary(r), // groups and featured entries: admins
+			BookView: BookView{
+				PageURL:    c.href(value) + "?api=1",
+				Sort:       newGridSort(c.Key, pickSort(r, c.sorts()), c.sorts()),
+				TotalBooks: getFilteredTotal(c, name, members),
+			},
 		}
 		inLibrary := data.TotalBooks
 		if facet := scopeFacet(c.Key); facet != "" {
@@ -785,6 +779,7 @@ func filteredPageHandler(c *category) http.HandlerFunc {
 			data.Extra["SeriesShelf"] = name
 			data.Extra["SeriesShelves"] = seriesShelfMarks(u, name)
 		}
+		data.addSort()
 		logErr(templates.ExecuteTemplate(w, "filtered.html", data), "failed to execute filtered template")
 	}
 }
@@ -815,7 +810,7 @@ func categoryRail(w http.ResponseWriter, r *http.Request, c *category, facet, va
 		return nil, false
 	}
 	data.TotalBooks = len(slots)
-	data.PageURL = "/api/browse?" + params.Encode() // the template adds &sort= and &page={n}
+	data.PageURL = "/api/browse?" + params.Encode() // the handler adds &sort= (addSort), the template &page={n}
 	data.EmptyText = "No books match these filters."
 	return rail, true
 }

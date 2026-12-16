@@ -35,6 +35,7 @@ import (
 	"context"
 	"math"
 	"net/http"
+	"net/url"
 	"runtime"
 	"slices"
 	"strconv"
@@ -739,8 +740,11 @@ func searchKey(terms []searchTerm) string {
 // searchPageHandler: GET /search?q=…, the page; its grid asks /api/search.
 func searchPageHandler(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	data := SearchPageData{Title: SiteTitle, Query: q, Sort: newGridSort("search", pickSort(r, searchSorts), searchSorts)}
-	if q != "" {
+	data := SearchPageData{Title: SiteTitle, Query: q}
+	if q != "" { // without one, the page has no books, nor a sort
+		data.Sort = newGridSort("search", pickSort(r, searchSorts), searchSorts)
+		data.PageURL = "/api/search?" + url.Values{"q": {q}, "sort": {data.Sort.Current}}.Encode()
+		data.EmptyText = "No results found."
 		res, err := runSearch(r.Context(), q)
 		if err != nil {
 			return // the visitor left

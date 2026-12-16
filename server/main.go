@@ -197,22 +197,12 @@ type LibraryInfo struct {
 	TotalPages int `json:"total_pages"`
 }
 
-// IndexPageData is passed to index.html.
+// IndexPageData is passed to index.html: All books, and Shuffle signed out.
 type IndexPageData struct {
-	Title      string
-	Heading    string // the page's name, above the grid
-	Active     string // top-bar nav item
-	TotalBooks int
-	PagesDir   string // where the page files are: "/pages/", "/pages/shuffle/"
-	Version    string // pagesVersion, so the files can be cached for good
-	EmptyText  string
-	PageURL    string   // instead of the page files: an API URL, before &page={n} (sorted Latest)
-	Sort       gridSort // the sort select (catalog_sort.go); none when empty
-	Browse     bool     // the filter rail (browse.go, templates/filter-rail.html)
-	RailClosed bool     // ...folded away on a wide screen (railClosedCookie)
-	ListView   bool     // rows instead of covers (listViewCookie)
-	ListURL    string   // the list's rows, before &page={n}
-	PaneClosed bool     // the list's details pane closed (paneClosedCookie)
+	Title   string
+	Heading string // the page's name, above the grid
+	Active  string // top-bar nav item
+	BookView
 }
 
 var (
@@ -719,15 +709,16 @@ func latestHandler(w http.ResponseWriter, r *http.Request) {
 	rev := pickReverse(r, key)
 	okey := orderKey(key, rev)
 	data := IndexPageData{
-		Title:      "All books — " + SiteTitle,
-		Heading:    "All books",
-		Active:     "books",
-		TotalBooks: int(totalBooks.Load()),
-		PagesDir:   "/pages/",
-		Version:    currentPagesVersion(),
-		Sort:       newGridSort("latest", key, sorts),
-		Browse:     true,
-		RailClosed: railClosed(r),
+		Title:   "All books — " + SiteTitle,
+		Heading: "All books",
+		Active:  "books",
+		BookView: BookView{
+			TotalBooks: int(totalBooks.Load()),
+			PagesDir:   "/pages/",
+			Version:    currentPagesVersion(),
+			Sort:       newGridSort("latest", key, sorts),
+			Rail:       &pageRail{Closed: railClosed(r)},
+		},
 	}
 	data.Sort.Browse = true
 	data.Sort.Heading = data.Heading

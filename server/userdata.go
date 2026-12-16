@@ -215,17 +215,23 @@ func serveUUIDList(w http.ResponseWriter, r *http.Request, l uuidList) {
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	data := FilteredPageData{
-		Title:      SiteTitle,
-		Name:       l.Title,
-		Display:    l.Title,
-		Sub:        l.Sub,
-		Active:     strings.TrimPrefix(l.BaseURL, "/me/"),
-		PageURL:    pageURL,
-		TotalBooks: n,
-		EmptyText:  l.EmptyText,
-		Extra:      l.Extra,
-		Sort:       l.Sort,
+		Title:   SiteTitle,
+		Name:    l.Title,
+		Display: l.Title,
+		Sub:     l.Sub,
+		Active:  strings.TrimPrefix(l.BaseURL, "/me/"),
+		Extra:   l.Extra,
+		BookView: BookView{
+			PageURL:    pageURL,
+			TotalBooks: n,
+			EmptyText:  l.EmptyText,
+			Sort:       l.Sort,
+		},
 	}
+	if s, ok := l.Extra["ShelfBooks"].(string); ok {
+		data.ShelfBooks = s
+	}
+	data.addSort()
 	logErr(templates.ExecuteTemplate(w, "filtered.html", data), "render list page")
 }
 

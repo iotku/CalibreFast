@@ -747,7 +747,7 @@ func TestFollowingPageAndAPI(t *testing.T) {
 		`Include finished`,
 		`grid-sort-select`,
 		`data-sort-kind="following"`,
-		`data-page-url="/me/following?api=1&amp;done=1&amp;kind=author&sort=title&page={n}"`,
+		`data-page-url="/me/following?api=1&amp;done=1&amp;kind=author&amp;sort=title&page={n}"`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("HTML missing %q", want)
@@ -761,7 +761,7 @@ func TestFollowingPageAndAPI(t *testing.T) {
 		`class="agg-chip is-current" href="/me/following?kind=series" aria-pressed="true">Authors`,
 		`class="agg-chip is-current" href="/me/following?kind=author" aria-pressed="true">Series`,
 		`class="agg-chip" href="/me/following?kind=author&amp;kind=series&amp;kind=tag" aria-pressed="false">Tags`,
-		`data-page-url="/me/following?api=1&amp;kind=author&amp;kind=series&sort=added&page={n}"`,
+		`data-page-url="/me/following?api=1&amp;kind=author&amp;kind=series&amp;sort=added&page={n}"`,
 	} {
 		if !strings.Contains(multiHTML, want) {
 			t.Errorf("multi-select HTML missing %q", want)

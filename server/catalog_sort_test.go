@@ -224,7 +224,7 @@ func TestSortedPageURLs(t *testing.T) {
 	sortFixture(t)
 	rec := httptest.NewRecorder()
 	searchPageHandler(rec, httptest.NewRequest("GET", "/search?q=alpha&sort=title", nil))
-	if !strings.Contains(rec.Body.String(), `data-page-url="/api/search?sort=title&q=alpha&page={n}"`) {
+	if !strings.Contains(rec.Body.String(), `data-page-url="/api/search?q=alpha&amp;sort=title&page={n}"`) {
 		i := strings.Index(rec.Body.String(), "data-page-url")
 		t.Errorf("search: %.100s", rec.Body.String()[max(i, 0):])
 	}
@@ -233,7 +233,7 @@ func TestSortedPageURLs(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/series/", filteredPageHandler(c))
 	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/series/Alpha%20Cycle?sort=title", nil))
-	if !strings.Contains(rec.Body.String(), `?api=1&sort=title&page={n}"`) || !strings.Contains(rec.Body.String(), `data-sort-kind="series"`) {
+	if !strings.Contains(rec.Body.String(), `?api=1&amp;sort=title&page={n}"`) || !strings.Contains(rec.Body.String(), `data-sort-kind="series"`) {
 		i := strings.Index(rec.Body.String(), "data-page-url")
 		t.Errorf("series: %.100s", rec.Body.String()[max(i, 0):])
 	}

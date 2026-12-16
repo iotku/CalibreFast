@@ -12,7 +12,7 @@
     <script src="/static/vendor/htmx.org@4.0.1/dist/htmx.min.js"></script>
     <script src="/static/vendor/htmx.org@4.0.1/dist/ext/hx-preload.min.js"></script>
 </head>
-<body{{ if .ListView }} class="view-list list-flow{{ if not .PaneClosed }} pane-open{{ end }}"{{ end }}>
+<body{{ template "book-view-class" .BookView }}>
 {{ $tb := topbar "Active" .Active }}
 {{ template "topbar-start" $tb }}
 {{ $own := false }}{{ $feat := false }}{{ $kind := "page" }}{{ with .Label }}{{ $kind = . }}{{ end }}{{ with .Extra }}{{ if .Shelf }}{{ $kind = "shelf" }}{{ end }}{{ end }}{{ with .Extra }}{{ if or .Shelf .TagPin .SeriesPin .SeriesShelf }}{{ $own = true }}{{ end }}{{ if and .Shelf .CanFeature }}{{ $feat = true }}{{ end }}{{ end }}
@@ -269,7 +269,7 @@
         </div>
         </div>
 {{ end }}
-{{ template "page-pager" (gt .TotalBooks booksPerPage) }}{{ if .ListView }}{{ template "pane-toggle" }}{{ end }}</div></div>
+{{ template "book-view-head-end" .BookView }}</div>{{ template "book-view-head" .BookView }}</div>
 {{/* An author's profile may come from Hardcover after the page has loaded
      (author_profile.go, web/author-profile.ts): the header is rendered
      again into #agg-header. */}}
@@ -330,7 +330,7 @@
     <a class="agg-chip{{ if .Selected }} is-current{{ end }}" href="{{ .Href }}"{{ if .Value }} data-member="{{ .Value }}" aria-pressed="{{ if .Selected }}true{{ else }}false{{ end }}"{{ else if .Selected }} aria-current="page"{{ end }}>{{ .Label }}{{ if .Value }}<span class="agg-count">{{ .Count }}</span>{{ end }}</a>
     {{- end }}
 </nav>
-{{ end }}{{ template "filter-rail" (dict "Closed" .Closed "Scope" .Facet "Value" .Value) }}{{ end }}
+{{ end }}{{ end }}
 {{ with .Extra }}{{ with .FollowFilters }}
 <nav class="rail-members" aria-label="Filter followed books">
     {{- range .Kinds }}
@@ -341,11 +341,7 @@
     {{- end }}
 </nav>
 {{ end }}{{ end }}
-{{ template "grid-sort" .Sort }}
-{{ if .ListView }}{{ template "book-list-head" .Sort }}{{ end }}
-<div id="books" data-page-url="{{ .PageURL }}{{ with .Sort.Options }}&sort={{ $.Sort.Current }}{{ end }}&page={n}"{{ with .ListURL }} data-list-url="{{ . }}&page={n}"{{ end }} data-page-size="{{ booksPerPage }}" data-total-books="{{ .TotalBooks }}"{{ if .EmptyText }} data-empty-text="{{ .EmptyText }}"{{ end }}{{ with .Extra }}{{ with .ShelfBooks }} data-shelf-books="{{ . }}"{{ end }}{{ end }}></div>
-<p id="status" class="status-message"></p>
-{{ if .ListView }}{{ template "book-pane" }}{{ end }}
+{{ template "book-view" .BookView }}
 <div id="book-modal" class="modal-overlay">
     <div class="modal-content">
         <button id="modal-close" aria-label="Close modal">✕</button>

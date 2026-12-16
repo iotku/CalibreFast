@@ -12,12 +12,12 @@
     <script src="/static/vendor/htmx.org@4.0.1/dist/htmx.min.js"></script>
     <script src="/static/vendor/htmx.org@4.0.1/dist/ext/hx-preload.min.js"></script>
 </head>
-<body>
+<body{{ template "book-view-class" .BookView }}>
 {{ $tb := topbar "Query" .Query }}
 {{ template "topbar-start" $tb }}
 {{ template "topbar-end" $tb }}
 {{/* The page's name, held under the top bar, as on the other grids. */}}
-<div class="page-head"><div class="page-head-row"><h1>{{ if .Query }}Results for “{{ .Query }}”{{ else }}Search{{ end }}</h1>{{ template "page-pager" (and .Query (gt .TotalBooks booksPerPage)) }}</div></div>
+<div class="page-head"><div class="page-head-row"><h1>{{ if .Query }}Results for “{{ .Query }}”{{ else }}Search{{ end }}</h1>{{ template "book-view-head-end" .BookView }}</div>{{ template "book-view-head" .BookView }}</div>
 <div class="search-intro">
 {{ range $i, $g := .Links }}
     {{/* The first 20; "Show all" (web/search-links.ts) unhides the rest. */}}
@@ -30,14 +30,9 @@
     </div>
 {{ end }}
     <p class="search-hint">Words match title, author, series, tag, publisher or ISBN. Narrow with <code>author:</code> <code>title:</code> <code>series:</code> <code>tag:</code> <code>publisher:</code> <code>lang:</code> <code>format:</code> <code>isbn:</code> <code>rating:4</code> (4 stars or more; <code>rating:0</code> unrated), keep words together with <code>"quotes"</code>, leave out with <code>-word</code>.</p>
-{{ if .Query }}<p class="search-save"><button type="button" class="btn-link search-save-shelf" data-q="{{ .Query }}" hidden>Save this search as a shelf…</button></p>{{ template "grid-sort" .Sort }}{{ end }}
+{{ if .Query }}<p class="search-save"><button type="button" class="btn-link search-save-shelf" data-q="{{ .Query }}" hidden>Save this search as a shelf…</button></p>{{ end }}
 </div>
-{{ if .Query }}
-<div id="books" data-page-url="/api/search?sort={{ .Sort.Current }}&q={{ .Query }}&page={n}" data-page-size="{{ booksPerPage }}" data-total-books="{{ .TotalBooks }}" data-empty-text="No results found."></div>
-{{ else }}
-<div id="books" data-total-books="0" data-empty-text=""></div>
-{{ end }}
-<p id="status" class="status-message"></p>
+{{ template "book-view" .BookView }}
 <div id="book-modal" class="modal-overlay">
     <div class="modal-content">
         <button id="modal-close" aria-label="Close modal">✕</button>
