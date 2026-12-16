@@ -1069,7 +1069,7 @@ function showHome(h: HomeAnswer): void {
         href: "/me/following",
         decorate: (card, b) => {
             const why = whyOf[b.uuid];
-            if (!b.why && why) addWhy(card, { series: "Favorite series", author: "Favorite author", tag: "Favorite tag" }[why]); // b.why: drawn by bookCard
+            if (!b.why && why) addWhy(card, { series: "Series", author: "Author", tag: "Tag" }[why]); // b.why: drawn by bookCard
         },
     });
     affinityTags = (h.tags ?? []).map((t) => t.toLowerCase());

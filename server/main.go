@@ -187,7 +187,7 @@ type Book struct {
 	// whose UUID is the placeholder's.
 	Placeholder *placeholderCard `json:"placeholder,omitempty"`
 	// Why: optional short reason badge shown on the book's cover (e.g.
-	// "Favorite author · Ursula K. Le Guin" on /me/following and Discover).
+	// "Author · Ursula K. Le Guin" on /me/following and Discover).
 	Why string `json:"why,omitempty"`
 }
 
