@@ -281,7 +281,9 @@ func TestReverseOrders(t *testing.T) {
 	}
 	t.Chdir(t.TempDir())
 	rec = httptest.NewRecorder()
-	latestHandler(rec, httptest.NewRequest("GET", "/books?rev=1", nil))
+	req := httptest.NewRequest("GET", "/books?rev=1", nil)
+	req.AddCookie(&http.Cookie{Name: listViewCookie, Value: "list"}) // the heads are the list view's
+	latestHandler(rec, req)
 	out := rec.Body.String()
 	for _, w := range []string{`data-page-url="/api/latest?sort=added&amp;rev=1&page={n}"`, `>First added</option>`, `class="book-list-head" role="row" data-reverse`, `class="sort-dir" aria-pressed="true"`} {
 		if !strings.Contains(out, w) {

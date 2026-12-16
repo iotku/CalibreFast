@@ -23,40 +23,13 @@ body:not([data-list-cols~="formats"]) :is(.book-list-head, .book-row) > .bl-form
     display: none;
 }
 
-/* On All books the list itself scrolls vertically (scrollbar on the right
-   edge of the list, not the overall page), with the page head pinned above
-   it. A category page (body.list-flow) scrolls as with covers, its heads
-   held under the page's name (below). */
-html:has(body.view-list:not(.list-flow)) {
-    height: 100%;
-    box-sizing: border-box;
-    overflow: hidden;
-    scrollbar-gutter: auto;
-}
-
-body.view-list:not(.list-flow) {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    box-sizing: border-box;
-    padding-top: var(--topbar-total);
-    padding-bottom: 0;
-    overflow: hidden;
-}
-
-body.view-list:not(.list-flow) .page-head {
-    position: relative;
-    top: auto;
-    flex: none;
-    margin-top: 0;
-}
-
+/* The page scrolls, as with covers; the column heads are held under the
+   page's name (below). */
 body.view-list #status:empty {
     display: none;
 }
 
 body.view-list:has(#status:not(:empty)) #books {
-    flex: 0 0 auto;
     padding-bottom: 0;
 }
 
@@ -178,7 +151,7 @@ body.view-list .book-list-head {
     grid-template-columns: var(--bl-cols);
     align-items: center;
     column-gap: var(--space-12);
-    padding: 0 calc(var(--space-10) + var(--bl-scrollbar, 0px)) 0 var(--space-10);
+    padding: 0 var(--space-10);
     margin: var(--space-6) auto 0;
     font-size: var(--font-size-xs);
     color: var(--text-muted);
@@ -281,8 +254,8 @@ body.bl-resizing * {
     content: " ↑";
 }
 
-/* A category page's heads: under its name as the page scrolls. */
-body.list-flow .book-list-head {
+/* The heads: under the page's name as the page scrolls. */
+body.view-list .book-list-head {
     position: sticky;
     top: calc(var(--topbar-total) + var(--page-head-height));
     z-index: var(--z-sticky);
@@ -295,23 +268,11 @@ body.list-flow .book-list-head {
 /* The rows */
 body.view-list #books {
     margin-top: 0;
-    padding-top: var(--space-12);
     padding-bottom: var(--page-padding);
     align-content: start;
     grid-auto-rows: max-content;
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
-}
-
-body.view-list:not(.list-flow) #books {
-    flex: 1 1 0;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-}
-
-body.list-flow #books {
-    padding-top: 0;
 }
 
 body.view-list #books > .book {

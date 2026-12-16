@@ -18,7 +18,7 @@
 {{ template "topbar-end" $tb }}
         {{/* The page's name, held under the top bar, as on the filtered pages. On
            All books the sort select is the name (grid-sort.html). */}}
-        <div class="page-head"><div class="page-head-row">{{ if .Sort.Browse }}{{ template "grid-sort" .Sort }}{{ else }}<h1>{{ .Heading }}</h1>{{ end }}{{ template "book-view-head-end" .BookView }}</div>{{ template "book-view-head" .BookView }}</div>
+        <div class="page-head"><div class="page-head-row">{{ if .Sort.Browse }}{{ template "grid-sort" .Sort }}{{ else }}<h1>{{ .Heading }}</h1>{{ end }}{{ template "book-view-head-end" .BookView }}</div></div>
         {{ template "book-view" .BookView }}
         <div id="book-modal" class="modal-overlay">
             <div class="modal-content">

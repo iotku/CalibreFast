@@ -156,22 +156,10 @@
         display: flex;
     }
 
-    /* The page keeps its padding before the pane. On All books the list
-       runs up to the pane instead, its scrollbar against the pane's edge,
-       and only the page head keeps the padding; a category page's list
-       (body.list-flow) scrolls with the page, whose scrollbar is the
-       window's. */
+    /* The page keeps its padding before the pane; it scrolls, its
+       scrollbar the window's. */
     body.view-list.pane-open {
         padding-right: calc(var(--page-inset) + var(--book-pane-width));
-    }
-
-    body.view-list.pane-open:not(.list-flow) {
-        padding-right: calc(var(--gutter) + var(--book-pane-width));
-    }
-
-    body.view-list.pane-open:not(.list-flow) .page-head {
-        margin-right: 0;
-        padding-right: var(--page-padding);
     }
 
     /* A category page's Manage sidebar (filtered.css) takes the pane's

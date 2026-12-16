@@ -38,7 +38,7 @@ import "./offline-marks.js"; // the "on this device" badge on cards
 import "./search-links.js"; // the search page's author, series and tag links
 import { sortRedirecting, syncSearchSort } from "./grid-sort.js"; // the sort select above the grid
 import { onFilterApply, type FilterApply } from "./filter-rail.js"; // All books' filter rail (browse.go)
-import { listMode, listRow, resetListSelection, setupList, type ListBook } from "./book-list.js"; // All books' list view
+import { listMode, listRow, resetListSelection, setupList, type ListBook } from "./book-list.js"; // the list view, on every page of books
 
 const RENDER_AHEAD = 1; // screens of rows in the DOM past the viewport, in the scroll direction
 const RENDER_BEHIND = 0.5; // ...and the other way
@@ -102,11 +102,10 @@ const initialUnfiltered = (() => {
 })();
 let total = initialTotal;
 let totalPages = Math.ceil(total / pageSize);
-// The list view (book-list.ts) asks for rows: the grid's books with more fields.
+// The list view (book-list.ts) asks for rows: the grid's books with more
+// fields. The page scrolls, as with covers, the column heads held under its
+// name.
 const listView = listMode && !!initialListUrl;
-// ...which scrolls by itself under the page's head (All books); on a
-// category page (body.list-flow) the page scrolls, as with covers.
-const ownScroll = listView && !document.body.classList.contains("list-flow");
 let pageUrlTemplate = listView ? initialListUrl : initialPageUrl;
 const pageUrl = (n: number): string => pageUrlTemplate.replace("{n}", String(n));
 const pageOf = (index: number): number => Math.floor(index / pageSize) + 1;
@@ -132,27 +131,21 @@ let lastProgress = "";
 let historyTimer: ReturnType<typeof setTimeout> | undefined;
 let historyPending = false; // the anchor moved since the URL was written
 
-/** The system alerts and top bar (the bar's bottom), and the page's name held under it (.page-head, a filtered page's). */
+/** The system alerts and top bar (the bar's bottom), the page's name held under it (.page-head), and the list's heads held under that. */
 const headerHeight = (): number =>
     (document.querySelector<HTMLElement>(".top-bar")?.getBoundingClientRect().bottom ?? 0) +
     (document.querySelector<HTMLElement>(".page-head")?.offsetHeight ?? 0) +
-    (listView && !ownScroll ? (document.querySelector<HTMLElement>(".book-list-head")?.offsetHeight ?? 0) : 0); // a category page's list heads, held under it
+    (listView ? (document.querySelector<HTMLElement>(".book-list-head")?.offsetHeight ?? 0) : 0);
 const clamp = (n: number, lo: number, hi: number): number => Math.max(lo, Math.min(n, hi));
 
 const booksPadTop = (): number => parseFloat(getComputedStyle(booksEl).paddingTop) || 0;
-const scrollPos = (): number => (ownScroll ? booksEl.scrollTop : window.scrollY);
-const scrollToTop = (top: number): void => {
-    if (ownScroll) booksEl.scrollTo({ top, behavior: "instant" });
-    else window.scrollTo({ top, behavior: "instant" });
-};
-const scrollByY = (top: number): void => {
-    if (ownScroll) booksEl.scrollBy({ top, behavior: "instant" });
-    else window.scrollBy({ top, behavior: "instant" });
-};
-const viewHeight = (): number => (ownScroll ? booksEl.clientHeight : window.innerHeight - headerHeight());
+const scrollPos = (): number => window.scrollY;
+const scrollToTop = (top: number): void => window.scrollTo({ top, behavior: "instant" });
+const scrollByY = (top: number): void => window.scrollBy({ top, behavior: "instant" });
+const viewHeight = (): number => window.innerHeight - headerHeight();
 
 /** px of the grid above the screen (under the top bar or scrolled off): row r is at the top when this is r * rowH. */
-const viewTop = (): number => (ownScroll ? booksEl.scrollTop - booksPadTop() : headerHeight() - booksEl.getBoundingClientRect().top);
+const viewTop = (): number => headerHeight() - booksEl.getBoundingClientRect().top;
 
 /** Rows on screen, counting partly visible ones. */
 const screenRows = (): number => Math.ceil(viewHeight() / rowH) + 1;
@@ -353,7 +346,6 @@ window.addEventListener("DOMContentLoaded", () => {
                 rowTop: (i) => booksPadTop() + Math.floor(i / cols) * rowH,
                 rowHeight: () => rowH,
                 visible: () => {
-                    if (ownScroll) return { top: booksEl.scrollTop, bottom: booksEl.scrollTop + booksEl.clientHeight };
                     const top = booksEl.getBoundingClientRect().top;
                     return { top: headerHeight() - top, bottom: window.innerHeight - top };
                 },
@@ -868,8 +860,7 @@ function setupScrollTracking(): void {
     let lastT = performance.now();
     let settleTimer: ReturnType<typeof setTimeout> | undefined;
 
-    const scrollTarget: EventTarget = ownScroll ? booksEl : window;
-    scrollTarget.addEventListener(
+    window.addEventListener(
         "scroll",
         () => {
             if (scheduled) return;
@@ -932,18 +923,11 @@ function setupScrollTracking(): void {
     // the columns and the row height: lay out again around the same book.
     // The observer runs after layout and before paint, so the reflowed grid
     // is never shown with stale spacers.
-    let lastHeight = booksEl.clientHeight;
     new ResizeObserver((entries) => {
-        const rect = entries[0]?.contentRect;
-        const width = rect?.width ?? lastWidth;
-        const height = rect?.height ?? lastHeight;
+        const width = entries[0]?.contentRect.width ?? lastWidth;
         if (width !== lastWidth) {
             lastWidth = width;
-            lastHeight = height;
             relayout();
-        } else if (ownScroll && height !== lastHeight) {
-            lastHeight = height;
-            sync();
         }
     }).observe(booksEl);
     // A new height alone (mobile URL bar) only changes how many rows to
@@ -989,8 +973,8 @@ function pumpCovers(): void {
     }
     if (coversPaused) return;
 
-    const topEdge = ownScroll ? booksEl.getBoundingClientRect().top : headerHeight();
-    const bottomEdge = ownScroll ? booksEl.getBoundingClientRect().bottom : window.innerHeight;
+    const topEdge = headerHeight();
+    const bottomEdge = window.innerHeight;
     const down = scrollDir > 0;
     // Distance from the viewport in px (0 = on screen); covers behind the
     // scroll direction cost double.
