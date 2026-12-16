@@ -609,7 +609,7 @@ function bind(controls: HTMLElement): void {
 
 function scan(root: Node): void {
     if (!(root instanceof HTMLElement)) return;
-    fitTagRows(root); // the book page's tags: one row, the rest behind "+N more"
+    fitTagRows(root); // the book page's tags: a row or two, the rest behind "+N more"
     // Controls that arrived.
     if (root.matches(".book-user-controls")) bind(root);
     root.querySelectorAll<HTMLElement>(".book-user-controls").forEach(bind);

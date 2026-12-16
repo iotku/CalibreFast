@@ -538,23 +538,16 @@ function switchingThrobber(): HTMLElement {
 let navButtons: HTMLButtonElement[] = [];
 
 /**
- * Narrow screens (the popup fills the screen) have the arrows beside the
- * cover, in the book's own markup; the next book's markup replaces them,
- * so they're put back each time. On roomy screens they're in the popup's
- * header beside the close button; elsewhere, in the margins beside the popup. A short landscape screen lays the book out in columns, with
- * no room beside the cover.
+ * On roomy screens the arrows sit at the popup's bottom right, with the
+ * count between them; elsewhere they're the overlay's: in the margins
+ * beside the popup, or, where it fills the screen, in its bottom corners
+ * (modal.css).
  */
-const narrow = matchMedia("(max-width: 768px)");
-const shortLandscape = matchMedia("(max-height: 520px) and (orientation: landscape)");
-/** Roomy screens: the arrows sit in the popup's header, beside the close button. */
 const roomy = matchMedia("(min-width: 769px) and (min-height: 521px)");
 
 /** Put the arrows where they go, and show each only when there's a book that way. */
 function updateNavButtons(): void {
-    const byCover = narrow.matches && !shortLandscape.matches;
-    modalEl()?.classList.toggle("nav-by-cover", byCover);
-    const cover = byCover ? bodyEl()?.querySelector(".book-page-cover") : null;
-    const home = cover ?? (roomy.matches ? modalEl()?.querySelector(".modal-content") : null) ?? modalEl();
+    const home = (roomy.matches ? modalEl()?.querySelector(".modal-content") : null) ?? modalEl();
     for (const btn of navButtons) {
         if (home && btn.parentElement !== home) home.append(btn);
         // A skeleton that way: the arrow stays (a tap waits for the book),
@@ -564,7 +557,7 @@ function updateNavButtons(): void {
         btn.classList.toggle("waiting", !!next && !cardId(next));
     }
     if (countEl) {
-        const pos = !byCover && roomy.matches ? position() : null;
+        const pos = roomy.matches ? position() : null;
         const content = modalEl()?.querySelector(".modal-content");
         if (content && countEl.parentElement !== content) content.append(countEl);
         countEl.hidden = !pos || pos.of < 2;
@@ -720,7 +713,7 @@ function ensureModalSetup(): boolean {
         countEl = el("span", { className: "modal-nav-count", hidden: true });
         modal.append(...navButtons, switchingEl);
     }
-    for (const mq of [narrow, shortLandscape, roomy]) mq.addEventListener("change", updateNavButtons);
+    for (const mq of [roomy]) mq.addEventListener("change", updateNavButtons);
     modal?.addEventListener("click", (e) => {
         const nav = e.target instanceof Element ? e.target.closest<HTMLElement>(".modal-nav") : null;
         if (nav) {

@@ -1,0 +1,186 @@
+/* ============================================
+   The book, laid out narrow (book.html): one layout for every narrow box
+   it's shown in, a phone's popup and the list view's details pane alike,
+   chosen by the box's own width rather than the screen's.
+
+   Favorite and the reading status on top, then a small cover beside the
+   title and authors, the tags (two lines), the read buttons, the details,
+   the description, the shelves and Admin. Wider, the page's own layout
+   (book-detail.css): the cover in a column beside the text.
+
+   The book's wrappers (the text, the cover column, the per-user
+   controls) step aside (display: contents), so every piece is an item of
+   one grid and takes its place by `order`. The pane keeps one touch of
+   its own: the shelves as a band on top (book-pane.css).
+   ============================================ */
+
+/* What the book is sized against: the page's wrapper, the popup's body,
+   the pane's body. (Size containment: none of them may hold anything
+   position: fixed that should escape them.) */
+.book-view,
+#modal-body,
+#book-pane-body {
+    container: book-view / inline-size;
+}
+
+@container book-view (max-width: 640px) {
+    .book-page {
+        display: grid;
+        grid-template-columns: 88px minmax(0, 1fr);
+        grid-template-rows: none;
+        grid-template-areas: none;
+        column-gap: var(--space-16);
+        row-gap: var(--space-12);
+        align-items: start;
+        height: auto;
+        max-width: none;
+        padding: var(--space-16) 0;
+    }
+
+    .book-page-main,
+    .book-page-side,
+    .book-page-info,
+    .book-info-body {
+        display: contents;
+    }
+
+    /* Every piece across the width, in this order... */
+    .book-page > *,
+    .book-page-main > *,
+    .book-info-body > *,
+    .book-page-side > *,
+    .book-user-actions > *,
+    .book-user-controls > * {
+        grid-area: auto / 1 / auto / -1;
+        width: auto;
+        max-width: none;
+        min-width: 0;
+        margin-inline: 0;
+    }
+
+    .book-user-row,
+    .book-user-actions > .throbber,
+    .user-signin-hint { order: 10; }
+    .book-status-note { order: 11; }
+    /* ...but the cover and the title side by side. */
+    .book-page-side > .book-page-cover { order: 20; grid-area: auto / 1 / auto / 2; }
+    .book-page-main > .book-header { order: 21; grid-area: auto / 2 / auto / 3; }
+    .book-info-body > .book-tags { order: 30; }
+    .book-my-rating-row { order: 31; }
+    .book-page-side > .book-actions { order: 40; }
+    .book-page-side > .book-offline { order: 41; }
+    .book-hardcover { order: 42; }
+    .book-info-body > .book-details { order: 50; }
+    .book-info-body > .book-about { order: 51; }
+    .book-page > .book-page-footer { order: 60; }
+    .book-page > .book-admin { order: 70; }
+
+    .book-user-row,
+    .book-user-actions > .throbber,
+    .user-signin-hint {
+        margin-bottom: 0;
+    }
+
+    .book-status-note {
+        margin-top: calc(-1 * var(--space-4));
+        text-align: left;
+    }
+
+    .book-my-rating-row {
+        justify-content: flex-start;
+    }
+
+    .book-offline,
+    .book-hardcover,
+    .book-page > .book-admin {
+        margin-top: 0;
+    }
+
+    /* The small cover: the thumbnail's size, no "Read" hint over it (the
+       buttons are below). */
+    .book-page-cover img,
+    .cover-link img,
+    .book-page-cover .cover-placeholder {
+        width: 100%;
+        max-width: none;
+        max-height: none;
+        border-radius: var(--radius-sm);
+        box-shadow: var(--shadow-1);
+    }
+
+    .cover-link {
+        border-radius: var(--radius-sm);
+        box-shadow: var(--shadow-1);
+    }
+
+    .cover-link .cover-read-hint {
+        display: none;
+    }
+
+    .book-page-cover .cover-placeholder,
+    .cover-link .cover-placeholder {
+        padding: var(--space-6);
+    }
+
+    .book-page-cover .cover-placeholder-title {
+        -webkit-line-clamp: 3;
+        margin-bottom: var(--space-2);
+        font-size: var(--font-size-3xs);
+    }
+
+    .book-page-cover .cover-placeholder-author {
+        display: none;
+    }
+
+    .pane-cover:hover .cover-stack {
+        outline: 2px solid var(--text-link);
+        outline-offset: 2px;
+        border-radius: var(--radius-sm);
+    }
+
+    .book-page .title-row h1 {
+        font-size: var(--font-size-xl);
+        line-height: var(--leading-tight);
+        word-break: break-word;
+    }
+
+    .book-series-kicker {
+        margin-bottom: var(--space-4);
+        font-size: var(--font-size-xs);
+    }
+
+    .book-byline {
+        margin-top: var(--space-6);
+        font-size: var(--font-size-xs);
+    }
+
+    /* Two lines of tags, here as on any narrow box. */
+    .book-info-body > .book-tags {
+        --tag-lines: 2;
+        --tag-line: 2.1rem;
+        margin-top: 0;
+    }
+
+    /* A rule over the details only: the description's heading, or the
+       shelves' own rule, follows them. */
+    .book-info-body > .book-details {
+        padding-bottom: 0;
+        border-bottom: none;
+    }
+
+    .description {
+        margin-top: 0;
+    }
+
+    /* In the popup: Favorite and the reading status clear the fixed
+       close button at the top right (modal.css). */
+    .modal-content .book-user-row,
+    .modal-content .book-user-actions > .throbber,
+    .modal-content .user-signin-hint {
+        padding-right: 52px;
+    }
+
+    .modal-content .title-row {
+        padding-right: 0;
+    }
+}
