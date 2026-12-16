@@ -27,6 +27,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/iotku/CalibreFast/pkg/langcodes"
 	"github.com/iotku/CalibreFast/pkg/logsafe"
@@ -93,18 +94,22 @@ func bulkEditPage(w http.ResponseWriter, r *http.Request) {
 
 // tableBook is one row of the bulk editor (TS: TableBook in web/types.ts).
 type tableBook struct {
-	ID          int64    `json:"id"`
-	UUID        string   `json:"uuid"`
-	Title       string   `json:"title"`
-	Authors     string   `json:"authors"` // "A & B"
-	Series      string   `json:"series"`
-	SeriesIndex float64  `json:"series_index"`
-	Publisher   string   `json:"publisher"`
-	PubDate     string   `json:"pubdate"` // YYYY-MM-DD, "" for none
-	Added       string   `json:"added"`   // YYYY-MM-DD
-	Tags        []string `json:"tags"`
-	Languages   []string `json:"languages"`
-	Formats     []string `json:"formats"` // lower case
+	ID          int64   `json:"id"`
+	UUID        string  `json:"uuid"`
+	Title       string  `json:"title"`
+	Authors     string  `json:"authors"` // "A & B"
+	Series      string  `json:"series"`
+	SeriesIndex float64 `json:"series_index"`
+	Publisher   string  `json:"publisher"`
+	PubDate     string  `json:"pubdate"` // YYYY-MM-DD, "" for none
+	Added       string  `json:"added"`   // YYYY-MM-DD
+	// AddedAt: when it was added, as books.timestamp has it ("" with no
+	// Added): what the Added column sorts by, so books added the same day
+	// come in the order they were added.
+	AddedAt   string   `json:"added_at"`
+	Tags      []string `json:"tags"`
+	Languages []string `json:"languages"`
+	Formats   []string `json:"formats"` // lower case
 	// FormatsFromFolder: metadata.db lists no files for the book, so Formats
 	// are the book files in its folder, as the book page and downloads find
 	// them (resolveFormats). Calibre doesn't list these.
@@ -160,6 +165,32 @@ func tableModified(stamp string) string {
 	return stamp[0:4] + "-" + stamp[4:6] + "-" + stamp[6:8] + " " + stamp[8:10] + ":" + stamp[10:12]
 }
 
+// tableAddedAtLayouts: how books.timestamp comes, as metadata.db stores it
+// (Calibre, calibreDateTime) or as the SQLite driver turns it into text.
+var tableAddedAtLayouts = []string{
+	"2006-01-02 15:04:05.999999999-07:00",
+	"2006-01-02T15:04:05.999999999Z07:00",
+	"2006-01-02 15:04:05.999999999",
+	"2006-01-02T15:04:05.999999999",
+	"2006-01-02",
+}
+
+// tableAddedAt is books.timestamp in one fixed-width UTC form, so the text
+// sorts as the time does whichever way it was stored; as it is if it can't
+// be read.
+func tableAddedAt(s string) string {
+	for _, layout := range tableAddedAtLayouts {
+		if t, err := time.Parse(layout, s); err == nil {
+			return tableAddedAtTime(t)
+		}
+	}
+	return s
+}
+
+func tableAddedAtTime(t time.Time) string {
+	return t.UTC().Format("2006-01-02T15:04:05.000000Z")
+}
+
 // tableDate is a Calibre date's day, "" for Calibre's "no date" (year 101).
 func tableDate(s string) string {
 	if len(s) < 10 || strings.HasPrefix(s, "0101-01-01") {
@@ -194,6 +225,9 @@ func tableBooks(db *sql.DB, uuids []string) ([]tableBook, error) {
 			return nil, err
 		}
 		b.PubDate, b.Added = tableDate(pub), tableDate(added)
+		if b.Added != "" {
+			b.AddedAt = tableAddedAt(added)
+		}
 		b.Rating = opf.CleanRating(b.Rating)
 		b.Identifiers = splitConcat(ids)
 		b.LastModified = tableModified(coverStamp(b.modified))

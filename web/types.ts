@@ -371,7 +371,10 @@ export interface TableBook {
     publisher: string;
     /** YYYY-MM-DD, "" for none. */
     pubdate: string;
+    /** YYYY-MM-DD. */
     added: string;
+    /** When it was added, as books.timestamp has it: what the Added column sorts by. */
+    added_at?: string;
     tags: string[];
     languages: string[];
     formats: string[];

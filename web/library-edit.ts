@@ -87,6 +87,8 @@ interface Column {
     display?(b: TableBook): string;
     /** Sorts by this number rather than by the text. */
     num?(b: TableBook): number;
+    /** Sorts by this text, compared as it is (not by the collator), rather than by the text. */
+    sortBy?(b: TableBook): string;
     /** Hidden until picked in the Columns menu. */
     hidden?: boolean;
     items?(b: TableBook): string[];
@@ -114,7 +116,8 @@ const COLUMNS: Column[] = [
     },
     { key: "tags", label: "Tags", list: true, edit: "tags", text: (b) => b.tags.join(", "), items: (b) => b.tags, blank: (b) => b.tags.length === 0 },
     { key: "formats", label: "Formats", list: true, text: (b) => b.formats.join(", "), items: (b) => b.formats, blank: (b) => b.formats.length === 0 },
-    { key: "added", label: QUEUE ? "Queued" : "Added", text: (b) => b.added, blank: (b) => !b.added },
+    // By the time, not only the day, so the last one added is first (descending) when several came the same day.
+    { key: "added", label: QUEUE ? "Queued" : "Added", text: (b) => b.added, sortBy: (b) => b.added_at || b.added, blank: (b) => !b.added },
     // Calibre's other fields, shown from the Columns menu.
     {
         key: "rating", label: "Rating", edit: "rating", hidden: true, text: (b) => (b.rating ? String(b.rating / 2) : ""), display: (b) => stars(b.rating),
@@ -723,6 +726,12 @@ function rankValues(key: ColKey): Map<string, number> {
  * order rather than sorting what it shows, and sorting by a column again
  * costs nothing.
  */
+/** A sortBy column's values ranked as plain text (timestamps sort as text). */
+function rankBy(by: (b: TableBook) => string): Map<string, number> {
+    const values = [...new Set(rows.map((r) => by(r.b)))].sort();
+    return new Map(values.map((v, i) => [v, i]));
+}
+
 let sortCache: { rows: Row[]; length: number; ranks: Map<ColKey, Map<string, number>>; orders: Map<string, Row[]> } | null = null;
 
 function sortedRows(): Row[] {
@@ -738,15 +747,18 @@ function sortedRows(): Row[] {
         if (!m) cache.ranks.set(key, (m = rankValues(key)));
         return m;
     };
-    const num = COLUMNS.find((c) => c.key === sortKey)?.num;
-    const keyRanks = num ? null : ranksOf(sortKey);
+    const col = COLUMNS.find((c) => c.key === sortKey);
+    const num = col?.num;
+    const by = col?.sortBy;
+    const keyOf = (r: Row): string => (by ? by(r.b) : r.hay[sortKey]);
+    const keyRanks = num ? null : by ? rankBy(by) : ranksOf(sortKey);
     const titleRanks = ranksOf("title");
     const n = rows.length;
     const key = new Float64Array(n);
     const title = new Float64Array(n);
     const empty = new Uint8Array(n);
     rows.forEach((r, i) => {
-        key[i] = num ? num(r.b) : keyRanks!.get(r.hay[sortKey])!;
+        key[i] = num ? num(r.b) : keyRanks!.get(keyOf(r))!;
         title[i] = titleRanks.get(r.hay.title)!;
         empty[i] = r.hay[sortKey] ? 0 : 1;
     });
