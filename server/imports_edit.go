@@ -83,6 +83,7 @@ func importTableRow(it *pendingImport) tableBook {
 		Publisher: m.Publisher,
 		PubDate:   tableDate(normalizeDateOnly(m.Date)),
 		Added:     it.Added.Local().Format("2006-01-02"),
+		AddedAt:   tableAddedAtTime(it.Added),
 		Tags:      slices.Clone(m.Subjects),
 		Languages: slices.Clone(m.Languages),
 		Formats:   []string{},

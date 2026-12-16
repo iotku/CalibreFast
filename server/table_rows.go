@@ -87,6 +87,9 @@ func catalogTableBooks(c *catalog) ([]tableBook, []int32) {
 			Rating: int(cb.Rating), Identifiers: slices.Clone(cb.Identifiers), Size: cb.Size,
 			LastModified: tableModified(cb.LastModified),
 		}
+		if b.Added != "" {
+			b.AddedAt = tableAddedAt(cb.Timestamp)
+		}
 		if b.Identifiers == nil {
 			b.Identifiers = []string{}
 		}
@@ -137,7 +140,7 @@ var tableSortKeys = map[string]func(b *tableBook) string{
 	"languages": func(b *tableBook) string { return strings.Join(b.Languages, ", ") },
 	"tags":      func(b *tableBook) string { return strings.Join(b.Tags, ", ") },
 	"formats":   func(b *tableBook) string { return strings.Join(b.Formats, ", ") },
-	"added":     func(b *tableBook) string { return b.Added },
+	"added":     func(b *tableBook) string { return b.AddedAt }, // to the second, not the day
 }
 
 // tableFold is the browser's fold (library-edit.ts): accents off, lower case.

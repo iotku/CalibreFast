@@ -109,6 +109,42 @@ func TestCatalogTableRowsMatchDB(t *testing.T) {
 	}
 }
 
+// Sorting by Added goes by the time, not only the day: the book added last
+// on a day comes first in ?sort=-added, however metadata.db wrote the time.
+func TestTableSortAddedByTime(t *testing.T) {
+	db := setupRecycleLibrary(t)
+	stamps := map[string]string{
+		"Alpha": "2026-03-01 09:00:00+00:00",
+		"Beta":  "2026-03-01 17:30:00.250000+00:00",
+		"Gamma": "2026-03-01T12:00:00Z",
+		"Delta": "2026-02-28 23:59:59+00:00",
+	}
+	for title, ts := range stamps {
+		b := addOPFTestBook(t, db, title, []string{"Ann"}, nil, nil)
+		if _, err := db.Exec(`UPDATE books SET timestamp = ? WHERE uuid = ?`, ts, b.uuid); err != nil {
+			t.Fatal(err)
+		}
+	}
+	useCatalog(t)
+	got, _ := getTable(t, "?sort=-added&limit=4", false)
+	var titles []string
+	for _, b := range got.Books {
+		titles = append(titles, b.Title)
+	}
+	if !slices.Equal(titles, []string{"Beta", "Gamma", "Alpha", "Delta"}) {
+		t.Errorf("sort=-added: %v", titles)
+	}
+	rows, err := tableBooks(db, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rows {
+		if r.Title == "Beta" && (r.Added != "2026-03-01" || r.AddedAt != "2026-03-01T17:30:00.250000Z") {
+			t.Errorf("Beta: added %q, added_at %q", r.Added, r.AddedAt)
+		}
+	}
+}
+
 // The first rows come in the sort asked for; the pages after them cover
 // every book once, however the library changes in between.
 func TestTablePages(t *testing.T) {
