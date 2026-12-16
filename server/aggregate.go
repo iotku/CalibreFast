@@ -224,8 +224,9 @@ type FilteredPageData struct {
 	// ListView: the books as rows (web/book-list.ts, listViewCookie), from
 	// ListURL (/api/browse, scoped to the page; before &page={n}). Only on
 	// pages with a Rail, whose books /api/browse can list.
-	ListView bool
-	ListURL  string
+	ListView   bool
+	ListURL    string
+	PaneClosed bool // the list's details pane closed (paneClosedCookie)
 }
 
 // pageRail: what a category page's filter rail needs.
@@ -826,6 +827,7 @@ func categoryList(r *http.Request, facet, value string, data *FilteredPageData) 
 	key := data.Sort.Current
 	rev := pickReverse(r, key)
 	data.ListView = true
+	data.PaneClosed = paneClosed(r)
 	data.Sort.Reverse = rev
 	lp := browseParams(r.URL.Query())
 	lp.Set(scopeParam, facet)

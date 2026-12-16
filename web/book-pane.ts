@@ -1,5 +1,6 @@
 /**
- * The details pane beside All books' list view (templates/book-list.html):
+ * The details pane beside the list view (templates/book-list.html), on
+ * All books and the category pages (an author's, a tag's, …):
  * the book's details and what can be done with it (/book/get/{uuid}?view=pane,
  * book.html laid out narrow with a small cover, swapped in by htmx), for
  * the row selected in the list (book-list.ts). Only in the list view and
@@ -141,14 +142,19 @@ type HtmxCtxEvent = CustomEvent<{ ctx?: { target?: Element | null; title?: strin
  * (book-pane.css), reaches
  * down to the bottom edge of the list's sticky heading, so the book starts
  * level with the list's first row. The heading rises a little as the page
- * scrolls, until the top bar holds it; the band follows it.
+ * scrolls, until the top bar holds it; the band follows it. On a category
+ * page the column heads come lower, under the page's header, until the
+ * page scrolls them up under its name: the band reaches where they're
+ * held, not further.
  */
 let bandPx = -1;
 let bandFrame = 0;
 function sizeBand(head: HTMLElement): void {
     bandFrame = 0;
     if (!pane) return;
-    const band = Math.round(head.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(pane).top) || 0));
+    const listHead = document.body.classList.contains("list-flow") ? document.querySelector<HTMLElement>(".book-list-head") : null;
+    const bottom = head.getBoundingClientRect().bottom + (listHead?.offsetHeight ?? 0);
+    const band = Math.round(bottom - (parseFloat(getComputedStyle(pane).top) || 0));
     if (band <= 0 || band === bandPx) return;
     bandPx = band;
     pane.style.setProperty("--pane-band", `${band}px`);
@@ -165,7 +171,7 @@ if (pane) {
         window.addEventListener("scroll", queue, { passive: true });
     }
     // The fragment carries the book's <title>, which htmx would make the
-    // tab's: the page stays "All books". And only the book last asked for goes
+    // tab's: the page keeps its own. And only the book last asked for goes
     // in, not one a quicker arrow press already passed.
     document.addEventListener("htmx:before:swap", (e) => {
         const ctx = (e as HtmxCtxEvent).detail?.ctx;

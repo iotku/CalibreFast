@@ -189,7 +189,8 @@ func TestCategoryPageRail(t *testing.T) {
 
 // The category page as a list (listViewCookie): its rows from /api/browse,
 // scoped to it, in its sort (?rev=1 too); heads that sort only by the
-// page's sorts; and the grid/list switch either way.
+// page's sorts; the details pane (unless closed); and the grid/list switch
+// either way.
 func TestCategoryPageList(t *testing.T) {
 	scopeFixture(t)
 	get := func(c *category, target string, list bool) string {
@@ -204,12 +205,14 @@ func TestCategoryPageList(t *testing.T) {
 	}
 	lang := categoryByKey("language")
 	body := get(lang, "/lang/English", false)
-	if !strings.Contains(body, `class="view-switch"`) || strings.Contains(body, "data-list-url") || strings.Contains(body, `class="view-list`) {
+	if !strings.Contains(body, `class="view-switch"`) || strings.Contains(body, "data-list-url") || strings.Contains(body, `class="view-list`) || strings.Contains(body, `id="book-pane"`) {
 		t.Errorf("/lang/English as covers: want the switch, no list")
 	}
 	body = get(lang, "/lang/English?lang=en&sort=author&rev=1", true)
 	for _, want := range []string{
-		`<body class="view-list list-flow">`,
+		`<body class="view-list list-flow pane-open">`,
+		`<aside id="book-pane" class="book-pane"`,
+		`class="pane-toggle"`,
 		`data-list-url="/api/browse?fields=list&amp;lang=en&amp;rev=1&amp;scope=lang&amp;scope_value=English&amp;sort=author&page={n}"`,
 		`<div class="book-list-head" role="row" data-reverse>`,
 		`data-sort="author" aria-current="true">Author</button>`,
@@ -218,6 +221,15 @@ func TestCategoryPageList(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("/lang/English as a list lacks %s", want)
 		}
+	}
+	// The details pane closed (paneClosedCookie): drawn so.
+	req := httptest.NewRequest("GET", "/lang/English", nil)
+	req.AddCookie(&http.Cookie{Name: listViewCookie, Value: "list"})
+	req.AddCookie(&http.Cookie{Name: paneClosedCookie, Value: "1"})
+	rec := httptest.NewRecorder()
+	filteredPageHandler(lang)(rec, req)
+	if !strings.Contains(rec.Body.String(), `<body class="view-list list-flow">`) {
+		t.Errorf("/lang/English with the pane closed: want no pane-open")
 	}
 	// A series page doesn't sort by author: its Author head is only a name.
 	series := categoryByKey("series")
