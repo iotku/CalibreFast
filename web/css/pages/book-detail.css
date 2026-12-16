@@ -18,11 +18,10 @@ body.book-standalone .book-page {
     grid-template-columns: 280px minmax(0, 1fr);
     /* Header row hugs its content; when the cover is taller than the text,
        the slack goes below the info instead of between buttons and info. */
-    grid-template-rows: auto auto auto 1fr auto;
+    grid-template-rows: auto auto 1fr auto;
     grid-template-areas:
         "cover header"
         "cover info"
-        "cover footer"
         "cover ."
         "admin .";
     column-gap: var(--space-40);
@@ -206,7 +205,6 @@ body.book-standalone .book-page {
     display: flex;
     flex-direction: column;
     gap: var(--space-20);
-    margin-top: var(--space-20);
 }
 
 .book-about .description {
@@ -289,33 +287,34 @@ body.book-standalone .book-page {
     display: none;
 }
 
-/* The user's shelves. Beside the cover (the @media block at the end) a
-   row over the title, level with the Favorite row, on the book's page and
-   in the popup alike (where it goes in the popup: modal.css); under the
-   text on narrow screens. In the list view's pane, a band on top
-   (book-pane.css). */
-.book-page-footer {
-    grid-area: footer;
+/* The tags and the user's shelves, first in the text, each under its
+   heading. */
+.book-tags-block,
+.book-shelves-block {
     min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-10);
-    padding-top: var(--space-16);
-    border-top: 1px solid var(--border-subtle);
 }
 
-.book-page-footer:not(:has(.book-shelves)) {
+.book-tags-block > .book-section-heading,
+.book-shelves-block > .book-section-heading {
+    margin-bottom: var(--space-6);
+}
+
+/* Signed out: no shelves, no heading... */
+.book-shelves-block:not(:has(.book-shelves)) {
     display: none;
 }
 
 /* ...but not while the shelves are still on their way (not known to be
-   signed out, controls not loaded): the footer holds its place, so a book
-   without tags doesn't lay out with the title on top and then push it
-   down when the shelves arrive. user.ts sets data-expect="out" for a
-   signed-out visitor. Keep the two :has() separate: CSS forbids nesting
-   :has() inside :has(). */
-.book-page:has(.book-user-actions:not([data-expect~="out"])):not(:has(.book-user-controls)) > .book-page-footer {
-    display: flex;
+   signed out, controls not loaded): the block holds its place, a line
+   high, so the details and description don't move down when the shelves
+   arrive. user.ts sets data-expect="out" for a signed-out visitor. Keep
+   the two :has() separate: CSS forbids nesting :has() inside :has(). */
+.book-page:has(.book-user-actions:not([data-expect~="out"])):not(:has(.book-user-controls)) .book-shelves-block {
+    display: block;
+}
+
+.book-shelves-slot {
+    min-height: 1.6rem;
 }
 
 /* The tags: in the text (book.html) and under the pane's cover
@@ -338,47 +337,19 @@ body.book-standalone .book-page {
     overflow-wrap: anywhere; /* opened, a long tag wraps inside the row */
 }
 
-/* Shelves: a label, then the pills and "+ Add" in one row. */
-.book-shelves-row {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-12);
-}
-
-.book-shelves-row:not(:has(.book-shelves)) {
-    display: none;
-}
-
-.book-footer-label {
-    flex: none;
-    line-height: 1.6rem; /* on the first row's line, when the list opens under it */
-    color: var(--text-muted);
-    font-size: var(--font-size-2xs);
-    font-weight: 600;
-    letter-spacing: var(--tracking-eyebrow);
-    text-transform: uppercase;
-}
-
-.book-shelves-slot {
-    flex: 1;
-    min-width: 0;
-}
-
 .book-shelves-slot > div.book-shelves {
     margin: 0;
 }
 
-/* In the text: first, just under the authors, on one line (laid out
-   narrow, two lines further down: book-narrow.css). */
-.book-info-body:has(> .book-tags) {
-    margin-top: 0;
+/* First in the text, the tags on one line (laid out narrow, two:
+   book-narrow.css). */
+.book-info-body > :is(.book-tags-block, .book-shelves-block) {
+    order: -2;
 }
 
-.book-info-body > .book-tags {
+.book-tags-block > .book-tags {
     --tag-lines: 1;
     --tag-line: 1.85rem;
-    order: -2;
-    margin-top: calc(var(--space-10) - var(--space-20));
 }
 
 /* Collapsed: --tag-lines rows (tag-row.ts hides the rest behind "+N more"). */
@@ -411,7 +382,7 @@ body.book-standalone .book-page {
     display: none;
 }
 
-/* The shelves wait in the footer, not with the controls: no stand-in there. */
+/* The shelves wait in the text, not with the controls: no stand-in there. */
 .book-page:has(.book-shelves-slot) .book-user-actions > .book-shelves.user-ph {
     display: none;
 }
@@ -505,8 +476,7 @@ body.book-standalone .book-page {
         gap: var(--space-20) var(--space-40);
     }
 
-    .book-info-body > .book-tags {
-        order: -2;
+    .book-info-body > :is(.book-tags-block, .book-shelves-block) {
         flex: 0 0 100%;
     }
 
@@ -539,38 +509,10 @@ body.book-standalone .book-page {
 
 /* Beside the text (not stacked, modal.css's 768px block). */
 @media (min-width: 769px) {
-    /* The shelves, centred on the line of the Favorite row beside them.
-       The page and the popup both. */
-    .book-page-footer {
-        flex-direction: row;
-        align-items: center;
-    }
-
-    .book-page-footer > .book-shelves-row {
-        flex: 1 1 auto;
-        min-width: 0;
-        align-items: center;
-    }
-
     /* The page: the cover column a share of its width, from 240px to
-       340px; the tags and shelves on top, as high as the Favorite row, so
-       the title starts level with the cover (the row's gap less the
-       Favorite row's margin under it). */
+       340px. */
     body.book-standalone .book-page {
         grid-template-columns: clamp(240px, 21%, 340px) minmax(0, 1fr);
-        grid-template-areas:
-            "cover footer"
-            "cover header"
-            "cover info"
-            "cover ."
-            "admin .";
-    }
-
-    body.book-standalone .book-page-footer {
-        min-height: var(--touch-target);
-        margin-bottom: calc(var(--space-12) - var(--space-20));
-        padding-top: 0;
-        border-top: none;
     }
 
     body.book-standalone .book-page-side {

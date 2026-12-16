@@ -5,7 +5,7 @@
 
    Favorite and the reading status on top; then a small cover, with the
    title, authors, your rating and the reading note beside it; the tags
-   (two lines); the read buttons, two formats to a row; the shelves;
+   (two lines) and the shelves; the read buttons, two formats to a row;
    keeping it offline and syncing to Hardcover side by side, how each
    stands under both; the details, the description and Admin. A small
    heading over each group, as over the description. Wider, the
@@ -75,10 +75,9 @@
         margin-inline: 0;
     }
 
-    .book-info-body > .book-control-heading { order: 29; }
-    .book-info-body > .book-tags { order: 30; }
+    .book-info-body > .book-tags-block { order: 30; }
+    .book-info-body > .book-shelves-block { order: 31; }
     .book-page-side > .book-actions { order: 40; }
-    .book-page > .book-page-footer { order: 41; }
     .book-offline > .book-control-heading,
     .book-hardcover > .book-control-heading { order: 42; }
     .book-offline > .sync-split,
@@ -133,27 +132,6 @@
 
     .book-page:has(.book-offline:not([hidden])):has(.book-hardcover) .book-hardcover > :is(.book-control-heading, .sync-split) {
         grid-column: 3 / -1;
-    }
-
-    /* The shelves under the read buttons, their label a heading over
-       them like the others'. */
-    .book-page > .book-page-footer {
-        padding-top: 0;
-        border-top: none;
-    }
-
-    .book-page-footer > .book-shelves-row {
-        flex-direction: column;
-        align-items: stretch;
-        gap: var(--space-6);
-    }
-
-    .book-shelves-row > .book-footer-label {
-        line-height: inherit;
-    }
-
-    .book-shelves-slot > div.book-shelves {
-        margin-top: 0;
     }
 
     /* A heading over each set of buttons, as over the description and
@@ -246,10 +224,9 @@
     }
 
     /* Two lines of tags, here as on any narrow box. */
-    .book-info-body > .book-tags {
+    .book-tags-block > .book-tags {
         --tag-lines: 2;
         --tag-line: 2.1rem;
-        margin-top: 0;
     }
 
     /* A rule over the details only: the description's heading follows
