@@ -1,7 +1,7 @@
 /**
  * The details pane beside All books' list view (templates/book-list.html):
  * the book's details and what can be done with it (/book/get/{uuid}?view=pane,
- * book.html's book-pane-view, swapped in by htmx), in a narrow column, for
+ * book.html laid out narrow with a small cover, swapped in by htmx), for
  * the row selected in the list (book-list.ts). Only in the list view and
  * on a wide screen (1200px and up); elsewhere a row opens the popup.
  *
@@ -137,7 +137,7 @@ function openPopup(uuid: string): void {
 type HtmxCtxEvent = CustomEvent<{ ctx?: { target?: Element | null; title?: string; request?: { action?: string } } }>;
 
 /**
- * The band of tags and shelves at the pane's top (book-pane.css) reaches
+ * The band of shelves at the pane's top (book-pane.css) reaches
  * down to the bottom edge of the list's sticky heading, so the book starts
  * level with the list's first row. The heading rises a little as the page
  * scrolls, until the top bar holds it; the band follows it.

@@ -48,7 +48,7 @@
 }
 
 /* Inside the open pane: top left, by the list it closes toward; the
-   tags/shelves band keeps clear of it. */
+   shelves band keeps clear of it. */
 .book-pane > .pane-toggle {
     position: absolute;
     top: var(--space-10);
@@ -82,177 +82,30 @@
     transform: rotate(180deg);
 }
 
-/* The pane's layout (book.html book-pane-view): one column, in sections.
-   The per-user controls arrive as one fragment whose wrappers are
-   display: contents (user-controls.css), so each piece is placed here. */
-.book-pane-view {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-10);
+/* The book in the pane is laid out narrow, as in a phone's popup
+   (book-narrow.css), with one touch of its own: the shelves as a band
+   across the top, down to the bottom edge of the list's sticky heading
+   (--pane-band, from book-pane.ts), so the book starts level with the
+   list's first row. It keeps its height with nothing in it yet (the
+   shelves load after), and shows signed out too, under the toggle. */
+.book-pane-body > .book-page {
     padding: 0;
 }
 
-.book-pane-view > .pane-top { order: 0; }
-.book-pane-view > .pane-head { order: 1; }
-.book-pane-view .book-user-row,
-.book-pane-view .book-user-actions > .throbber,
-.book-pane-view .user-signin-hint { order: 2; }
-.book-pane-view .book-status-note,
-.book-pane-view .book-my-rating-row { order: 3; }
-.book-pane-view > .pane-section-read { order: 4; }
-.book-pane-view > .book-actions { order: 5; }
-.book-pane-view > .book-offline { order: 6; }
-.book-pane-view .book-hardcover { order: 7; }
-.book-pane-view > .pane-section-about { order: 10; }
-.book-pane-view > .book-page-info { order: 11; }
-.book-pane-view > .book-admin { order: 12; }
-
-/* The tags and shelves: a band across the top, down to the bottom edge
-   of the list's sticky heading (--pane-band, from book-pane.ts), so the
-   book's cover and title start level with the list's first row. It keeps
-   its height with nothing in it yet (the shelves load after). The tags on
-   one line, the shelves on the next: the pane is too narrow for both. */
-.book-pane-view > .book-page-footer.pane-top {
+.book-pane-body > .book-page > .book-page-footer {
+    order: 0;
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    align-self: stretch;
     justify-content: center;
-    gap: var(--space-8);
     box-sizing: border-box;
     min-height: var(--pane-band, auto);
     /* to the pane's edges, over its padding; the gap below as the list's
-       under its heading (with the column's 0.6rem); left side clear of the
-       pane's toggle button */
+       under its heading; left side clear of the pane's toggle button */
     margin: calc(-1 * var(--space-16)) calc(-1 * var(--space-16)) var(--space-2);
     padding: var(--space-8) var(--space-16) var(--space-8) calc(var(--space-12) + 32px + var(--space-8));
     border-top: none;
     border-bottom: 1px solid var(--border-subtle);
-}
-
-/* Undo the page's one-row layout (book-detail.css, from 769px). */
-.book-pane-view > .pane-top > .book-tags {
-    flex: none;
-    min-width: 0;
-}
-
-.book-pane-view > .pane-top > .book-shelves-row {
-    flex: none;
-    max-width: none;
-}
-
-/* The page's pieces, in a flex column (.book-page lines them up at the
-   start): the text takes the column's width. It is a size container, so
-   sized to its content it would shrink to nothing. */
-.book-pane-view > .book-page-info {
-    align-self: stretch;
-}
-
-/* Header: a small cover (it opens the popup) beside the title, authors,
-   rating and series. */
-.pane-head {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-16);
-    margin-bottom: var(--space-4);
-}
-
-.pane-cover {
-    flex: none;
-    width: 72px;
-    border-radius: var(--radius-sm);
-}
-
-.pane-cover .cover-stack {
-    display: grid;
-    width: 100%;
-}
-
-.pane-cover .cover-stack > img,
-.pane-cover .cover-stack > .cover-placeholder {
-    display: block;
-    width: 100%;
-    max-width: none;
-    height: auto;
-    object-fit: cover;
-    border-radius: var(--radius-sm);
-}
-
-.pane-cover .cover-stack > .cover-placeholder {
-    padding: var(--space-6);
-}
-
-.pane-cover .cover-placeholder-title {
-    -webkit-line-clamp: 3;
-    margin-bottom: var(--space-2);
-    font-size: var(--font-size-3xs);
-}
-
-.pane-cover .cover-placeholder-author {
-    display: none;
-}
-
-.pane-cover:hover .cover-stack {
-    outline: 2px solid var(--text-link);
-    outline-offset: 2px;
-    border-radius: var(--radius-sm);
-}
-
-.book-pane-view .book-header {
-    flex: 1;
-    min-width: 0;
-}
-
-.book-pane-view .title-row h1 {
-    font-size: var(--font-size-xl);
-    line-height: var(--leading-tight);
-    word-break: break-word;
-}
-
-.book-pane-view .book-header .meta-row {
-    margin: var(--space-6) 0 0;
-    font-size: var(--font-size-xs);
-}
-
-/* Section heads: small, quiet, a rule above. */
-.pane-section {
-    margin: var(--space-10) 0 0;
-    padding-top: var(--space-12);
-    border-top: 1px solid var(--border-subtle);
-    color: var(--text-muted);
-    font-size: var(--font-size-2xs);
-    font-weight: 600;
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
-}
-
-.book-pane-view .book-user-row,
-.book-pane-view .book-user-actions > .throbber,
-.book-pane-view .user-signin-hint {
-    margin-bottom: 0;
-}
-
-.book-pane-view .book-status-note {
-    margin-top: calc(-1 * var(--space-4));
-    text-align: left;
-}
-
-.book-pane-view .book-my-rating-row {
-    justify-content: flex-start;
-}
-
-.book-pane-view .book-offline,
-.book-pane-view .book-hardcover {
-    margin-top: 0;
-}
-
-.book-pane-view .description {
-    margin-top: 0;
-    font-size: var(--font-size-md);
-}
-
-.book-pane-view > .book-admin {
-    margin-top: var(--space-10);
 }
 
 @media (min-width: 1200px) {

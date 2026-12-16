@@ -63,6 +63,10 @@ var serverStarted = time.Now().UnixNano()
 type BookPageData struct {
 	UUID       string
 	Standalone bool // opened directly (permalink), not into the modal: show the top bar
+	// For the list view's details pane (?view=pane): the same page, laid
+	// out narrow by its width like a phone's popup; the cover is the
+	// thumbnail alone and opens the popup rather than the reader.
+	Pane bool
 
 	Title       string
 	Authors     []string
@@ -276,8 +280,8 @@ func bookHandler(w http.ResponseWriter, r *http.Request) {
 	// the page links to the new one.
 	// The modal (an htmx request) gets the bare fragment; a direct visit gets
 	// the full page with the top bar.
-	// The list view's details pane (web/book-pane.ts) asks for its own
-	// layout of the same fragment: ?view=pane.
+	// The list view's details pane (web/book-pane.ts) asks for the same
+	// fragment with a small cover that opens the popup: ?view=pane.
 	standalone := r.Header.Get("HX-Request") == ""
 	pane := !standalone && r.URL.Query().Get("view") == "pane"
 	etag := fmt.Sprintf(`"%x-%x-%t-%x-%t-%x-%t"`, opfStat.ModTime().UnixNano(), groups.currentVersion(), canEditLibrary(r), serverStarted, standalone, coverTime, pane)
@@ -319,6 +323,7 @@ func bookHandler(w http.ResponseWriter, r *http.Request) {
 	data := BookPageData{
 		UUID:       uuid,
 		Standalone: standalone,
+		Pane:       pane,
 
 		Title:     opfDoc.Metadata.Title,
 		Authors:   opfDoc.Metadata.Creators,
@@ -355,11 +360,7 @@ func bookHandler(w http.ResponseWriter, r *http.Request) {
 	// render into buffer first
 	var buf bytes.Buffer
 
-	page := "book.html"
-	if pane {
-		page = "book-pane-view"
-	}
-	err = templates.ExecuteTemplate(&buf, page, data)
+	err = templates.ExecuteTemplate(&buf, "book.html", data)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

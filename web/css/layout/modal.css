@@ -70,45 +70,6 @@
     right: max(0.5rem, calc((100vw - min(1080px, 90vw)) / 2 - 3.5rem));
 }
 
-/* Narrow screens: modal.ts puts the arrows beside the cover. The cover's
-   column gives up room for them on both sides, so the controls above and
-   the buttons below still line up with the cover's edges. Keyed on the
-   modal (.nav-by-cover), not on the arrows being there: the next book's
-   markup comes without them, and must not lay out wider first. */
-#book-modal.nav-by-cover .book-page-side {
-    --nav-width: 40px;
-    --nav-room: calc(var(--nav-width) + 0.85rem);
-    padding-inline: var(--nav-room);
-    max-width: calc(320px + 2 * var(--nav-room));
-    box-sizing: border-box;
-}
-
-#book-modal.nav-by-cover .book-page-cover {
-    position: relative;
-}
-
-.book-page-cover > .modal-nav {
-    position: absolute;
-    top: 50%;
-    bottom: auto;
-    transform: translateY(-50%);
-    z-index: 1;
-    width: var(--nav-width);
-    height: min(70%, 16rem);
-    min-height: 88px;
-    border-radius: var(--radius-round);
-}
-
-.book-page-cover > .modal-nav-prev {
-    left: calc(-1 * var(--nav-room));
-    right: auto;
-}
-
-.book-page-cover > .modal-nav-next {
-    right: calc(-1 * var(--nav-room));
-    left: auto;
-}
-
 /* Changing books: the current one stays, dimmed, until the next arrives
    (modal.ts), so nothing jumps and the arrows stay under the finger. */
 #modal-body > .book-page {
@@ -285,37 +246,14 @@
         box-shadow: var(--shadow-2);
     }
 
-    .book-page {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: var(--space-20);
-        padding: var(--space-16) 0;
-    }
-
     .modal-content .book-page {
         padding: 0;
     }
 
-    /* 1. Header (title + author) on top */
-    .book-header {
-        width: 100%;
-        order: 1;
-    }
-
-    .title-row {
-        gap: var(--space-8);
-    }
-
-    /* clear the fixed (44px) close button */
+    /* clear the fixed (44px) close button (laid out narrow, the row
+       over the cover clears it instead: book-narrow.css) */
     .modal-content .title-row {
         padding-right: 52px;
-    }
-
-    .title-row h1 {
-        font-size: var(--font-size-2xl);
-        line-height: var(--leading-tight);
-        word-break: break-word;
     }
 
     .icon-link {
@@ -327,7 +265,6 @@
         margin: calc(-1 * var(--space-10)) 0;
     }
 
-
     .btn-action {
         justify-content: center;
         min-height: var(--touch-target);
@@ -335,75 +272,19 @@
         padding: var(--space-10) var(--space-12);
         font-size: var(--font-size-xs);
     }
-
-    /* 2. Cover, with the read/download actions under it. The column is
-       as wide as the cover, which fills it (up to a limit), so Favorite /
-       reading status and the buttons line up with the cover's edges. */
-    .book-page-side {
-        width: 100%;
-        max-width: 320px;
-        order: 2;
-    }
-
-    .book-page-cover,
-    .book-page-cover img,
-    .cover-link img,
-    .book-page-cover .cover-placeholder {
-        width: 100%;
-        max-width: none;
-    }
-
-    /* 3. Details (metadata + description) below the cover, then the
-       tags and shelves */
-    .book-page-info,
-    .book-page-footer {
-        width: 100%;
-        order: 3;
-    }
-
-    /* 4. Admin controls last */
-    .book-page > .book-admin {
-        width: 100%;
-        order: 4;
-        margin-top: 0;
-    }
-
-    .meta-row {
-        margin-bottom: var(--space-12);
-        font-size: var(--font-size-xs);
-    }
-
-    .description {
-        margin-top: var(--space-20);
-        font-size: var(--font-size-base);
-    }
 }
 
+/* A short landscape phone: the cover column narrower, so the text gets
+   the room. (Narrower still, the book is laid out narrow: book-narrow.css.) */
 @media (max-height: 520px) and (orientation: landscape) {
     .book-page {
-        display: grid;
         grid-template-columns: 160px minmax(0, 1fr);
-        grid-template-rows: auto auto auto 1fr auto;
-        /* every area book.html has (the footer too: a grid without it
-           makes new columns for it, squeezing the text to a sliver) */
-        grid-template-areas:
-            "cover header"
-            "cover info"
-            "cover footer"
-            "cover ."
-            "admin .";
         column-gap: var(--space-20);
         row-gap: var(--space-16);
     }
 
     .book-page-side {
         width: 160px;
-        grid-area: cover;
-        order: unset;
-    }
-
-    .book-page-cover {
-        max-width: 160px;
     }
 
     /* the 160px column: Favorite and Save each fill a line */
@@ -428,24 +309,12 @@
         padding: 0 var(--space-8);
     }
 
-
     .book-actions .btn-action-read .action-icon {
         display: none;
     }
 
-    .book-header {
-        grid-area: header;
-        order: unset;
-    }
-
-    .book-page-info {
-        grid-area: info;
-        order: unset;
-    }
-
     .book-admin {
         width: 160px;
-        order: unset;
     }
 
     .book-page-cover img,
@@ -475,7 +344,7 @@
     }
 
     /* Cover side (Favorite, cover, buttons; Admin under it) and text side
-       (tags and shelves on top, then title, details, description), each
+       (shelves on top, then title, tags, details, description), each
        scrolling on its own. */
     .modal-content .book-page {
         height: 100%;
@@ -523,7 +392,7 @@
         background: var(--bg-secondary);
     }
 
-    /* Under the tags and shelves by the Favorite row's margin, so the
+    /* Under the shelves by the Favorite row's margin, so the
        title starts level with the cover. */
     .modal-content .book-header {
         padding: var(--space-12) var(--space-40) 0 var(--space-40);
@@ -543,8 +412,8 @@
         padding-bottom: calc(var(--space-16) + 36px + var(--space-24));
     }
 
-    /* The tags and shelves (laid out as one row by book-detail.css, as on
-       the book's page): over the text side, as high as the Favorite row
+    /* The shelves (laid out as a row by book-detail.css, as on the
+       book's page): over the text side, as high as the Favorite row
        beside it (from the same top), so the title below lines up with the
        cover. Clear of the close button; a long list of shelves wraps, and
        past 12rem scrolls itself. */

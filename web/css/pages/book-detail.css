@@ -277,11 +277,11 @@ body.book-standalone .book-page {
     text-transform: uppercase;
 }
 
-/* The tags and the user's shelves. Beside the cover (the @media block at
-   the end) they are one row over the title, level with the Favorite row,
-   on the book's page and in the popup alike (where it goes in the popup:
-   modal.css); stacked on narrow screens, under the text. In the list
-   view's pane, a band on top (book-pane.css). */
+/* The user's shelves. Beside the cover (the @media block at the end) a
+   row over the title, level with the Favorite row, on the book's page and
+   in the popup alike (where it goes in the popup: modal.css); under the
+   text on narrow screens. In the list view's pane, a band on top
+   (book-pane.css). */
 .book-page-footer {
     grid-area: footer;
     min-width: 0;
@@ -292,7 +292,7 @@ body.book-standalone .book-page {
     border-top: 1px solid var(--border-subtle);
 }
 
-.book-page-footer:not(:has(.book-tags, .book-shelves)) {
+.book-page-footer:not(:has(.book-shelves)) {
     display: none;
 }
 
@@ -306,15 +306,20 @@ body.book-standalone .book-page {
     display: flex;
 }
 
-/* Flex, not inline: no space between the tags for tag-row.ts to miss. */
-.book-page-footer > .book-tags {
+/* The tags: in the text (book.html) and under the pane's cover
+   (book-pane.css), --tag-lines rows of them, the rest behind "+N more"
+   (tag-row.ts). One row beside the cover, two laid out narrow. Flex, not inline: no space
+   between the tags for tag-row.ts to miss. */
+.book-page .book-tags {
+    --tag-lines: 2;
+    --tag-line: 2.1rem;
     display: flex;
     flex-wrap: wrap;
     align-items: flex-start;
     margin: 0;
 }
 
-.book-page-footer .tag {
+.book-page .book-tags .tag {
     box-sizing: border-box;
     margin-bottom: var(--space-4);
     max-width: 100%;
@@ -351,15 +356,28 @@ body.book-standalone .book-page {
     margin: 0;
 }
 
-/* The tags: one row (tag-row.ts hides the rest behind "+N more"). */
-.book-page-footer > .book-tags:not(.show-all) {
-    max-height: 2.1rem;
+/* In the text: first, just under the authors, on one line (laid out
+   narrow, two lines further down: book-narrow.css). */
+.book-info-body:has(> .book-tags) {
+    margin-top: 0;
+}
+
+.book-info-body > .book-tags {
+    --tag-lines: 1;
+    --tag-line: 1.85rem;
+    order: -2;
+    margin-top: calc(var(--space-10) - var(--space-20));
+}
+
+/* Collapsed: --tag-lines rows (tag-row.ts hides the rest behind "+N more"). */
+.book-page .book-tags:not(.show-all) {
+    max-height: calc(var(--tag-lines) * var(--tag-line));
     overflow: hidden;
 }
 
 /* Collapsed, a tag longer than the row ends in an ellipsis, so "+N more"
    still fits beside it (tag-row.ts narrows the first tag for it). */
-.book-page-footer > .book-tags:not(.show-all) > .tag:not(.more-toggle) {
+.book-page .book-tags:not(.show-all) > .tag:not(.more-toggle) {
     box-sizing: border-box;
     max-width: 100%;
     overflow: hidden;
@@ -368,16 +386,16 @@ body.book-standalone .book-page {
     vertical-align: top;
 }
 
-.book-page-footer > .book-tags:not(.show-all) > .tag:first-child {
+.book-page .book-tags:not(.show-all) > .tag:first-child {
     max-width: var(--tag-first-max, 100%);
 }
 
-.book-page-footer .more-toggle {
+.book-page .book-tags .more-toggle {
     white-space: nowrap;
     vertical-align: top;
 }
 
-.book-page-footer .more-toggle[hidden] {
+.book-page .book-tags .more-toggle[hidden] {
     display: none;
 }
 
@@ -465,14 +483,23 @@ body.book-standalone .book-page {
    point whatever the window. The description stops at a comfortable
    line (46rem); past that the details take the room, in more columns. */
 @container book-info (min-width: 41rem) {
+    /* The tags on a line of their own over both. The description takes
+       the room up to its line, the details the rest (its basis 0, so the
+       two never wrap apart). */
     .book-info-body {
         flex-direction: row;
+        flex-wrap: wrap;
         align-items: flex-start;
-        gap: var(--space-40);
+        gap: var(--space-20) var(--space-40);
+    }
+
+    .book-info-body > .book-tags {
+        order: -2;
+        flex: 0 0 100%;
     }
 
     .book-info-body > .book-about {
-        flex: 1 1 46rem;
+        flex: 100 1 0%;
         min-width: 0;
         max-width: 46rem;
     }
@@ -489,7 +516,7 @@ body.book-standalone .book-page {
     }
 
     /* No description: the details take the width, in columns. */
-    .book-info-body > .book-details:only-child {
+    .book-info-body:not(:has(> .book-about)) > .book-details {
         flex: 1;
         grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
         gap: var(--space-16) var(--space-24);
@@ -500,28 +527,17 @@ body.book-standalone .book-page {
 
 /* Beside the text (not stacked, modal.css's 768px block). */
 @media (min-width: 769px) {
-    /* The tags and shelves in one row: the tags (one line, the rest
-       behind "+N more") then the shelves, centred on the line of the
-       Favorite row beside them. The page and the popup both. */
+    /* The shelves, centred on the line of the Favorite row beside them.
+       The page and the popup both. */
     .book-page-footer {
         flex-direction: row;
         align-items: center;
-        gap: var(--space-8) var(--space-32);
-    }
-
-    .book-page-footer > .book-tags {
-        flex: 1 1 0;
-        min-width: 8rem;
     }
 
     .book-page-footer > .book-shelves-row {
-        flex: 0 1 auto;
-        max-width: 55%;
+        flex: 1 1 auto;
+        min-width: 0;
         align-items: center;
-    }
-
-    .book-page-footer > .book-tags:not(.show-all) {
-        max-height: 1.85rem;
     }
 
     /* The page: the cover column a share of its width, from 240px to

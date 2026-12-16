@@ -139,31 +139,31 @@ func TestBookPagePreviewButton(t *testing.T) {
 	}
 }
 
-// The list view's details pane (?view=pane) has its own layout: the tags
-// and shelves on top, a small cover that opens the popup, sections, and no
-// cover column; "Read & sync" only for a book with files.
+// The list view's details pane (?view=pane) is the book's page, laid out
+// narrow by its width as on a phone, with the thumbnail for a cover that
+// opens the popup instead of the reader.
 func TestBookPaneView(t *testing.T) {
-	render := func(formats ...string) string {
+	render := func(pane bool, formats ...string) string {
 		t.Helper()
-		data := BookPageData{UUID: "u-1", Title: "T", Authors: []string{"A"}, Formats: formats, Series: "S", SeriesIndex: "2"}
+		data := BookPageData{UUID: "u-1", Title: "T", Authors: []string{"A"}, Formats: formats, Series: "S", SeriesIndex: "2", HasCover: true, Pane: pane}
 		var buf bytes.Buffer
-		if err := templates.ExecuteTemplate(&buf, "book-pane-view", data); err != nil {
+		if err := templates.ExecuteTemplate(&buf, "book.html", data); err != nil {
 			t.Fatal(err)
 		}
 		return buf.String()
 	}
-	html := render("epub", "mobi")
-	for _, want := range []string{`class="book-page book-pane-view"`, `data-pane-open`, `class="book-user-actions" data-uuid="u-1"`,
-		`pane-section-read`, `href="/read?uuid=u-1"`, `href="/download/u-1/mobi"`, `class="book-offline"`, `class="book-page-footer pane-top"`, `class="book-shelves-slot"`, `Book 2 in`} {
+	html := render(true, "epub", "mobi")
+	for _, want := range []string{`class="book-page"`, `data-pane-open`, `class="book-user-actions" data-uuid="u-1"`,
+		`href="/read?uuid=u-1"`, `href="/download/u-1/mobi"`, `class="book-offline"`, `class="book-page-footer"`, `class="book-shelves-slot"`, `Book 2`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("pane: missing %s", want)
 		}
 	}
-	if strings.Contains(html, "book-page-side") || strings.Contains(html, "cover-link") {
-		t.Error("pane: has the popup's cover column")
+	if strings.Contains(html, "cover-link") || strings.Contains(html, `src="/cover/u-1`) {
+		t.Error("pane: has the popup's full cover or its read link")
 	}
-	if html := render(); strings.Contains(html, "pane-section-read") {
-		t.Error("pane: Read & sync for a book without files")
+	if html := render(false, "epub"); strings.Contains(html, "data-pane-open") || !strings.Contains(html, "cover-link") {
+		t.Error("popup: should have the cover that reads, not the pane's")
 	}
 }
 
