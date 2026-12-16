@@ -66,6 +66,15 @@ export interface ReorderOptions {
     grip?: boolean;
     /** More buttons for the selection bar. */
     actions?(item: HTMLElement): ReorderAction[];
+    /**
+     * A pointer drag lifts / lets go: to change how the list looks while
+     * dragging (the Discover page folds its sections to their headings, so
+     * each step is a short move). The list is scrolled to keep the dragged
+     * item under the pointer (or the drop under the copy), and the others
+     * slide to their new places.
+     */
+    onLift?(item: HTMLElement): void;
+    onDrop?(item: HTMLElement): void;
 }
 
 const HOLD_MS = 250; // a finger's press before the item lifts
@@ -440,6 +449,20 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         const moving = selectable ? selected() : [item];
         const carried = moving.filter((e) => e !== item);
         const all = items();
+        const grabbed = item.getBoundingClientRect();
+        // The list changes shape for the drag (onLift) and the rest of the
+        // selection gathers into the one place being moved, in one slide.
+        // (rearrange measures as soon as it's done: measuring again here
+        // would catch the others mid-slide, at their old places.)
+        if (carried.length || opts.onLift) {
+            rearrange(() => {
+                carried.forEach((e) => e.classList.add("reorder-carried"));
+                if (opts.onLift) {
+                    opts.onLift(item);
+                    keepAt(item, grabbed.top, true);
+                }
+            });
+        } else measure();
         const r = item.getBoundingClientRect();
         // The copy that follows the pointer. In the list, so the list's
         // styles reach it; out of its flow (fixed), so it takes no place.
@@ -455,7 +478,9 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
             ghost.append(badge);
         }
         if (customGhost) {
-            Object.assign(ghost.style, { left: `${r.left}px`, top: `${Math.max(r.top, p.y0 - 28)}px`, width: `${r.width}px` });
+            // At the top of the item where it was grabbed: under the pointer
+            // even if the page couldn't scroll far enough to keep it there.
+            Object.assign(ghost.style, { left: `${r.left}px`, top: `${Math.max(grabbed.top, p.y0 - 28)}px`, width: `${r.width}px` });
         } else {
             Object.assign(ghost.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
         }
@@ -463,11 +488,6 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         const o = origin(item);
         item.classList.add("reorder-placeholder");
         list.classList.add("reorder-dragging");
-        // The rest of the selection gathers into the one place being moved.
-        // (rearrange measures as soon as they're gone: measuring again here
-        // would catch the others mid-slide, at their old places.)
-        if (carried.length) rearrange(() => carried.forEach((e) => e.classList.add("reorder-carried")));
-        else measure();
         drag = {
             ...o,
             id: p.id,
@@ -477,7 +497,7 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
             x: p.x,
             y: p.y,
             cx: r.left + r.width / 2 - p.x0,
-            cy: r.top + r.height / 2 - p.y0,
+            cy: parseFloat(ghost.style.top) + r.height / 2 - p.y0,
             grid: isGrid(),
             frame: 0,
             moved: null,
@@ -490,6 +510,31 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         if (p.touch) navigator.vibrate?.(10);
     }
 
+    /**
+     * Scrolls the page so item's top is at y (viewport) again. With pad,
+     * where the page has become too short to scroll that far, the list
+     * takes room above or below for the drag (unpad gives it back), so
+     * the item isn't moved by lifting it.
+     */
+    let padded = false;
+    function keepAt(item: HTMLElement, y: number, pad = false): void {
+        let dy = item.getBoundingClientRect().top - y;
+        if (Math.abs(dy) >= 1) scrollBy({ top: dy, behavior: "instant" });
+        dy = item.getBoundingClientRect().top - y;
+        if (!pad || Math.abs(dy) < 1) return;
+        const cs = getComputedStyle(list);
+        padded = true;
+        if (dy < 0) list.style.paddingTop = `${parseFloat(cs.paddingTop) - dy}px`;
+        else list.style.paddingBottom = `${parseFloat(cs.paddingBottom) + dy}px`;
+        keepAt(item, y);
+    }
+    function unpad(): void {
+        if (!padded) return;
+        padded = false;
+        list.style.paddingTop = "";
+        list.style.paddingBottom = "";
+    }
+
     function follow(): void {
         if (drag) drag.ghost.style.translate = `${drag.x - drag.x0}px ${drag.y - drag.y0}px`;
     }
@@ -498,16 +543,17 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
      * Opens the item's place where it is being dragged. In a grid, as
      * soon as the middle of the dragged item is over another item, it
      * takes that one's place and the others slide aside, so covers never
-     * sit on top of each other. In a column, it goes next to the nearest
-     * other item, on the side of its middle the pointer is.
+     * sit on top of each other. In a column, it takes the place whose
+     * opening (as tall as itself) the middle of the dragged copy is in:
+     * half a neighbour's height moves it past that neighbour, and once
+     * moved the middle is in its own place, so it doesn't swap back.
      */
     function reposition(): void {
         if (!drag) return;
         const { item, grid } = drag;
-        // A grid goes by the middle of the dragged item, a column by the
-        // pointer (rows differ in height, so a middle can be far from it).
-        const x = drag.x + scrollX + (grid ? drag.cx : 0);
-        const y = drag.y + scrollY + (grid ? drag.cy : 0);
+        // Both go by the middle of the copy under the pointer.
+        const x = drag.x + scrollX + drag.cx;
+        const y = drag.y + scrollY + drag.cy;
         // A finger at rest still wavers a pixel or two: on the line between
         // two places that would swap the item back and forth.
         if (drag.moved && Math.hypot(x - drag.moved.x, y - drag.moved.y) < SETTLE) return;
@@ -519,18 +565,18 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
         const inside = (b: Box): boolean => x >= b.l && x <= b.r && y >= b.t && y <= b.b;
         const own = layout.get(item);
         if (own && inside(own)) return;
-        // Past the last other item (right of it on its line, or below it):
-        // the end. Nearest alone would swing between the item above a gap
-        // in a grid's last row and the one beside it, as each move changes
-        // which is nearer.
         const others = [...layout.keys()].filter((e) => e !== item);
-        const last = others.at(-1);
-        const end = last && layout.get(last);
-        if (last && end && y > end.t && (y > end.b || (grid && x > end.r))) {
-            if (last.nextElementSibling !== item) move(() => last.after(item));
-            return;
-        }
+        if (!own || !others.length) return;
         if (grid) {
+            // Past the last other item (right of it on its line, or below
+            // it): the end. Nearest alone would swing between the item above
+            // a gap in the last row and the one beside it.
+            const last = others.at(-1)!;
+            const end = layout.get(last)!;
+            if (y > end.t && (y > end.b || x > end.r)) {
+                if (last.nextElementSibling !== item) move(() => last.after(item));
+                return;
+            }
             // Take the place of the item under the middle; in the gaps
             // between items, stay put. Items in a grid are the same size, so
             // after the move the middle is over the item's own place again.
@@ -540,24 +586,29 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
             move(() => (later ? under.after(item) : under.before(item)));
             return;
         }
-        let near: HTMLElement | null = null;
-        let best = Infinity;
-        for (const [e, b] of layout) {
-            if (e === item) continue;
-            const dx = Math.max(b.l - x, 0, x - b.r);
-            const dy = Math.max(b.t - y, 0, y - b.b);
-            const d = dx * dx + dy * dy;
-            if (d < best) {
-                best = d;
-                near = e;
-            }
-        }
-        const b = near && layout.get(near);
-        if (!near || !b) return;
-        const after = y > (b.t + b.b) / 2;
-        if (after ? near.nextElementSibling === item : near.previousElementSibling === item) return;
-        const target = near;
-        move(() => (after ? target.after(item) : target.before(item)));
+        // Where each place would open: the others laid out without the
+        // item (those after it up by its height and a gap), and the item
+        // in front of one of them, or after the last.
+        const all = [item, ...others].sort((a, b) => layout.get(a)!.t - layout.get(b)!.t);
+        const i = all.indexOf(item);
+        const h = own.b - own.t;
+        const nextBox = all[i + 1] && layout.get(all[i + 1]!);
+        const prevBox = all[i - 1] && layout.get(all[i - 1]!);
+        const gap = nextBox ? nextBox.t - own.b : prevBox ? own.t - prevBox.b : 0;
+        const without = (e: HTMLElement): Box => {
+            const b = layout.get(e)!;
+            const up = all.indexOf(e) > i ? h + gap : 0;
+            return { ...b, t: b.t - up, b: b.b - up };
+        };
+        const rest = all.filter((e) => e !== item);
+        const opening = (k: number): number => (k < rest.length ? without(rest[k]!).t : without(rest[k - 1]!).b + gap);
+        let to = -1;
+        if (y < opening(0)) to = 0;
+        else if (y > opening(rest.length) + h) to = rest.length;
+        else for (let k = 0; k <= rest.length && to < 0; k++) if (y >= opening(k) && y <= opening(k) + h) to = k;
+        if (to < 0 || to === i) return;
+        const ref = rest[to];
+        move(() => (ref ? ref.before(item) : rest.at(-1)!.after(item)));
     }
 
     function autoScroll(): void {
@@ -590,6 +641,11 @@ export function makeReorderable(opts: ReorderOptions): Reorderable {
                 const i = moving.indexOf(d.item);
                 d.item.before(...moving.slice(0, i));
                 d.item.after(...moving.slice(i + 1));
+            }
+            if (opts.onDrop) {
+                unpad();
+                opts.onDrop(d.item);
+                keepAt(d.item, stack.top);
             }
         }, stack);
         const done = (): void => {
