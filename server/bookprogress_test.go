@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -193,4 +195,22 @@ func userActionsMux() *http.ServeMux {
 	mux.HandleFunc("GET /book/me/{uuid}", bookUserActionsHandler)
 	mux.HandleFunc("GET /api/me/reading", requireUser(readingHandler))
 	return mux
+}
+
+// Signed out, the controls' Sign in link comes back to the book: its next=
+// is escaped once, so safeNext takes it (not "%2F…", which sent you to /).
+func TestBookUserActionsSignInNext(t *testing.T) {
+	_, books := setupLibraryAndUser(t, 1)
+	html := call(t, userActionsMux(), nil, "GET", "/book/me/"+books[0], "").Body.String()
+	m := regexp.MustCompile(`href="/login\?next=([^"]*)"`).FindStringSubmatch(html)
+	if m == nil {
+		t.Fatalf("no sign-in link: %s", html)
+	}
+	next, err := url.QueryUnescape(m[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "/book/get/" + books[0]; safeNext(next) != want {
+		t.Fatalf("next = %q, safeNext = %q, want %q", next, safeNext(next), want)
+	}
 }
