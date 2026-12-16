@@ -70,22 +70,20 @@
     margin: 0 0 var(--space-12);
 }
 
-/* The series carousel: in the grid's column, so its cards are the grid's
-   width (#books: 6, 4 and 2 across; a little of the next card shows on
-   phones, as on Discover). */
+/* The series carousel: Medium covers, the grid's (#books) size; a little
+   of the next card shows on a narrow screen, as on Discover. */
 .fav-aggs-row.fav-books-row {
     --row-gap: 10px;
-    --row-cols: 6;
     /* .row-books' width, over .fav-aggs-row's fixed one */
-    grid-auto-columns: calc((min(100%, var(--grid-six-max)) - (var(--row-cols) - 1) * var(--row-gap)) / var(--row-cols));
+    grid-auto-columns: var(--cover-md);
     gap: var(--row-gap);
     padding-bottom: var(--space-16);
 }
 
-/* Shown whole: the grid's columns (#books): six, then more of that size. */
+/* Shown whole: the grid's columns (#books). */
 .fav-books-row.fav-aggs-wrap {
     grid-auto-flow: row;
-    grid-template-columns: repeat(auto-fill, minmax(calc((min(100%, var(--grid-six-max)) - 5 * var(--row-gap)) / 6 - 1px), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(calc(var(--cover-md) - var(--cover-stretch)), calc(50% - var(--row-gap) / 2)), 1fr));
 }
 
 /* /me/favorites: a favorite not in this library (brought by an account
@@ -173,11 +171,7 @@
 
 @media (max-width: 900px) {
     .fav-aggs-row.fav-books-row {
-        --row-cols: 4;
         --row-gap: 6px;
-    }
-    .fav-books-row.fav-aggs-wrap {
-        grid-template-columns: repeat(4, 1fr);
     }
 }
 
@@ -287,13 +281,6 @@
 }
 
 @media (max-width: 640px) {
-    .fav-aggs-row.fav-books-row {
-        --row-cols: 2.4;
-    }
-    .fav-books-row.fav-aggs-wrap {
-        grid-template-columns: repeat(2, 1fr);
-    }
-
     .fav-aggs-row {
         grid-auto-columns: 104px;
     }

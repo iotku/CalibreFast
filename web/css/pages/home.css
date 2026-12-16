@@ -1,12 +1,12 @@
 /* ============================================
    Discover page (templates/discover.html, web/discover.ts)
    The reading desk (desk.css), then rows of books that scroll sideways. Cards are the
-   grid's, at the grid's widths, so the page reads as the same library.
+   grid's, at the standard cover widths (scales.css --cover-*), so the page reads as
+   the same library.
    ============================================ */
 .discover {
     --row-gap: 10px;
-    --row-cols: 6;
-    --grid-cols: 6;
+    --row-cover: var(--cover-md); /* a row's card width: its cover size */
     margin: var(--space-16) 0 0; /* under the page's heading */
     display: flex;
     flex-direction: column;
@@ -113,8 +113,9 @@
 .row-books {
     display: grid;
     grid-auto-flow: column;
-    /* The grid's card width at this window size. */
-    grid-auto-columns: calc((min(100%, var(--grid-six-max)) - (var(--row-cols) - 1) * var(--row-gap)) / var(--row-cols));
+    /* The row's cover size, exactly: on a narrow screen a little of the
+       next card shows, so there's plainly more to the side. */
+    grid-auto-columns: var(--row-cover);
     gap: var(--row-gap);
     overflow-x: auto;
     overscroll-behavior-x: contain;
@@ -133,18 +134,16 @@
 
 /* Per-section cover sizes (normal is the default; compact is in desk.css). */
 .row-size-normal {
-    --row-cols: 6;
-    --grid-cols: 6;
+    --row-cover: var(--cover-md);
 }
 .row-size-large {
-    --row-cols: 4;
-    --grid-cols: 4;
+    --row-cover: var(--cover-lg);
 }
 
 /* Per-section multi-row grid layout: wraps covers at the chosen size with no sideways scroll. */
 .row-layout-grid .row-books {
     grid-auto-flow: row;
-    grid-template-columns: repeat(auto-fill, minmax(calc((min(100%, var(--grid-six-max)) - (var(--grid-cols) - 1) * var(--row-gap)) / var(--grid-cols)), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(calc(var(--row-cover) - var(--cover-stretch)), calc(50% - var(--row-gap) / 2)), 1fr));
     grid-auto-columns: auto;
     overflow-x: visible;
     padding-bottom: 0;
@@ -546,15 +545,8 @@ button.row-icon:hover {
 }
 
 @media (max-width: 900px) {
-    .discover,
-    .row-size-normal {
-        --row-cols: 4;
-        --grid-cols: 4;
+    .discover {
         --row-gap: 6px;
-    }
-    .row-size-large {
-        --row-cols: 3;
-        --grid-cols: 3;
     }
 }
 @media (max-width: 640px) {
@@ -594,17 +586,6 @@ button.row-icon:hover {
     .hidden-tags .row-btn {
         padding: 0 var(--space-8);
     }
-
-    .discover,
-    .row-size-normal {
-        /* A little of the next card shows: there's more to the side. */
-        --row-cols: 2.4;
-        --grid-cols: 3;
-    }
-    .row-size-large {
-        --row-cols: 1.7;
-        --grid-cols: 2;
-    }
 }
 @media (min-width: 900px) {
     /* Two rows to a line where the user put one beside another
@@ -618,19 +599,6 @@ button.row-icon:hover {
     }
     .home-rows > .row-pair {
         grid-column: auto;
-    }
-    /* Half as many covers across, so they keep their size. */
-    .home-rows > .row-pair.row-size-compact {
-        --row-cols: 6;
-        --grid-cols: 6;
-    }
-    .home-rows > .row-pair.row-size-normal {
-        --row-cols: 3;
-        --grid-cols: 3;
-    }
-    .home-rows > .row-pair.row-size-large {
-        --row-cols: 2;
-        --grid-cols: 2;
     }
     .edit-beside-btn {
         display: inline-flex;
