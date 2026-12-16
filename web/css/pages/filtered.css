@@ -380,6 +380,13 @@ body:has(.manage-panel:not([hidden])) {
     background: var(--accent-soft);
 }
 
+/* What a row of chips is: "By" a series' authors, "On Hardcover". */
+.rail-members-label {
+    align-self: center;
+    font-size: var(--font-size-sm);
+    color: var(--text-muted);
+}
+
 @media (max-width: 900px) {
     /* A narrower heading: Manage is its icon. */
     .tb-manage-btn {

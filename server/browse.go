@@ -402,26 +402,53 @@ func scopeMemberCounts(c *catalog, facet, value string) map[string]int {
 		if b.Removed || !bq.inScope(b) {
 			continue
 		}
-		var ids []int32
-		switch facet {
-		case facetAuthor:
-			ids = b.AuthorIDs
-		case facetTag:
-			ids = b.TagIDs
-		case facetLang:
-			ids = b.LangIDs
-		case facetSeries:
-			ids = []int32{b.Series}
-		case facetPublisher:
-			ids = []int32{b.Publisher}
-		}
-		for _, id := range ids {
+		for _, id := range bookFacetIDs(b, facet) {
 			if bq.scopeIDs[id] {
 				out[names[id]]++
 			}
 		}
 	}
 	return out
+}
+
+// scopeFacetCounts: how many books in a category page's scope (facet,
+// value) each of another facet's names has, e.g. a series' authors.
+func scopeFacetCounts(c *catalog, facet, value, other string) map[string]int {
+	bq, err := parseBrowse(context.Background(), c, url.Values{scopeParam: {facet}, scopeValueParam: {value}}, nil)
+	if err != nil {
+		return nil
+	}
+	names := c.facetNames(other)
+	out := map[string]int{}
+	for i := range c.books {
+		b := &c.books[i]
+		if b.Removed || !bq.inScope(b) {
+			continue
+		}
+		for _, id := range bookFacetIDs(b, other) {
+			if n, ok := names[id]; ok && n != "" {
+				out[n]++
+			}
+		}
+	}
+	return out
+}
+
+// bookFacetIDs: book b's ids in a name facet.
+func bookFacetIDs(b *catalogBook, facet string) []int32 {
+	switch facet {
+	case facetAuthor:
+		return b.AuthorIDs
+	case facetTag:
+		return b.TagIDs
+	case facetLang:
+		return b.LangIDs
+	case facetSeries:
+		return []int32{b.Series}
+	case facetPublisher:
+		return []int32{b.Publisher}
+	}
+	return nil
 }
 
 // boolFirst orders true before false.

@@ -176,7 +176,11 @@ const countEl = toggle?.querySelector<HTMLElement>(".filter-rail-count") ?? null
 /** A category page's own facet and value (browse.go: scopeParam), or none. */
 const scope = rail?.dataset["scope"] ?? "";
 const scopeValue = rail?.dataset["scopeValue"] ?? "";
-const memberNav = scope ? document.querySelector<HTMLElement>(".rail-members") : null;
+/** Toggle chips above the grid, each nav for one facet (data-facet): a group's
+ *  members (the scope's facet), a series' authors (filtered.html). */
+const memberNavs = scope
+    ? [...document.querySelectorAll<HTMLElement>(".rail-members[data-facet]")].filter((n) => FACETS.includes(n.dataset["facet"] ?? ""))
+    : [];
 
 /** The rail's order: a category page's own facet first. */
 const ORDER: readonly Facet[] = [...FACETS].sort((a, b) => Number(b === scope) - Number(a === scope));
@@ -842,50 +846,54 @@ function optimisticUpdate(params: URLSearchParams): void {
     syncMemberChips();
 }
 
-/** Keep a grouped category page's .rail-members chips synced with the active filter state. */
+/** Keep a category page's .rail-members toggle chips synced with the active filter state. */
 function syncMemberChips(): void {
-    if (!memberNav || !scope) return;
     const p = filterParams();
-    const chosen = new Set(p.getAll(scope));
-    for (const a of memberNav.querySelectorAll<HTMLAnchorElement>("a.agg-chip")) {
-        const member = a.dataset["member"] ?? "";
-        const next = new URLSearchParams(p);
-        next.delete(scope);
-        if (!member) {
-            const on = chosen.size === 0;
-            a.classList.toggle("is-current", on);
-            if (on) a.setAttribute("aria-current", "page");
-            else a.removeAttribute("aria-current");
-        } else {
-            const on = chosen.has(member);
-            a.classList.toggle("is-current", on);
-            a.setAttribute("aria-pressed", String(on));
-            for (const v of chosen) {
-                if (v !== member) next.append(scope, v);
+    for (const nav of memberNavs) {
+        const facet = nav.dataset["facet"] as Facet;
+        const chosen = new Set(p.getAll(facet));
+        for (const a of nav.querySelectorAll<HTMLAnchorElement>("a.agg-chip")) {
+            const member = a.dataset["member"] ?? "";
+            const next = new URLSearchParams(p);
+            next.delete(facet);
+            if (!member) {
+                const on = chosen.size === 0;
+                a.classList.toggle("is-current", on);
+                if (on) a.setAttribute("aria-current", "page");
+                else a.removeAttribute("aria-current");
+            } else {
+                const on = chosen.has(member);
+                a.classList.toggle("is-current", on);
+                a.setAttribute("aria-pressed", String(on));
+                for (const v of chosen) {
+                    if (v !== member) next.append(facet, v);
+                }
+                if (!on) next.append(facet, member);
             }
-            if (!on) next.append(scope, member);
+            a.href = buildPageUrl(next);
         }
-        a.href = buildPageUrl(next);
     }
 }
 
 function setupMemberChips(): void {
-    if (!memberNav || !scope) return;
-    memberNav.addEventListener("click", (e) => {
-        if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-        const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a.agg-chip") : null;
-        if (!a || !memberNav.contains(a)) return;
-        e.preventDefault();
-        const member = a.dataset["member"] ?? "";
-        if (!member) {
-            const p = filterParams();
-            p.delete(scope);
-            change(p);
-            return;
-        }
-        const on = !filterParams().getAll(scope).includes(member);
-        setValue(scope as Facet, member, on);
-    });
+    for (const nav of memberNavs) {
+        const facet = nav.dataset["facet"] as Facet;
+        nav.addEventListener("click", (e) => {
+            if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+            const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a.agg-chip") : null;
+            if (!a || !nav.contains(a)) return;
+            e.preventDefault();
+            const member = a.dataset["member"] ?? "";
+            if (!member) {
+                const p = filterParams();
+                p.delete(facet);
+                change(p);
+                return;
+            }
+            const on = !filterParams().getAll(facet).includes(member);
+            setValue(facet, member, on);
+        });
+    }
 }
 
 function shouldHideFacet(facet: Facet, list: FacetList | undefined, total: number): boolean {
