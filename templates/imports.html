@@ -16,7 +16,13 @@
 <main class="auth-main auth-wide">
     <section class="auth-card">
         <div class="ph-head">
-            <h1 id="imports-count">Review imports</h1>
+            <div class="imports-title">
+                <h1 id="imports-count">Review imports</h1>
+                <div id="imports-arriving" class="imports-arriving" hidden>
+                    <progress id="imports-arriving-bar" aria-labelledby="imports-arriving-text"></progress>
+                    <span id="imports-arriving-text" role="status"></span>
+                </div>
+            </div>
             <div class="ph-actions">
                 <a id="imports-edit-table" class="btn-standard" href="/import/edit" hidden title="Fix titles, authors, tags and series of many waiting books at once, as in the bulk editor">Edit in Table</a>
                 {{ if .Admin }}<button type="button" id="imports-accept-all" class="btn-standard btn-primary" hidden title="Add every book with the metadata its files offer, without review. Books that may already be in the library stay here.">Mass Import, Don't Ask</button>{{ end }}

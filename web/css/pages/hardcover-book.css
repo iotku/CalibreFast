@@ -23,6 +23,11 @@
     flex-wrap: wrap;
 }
 
+/* A button's own display would show it while hidden */
+.ph-actions [hidden] {
+    display: none;
+}
+
 .ph-head .btn-primary {
     text-decoration: none;
 }
