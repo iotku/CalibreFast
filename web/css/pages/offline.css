@@ -191,6 +191,35 @@
     color: inherit;
 }
 
+/* Under the count while books are still coming in from the folder */
+.imports-title {
+    min-width: 0;
+}
+
+.imports-title h1 {
+    margin-bottom: 0;
+}
+
+.imports-arriving {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    margin-top: var(--space-4);
+    color: var(--text-muted);
+    font-size: var(--font-size-md);
+}
+
+.imports-arriving[hidden] {
+    display: none;
+}
+
+.imports-arriving progress {
+    flex: none;
+    width: 8rem;
+    height: 8px;
+    accent-color: var(--accent);
+}
+
 .import-progress {
     margin: var(--space-12) 0;
 }

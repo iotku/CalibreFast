@@ -18,6 +18,11 @@ const list = byId("imports-list");
 const empty = byId("imports-empty");
 const folder = byId("imports-folder");
 const count = byId("imports-count");
+const arriving = byId("imports-arriving");
+const arrivingBar = byId("imports-arriving-bar", HTMLProgressElement);
+const arrivingText = byId("imports-arriving-text");
+/** The most books one scan has had to take in at once, since books last stopped arriving: the bar's whole. */
+let stagingPeak = 0;
 const discardExisting = byId("imports-discard-existing", HTMLButtonElement);
 const editTable = byId("imports-edit-table");
 const acceptAll = maybeId("imports-accept-all", HTMLButtonElement); // admins only
@@ -137,7 +142,7 @@ function render(q: ImportQueue): void {
     const fileCount = q.items.reduce((sum, it) => sum + it.files.length, 0);
     count.textContent = n
         ? `${n} book${n === 1 ? "" : "s"} (${fileCount} file${fileCount === 1 ? "" : "s"}) waiting for review`
-        : "Nothing waiting for review";
+        : q.watching && (q.staging || (q.settling && !q.problem)) ? "Nothing waiting for review yet" : "Nothing waiting for review";
     list.hidden = n === 0;
     empty.hidden = n > 0 || q.staging > 0;
     const same = q.items.reduce((sum, it) => sum + (it.into ? 0 : identicalFiles(it).size), 0);
@@ -149,22 +154,44 @@ function render(q: ImportQueue): void {
     const parts: string[] = [];
     if (q.watching) {
         parts.push(`Watching ${q.folder ?? "the watch folder"}: books put there appear here ${q.polling ? "within a minute (the folder is checked every 30 seconds)" : "within a few seconds"}.`);
-        if (q.staging) parts.push(`Taking in ${q.staging} book${q.staging === 1 ? "" : "s"}…`);
         // Counted at the end of a scan: while one takes books in, those are among them.
-        if (q.settling && !q.staging) {
-            parts.push(q.problem
-                ? `${q.settling} file${q.settling === 1 ? "" : "s"} there can't be taken.`
-                : `${q.settling} file${q.settling === 1 ? " is" : "s are"} still arriving.`);
+        if (q.settling && !q.staging && q.problem) {
+            parts.push(`${q.settling} file${q.settling === 1 ? "" : "s"} there can't be taken.`);
         }
     } else {
         parts.push("No folder is being watched: start the server with -watch-dir and -allow-writes.");
     }
+    showArriving(q);
     const checking = q.items.filter((it) => it.checking).length;
     if (checking) parts.push(`Checking ${checking} for duplicates…`);
     folder.textContent = parts.join(" ");
     const problem = byId("imports-problem");
     problem.hidden = !q.problem;
     problem.textContent = q.problem ? `Watch folder: ${q.problem}` : "";
+}
+
+/**
+ * Under the count, while books are still coming in from the folder: how many
+ * a scan is taking in, with a bar that fills as it does, or how many files
+ * are still being copied there (no bar length: nothing says how many more).
+ */
+function showArriving(q: ImportQueue): void {
+    const files = q.watching && !q.staging && !q.problem ? q.settling : 0;
+    const books = q.watching ? q.staging : 0;
+    stagingPeak = books ? Math.max(stagingPeak, books) : 0;
+    arriving.hidden = !books && !files;
+    if (books) {
+        const done = stagingPeak - books;
+        arrivingBar.max = stagingPeak;
+        arrivingBar.value = done;
+        arrivingText.textContent = stagingPeak > 1
+            ? `Taking in books: ${done} of ${stagingPeak} done…`
+            : "Taking in 1 book…";
+    } else if (files) {
+        // Indeterminate: a <progress> without a value.
+        arrivingBar.removeAttribute("value");
+        arrivingText.textContent = `${files} file${files === 1 ? " is" : "s are"} still arriving…`;
+    }
 }
 
 /** The first cover offered by a book's files: the EPUB's (its own cover, else its first page), else the PDF's first page. */
