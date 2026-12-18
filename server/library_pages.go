@@ -308,12 +308,19 @@ func refreshShufflePages() {
 // Latest or Shuffle order, so only the pages holding those books are read,
 // patched and written, instead of every page (a quarter of a second at
 // 100k books). Uploads and imports change the order: refreshLibraryPages.
-func refreshPagesFor(uuids ...string) {
+func refreshPagesFor(uuids ...string) { refreshPagesForTimed(nil, uuids...) }
+
+// refreshPagesForTimed is refreshPagesFor, recording its steps in t.
+func refreshPagesForTimed(t *stageTimes, uuids ...string) {
 	if libraryCatalog.Load() == nil {
 		writePage1FromDB() // no catalog (tests that don't build one)
 		return
 	}
-	logErr(catalogFlush(), "library pages: couldn't apply the catalog's changes")
+	logErr(catalogFlushTimed(t), "library pages: couldn't apply the catalog's changes")
+	if t != nil {
+		start := time.Now()
+		defer func() { t.list = append(t.list, stageTime{"patch", time.Since(start)}) }()
+	}
 	pagesMu.Lock()
 	defer pagesMu.Unlock()
 	c := currentCatalog()

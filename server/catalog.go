@@ -19,6 +19,7 @@ import (
 	"log"
 	"maps"
 	"math/rand/v2"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -172,13 +173,32 @@ type queryer interface {
 // Latest order, each table in one sequential pass. Otherwise only those
 // books (by books.id), through the link tables' (book, x) indexes.
 func loadCatalogBooks(db queryer, uuids []string, names *catalog) ([]catalogBook, error) {
+	if uuids == nil {
+		return loadCatalogBooksWhere(db, "", nil, names)
+	}
+	return loadCatalogBooksWhere(db, `b.uuid IN (`+placeholders(len(uuids))+`)`, toArgs(uuids), names)
+}
+
+// loadCatalogBooksByID is loadCatalogBooks for the books with these ids:
+// metadata.db has no index on books.uuid, so by uuid it reads the whole
+// table, by id only the rows. The caller checks each book's uuid.
+func loadCatalogBooksByID(db queryer, ids []int64, names *catalog) ([]catalogBook, error) {
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	return loadCatalogBooksWhere(db, `b.id IN (`+placeholders(len(ids))+`)`, args, names)
+}
+
+// loadCatalogBooksWhere is loadCatalogBooks for the books matching cond
+// (on books b; "" for every book).
+func loadCatalogBooksWhere(db queryer, cond string, args []any, names *catalog) ([]catalogBook, error) {
+	some := cond != "" // some books: their links are read by id below
 	q := `SELECT b.id, b.timestamp, b.title, b.series_index, b.pubdate, b.path, b.uuid, b.last_modified, COALESCE(b.has_cover, 0),
 			COALESCE(b.sort, b.title, '')
 		FROM books b`
-	var args []any
-	if uuids != nil {
-		q += ` WHERE b.uuid IN (` + placeholders(len(uuids)) + `)`
-		args = toArgs(uuids)
+	if cond != "" {
+		q += ` WHERE ` + cond
 	}
 	q += ` ORDER BY b.timestamp DESC, b.id DESC`
 	rows, err := db.Query(q, args...)
@@ -206,7 +226,7 @@ func loadCatalogBooks(db queryer, uuids []string, names *catalog) ([]catalogBook
 	}
 
 	var where string
-	if uuids != nil {
+	if some {
 		ids := make([]any, 0, len(books))
 		for _, b := range books {
 			ids = append(ids, b.ID)
@@ -443,7 +463,32 @@ func catalogEnqueue(uuids []string, reread bool) {
 }
 
 // catalogFlush applies the queued changes now.
-func catalogFlush() error {
+func catalogFlush() error { return catalogFlushTimed(nil) }
+
+// stageTimes collects how long the named steps of something took, for a
+// slow request's log line (noteStage). A nil *stageTimes records nothing.
+type stageTimes struct{ list []stageTime }
+
+// time runs f, recording it as name.
+func (t *stageTimes) time(name string, f func()) {
+	if t == nil {
+		f()
+		return
+	}
+	start := time.Now()
+	f()
+	t.list = append(t.list, stageTime{name, time.Since(start)})
+}
+
+// note adds them to the request's stages.
+func (t *stageTimes) note(r *http.Request) {
+	for _, s := range t.list {
+		noteStage(r, s.name, s.dur)
+	}
+}
+
+// catalogFlushTimed is catalogFlush, recording its steps in t.
+func catalogFlushTimed(t *stageTimes) error {
 	catalogApplyMu.Lock()
 	defer catalogApplyMu.Unlock()
 	catalogQueue.Lock()
@@ -463,7 +508,7 @@ func catalogFlush() error {
 			removed = append(removed, u)
 		}
 	}
-	next, err := applyCatalogChanges(calibreDB, old, reread, removed)
+	next, err := applyCatalogChanges(calibreDB, old, reread, removed, t)
 	if err != nil {
 		// Put them back for the next change to retry.
 		catalogQueue.Lock()
@@ -479,40 +524,44 @@ func catalogFlush() error {
 		return err
 	}
 	libraryCatalog.Store(next)
-	tableChanged(slices.Concat(reread, removed))                   // the bulk editor's rows (table_journal.go)
-	gapsCatalogChanged(old, next, append(reread, removed...))      // only their series (series_gaps.go)
-	hcReviewsCatalogChanged(old, next, append(reread, removed...)) // series they could match (hardcover_reviews.go)
-	placeholdersCatalogChanged(next, reread)                       // a book edited to be a placeholder's (placeholder_resolve.go)
-	favoritesCatalogChanged(old, next, reread)                     // news for those who starred its authors or series (aggregate_favorites_notify.go)
+	changed := slices.Concat(reread, removed)
+	t.time("table", func() { tableChanged(changed) })                           // the bulk editor's rows (table_journal.go)
+	t.time("gaps", func() { gapsCatalogChanged(old, next, changed) })           // only their series (series_gaps.go)
+	t.time("hcreviews", func() { hcReviewsCatalogChanged(old, next, changed) }) // series they could match (hardcover_reviews.go)
+	t.time("placeholders", func() { placeholdersCatalogChanged(next, reread) }) // a book edited to be a placeholder's (placeholder_resolve.go)
+	t.time("favorites", func() { favoritesCatalogChanged(old, next, reread) })  // news for those who starred its authors or series (aggregate_favorites_notify.go)
 	scheduleCatalogSnapshot()
-	refreshFeatured() // a title or cover on a featured shelf
-	refreshTagRows()  // the tags' counts
+	t.time("featured", refreshFeatured) // a title or cover on a featured shelf
+	t.time("tagrows", refreshTagRows)   // the tags' counts
 	return nil
 }
 
 // applyCatalogChanges returns a copy of old with the books in reread read
 // again and those in removed marked removed. old isn't modified.
-func applyCatalogChanges(db queryer, old *catalog, reread, removed []string) (*catalog, error) {
-	c := &catalog{
-		books:          slices.Clone(old.books),
-		byUUID:         maps.Clone(old.byUUID),
-		tagNames:       old.tagNames,
-		authorNames:    old.authorNames,
-		seriesNames:    old.seriesNames,
-		publisherNames: old.publisherNames,
-		langCodes:      old.langCodes,
-		authorSorts:    old.authorSorts,
-		shuffle:        old.shuffle,
-		customCols:     old.customCols,
+func applyCatalogChanges(db queryer, old *catalog, reread, removed []string, t *stageTimes) (*catalog, error) {
+	var c *catalog
+	t.time("copy", func() {
+		c = &catalog{
+			books:          slices.Clone(old.books),
+			byUUID:         maps.Clone(old.byUUID),
+			tagNames:       old.tagNames,
+			authorNames:    old.authorNames,
+			seriesNames:    old.seriesNames,
+			publisherNames: old.publisherNames,
+			langCodes:      old.langCodes,
+			authorSorts:    old.authorSorts,
+			shuffle:        old.shuffle,
+			customCols:     old.customCols,
+		}
+	})
+	readStart := time.Now()
+	if t != nil {
+		defer func() { t.list = append(t.list, stageTime{"read", time.Since(readStart)}) }()
 	}
 	names := newCatalog()
 	names.customCols = old.customCols
 	found := map[string]bool{}
-	for chunk := range slices.Chunk(reread, 500) {
-		books, err := loadCatalogBooks(db, chunk, names)
-		if err != nil {
-			return nil, err
-		}
+	take := func(books []catalogBook) {
 		for _, b := range books {
 			found[b.UUID] = true
 			if i, ok := c.byUUID[b.UUID]; ok {
@@ -522,6 +571,47 @@ func applyCatalogChanges(db queryer, old *catalog, reread, removed []string) (*c
 				c.books = append(c.books, b)
 			}
 		}
+	}
+	// By id where it's known (the book's catalog entry, or its add):
+	// metadata.db has no index on uuid, so by uuid each read is of the
+	// whole books table. A row whose uuid isn't the one expected (an id
+	// reused) is left, and that book read by uuid.
+	wantByID := map[int64]string{}
+	var ids []int64
+	var byUUID []string
+	for _, u := range reread {
+		id := int64(0)
+		if i, ok := old.byUUID[u]; ok {
+			id = old.books[i].ID
+		} else if v, ok := addedBookIDs.Load(u); ok {
+			id = v.(int64)
+		}
+		if id == 0 || wantByID[id] != "" {
+			byUUID = append(byUUID, u)
+			continue
+		}
+		wantByID[id] = u
+		ids = append(ids, id)
+	}
+	for chunk := range slices.Chunk(ids, 500) {
+		books, err := loadCatalogBooksByID(db, chunk, names)
+		if err != nil {
+			return nil, err
+		}
+		books = slices.DeleteFunc(books, func(b catalogBook) bool { return wantByID[b.ID] != b.UUID })
+		take(books)
+	}
+	for _, id := range ids {
+		if u := wantByID[id]; !found[u] {
+			byUUID = append(byUUID, u) // gone, or not at that id
+		}
+	}
+	for chunk := range slices.Chunk(byUUID, 500) {
+		books, err := loadCatalogBooks(db, chunk, names)
+		if err != nil {
+			return nil, err
+		}
+		take(books)
 	}
 	if n := len(c.books); n > len(old.books) {
 		c.shuffle = append(slices.Clone(old.shuffle), randomOrder(len(old.books), n)...)

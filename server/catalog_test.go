@@ -446,3 +446,44 @@ func TestRefreshLibraryPagesAfterUpload(t *testing.T) {
 		t.Error("a refresh with nothing changed gave the pages a new stamp")
 	}
 }
+
+// A changed book is re-read by its id, checked against its uuid: when the id
+// now holds another book, the old book is marked removed and the other one
+// isn't taken for it.
+func TestCatalogRereadByIDChecksUUID(t *testing.T) {
+	db := catalogFixture(t)
+	a := addTestBook(t, db, "A", []string{"Ann"}, nil, "", "epub")
+	c, err := buildCatalog(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	libraryCatalog.Store(c)
+	old, _ := c.lookup(a)
+
+	// A's id now holds another book (Calibre's ids aren't reused, but the
+	// catalog mustn't rely on it): the row's uuid is another's.
+	other := "00000000-0000-4000-8000-000000000001"
+	mustExec(t, db, `UPDATE books SET uuid = ? WHERE id = ?`, other, old.ID)
+
+	catalogChanged(a)
+	var times stageTimes
+	if err := catalogFlushTimed(&times); err != nil {
+		t.Fatal(err)
+	}
+	got := currentCatalog()
+	if _, ok := got.lookup(a); ok {
+		t.Error("A is still listed")
+	}
+	if _, ok := got.lookup(other); ok {
+		t.Error("the book now at A's id was taken in for A")
+	}
+	names := map[string]bool{}
+	for _, s := range times.list {
+		names[s.name] = true
+	}
+	for _, want := range []string{"copy", "read", "featured", "tagrows"} {
+		if !names[want] {
+			t.Errorf("no %q step timed: %v", want, times.list)
+		}
+	}
+}
