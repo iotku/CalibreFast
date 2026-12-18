@@ -58,7 +58,7 @@ export const FORMATS_PATTERN = READER_FORMATS.join("|");
  * A book's reader in preview mode (nothing saved, reader-preview.ts), as
  * previewReadLink in Go: EPUB when it has one, else PDF, else a Kindle
  * format, else null. A book in the import queue (`importQueue`, id is its
- * waiting id) reads EPUB and PDF only.
+ * waiting id) isn't read in the comic reader.
  */
 export function previewUrl(id: string, formats: readonly string[], importQueue = false): string | null {
     const have = new Set(formats.map((f) => f.toLowerCase()));
@@ -67,8 +67,10 @@ export function previewUrl(id: string, formats: readonly string[], importQueue =
         if (!have.has(f)) continue;
         if (f === "pdf") return `/read-pdf?${param}&preview=1`;
         if (f === "epub") return `/read?${param}&preview=1`;
-        if (importQueue) continue;
-        if (isComicFormat(f)) return `/read-comic?${param}&format=${f}&preview=1`;
+        if (isComicFormat(f)) {
+            if (importQueue) continue;
+            return `/read-comic?${param}&format=${f}&preview=1`;
+        }
         return `/read?${param}&format=${f}&preview=1`;
     }
     return null;

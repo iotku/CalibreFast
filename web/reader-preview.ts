@@ -41,15 +41,21 @@ function bookId(value: string | null): string | null {
 /** The book named by the page's address, or null when there is none. */
 export function readerBook(): ReaderBook | null {
     const params = new URLSearchParams(window.location.search);
+    const format = params.get("format");
     const importId = bookId(params.get("import"));
     if (importId) {
         const base = `/import/${encodeURIComponent(importId)}`;
-        return { id: importId, preview: true, format: "epub", file: (format) => `${base}/file/${format}`, editor: base };
+        return {
+            id: importId,
+            preview: true,
+            format: isConvertedFormat(format) ? format : "epub",
+            file: (f) => (isConvertedFormat(f) ? `${base}/as-epub/${f}` : `${base}/file/${encodeURIComponent(f)}`),
+            editor: base,
+        };
     }
     const uuid = bookId(params.get("uuid"));
     if (!uuid) return null;
     const id = encodeURIComponent(uuid);
-    const format = params.get("format");
     return {
         id: uuid,
         preview: !!params.get("preview"),
