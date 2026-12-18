@@ -702,7 +702,7 @@
     }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 900px), (max-height: 520px) and (orientation: landscape) {
     /* Stack the desk vertically while preserving the user's exact row order
        in #home-rows below it. Continue reading stays pinned at the top. */
     .desk {
@@ -710,6 +710,16 @@
     }
     .spread {
         flex: none;
+    }
+    .spread-stage.has-also {
+        display: flex;
+    }
+    .spread-stage.has-also .spread-book {
+        padding-right: var(--space-20);
+    }
+    .spread-stage.has-also .spread-text {
+        padding-right: 0;
+        border-right: none;
     }
     .desk > .up-next,
     .desk > .intro-account {
@@ -723,6 +733,7 @@
     .desk > .up-next {
         contain: none;
         min-height: 0;
+        padding-bottom: 0;
     }
     .next-list {
         flex: none;
