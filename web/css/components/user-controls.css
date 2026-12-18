@@ -102,6 +102,11 @@
     text-align: center;
 }
 
+/* Why a change was just refused and put back (user.ts showNote). */
+.book-status-note.is-error {
+    color: var(--danger-text);
+}
+
 .book-status-note:empty {
     display: none;
 }

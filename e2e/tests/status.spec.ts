@@ -45,12 +45,6 @@ test("status shows at once, before the server answers", async ({ page }) => {
 });
 
 test("a status the server refuses is put back, with a message", async ({ page }) => {
-  // Known app bug (found by this suite): after a refusal for good (400, 404,
-  // 409) send-pending.ts drops the queued mark (dropMark) but nothing repaints
-  // the popup or says anything, so the screen keeps the refused status until
-  // a reload. Remove this line once it's fixed; Playwright fails the test if
-  // it starts passing, so it can't be forgotten.
-  test.fail(true, "app bug: refused status is neither rolled back nor reported (web/send-pending.ts sendMarkOf / web/user.ts sendNoted)");
   await openGrid(page);
   const uuid = await openPopup(page, 4);
   const select = page.locator("#modal-body select.book-status");

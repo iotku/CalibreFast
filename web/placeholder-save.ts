@@ -49,11 +49,12 @@ document.addEventListener("click", (e) => {
         else marks.wanted.delete(uuid);
         saveMarks(marks);
     }
-    noteMark(user, uuid, { status: on ? "wanted" : "" });
+    noteMark(user, uuid, { status: on ? "wanted" : "" }, { status: on ? "" : "wanted" });
     void sendPending(user);
 });
 
-// The server's answer (pending-marks.ts), should it differ.
+// The server's answer (pending-marks.ts), should it differ, or what it
+// still has after refusing the change.
 document.addEventListener("cf:status", (e) => {
     const c = (e as CustomEvent<BookChange>).detail;
     if (c.status !== undefined) buttons(c.uuid).forEach((b) => paint(b, c.status === "wanted"));
