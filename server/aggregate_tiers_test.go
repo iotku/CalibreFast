@@ -159,3 +159,35 @@ func TestAggregateFavoritesOnFirstPaint(t *testing.T) {
 		}
 	}
 }
+
+// Only the Series page works out the series' statuses: on a large library
+// with Hardcover that takes seconds, which the first view of Authors (or
+// Tags…) used to wait for.
+func TestOnlySeriesPageWorksOutStatuses(t *testing.T) {
+	db := catalogFixture(t)
+	addTestBook(t, db, "One", []string{"Ann"}, []string{"T"}, "Saga")
+	for _, key := range []string{"author", "tag", "series"} {
+		refreshAggregateCache(categoryByKey(key))
+	}
+	seriesStatusCache.Lock()
+	seriesStatusCache.merged = nil
+	seriesStatusCache.Unlock()
+	worked := func() bool {
+		seriesStatusCache.Lock()
+		defer seriesStatusCache.Unlock()
+		return seriesStatusCache.merged != nil
+	}
+	for _, key := range []string{"author", "tag"} {
+		c := categoryByKey(key)
+		rec := httptest.NewRecorder()
+		aggregatePageHandler(c)(rec, httptest.NewRequest("GET", "/"+c.Plural, nil))
+		if rec.Code != http.StatusOK || worked() {
+			t.Fatalf("/%s: %d, statuses worked out %v", c.Plural, rec.Code, worked())
+		}
+	}
+	rec := httptest.NewRecorder()
+	aggregatePageHandler(categoryByKey("series"))(rec, httptest.NewRequest("GET", "/series", nil))
+	if rec.Code != http.StatusOK || !worked() {
+		t.Fatalf("/series: %d, statuses worked out %v", rec.Code, worked())
+	}
+}
