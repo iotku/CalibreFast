@@ -1212,8 +1212,10 @@ func applyMetadataHandler(w http.ResponseWriter, r *http.Request) {
 	// The pages holding this book (the order doesn't change).
 	done = timeStage(r, "pages")
 	catalogChanged(uuid)
-	refreshPagesFor(uuid)
+	var pages stageTimes
+	refreshPagesForTimed(&pages, uuid)
 	done()
+	pages.note(r) // its parts: the catalog's copy, read and follow-ups, the page files
 	// The Authors, Tags… pages: only those the edit changed, after answering.
 	refreshCachesForEdit(before, after)
 
