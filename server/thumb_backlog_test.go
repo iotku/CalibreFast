@@ -102,7 +102,7 @@ func queued(t *testing.T, want int) map[string]bool {
 func TestWarmThumbsSkipsWhatsThere(t *testing.T) {
 	db := catalogFixture(t)
 	covered, bare := thumbLibrary(t, db, 2)
-	if _, _, err := loadThumb(covered[0], func() error { return nil }); err != nil {
+	if _, _, err := loadThumb(covered[0], thumb1x, func() error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	noCover.Store(bare, struct{}{})

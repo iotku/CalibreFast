@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -123,12 +124,16 @@ func coverThumbHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid cover id", http.StatusBadRequest)
 		return
 	}
+	size := thumb1x
+	if r.URL.Query().Get("s") == "2" {
+		size = thumb2x
+	}
 	defer thumbRequestStarted()()
 
 	ctx := r.Context()
 
 	// Fast path: serve cached thumbnails without waiting for imageSem.
-	if data, ok := readCachedThumb(uuid); ok {
+	if data, ok := readCachedThumb(uuid, size); ok {
 		writeThumb(w, data, true)
 		return
 	}
@@ -145,18 +150,18 @@ func coverThumbHandler(w http.ResponseWriter, r *http.Request) {
 	// A request the browser cancels (a cover scrolled away) stops before the
 	// next expensive step and leaves its thumbnail to the idle-time backlog.
 	case <-ctx.Done():
-		backlogThumb(uuid)
+		backlogThumb(uuid) // the 1x: 2x thumbnails are only made when asked for
 		return
 	}
 	defer func() { <-imageSem }()
 
 	// Another request may have generated the thumbnail while we waited.
-	if data, ok := readCachedThumb(uuid); ok {
+	if data, ok := readCachedThumb(uuid, size); ok {
 		writeThumb(w, data, true)
 		return
 	}
 
-	data, _, err := loadThumb(uuid, ctx.Err)
+	data, _, err := loadThumb(uuid, size, ctx.Err)
 	switch {
 	case errors.Is(err, context.Canceled):
 		backlogThumb(uuid)
@@ -172,11 +177,11 @@ func coverThumbHandler(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// loadThumb returns the book's cached thumbnail, first making it if it's
-// missing or older than cover.jpg. abort is checked before each expensive
+// loadThumb returns the book's cached thumbnail at size, first making it if
+// it's missing or older than cover.jpg. abort is checked before each expensive
 // step (reading and decoding the cover, scaling, encoding); its error stops
 // the work and is returned.
-func loadThumb(uuid string, abort func() error) (data []byte, cacheHit bool, err error) {
+func loadThumb(uuid string, size thumbSize, abort func() error) (data []byte, cacheHit bool, err error) {
 	path, err := resolveBookPath(uuid)
 	if err != nil {
 		return nil, false, err
@@ -192,7 +197,7 @@ func loadThumb(uuid string, abort func() error) (data []byte, cacheHit bool, err
 		return nil, false, err
 	}
 
-	thumbPath := thumbCachePath(uuid, stamp)
+	thumbPath := thumbCachePath(uuid, stamp, size)
 	if thumbStat, err := os.Stat(thumbPath); err == nil && !thumbStat.ModTime().Before(origStat.ModTime()) {
 		if data, err := os.ReadFile(thumbPath); err == nil {
 			return data, true, nil
@@ -206,7 +211,7 @@ func loadThumb(uuid string, abort func() error) (data []byte, cacheHit bool, err
 	if err != nil {
 		return nil, false, err
 	}
-	if data, err = makeThumb(orig, abort); err != nil {
+	if data, err = imageutil.Thumb(orig, size.width(), thumbQuality, abort); err != nil {
 		return nil, false, err
 	}
 
@@ -247,49 +252,98 @@ func writeThumbFile(path string, data []byte, modTime time.Time) error {
 	return err
 }
 
-// thumbCached: the book's thumbnail for its current cover is in the cache
-// (a stat, nothing read).
+// thumbCached: the book's 1x thumbnail for its current cover is in the
+// cache (a stat, nothing read). The backlog and -build-thumbnails make only
+// the 1x; a 2x is made when a high-density screen first asks for it.
 func thumbCached(uuid string) bool {
 	stamp, err := bookCoverStamp(uuid)
 	if err != nil {
 		return false
 	}
-	_, err = os.Stat(thumbCachePath(uuid, stamp))
+	_, err = os.Stat(thumbCachePath(uuid, stamp, thumb1x))
 	return err == nil
 }
 
-// Thumbnails only need to look good at library-grid sizes (cards are ~200 CSS
-// px wide, so 400px covers 2x screens); the full cover is shown in the book
-// modal.
+// thumbSize is which of a cover's two thumbnails: 1x for most screens, 2x
+// (?s=2, asked for by web/utils.ts coverUrl on high-density screens).
+type thumbSize int
+
+const (
+	thumb1x thumbSize = iota
+	thumb2x
+)
+
+// Thumbnails only need to look good at cover-card sizes (scales.css
+// --cover-*: at most 280 CSS px, Large on a window 2880px wide). 400px
+// covers that on a screen up to 1.5 device pixels per CSS pixel; 600px on
+// a 2x screen. The full cover is shown in the book popup.
 const (
 	thumbWidth   = 400
+	thumb2xWidth = 600
 	thumbQuality = 80
 )
 
+// width is the thumbnail's width in pixels (a narrower cover is kept as it is).
+func (s thumbSize) width() int {
+	if s == thumb2x {
+		return thumb2xWidth
+	}
+	return thumbWidth
+}
+
 // thumbCachePath is the cached thumbnail for a book. Once we're production ready,
 // consider changing the path name (e.g. thumb-v2) to ensure fresh generation
-func thumbCachePath(uuid, stamp string) string {
-	return filepath.Join(cacheDir, "covers", "thumb", uuid+"-"+stamp+".jpg")
+func thumbCachePath(uuid, stamp string, size thumbSize) string {
+	name := uuid + "-" + stamp
+	if size == thumb2x {
+		name += "@2x"
+	}
+	return filepath.Join(cacheDir, "covers", "thumb", name+".jpg")
+}
+
+// thumb2xCookie is set ("1") by web/utils.ts on a screen where coverUrl asks
+// for the 2x thumbnail, so the pages the server draws (the book popup, the
+// list's details pane) ask for the same one and reuse what the grid loaded.
+const thumb2xCookie = "cf-thumb2x"
+
+func wantsThumb2x(r *http.Request) bool { return cookieIs(r, thumb2xCookie, "1") }
+
+// thumbSrc is a book's thumbnail URL as web/utils.ts coverUrl makes it, so
+// the browser has it cached: modTime is the grid's ?t= stamp ("" for none).
+func thumbSrc(uuid, modTime string, hi bool) string {
+	src, sep := "/cover-thumb/"+url.PathEscape(uuid), "?"
+	if modTime != "" {
+		src, sep = src+"?t="+url.QueryEscape(modTime), "&"
+	}
+	if hi {
+		src += sep + "s=2"
+	}
+	return src
+}
+
+// removeThumbs deletes a book's cached thumbnails (both sizes) for the cover
+// stamp, when the cover changes. A thumbnail that isn't there is no error.
+func removeThumbs(uuid, stamp string) error {
+	var first error
+	for _, size := range []thumbSize{thumb1x, thumb2x} {
+		if err := os.Remove(thumbCachePath(uuid, stamp, size)); err != nil && !os.IsNotExist(err) && first == nil {
+			first = err
+		}
+	}
+	return first
 }
 
 // readCachedThumb returns the cached thumbnail for the book's current cover
 // version without requiring the image generation semaphore. It uses Calibre's
 // cached modification timestamp, falling back to the filesystem if unavailable.
-func readCachedThumb(uuid string) ([]byte, bool) {
+func readCachedThumb(uuid string, size thumbSize) ([]byte, bool) {
 	stamp, err := bookCoverStamp(uuid)
 	if err != nil {
 		return nil, false
 	}
 
-	data, err := os.ReadFile(thumbCachePath(uuid, stamp))
+	data, err := os.ReadFile(thumbCachePath(uuid, stamp, size))
 	return data, err == nil
-}
-
-// makeThumb returns a thumbnail of the cover image (imageutil.Thumb at
-// thumbWidth and thumbQuality). abort is checked between decoding, scaling
-// and encoding; its error stops the work.
-func makeThumb(orig []byte, abort func() error) ([]byte, error) {
-	return imageutil.Thumb(orig, thumbWidth, thumbQuality, abort)
 }
 
 func writeThumb(w http.ResponseWriter, data []byte, cacheHit bool) {

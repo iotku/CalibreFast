@@ -70,7 +70,7 @@ func buildThumbnails(ctx context.Context, out io.Writer) error {
 				if thumbCached(uuid) {
 					n.had.Add(1)
 				} else {
-					data, hit, err := loadThumb(uuid, ctx.Err)
+					data, hit, err := loadThumb(uuid, thumb1x, ctx.Err)
 					switch {
 					case errors.Is(err, context.Canceled):
 						continue

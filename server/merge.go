@@ -859,7 +859,7 @@ func mergeInto(books []*mergeBook, req *mergeRequest, by, coverFile string) (*me
 			if _, err := calibreDB.Exec(`UPDATE books SET has_cover = 1 WHERE id = ?`, keep.ID); err != nil {
 				errs = append(errs, err)
 			}
-			if err := os.Remove(thumbCachePath(keep.UUID, oldStamp)); err != nil && !os.IsNotExist(err) {
+			if err := removeThumbs(keep.UUID, oldStamp); err != nil {
 				log.Printf("merge: couldn't remove %s's old thumbnail: %v", keep.UUID, err)
 			}
 			coverChanged(keep.UUID)

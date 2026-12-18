@@ -402,7 +402,7 @@ func setBookCover(uuid string, data []byte) error {
 			return err
 		}
 	}
-	if err := os.Remove(thumbCachePath(uuid, stamp)); err != nil && !os.IsNotExist(err) {
+	if err := removeThumbs(uuid, stamp); err != nil {
 		log.Printf("cover %s: couldn't remove the old thumbnail: %v", uuid, err)
 	}
 	coverChanged(uuid)

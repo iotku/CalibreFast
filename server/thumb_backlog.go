@@ -99,7 +99,7 @@ func runThumbBacklog() {
 			time.Sleep(backlogIdleAfter / 4)
 		}
 		imageSem <- struct{}{}
-		_, _, err := loadThumb(uuid, yield)
+		_, _, err := loadThumb(uuid, thumb1x, yield)
 		<-imageSem
 		if errors.Is(err, errThumbsBusy) {
 			backlogThumb(uuid)

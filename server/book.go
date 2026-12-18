@@ -98,6 +98,7 @@ type BookPageData struct {
 	Identifiers []BookIdentifier
 	PDFPages    int    // pages in the book's PDF; 0 without one, or unknown
 	ModTime     string // cache-buster for cover-thumb (matches the library grid's)
+	ThumbSrc    string // the cover thumbnail's URL, as the grid asks for it (thumbSrc)
 	CoverStamp  string // cache-buster for the full cover: cover.jpg's modification time
 
 	HasCover bool // cover.jpg exists; otherwise only the placeholder is shown
@@ -286,7 +287,9 @@ func bookHandler(w http.ResponseWriter, r *http.Request) {
 	// fragment with a small cover that opens the popup: ?view=pane.
 	standalone := r.Header.Get("HX-Request") == ""
 	pane := !standalone && r.URL.Query().Get("view") == "pane"
-	etag := fmt.Sprintf(`"%x-%x-%t-%x-%t-%x-%t"`, opfStat.ModTime().UnixNano(), groups.currentVersion(), canEditLibrary(r), serverStarted, standalone, coverTime, pane)
+	// The thumbnail size the grid uses on this screen (thumb2xCookie).
+	thumb2x := wantsThumb2x(r)
+	etag := fmt.Sprintf(`"%x-%x-%t-%x-%t-%x-%t-%t"`, opfStat.ModTime().UnixNano(), groups.currentVersion(), canEditLibrary(r), serverStarted, standalone, coverTime, pane, thumb2x)
 	w.Header().Set("ETag", etag)
 	w.Header().Set("Vary", "HX-Request")
 	// Revalidated every time (a cheap 304), so a cover or metadata change
@@ -350,6 +353,7 @@ func bookHandler(w http.ResponseWriter, r *http.Request) {
 		Identifiers: bookIdentifiers(opfDoc.Metadata.Identifiers),
 		PreviewLink: previewReadLink("uuid", uuid, formats),
 		ModTime:     modTime.(string),
+		ThumbSrc:    thumbSrc(uuid, modTime.(string), thumb2x),
 		CoverStamp:  strconv.FormatInt(coverTime, 36),
 
 		HasCover: hasCover,
