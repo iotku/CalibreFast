@@ -288,6 +288,47 @@ func preloadCaches() {
 	log.Println("caches: aggregates pre-loaded")
 }
 
+// countWith is how many books (not removed) have any of values in facet,
+// names compared as countBooks's SQL does: case aside (metadata.db's
+// NOCASE columns), but an author's exactly (replace() leaves NOCASE
+// behind). ok is false for a facet the catalog doesn't hold.
+func (c *catalog) countWith(facet string, values []string) (n int, ok bool) {
+	names := c.facetNames(facet)
+	if names == nil {
+		return 0, false
+	}
+	fold := func(s string) string { return strings.ToLower(s) }
+	if facet == facetAuthor {
+		fold = func(s string) string { return s }
+	}
+	want := make(map[string]bool, len(values))
+	for _, v := range values {
+		want[fold(v)] = true
+	}
+	ids := map[int32]bool{}
+	for id, name := range names {
+		if want[fold(name)] {
+			ids[id] = true
+		}
+	}
+	if len(ids) == 0 {
+		return 0, true
+	}
+	for i := range c.books {
+		b := &c.books[i]
+		if b.Removed {
+			continue
+		}
+		for _, id := range bookFacetIDs(b, facet) {
+			if ids[id] {
+				n++
+				break
+			}
+		}
+	}
+	return n, true
+}
+
 func refreshAggregateCache(c *category) {
 	items := queryAggregateItems(c)
 	if data, err := json.Marshal(items); err == nil {
@@ -413,6 +454,15 @@ func toArgs(ss []string) []any {
 func countBooks(c *category, values []string) int {
 	if len(values) == 0 {
 		return 0
+	}
+	// From the catalog in memory, as the grid shows the books: in SQL an
+	// author's name is matched through replace(), which no index serves, so
+	// each count joined every author link (seconds for a page of featured
+	// authors on a large library, the first view after a start or an edit).
+	if cat := libraryCatalog.Load(); cat != nil {
+		if n, ok := cat.countWith(c.URLPrefix, values); ok {
+			return n
+		}
 	}
 	query := fmt.Sprintf(`
 		SELECT COUNT(DISTINCT x.book)
@@ -1032,7 +1082,10 @@ func aggregatePageHandler(c *category) http.HandlerFunc {
 		for i, t := range d.Tiers {
 			tiers[i] = strconv.Itoa(t)
 		}
-		items, featured, discover := d.Items, featuredCards(c), discoverSample(c, d, discoverCount)
+		doneFeatured := timeStage(r, "featured") // part of data
+		featured := featuredCards(c)
+		doneFeatured()
+		items, discover := d.Items, discoverSample(c, d, discoverCount)
 		completeOnly, completeCount, coverageOrder := false, 0, false
 		if st := seriesStatuses(); c.Key == "series" && len(st) > 0 {
 			complete := func(name string) bool { return st[strings.ToLower(name)].Complete }
