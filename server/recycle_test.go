@@ -36,6 +36,11 @@ func setupRecycleLibrary(t *testing.T) *sql.DB {
 		// A test that stopped the queue (or failed partway) leaves the next
 		// a queue that isn't stopping.
 		resetBulkQueue()
+		// The catalog's queued changes, and the favorites news they make,
+		// while appDB is still this test's (the flush above runs after it's
+		// gone: news then read a nil appDB).
+		logErr(catalogFlush(), "test cleanup: catalog")
+		favNotifyWG.Wait()
 	})
 	if _, err := db.Exec(`
 	CREATE TABLE custom_column_1 (id INTEGER PRIMARY KEY, value TEXT NOT NULL, UNIQUE(value));
