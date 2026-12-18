@@ -44,6 +44,13 @@ func TestAcceptAllImports(t *testing.T) {
 	origDelay := acceptRefreshDelay
 	acceptRefreshDelay = time.Hour
 	t.Cleanup(func() { acceptRefreshDelay = origDelay })
+	// The catalog is told of the added books with the pages, not one by one.
+	c, err := buildCatalog(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	libraryCatalog.Store(c)
+	t.Cleanup(func() { libraryCatalog.Store(nil) })
 	items := w.inbox.list()
 	if c, _ := accept(editor, items[0].ID); c != http.StatusNotFound {
 		t.Errorf("an editor mass imported: %d", c)
@@ -52,6 +59,10 @@ func TestAcceptAllImports(t *testing.T) {
 		if c, out := accept(admin, it.ID); c != http.StatusOK || out["uuid"] == "" || out["reason"] != "" {
 			t.Fatalf("accept %q: %d %v", it.Merged.Title, c, out)
 		}
+	}
+	time.Sleep(2 * catalogCoalesce)
+	if n := len(currentCatalog().books); n != 0 {
+		t.Errorf("%d books in the catalog before the pages were rewritten", n)
 	}
 	acceptRefresh.Lock()
 	scheduled := acceptRefresh.timer != nil
@@ -70,6 +81,9 @@ func TestAcceptAllImports(t *testing.T) {
 	acceptRefresh.Unlock()
 	if scheduled {
 		t.Error("the page asked for the rewrite, and it's still scheduled")
+	}
+	if n := len(currentCatalog().books); n != 2 {
+		t.Errorf("%d books in the catalog after the rewrite, want 2", n)
 	}
 	var books int
 	db.QueryRow(`SELECT COUNT(*) FROM books`).Scan(&books)

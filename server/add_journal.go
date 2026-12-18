@@ -10,16 +10,17 @@ package main
 //
 //  1. The journal (<library>/.calibrefast-adding/<id>.json) lists each file,
 //     where it came from and its name in the book's folder.
-//  2. The files are moved (the cover copied) into a staging folder beside
+//  2. The files (and the cover) are moved into a staging folder beside
 //     it, <library>/.calibrefast-adding/<id>/: the library's filesystem, so
 //     step 4 is a rename. Nothing in metadata.db points there.
 //  3. The rows are inserted in one transaction. Before it commits, the
-//     journal gets the new book's id, uuid and path, metadata.opf is
-//     written, and the staging folder is renamed to the book's folder.
+//     journal gets the new book's id, uuid and path, an import's edited
+//     metadata is written (in the same transaction: one commit, one set of
+//     syncs on a slow disk), metadata.opf is written, and the staging
+//     folder is renamed to the book's folder.
 //  4. The commit: the book is in the library, files and all.
-//  5. What follows the add (for a book from the import queue: the editor's
-//     metadata and removing its queue folder) is done, then the journal is
-//     removed.
+//  5. What follows the add (for a book from the import queue: removing its
+//     queue folder) is done, then the journal is removed.
 //
 // At startup, recoverInterruptedAdds reads every journal left behind. If
 // metadata.db has the book (id and uuid), the add committed: step 5 is
@@ -78,6 +79,18 @@ type addJournalImport struct {
 	Meta      OPFMetadata `json:"meta"` // what the admin settled on (updateBookInCalibreDB)
 	SeriesSet bool        `json:"series_set,omitempty"`
 	RatingSet bool        `json:"rating_set,omitempty"`
+	// Applied: Meta went into metadata.db (and metadata.opf) in the add's
+	// own transaction, so finishAdd has nothing more to write. A journal
+	// from before this was done that way hasn't it, and finishAdd writes it.
+	Applied bool `json:"applied,omitempty"`
+}
+
+// meta is the import's metadata as updateBookTx takes it.
+func (im *addJournalImport) meta() OPFMetadata {
+	m := im.Meta
+	m.SeriesSet = im.SeriesSet
+	m.RatingSet = im.RatingSet
+	return m
 }
 
 func (j *addJournal) path() string    { return filepath.Join(addingDir(), j.ID+".json") }
@@ -137,8 +150,10 @@ type addOptions struct {
 // addTiming is how long an add's steps took, for telling a slow disk from a
 // busy database.
 type addTiming struct {
+	Journal  time.Duration // writing the journal, both times (each flushed to disk)
 	Files    time.Duration // the files into a staging folder in the library (a copy across drives)
-	Database time.Duration // the rows, and the staging folder renamed to the book's
+	Database time.Duration // the rows, and the staging folder renamed to the book's (Journal's second write too)
+	Meta     time.Duration // an import's metadata written, part of Database
 	Finish   time.Duration // the add's last steps (an import's queue folder removed)
 }
 
@@ -201,15 +216,23 @@ func addBook(meta *UploadedBookMeta, entries []formatEntry, opts addOptions) (bo
 		if aErr != nil {
 			return "", "", aErr
 		}
-		j.Files = append(j.Files, addJournalFile{Src: src, Name: "cover.jpg", Copied: true})
+		// Moved, as the book files are: a copy would be one more file
+		// flushed to disk, and the queue folder goes once the book is in.
+		j.Files = append(j.Files, addJournalFile{Src: src, Name: "cover.jpg"})
 	}
 
 	if err := os.MkdirAll(addingDir(), 0o755); err != nil {
 		return "", "", fmt.Errorf("failed to create %s: %w", addingDirName, err)
 	}
+	timing := opts.Timing
+	if timing == nil {
+		timing = &addTiming{}
+	}
+	start := time.Now()
 	if err := j.save(); err != nil {
 		return "", "", fmt.Errorf("failed to write the add's journal: %w", err)
 	}
+	timing.Journal = time.Since(start)
 	// From here on, a returned error puts everything back (a simulated
 	// crash leaves it for recovery, as a real one would).
 	defer func() {
@@ -222,11 +245,7 @@ func addBook(meta *UploadedBookMeta, entries []formatEntry, opts addOptions) (bo
 		return "", "", err
 	}
 
-	timing := opts.Timing
-	if timing == nil {
-		timing = &addTiming{}
-	}
-	start := time.Now()
+	start = time.Now()
 	staging := j.staging()
 	if err = os.Mkdir(staging, 0o755); err != nil {
 		return "", "", fmt.Errorf("failed to create the staging folder: %w", err)
@@ -265,11 +284,32 @@ func addBook(meta *UploadedBookMeta, entries []formatEntry, opts addOptions) (bo
 	}
 	_, bookUUID, bookPath, err = insertBookTx(calibreDB, meta, entries, func(tx *sql.Tx, id int64, uuid, path string) error {
 		j.BookID, j.UUID, j.Path = id, uuid, path
+		if j.Import != nil {
+			j.Import.Applied = true // below, in this transaction
+		}
+		saved := time.Now()
 		if err := j.save(); err != nil {
 			return fmt.Errorf("failed to write the add's journal: %w", err)
 		}
+		timing.Journal += time.Since(saved)
 		if err := addStep("journaled"); err != nil {
 			return err
+		}
+		// An import's metadata, as the admin settled on it (the description,
+		// every author's sort name, the identifiers…): in this transaction,
+		// so the add is one commit, and into metadata.opf before the folder
+		// goes into the library.
+		var edit *bookUpdate
+		var editMeta OPFMetadata
+		if j.Import != nil {
+			wrote := time.Now()
+			editMeta = j.Import.meta()
+			up, err := updateBookTx(tx, id, uuid, &editMeta, "")
+			if err != nil {
+				return fmt.Errorf("failed to write its metadata: %w", err)
+			}
+			edit = &up
+			timing.Meta = time.Since(wrote)
 		}
 		if opts.Cover != "" {
 			if _, err := tx.Exec(`UPDATE books SET has_cover = 1 WHERE id = ?`, id); err != nil {
@@ -278,6 +318,9 @@ func addBook(meta *UploadedBookMeta, entries []formatEntry, opts addOptions) (bo
 		}
 		if err := opf.Write(bookOPF, filepath.Join(staging, "metadata.opf"), uuid); err != nil {
 			return fmt.Errorf("failed to write metadata.opf: %w", err)
+		}
+		if edit != nil {
+			edit.writeOPF(filepath.Join(staging, "metadata.opf"), uuid, &editMeta)
 		}
 		destDir := filepath.Join(baseDir, path) // NOTE: path is sanitized in insertBookIntoCalibreDB
 		if err := os.MkdirAll(filepath.Dir(destDir), 0o755); err != nil {
@@ -352,19 +395,21 @@ func finishAdd(j *addJournal) {
 	if im == nil {
 		return
 	}
-	meta := im.Meta
-	meta.SeriesSet = im.SeriesSet
-	meta.RatingSet = im.RatingSet
 	// The same write the editor's Apply does: the description, every
-	// author's sort name and the identifiers reach metadata.db too.
-	if _, err := updateBookInCalibreDB(calibreDB, baseDir, j.UUID, &meta); err != nil {
-		log.Printf("imports: %s: added, but its metadata is incomplete: %v", logsafe.Text(j.UUID), logsafe.Text(err))
+	// author's sort name and the identifiers reach metadata.db too. Done
+	// already in the add's transaction (Applied), unless the journal is
+	// from a version that did it here.
+	if !im.Applied {
+		meta := im.meta()
+		if _, err := updateBookInCalibreDB(calibreDB, baseDir, j.UUID, &meta); err != nil {
+			log.Printf("imports: %s: added, but its metadata is incomplete: %v", logsafe.Text(j.UUID), logsafe.Text(err))
+		}
 	}
 	if im.Dir == "" {
 		return
 	}
-	// Its book files are in the library now; what's left is item.json and
-	// the cover, which was copied. Kept if a book file is somehow still there.
+	// Its book files and cover are in the library now; what's left is
+	// item.json (and a cover from before covers were moved, copied). Kept if a book file is somehow still there.
 	for _, f := range j.Files {
 		if !f.Copied && filepath.Dir(f.Src) == filepath.Clean(im.Dir) && pathExists(f.Src) {
 			log.Printf("imports: %s is in the library, but %s is still in its queue folder; leaving the folder", j.UUID, f.Src)

@@ -3,12 +3,15 @@ package main
 import (
 	"bytes"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"image"
 	"image/jpeg"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/iotku/CalibreFast/pkg/opf"
 )
 
 // The steps an add passes (add_journal.go: addStep), in order; the last two
@@ -244,6 +247,9 @@ func TestImportSurvivesACrashAtEveryStep(t *testing.T) {
 			if comment != "<p>About Go.</p>" {
 				t.Errorf("description %q: the editor's metadata wasn't applied", comment)
 			}
+			if o, err := opf.Load(filepath.Join(baseDir, path, "metadata.opf")); err != nil || o.Metadata.Description != "<p>About Go.</p>" {
+				t.Errorf("metadata.opf hasn't the editor's metadata: %v", err)
+			}
 			calibreFindsFiles(t, db)
 		})
 	}
@@ -270,5 +276,42 @@ func TestImportFailingAtAStepStaysInTheQueue(t *testing.T) {
 				t.Errorf("queue folder: %v", err)
 			}
 		})
+	}
+}
+
+// A journal written before an import's metadata went in with the add (no
+// "applied") gets it written by recovery, as it did then.
+func TestImportJournalFromBeforeAppliedIsFinished(t *testing.T) {
+	db := withTestLibrary(t)
+	w, it := newImport(t)
+	meta := metadataFromRequest(ApplyMetadataRequest{Title: "Go", Creators: "Alan Donovan", Description: "<p>Old journal.</p>"})
+	stopAt(t, "committed", errSimulatedCrash)
+	if _, err := w.inbox.approve(it.ID, meta, false); !errors.Is(err, errSimulatedCrash) {
+		t.Fatalf("approve: %v", err)
+	}
+	addStepHook = nil
+	// As an older version left it: the metadata not yet written.
+	mustExec(t, db, `DELETE FROM comments`)
+	journals, _ := filepath.Glob(filepath.Join(addingDir(), "*.json"))
+	if len(journals) != 1 {
+		t.Fatalf("%d journals", len(journals))
+	}
+	data, err := os.ReadFile(journals[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var j addJournal
+	if err := json.Unmarshal(data, &j); err != nil || j.Import == nil || !j.Import.Applied {
+		t.Fatalf("journal: %v %+v", err, j.Import)
+	}
+	j.Import.Applied = false
+	data, _ = json.Marshal(j)
+	writeTestFile(t, journals[0], data)
+
+	recoverInterruptedAdds()
+	var comment string
+	db.QueryRow(`SELECT text FROM comments`).Scan(&comment)
+	if comment != "<p>Old journal.</p>" {
+		t.Errorf("description %q: recovery didn't write the metadata", comment)
 	}
 }

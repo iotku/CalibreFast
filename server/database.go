@@ -299,7 +299,6 @@ func bookModified(q interface {
 // transaction as the write: errChangedElsewhere if not. It answers the
 // book's path and its new last_modified.
 func updateBookIfUnchanged(db *sql.DB, baseDir string, bookUUID string, meta *OPFMetadata, expect string) (string, string, error) {
-	meta.Subjects = opf.UniqueTags(meta.Subjects)
 	var bookID int64
 	var bookPath string
 	err := db.QueryRow(`SELECT id, path FROM books WHERE uuid = ?`, bookUUID).Scan(&bookID, &bookPath)
@@ -308,8 +307,7 @@ func updateBookIfUnchanged(db *sql.DB, baseDir string, bookUUID string, meta *OP
 	}
 
 	// Checked before anything is written.
-	seriesName, seriesIndex, err := opf.CleanSeries(meta.Series, meta.SeriesIndex)
-	if meta.SeriesSet && err != nil {
+	if _, _, err := opf.CleanSeries(meta.Series, meta.SeriesIndex); meta.SeriesSet && err != nil {
 		return "", "", err
 	}
 
@@ -317,11 +315,44 @@ func updateBookIfUnchanged(db *sql.DB, baseDir string, bookUUID string, meta *OP
 	if err != nil {
 		return "", "", fmt.Errorf("begin tx: %w", err)
 	}
-	defer func() {
-		if err != nil {
-			tx.Rollback()
-		}
-	}()
+	up, err := updateBookTx(tx, bookID, bookUUID, meta, expect)
+	if err != nil {
+		tx.Rollback()
+		return "", "", err
+	}
+	if err = tx.Commit(); err != nil {
+		return "", "", fmt.Errorf("commit: %w", err)
+	}
+
+	// 8. Update metadata.opf on disk
+	if baseDir != "" && bookPath != "" {
+		up.writeOPF(filepath.Join(baseDir, bookPath, "metadata.opf"), bookUUID, meta)
+	}
+
+	uuidPathIndex.Store(bookUUID, bookPath)
+
+	return bookPath, up.modified, nil
+}
+
+// bookUpdate is what updateBookTx wrote, for metadata.opf.
+type bookUpdate struct {
+	modified      string // the book's last_modified as stored
+	editedIDs     []opf.Identifier
+	customWritten map[string]opf.CustomValue
+	customCols    []customColumn
+}
+
+// updateBookTx is updateBookIfUnchanged's writes to metadata.db, in tx:
+// nothing is committed, and metadata.opf is left to writeOPF. An import
+// (addBook) runs it in the transaction that adds the book, so the add is
+// one commit.
+func updateBookTx(tx *sql.Tx, bookID int64, bookUUID string, meta *OPFMetadata, expect string) (up bookUpdate, err error) {
+	meta.Subjects = opf.UniqueTags(meta.Subjects)
+	seriesName, seriesIndex, err := opf.CleanSeries(meta.Series, meta.SeriesIndex)
+	if meta.SeriesSet && err != nil {
+		return up, err
+	}
+	err = nil
 
 	now := calibreDateTime(time.Now())
 	tSort := titleSort(meta.Title)
@@ -335,7 +366,7 @@ func updateBookIfUnchanged(db *sql.DB, baseDir string, bookUUID string, meta *OP
 	var oldAuthorIDs []int64
 	rows, err := tx.Query(`SELECT author FROM books_authors_link WHERE book = ?`, bookID)
 	if err != nil {
-		return "", "", fmt.Errorf("fetch current authors: %w", err)
+		return up, fmt.Errorf("fetch current authors: %w", err)
 	}
 	for rows.Next() {
 		var aID int64
@@ -347,7 +378,7 @@ func updateBookIfUnchanged(db *sql.DB, baseDir string, bookUUID string, meta *OP
 
 	newAuthorIDs, authorSort, err := linkBookAuthors(tx, bookID, meta.Creators)
 	if err != nil {
-		return "", "", err
+		return up, err
 	}
 	newAuthorIDMap := make(map[int64]bool, len(newAuthorIDs))
 	for _, id := range newAuthorIDs {
@@ -384,22 +415,22 @@ func updateBookIfUnchanged(db *sql.DB, baseDir string, bookUUID string, meta *OP
 		// Not this one's last_modified: changed meanwhile. All undone.
 		if n, rErr := res.RowsAffected(); rErr != nil || n != 1 {
 			err = errChangedElsewhere
-			return "", "", err
+			return up, err
 		}
 	}
 	if err != nil {
-		return "", "", fmt.Errorf("update books table: %w", err)
+		return up, fmt.Errorf("update books table: %w", err)
 	}
 
 	// 2. Update comments (description)
 	_, err = tx.Exec(`DELETE FROM comments WHERE book = ?`, bookID)
 	if err != nil {
-		return "", "", fmt.Errorf("delete comments: %w", err)
+		return up, fmt.Errorf("delete comments: %w", err)
 	}
 	if strings.TrimSpace(meta.Description) != "" {
 		_, err = tx.Exec(`INSERT INTO comments (book, text) VALUES (?, ?)`, bookID, meta.Description)
 		if err != nil {
-			return "", "", fmt.Errorf("insert comments: %w", err)
+			return up, fmt.Errorf("insert comments: %w", err)
 		}
 	}
 
@@ -410,7 +441,7 @@ func updateBookIfUnchanged(db *sql.DB, baseDir string, bookUUID string, meta *OP
 			var count int
 			if cErr := tx.QueryRow(`SELECT COUNT(*) FROM books_authors_link WHERE author = ?`, oldID).Scan(&count); cErr == nil && count == 0 {
 				if _, delErr := tx.Exec(`DELETE FROM authors WHERE id = ?`, oldID); delErr != nil {
-					return "", "", fmt.Errorf("clean up orphan author %d: %w", oldID, delErr)
+					return up, fmt.Errorf("clean up orphan author %d: %w", oldID, delErr)
 				}
 			}
 		}
@@ -420,7 +451,7 @@ func updateBookIfUnchanged(db *sql.DB, baseDir string, bookUUID string, meta *OP
 	var oldTagIDs []int64
 	rows, err = tx.Query(`SELECT tag FROM books_tags_link WHERE book = ?`, bookID)
 	if err != nil {
-		return "", "", fmt.Errorf("fetch current tags: %w", err)
+		return up, fmt.Errorf("fetch current tags: %w", err)
 	}
 	for rows.Next() {
 		var tID int64
@@ -438,23 +469,23 @@ func updateBookIfUnchanged(db *sql.DB, baseDir string, bookUUID string, meta *OP
 		}
 		tID, tErr := upsertSimpleEntity(tx, "tags", trimmed)
 		if tErr != nil {
-			return "", "", fmt.Errorf("upsert tag %q: %w", trimmed, tErr)
+			return up, fmt.Errorf("upsert tag %q: %w", trimmed, tErr)
 		}
 		newTagIDMap[tID] = true
 		if _, tErr = tx.Exec(`INSERT OR IGNORE INTO books_tags_link (book, tag) VALUES (?, ?)`, bookID, tID); tErr != nil {
-			return "", "", fmt.Errorf("link tag: %w", tErr)
+			return up, fmt.Errorf("link tag: %w", tErr)
 		}
 	}
 
 	for _, oldID := range oldTagIDs {
 		if !newTagIDMap[oldID] {
 			if _, dErr := tx.Exec(`DELETE FROM books_tags_link WHERE book = ? AND tag = ?`, bookID, oldID); dErr != nil {
-				return "", "", fmt.Errorf("unlink tag %d: %w", oldID, dErr)
+				return up, fmt.Errorf("unlink tag %d: %w", oldID, dErr)
 			}
 			var count int
 			if cErr := tx.QueryRow(`SELECT COUNT(*) FROM books_tags_link WHERE tag = ?`, oldID).Scan(&count); cErr == nil && count == 0 {
 				if _, delErr := tx.Exec(`DELETE FROM tags WHERE id = ?`, oldID); delErr != nil {
-					return "", "", fmt.Errorf("clean up orphan tag %d: %w", oldID, delErr)
+					return up, fmt.Errorf("clean up orphan tag %d: %w", oldID, delErr)
 				}
 			}
 		}
@@ -464,7 +495,7 @@ func updateBookIfUnchanged(db *sql.DB, baseDir string, bookUUID string, meta *OP
 	var oldPubIDs []int64
 	rows, err = tx.Query(`SELECT publisher FROM books_publishers_link WHERE book = ?`, bookID)
 	if err != nil {
-		return "", "", fmt.Errorf("fetch current publishers: %w", err)
+		return up, fmt.Errorf("fetch current publishers: %w", err)
 	}
 	for rows.Next() {
 		var pID int64
@@ -479,7 +510,7 @@ func updateBookIfUnchanged(db *sql.DB, baseDir string, bookUUID string, meta *OP
 	if pubTrimmed != "" {
 		newPubID, err = upsertSimpleEntity(tx, "publishers", pubTrimmed)
 		if err != nil {
-			return "", "", fmt.Errorf("upsert publisher %q: %w", pubTrimmed, err)
+			return up, fmt.Errorf("upsert publisher %q: %w", pubTrimmed, err)
 		}
 	}
 
@@ -489,19 +520,19 @@ func updateBookIfUnchanged(db *sql.DB, baseDir string, bookUUID string, meta *OP
 	for _, oldID := range oldPubIDs {
 		if oldID != newPubID {
 			if _, dErr := tx.Exec(`DELETE FROM books_publishers_link WHERE book = ? AND publisher = ?`, bookID, oldID); dErr != nil {
-				return "", "", fmt.Errorf("unlink publisher %d: %w", oldID, dErr)
+				return up, fmt.Errorf("unlink publisher %d: %w", oldID, dErr)
 			}
 			var count int
 			if cErr := tx.QueryRow(`SELECT COUNT(*) FROM books_publishers_link WHERE publisher = ?`, oldID).Scan(&count); cErr == nil && count == 0 {
 				if _, delErr := tx.Exec(`DELETE FROM publishers WHERE id = ?`, oldID); delErr != nil {
-					return "", "", fmt.Errorf("clean up orphan publisher %d: %w", oldID, delErr)
+					return up, fmt.Errorf("clean up orphan publisher %d: %w", oldID, delErr)
 				}
 			}
 		}
 	}
 	if newPubID != 0 {
 		if _, err = tx.Exec(`INSERT OR IGNORE INTO books_publishers_link (book, publisher) VALUES (?, ?)`, bookID, newPubID); err != nil {
-			return "", "", fmt.Errorf("link publisher: %w", err)
+			return up, fmt.Errorf("link publisher: %w", err)
 		}
 	}
 
@@ -509,7 +540,7 @@ func updateBookIfUnchanged(db *sql.DB, baseDir string, bookUUID string, meta *OP
 	var oldLangIDs []int64
 	rows, err = tx.Query(`SELECT lang_code FROM books_languages_link WHERE book = ?`, bookID)
 	if err != nil {
-		return "", "", fmt.Errorf("fetch current languages: %w", err)
+		return up, fmt.Errorf("fetch current languages: %w", err)
 	}
 	for rows.Next() {
 		var lID int64
@@ -524,14 +555,14 @@ func updateBookIfUnchanged(db *sql.DB, baseDir string, bookUUID string, meta *OP
 	for i, lang := range opf.CleanLanguages(meta.Languages) {
 		langID, lErr := upsertLanguage(tx, lang)
 		if lErr != nil {
-			return "", "", fmt.Errorf("upsert language %q: %w", lang, lErr)
+			return up, fmt.Errorf("upsert language %q: %w", lang, lErr)
 		}
 		keepLang[langID] = true
 		if _, lErr = tx.Exec(`
 			INSERT INTO books_languages_link (book, lang_code, item_order) VALUES (?, ?, ?)
 			ON CONFLICT(book, lang_code) DO UPDATE SET item_order = excluded.item_order`,
 			bookID, langID, i); lErr != nil {
-			return "", "", fmt.Errorf("link language %q: %w", lang, lErr)
+			return up, fmt.Errorf("link language %q: %w", lang, lErr)
 		}
 	}
 
@@ -549,7 +580,7 @@ func updateBookIfUnchanged(db *sql.DB, baseDir string, bookUUID string, meta *OP
 	// book's rows stay, and any in meta are ignored.
 	_, editedIDs := opf.SplitLibraryIdentifiers(meta.Identifiers)
 	if _, err = tx.Exec(`DELETE FROM identifiers WHERE book = ? AND lower(type) NOT IN ('calibre', 'uuid')`, bookID); err != nil {
-		return "", "", fmt.Errorf("delete old identifiers: %w", err)
+		return up, fmt.Errorf("delete old identifiers: %w", err)
 	}
 	// Calibre's identifiers table needs a type and holds one value per type,
 	// so scheme-less (or duplicate-type) identifiers can't live there; they are
@@ -561,7 +592,7 @@ func updateBookIfUnchanged(db *sql.DB, baseDir string, bookUUID string, meta *OP
 		idType, idVal := parseIdentifier(id)
 		if idType != "" && idVal != "" {
 			if _, err = tx.Exec(`INSERT OR IGNORE INTO identifiers (book, type, val) VALUES (?, ?, ?)`, bookID, idType, idVal); err != nil {
-				return "", "", fmt.Errorf("insert identifier %s=%s: %w", idType, idVal, err)
+				return up, fmt.Errorf("insert identifier %s=%s: %w", idType, idVal, err)
 			}
 		}
 	}
@@ -570,14 +601,14 @@ func updateBookIfUnchanged(db *sql.DB, baseDir string, bookUUID string, meta *OP
 	// stays as it is.
 	if meta.SeriesSet {
 		if err = setBookSeries(tx, bookID, seriesName, seriesIndex); err != nil {
-			return "", "", fmt.Errorf("series: %w", err)
+			return up, fmt.Errorf("series: %w", err)
 		}
 	}
 
 	// The rating, when the editor sent one; otherwise the book's stays.
 	if meta.RatingSet {
 		if err = setBookRating(tx, bookID, opf.CleanRating(meta.Rating)); err != nil {
-			return "", "", fmt.Errorf("rating: %w", err)
+			return up, fmt.Errorf("rating: %w", err)
 		}
 	}
 
@@ -586,58 +617,53 @@ func updateBookIfUnchanged(db *sql.DB, baseDir string, bookUUID string, meta *OP
 	var customWritten map[string]opf.CustomValue
 	var customCols []customColumn
 	if customWritten, customCols, err = writeBookCustom(tx, bookID, meta.Custom); err != nil {
-		return "", "", err
+		return up, err
 	}
 
 	// As stored, to check the next change against.
-	var modified string
-	if modified, err = bookModified(tx, bookUUID); err != nil {
-		return "", "", fmt.Errorf("read last_modified: %w", err)
+	if up.modified, err = bookModified(tx, bookUUID); err != nil {
+		return up, fmt.Errorf("read last_modified: %w", err)
 	}
-	if err = tx.Commit(); err != nil {
-		return "", "", fmt.Errorf("commit: %w", err)
-	}
+	up.editedIDs, up.customWritten, up.customCols = editedIDs, customWritten, customCols
+	return up, nil
+}
 
-	// 8. Update metadata.opf on disk
-	if baseDir != "" && bookPath != "" {
-		opfPath := filepath.Join(baseDir, bookPath, "metadata.opf")
-		existingOPF, lErr := opf.Load(opfPath)
-		if lErr != nil || existingOPF == nil {
-			existingOPF = &OPF{
-				Metadata: *meta,
-			}
-			existingOPF.Metadata.Identifiers = editedIDs
-			if meta.SeriesSet {
-				existingOPF.Metadata.SyncSeriesMeta()
-			}
-			if meta.RatingSet {
-				existingOPF.Metadata.SyncRatingMeta()
-			}
-		} else {
-			if meta.RatingSet {
-				existingOPF.Metadata.Rating = meta.Rating
-				existingOPF.Metadata.SyncRatingMeta()
-			}
-			if meta.SeriesSet {
-				existingOPF.Metadata.Series, existingOPF.Metadata.SeriesIndex = meta.Series, meta.SeriesIndex
-				existingOPF.Metadata.SyncSeriesMeta()
-			}
-			existingOPF.Metadata.Title = meta.Title
-			existingOPF.Metadata.Creators = meta.Creators
-			existingOPF.Metadata.Publisher = meta.Publisher
-			existingOPF.Metadata.Date = meta.Date
-			existingOPF.Metadata.Languages = meta.Languages
-			existingOPF.Metadata.Subjects = meta.Subjects
-			existingOPF.Metadata.Description = meta.Description
-			// The OPF's library identifiers stay as they were (ids too), first.
-			libraryIDs, _ := opf.SplitLibraryIdentifiers(existingOPF.Metadata.Identifiers)
-			existingOPF.Metadata.Identifiers = append(libraryIDs, editedIDs...)
+// writeOPF brings the metadata.opf at opfPath in line with meta, as
+// updateBookTx wrote it to metadata.db.
+func (up bookUpdate) writeOPF(opfPath, bookUUID string, meta *OPFMetadata) {
+	editedIDs, customCols, customWritten := up.editedIDs, up.customCols, up.customWritten
+	existingOPF, lErr := opf.Load(opfPath)
+	if lErr != nil || existingOPF == nil {
+		existingOPF = &OPF{
+			Metadata: *meta,
 		}
-		syncCustomOPF(&existingOPF.Metadata, customCols, customWritten)
-		_ = opf.Write(existingOPF, opfPath, bookUUID)
+		existingOPF.Metadata.Identifiers = editedIDs
+		if meta.SeriesSet {
+			existingOPF.Metadata.SyncSeriesMeta()
+		}
+		if meta.RatingSet {
+			existingOPF.Metadata.SyncRatingMeta()
+		}
+	} else {
+		if meta.RatingSet {
+			existingOPF.Metadata.Rating = meta.Rating
+			existingOPF.Metadata.SyncRatingMeta()
+		}
+		if meta.SeriesSet {
+			existingOPF.Metadata.Series, existingOPF.Metadata.SeriesIndex = meta.Series, meta.SeriesIndex
+			existingOPF.Metadata.SyncSeriesMeta()
+		}
+		existingOPF.Metadata.Title = meta.Title
+		existingOPF.Metadata.Creators = meta.Creators
+		existingOPF.Metadata.Publisher = meta.Publisher
+		existingOPF.Metadata.Date = meta.Date
+		existingOPF.Metadata.Languages = meta.Languages
+		existingOPF.Metadata.Subjects = meta.Subjects
+		existingOPF.Metadata.Description = meta.Description
+		// The OPF's library identifiers stay as they were (ids too), first.
+		libraryIDs, _ := opf.SplitLibraryIdentifiers(existingOPF.Metadata.Identifiers)
+		existingOPF.Metadata.Identifiers = append(libraryIDs, editedIDs...)
 	}
-
-	uuidPathIndex.Store(bookUUID, bookPath)
-
-	return bookPath, modified, nil
+	syncCustomOPF(&existingOPF.Metadata, customCols, customWritten)
+	_ = opf.Write(existingOPF, opfPath, bookUUID)
 }

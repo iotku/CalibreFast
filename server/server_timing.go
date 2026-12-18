@@ -12,7 +12,8 @@ package main
 // app is from the request reaching the server to the response's headers
 // (everything before the body is sent); auth is the part of it spent
 // finding the session's user (withAuth). Handlers may add their own stages
-// (timeStage), listed between the two.
+// (timeStage), listed between the two. A slow request's log line lists
+// those stages too, with or without the header.
 
 import (
 	"context"
@@ -48,15 +49,19 @@ type stageTime struct {
 
 // timeStage times part of a handler for the Server-Timing header: call the
 // function it returns when that part is done. name is a fixed token
-// ([a-z-]), our own word for the stage. Only with -server-timing; it costs
-// nothing otherwise.
+// ([a-z-]), our own word for the stage. Recorded always (it's a few
+// appends): a slow request's log line lists them.
 func timeStage(r *http.Request, name string) func() {
-	t, ok := r.Context().Value(timingKey{}).(*requestTiming)
-	if !ok || !serverTimingHeader {
-		return func() {}
-	}
 	start := time.Now()
-	return func() { t.stages = append(t.stages, stageTime{name, time.Since(start)}) }
+	return func() { noteStage(r, name, time.Since(start)) }
+}
+
+// noteStage records a stage timed elsewhere (addTiming, say). Only from the
+// request's own goroutine.
+func noteStage(r *http.Request, name string, d time.Duration) {
+	if t, ok := r.Context().Value(timingKey{}).(*requestTiming); ok {
+		t.stages = append(t.stages, stageTime{name, d})
+	}
 }
 
 // noteAuthTime records how long the session lookup took (withAuth).
@@ -77,7 +82,11 @@ func serverTiming(h http.Handler) http.Handler {
 			tw.WriteHeader(http.StatusOK)
 		}
 		if tw.took >= slowRequest {
-			log.Printf("slow request: %s %s %d in %v (session %v)", logsafe.Text(r.Method), logsafe.Text(loggedPath(r.URL.Path)), tw.status, tw.took.Round(time.Millisecond), t.auth.Round(time.Millisecond))
+			var stages strings.Builder
+			for _, s := range t.stages {
+				fmt.Fprintf(&stages, "; %s %v", s.name, s.dur.Round(time.Millisecond))
+			}
+			log.Printf("slow request: %s %s %d in %v (session %v%s)", logsafe.Text(r.Method), logsafe.Text(loggedPath(r.URL.Path)), tw.status, tw.took.Round(time.Millisecond), t.auth.Round(time.Millisecond), stages.String())
 		}
 	})
 }

@@ -410,6 +410,20 @@ func (b *importInbox) approve(id string, meta OPFMetadata, override bool) (bookU
 // placeholdersAsk refuses the add with a tooManyPlaceholdersError). A
 // book whose files were added from a placeholder's page replaces only it.
 func (b *importInbox) approveWith(id string, meta OPFMetadata, override bool, placeholders string, by *User) (bookUUID string, err error) {
+	return b.approveTimed(id, meta, override, placeholders, by, nil)
+}
+
+// approveTiming is how long an approve's steps took (the add's in Add).
+type approveTiming struct {
+	Dup time.Duration
+	Add addTiming
+}
+
+// approveTimed is approveWith, filling in t (if not nil) as it goes.
+func (b *importInbox) approveTimed(id string, meta OPFMetadata, override bool, placeholders string, by *User, t *approveTiming) (bookUUID string, err error) {
+	if t == nil {
+		t = &approveTiming{}
+	}
 	it := b.take(id)
 	if it == nil {
 		return "", fs.ErrNotExist
@@ -419,6 +433,7 @@ func (b *importInbox) approveWith(id string, meta OPFMetadata, override bool, pl
 	start := time.Now()
 	check, err := findDuplicates(calibreDB, baseDir, meta.Title, meta.Creators, b.dupFiles(it), "")
 	dupTime := time.Since(start)
+	t.Dup = dupTime
 	if err != nil {
 		b.put(it)
 		return "", fmt.Errorf("checking for duplicates: %w", err)
@@ -455,8 +470,8 @@ func (b *importInbox) approveWith(id string, meta OPFMetadata, override bool, pl
 	// The cover and the editor's metadata go in with the book, and the
 	// queue folder is removed once it's in (add_journal.go: finishAdd), so
 	// even a crash part way through leaves the book here or there, whole.
-	var timing addTiming
-	opts := addOptions{Import: &addJournalImport{Dir: dir, Meta: book.OPFMetadata, SeriesSet: book.SeriesSet, RatingSet: book.RatingSet}, Timing: &timing,
+	timing := &t.Add
+	opts := addOptions{Import: &addJournalImport{Dir: dir, Meta: book.OPFMetadata, SeriesSet: book.SeriesSet, RatingSet: book.RatingSet}, Timing: timing,
 		By: by, Placeholders: replaces, PlaceholdersDecided: true}
 	if _, err := os.Stat(filepath.Join(dir, "cover.jpg")); err == nil {
 		opts.Cover = filepath.Join(dir, "cover.jpg")
@@ -473,9 +488,9 @@ func (b *importInbox) approveWith(id string, meta OPFMetadata, override bool, pl
 		for _, f := range it.Files {
 			size += f.Size
 		}
-		log.Printf("imports: adding %q took %v: duplicate check %v, files %v (%.1f MB into the library), database %v, last steps %v",
-			meta.Title, took.Round(time.Millisecond), dupTime.Round(time.Millisecond), timing.Files.Round(time.Millisecond),
-			float64(size)/1e6, timing.Database.Round(time.Millisecond), timing.Finish.Round(time.Millisecond))
+		log.Printf("imports: adding %q took %v: duplicate check %v, journal %v, files %v (%.1f MB into the library), database %v (metadata %v), last steps %v",
+			meta.Title, took.Round(time.Millisecond), dupTime.Round(time.Millisecond), timing.Journal.Round(time.Millisecond), timing.Files.Round(time.Millisecond),
+			float64(size)/1e6, timing.Database.Round(time.Millisecond), timing.Meta.Round(time.Millisecond), timing.Finish.Round(time.Millisecond))
 	}
 	// What each file said stays on offer in the editor, as after an upload,
 	// and what its placeholder said.
@@ -856,6 +871,26 @@ func realPath(p string) string {
 	}
 }
 
+// checkQueueRenames logs when a file can't be renamed from the queue
+// folder into the library: they're on different filesystems (two ZFS
+// datasets count), so every book added from the queue is copied in full and
+// flushed to disk, which on spinning disks is most of an add's time.
+func checkQueueRenames(dir string) {
+	f, err := os.CreateTemp(dir, ".rename-check-*")
+	if err != nil {
+		return
+	}
+	src := f.Name()
+	f.Close()
+	defer os.Remove(src)
+	dst := filepath.Join(baseDir, filepath.Base(src))
+	if err := os.Rename(src, dst); err != nil {
+		log.Printf("import queue: %s and the library can't rename files between them (%v): every book added from the queue is copied instead, which is slower. Put the queue (-import-dir) on the library's filesystem (the same ZFS dataset, say) to make adding fast.", dir, err)
+		return
+	}
+	os.Remove(dst)
+}
+
 // importQueueDir is the queue's folder: -import-dir, else <datadir>/imports.
 func importQueueDir() string {
 	if importDir != "" {
@@ -915,6 +950,9 @@ func startImports() {
 		log.Fatal("import queue: edits saved in the app database: ", err)
 	}
 	imports.startItemWriter()
+	if allowWrites {
+		checkQueueRenames(dir)
+	}
 	if importDir != "" {
 		log.Printf("import queue: %s", dir)
 		// Books left in the old folder aren't moved (a copy across drives,
