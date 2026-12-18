@@ -487,3 +487,35 @@ func TestCatalogRereadByIDChecksUUID(t *testing.T) {
 		}
 	}
 }
+
+// Category counts (featured cards, groups) come from the catalog, and agree
+// with metadata.db's: an author with a comma (kept as "|"), several values
+// at once (a group), a name in another case, and a value no book has.
+func TestCatalogCountsMatchDB(t *testing.T) {
+	db := catalogFixture(t)
+	addTestBook(t, db, "One", []string{"Ashton, Hugh", "Bea"}, []string{"Fantasy", "Classic"}, "Saga", "epub")
+	addTestBook(t, db, "Two", []string{"Bea"}, []string{"Fantasy"}, "Saga", "epub")
+	addTestBook(t, db, "Three", []string{"Cy"}, []string{"Poetry"}, "", "epub")
+	c, err := buildCatalog(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string][][]string{
+		"author": {{"Ashton, Hugh"}, {"Bea"}, {"Ashton, Hugh", "Bea"}, {"bea"}, {"Nobody"}},
+		"tag":    {{"Fantasy"}, {"Fantasy", "Classic"}, {"Poetry", "Classic"}, {"fantasy"}},
+		"series": {{"Saga"}, {"None"}},
+	}
+	for key, all := range cases {
+		cat := categoryByKey(key)
+		for _, values := range all {
+			libraryCatalog.Store(nil)
+			fromDB := countBooks(cat, values)
+			libraryCatalog.Store(c)
+			fromCatalog, ok := c.countWith(cat.URLPrefix, values)
+			if !ok || fromCatalog != fromDB || countBooks(cat, values) != fromDB {
+				t.Errorf("%s %q: catalog %d (%v), metadata.db %d", key, values, fromCatalog, ok, fromDB)
+			}
+		}
+	}
+	libraryCatalog.Store(nil)
+}
