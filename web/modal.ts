@@ -538,12 +538,11 @@ function switchingThrobber(): HTMLElement {
 let navButtons: HTMLButtonElement[] = [];
 
 /**
- * On roomy screens the arrows sit at the popup's bottom right, with the
- * count between them; elsewhere they're the overlay's: in the margins
- * beside the popup, or, where it fills the screen, in its bottom corners
- * (modal.css).
+ * On wide screens the arrows sit at the popup's bottom right, with the
+ * count between them; on narrow screens, where the popup fills the screen
+ * in a single column, they're in its bottom corners (modal.css).
  */
-const roomy = matchMedia("(min-width: 769px) and (min-height: 521px)");
+const roomy = matchMedia("(min-width: 769px)");
 
 /** Put the arrows where they go, and show each only when there's a book that way. */
 function updateNavButtons(): void {
