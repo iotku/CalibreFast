@@ -297,6 +297,92 @@ func refreshAggregateCache(c *category) {
 	aggregateGen.Add(1)
 }
 
+// refreshCachesForEdit brings the caches up to date after one book's
+// metadata changed from before to after (nil: unknown, all of them). Each
+// category's list is a query over the whole library, so only those whose
+// names on the book changed are rebuilt, in the background (the editor
+// answers first; the lists follow a moment later).
+func refreshCachesForEdit(before, after *bookSnap) {
+	var cs []*category
+	for _, c := range categories {
+		if before == nil || after == nil || categoryChanged(c.Key, before, after) {
+			cs = append(cs, c)
+		}
+	}
+	filteredTotalCache.Clear()
+	clearBrowseCache()
+	refreshCategoriesSoon(cs)
+}
+
+// categoryChanged reports whether the book's names in category key differ.
+func categoryChanged(key string, before, after *bookSnap) bool {
+	switch key {
+	case "author":
+		return !slices.Equal(before.Creators, after.Creators)
+	case "publisher":
+		return before.Publisher != after.Publisher
+	case "tag":
+		return !slices.Equal(before.Subjects, after.Subjects)
+	case "language":
+		return !slices.Equal(before.Languages, after.Languages)
+	case "series":
+		return before.Series != after.Series
+	}
+	return true // a category added later: rebuilt to be safe
+}
+
+// categoryRefresh rebuilds categories' lists in the background, one at a
+// time over calibreDB's connection, each once however many edits asked.
+var categoryRefresh struct {
+	sync.Mutex
+	pending map[*category]bool
+	running bool
+	wg      sync.WaitGroup // tests: waitCategoryRefreshes
+}
+
+func refreshCategoriesSoon(cs []*category) {
+	if len(cs) == 0 {
+		return
+	}
+	categoryRefresh.Lock()
+	defer categoryRefresh.Unlock()
+	if categoryRefresh.pending == nil {
+		categoryRefresh.pending = map[*category]bool{}
+	}
+	for _, c := range cs {
+		categoryRefresh.pending[c] = true
+	}
+	if categoryRefresh.running {
+		return
+	}
+	categoryRefresh.running = true
+	categoryRefresh.wg.Add(1)
+	go func() {
+		defer categoryRefresh.wg.Done()
+		for {
+			categoryRefresh.Lock()
+			todo := categoryRefresh.pending
+			categoryRefresh.pending = nil
+			if len(todo) == 0 {
+				categoryRefresh.running = false
+				categoryRefresh.Unlock()
+				return
+			}
+			categoryRefresh.Unlock()
+			for _, c := range categories { // in their usual order
+				if todo[c] && calibreDB != nil {
+					refreshAggregateCache(c)
+				}
+			}
+			filteredTotalCache.Clear()
+			clearBrowseCache()
+		}
+	}()
+}
+
+// waitCategoryRefreshes waits for the background rebuilds asked for so far.
+func waitCategoryRefreshes() { categoryRefresh.wg.Wait() }
+
 // refreshAllCaches rebuilds every cache. Called after book upload, metadata
 // edits and group edits, where the exact scope of changes is hard to predict.
 func refreshAllCaches() {

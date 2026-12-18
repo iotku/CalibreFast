@@ -512,13 +512,13 @@ func TestLibraryDuplicatesFromIndex(t *testing.T) {
 	}
 	libraryCatalog.Store(c)
 	snapshots.Lock()
-	origSnap := snapshots
+	origEnabled, origStale, origBaseline := snapshots.enabled, snapshots.stale, snapshots.baseline
 	snapshots.Unlock()
 	t.Cleanup(func() {
 		libraryCatalog.Store(nil)
 		addedBookIDs.Clear()
 		snapshots.Lock()
-		snapshots.enabled, snapshots.stale, snapshots.baseline = origSnap.enabled, origSnap.stale, origSnap.baseline
+		snapshots.enabled, snapshots.stale, snapshots.baseline = origEnabled, origStale, origBaseline
 		snapshots.Unlock()
 	})
 	if err := trackLibraryChanges(); err != nil {

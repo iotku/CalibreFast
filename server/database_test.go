@@ -997,3 +997,47 @@ func TestUpdateBookInCalibreDB_AuthorSortFollowsAuthorOrder(t *testing.T) {
 	edit("Rob Pike", "Alan Donovan")
 	check("stored sort", "Rob Pike & Alan Donovan", "Pike, Robert & Donovan, Alan")
 }
+
+// Saving in the editor rebuilds only the category lists (Authors, Tags…)
+// whose names on the book changed, after answering.
+func TestApplyMetadataRefreshesOnlyChangedCategories(t *testing.T) {
+	db := withTestLibrary(t)
+	_, bookUUID, bookPath, err := insertBookIntoCalibreDB(db, &UploadedBookMeta{
+		OPFMetadata: OPFMetadata{Title: "Before", Creators: []string{"Old Author"}, Subjects: []string{"Kept"}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(baseDir, bookPath)
+	os.MkdirAll(dir, 0o755)
+	if err := opf.Write(&OPF{Metadata: OPFMetadata{Title: "Before", Creators: []string{"Old Author"}, Subjects: []string{"Kept"}}}, filepath.Join(dir, "metadata.opf"), bookUUID); err != nil {
+		t.Fatal(err)
+	}
+	preloadCaches()
+	t.Cleanup(func() { aggregateJSONCache.Clear(); aggregateDisplayCache.Clear() })
+
+	apply := func(body string) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest("POST", "/metadata/"+bookUUID+"/apply", strings.NewReader(body))
+		req.SetPathValue("uuid", bookUUID)
+		applyMetadataHandler(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("apply: %d %s", rec.Code, rec.Body)
+		}
+		waitCategoryRefreshes()
+	}
+	gen := aggregateGen.Load()
+	apply(`{"title":"After","creators":"Old Author","subjects":"Kept"}`)
+	if aggregateGen.Load() != gen {
+		t.Error("a title edit rebuilt category lists")
+	}
+	apply(`{"title":"After","creators":"New Author","subjects":"Kept"}`)
+	if got := aggregateGen.Load() - gen; got != 1 {
+		t.Errorf("an author edit rebuilt %d lists, want 1", got)
+	}
+	data, _ := aggregateJSONCache.Load("authors")
+	if !strings.Contains(string(data.([]byte)), "New Author") || strings.Contains(string(data.([]byte)), "Old Author") {
+		t.Errorf("authors list: %s", data)
+	}
+}
