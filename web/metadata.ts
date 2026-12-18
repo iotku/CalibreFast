@@ -1437,7 +1437,19 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
     // "Possibly already in the library": the book being added beside each
     // library book it may be, before adding it anyway.
     const dupDialog = maybeId("duplicate-dialog", HTMLDialogElement);
-    let dupAdding: MetaSource | null = null; // the book being added, as last compared
+    /** The book being added, as the form has it now. */
+    const addingNow = (): MetaSource => {
+      const values = collectValues(form);
+      return {
+        Format: "adding", FileName: "",
+        Title: values.title ?? "", Creators: splitAuthors(values.creators ?? ""),
+        Description: values.description ?? "", Publisher: values.publisher ?? "", Date: values.date ?? "",
+        Languages: parseList(values.languages ?? ""), Subjects: parseList(values.subjects ?? ""),
+        Identifiers: (values.identifiers ?? []).map((i) => ({ Scheme: i.scheme, Value: i.value, ID: i.id })),
+        Series: values.series ?? "", SeriesIndex: values.series ? values.series_index ?? "" : "",
+        Rating: Number(values.rating) || 0,
+      };
+    };
     if (dupDialog) closeOnBackdropClick(dupDialog);
     maybeId("duplicate-add")?.addEventListener("click", () => {
       dupDialog?.close();
@@ -1449,12 +1461,46 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
       const importId = form.dataset["import"];
       if (!importId) return;
       try {
-        localStorage.setItem(importEditsKey(importId), JSON.stringify(dupAdding));
+        localStorage.setItem(importEditsKey(importId), JSON.stringify(addingNow()));
       } catch {
         /* storage blocked: its files' metadata is still offered */
       }
     };
     maybeId("duplicate-edit")?.addEventListener("click", handOverEdits);
+    // The page's own "Possibly already in the library" note (web/edit-duplicates.ts
+    // redraws it): Compare… opens the dialog without adding first, and
+    // "Merge into it" goes to the merge editor with the review's edits.
+    const dupNote = form.dataset["import"] ? maybeId("duplicate-note") : null;
+    dupNote?.addEventListener("click", async (e) => {
+      if (!(e.target instanceof Element)) return;
+      if (e.target.closest("a.duplicate-merge")) {
+        handOverEdits();
+        handedOver = true;
+        return;
+      }
+      const btn = e.target.closest<HTMLButtonElement>("#duplicate-compare");
+      if (!btn) return;
+      const values = collectValues(form);
+      const params = new URLSearchParams({ title: values.title ?? "", creators: values.creators ?? "" });
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/import/${encodeURIComponent(form.dataset["import"] ?? "")}/duplicates?${params}`, { credentials: "same-origin" });
+        if (!res.ok) throw new Error((await res.text()).trim() || `HTTP ${res.status}`);
+        const check = (await res.json()) as DuplicateCheck;
+        if (check.books?.length) await openDuplicate(check);
+        else if (statusEl) {
+          statusEl.className = "edit-status pending";
+          statusEl.textContent = "No longer looks like a library book: nothing to compare.";
+        }
+      } catch (err) {
+        if (statusEl) {
+          statusEl.className = "edit-status error";
+          statusEl.textContent = `✕ ${errorMessage(err)}`;
+        }
+      } finally {
+        btn.disabled = false;
+      }
+    });
     maybeId("duplicate-split")?.addEventListener("click", async (e) => {
       const btn = e.currentTarget as HTMLButtonElement;
       const values = collectValues(form);
@@ -1484,17 +1530,7 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
     });
     const openDuplicate = async (check: DuplicateCheck): Promise<void> => {
       if (!dupDialog) return;
-      const values = collectValues(form);
-      const adding: MetaSource = {
-        Format: "adding", FileName: "",
-        Title: values.title ?? "", Creators: splitAuthors(values.creators ?? ""),
-        Description: values.description ?? "", Publisher: values.publisher ?? "", Date: values.date ?? "",
-        Languages: parseList(values.languages ?? ""), Subjects: parseList(values.subjects ?? ""),
-        Identifiers: (values.identifiers ?? []).map((i) => ({ Scheme: i.scheme, Value: i.value, ID: i.id })),
-        Series: values.series ?? "", SeriesIndex: values.series ? values.series_index ?? "" : "",
-        Rating: Number(values.rating) || 0,
-      };
-      dupAdding = adding;
+      const adding = addingNow();
       const formats = (dupDialog.dataset["formats"] ?? "").split(",").filter(Boolean).map((f) => f.toUpperCase());
       const cover = maybeId("edit-cover-img", HTMLImageElement)?.getAttribute("src") ?? "";
       const sections = await Promise.all(check.books.map(async (b) => {

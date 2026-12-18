@@ -54,6 +54,13 @@ function duplicateNote(item: ImportSummary, dup: DuplicateCheck): HTMLElement {
         if (i) note.append(", ");
         const by = (b.authors ?? []).join(" & ");
         note.append(el("a", { href: `/book/get/${encodeURIComponent(b.uuid)}`, target: "_blank" }, `“${b.title}”${by ? ` by ${by}` : ""}`));
+        // Maybe the same book in another format: add its files to that one.
+        if (!sameFile) {
+            note.append(" (", el("a", {
+                href: `/book/add-format/${encodeURIComponent(b.uuid)}/${encodeURIComponent(item.id)}`,
+                title: `Add this book's files to “${b.title}”: pick each field's value and which file to keep where both have one, then back to the import queue`,
+            }, "merge into it"), ")");
+        }
     });
     return note;
 }

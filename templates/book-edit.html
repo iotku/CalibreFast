@@ -128,10 +128,11 @@
                     {{ range .Books }}
                     <li>{{ if $pick }}<input type="checkbox" value="{{ .UUID }}" aria-label="Merge “{{ .Title }}” into this book"{{ if .SameFile }} checked{{ end }}> {{ end }}<a href="/book/get/{{ .UUID }}" target="_blank">“{{ .Title }}”</a>{{ if .Authors }} by {{ join .Authors " & " }}{{ end }}
                         <span class="duplicate-why">{{ if .SameFile }}identical file{{ else if .SameAuthors }}same title &amp; authors{{ else if .SameISBN }}same ISBN{{ end }}</span>
-                        {{ if and $.Merge $.Merge.Incoming }}<a class="btn-standard duplicate-merge" href="/book/merge?ids={{ $.UUID }},{{ .UUID }}&amp;keep={{ $.UUID }}" title="Merge “{{ .Title }}” into this book, in the merge editor">Merge it into this book</a>{{ end }}</li>
+                        {{ if and $.Merge $.Merge.Incoming }}<a class="btn-standard duplicate-merge" href="/book/merge?ids={{ $.UUID }},{{ .UUID }}&amp;keep={{ $.UUID }}" title="Merge “{{ .Title }}” into this book, in the merge editor">Merge it into this book</a>{{ else if and $.Import (not $.Duplicates.SameFile) }}<a class="btn-standard duplicate-merge" href="/book/add-format/{{ .UUID }}/{{ $.Import.ID }}" title="Add this book's files to “{{ .Title }}”: pick each field's value and which file to keep where both have one, then back to the import queue">Merge into it</a>{{ end }}</li>
                     {{ end }}
                 </ul>
                 {{ if $pick }}<button type="button" id="duplicate-merge-selected" class="btn-standard duplicate-merge-selected">Merge Selected</button>{{ end }}
+                {{ if and $.Import (not $.Merge) }}<button type="button" id="duplicate-compare" class="btn-standard duplicate-merge-selected" title="This book beside the library's, field by field">Compare…</button>{{ end }}
             </section>
             {{ end }}{{ end }}
 
