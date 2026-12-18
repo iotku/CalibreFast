@@ -41,11 +41,32 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/opf"
 )
+
+// addedBookIDs: uuid -> metadata.db id of the books added since the
+// server started, until the catalog has them (bookIDHint). A hint only:
+// whoever uses it checks the uuid too.
+var addedBookIDs sync.Map
+
+// bookIDHint is the book's id in metadata.db as the catalog, or an add
+// since, knows it (bookWhere). By uuid alone metadata.db reads its whole
+// books table (it has no index on uuid), which in a large library is a
+// good part of a mass-imported book's time.
+func bookIDHint(uuid string) (int64, bool) {
+	c := currentCatalog()
+	if i, ok := c.byUUID[uuid]; ok && c.books[i].ID != 0 {
+		return c.books[i].ID, true
+	}
+	if id, ok := addedBookIDs.Load(uuid); ok {
+		return id.(int64), true
+	}
+	return 0, false
+}
 
 // addingDirName is the folder in the library for adds under way.
 const addingDirName = ".calibrefast-adding"
@@ -362,6 +383,7 @@ func addBook(meta *UploadedBookMeta, entries []formatEntry, opts addOptions) (bo
 		entries[i].TempPath = ""
 	}
 	uuidPathIndex.Store(bookUUID, bookPath)
+	addedBookIDs.Store(bookUUID, j.BookID)
 	formatCache.Delete(bookUUID)
 	// The placeholders for this book (placeholders.go) have served their turn.
 	resolvePlaceholders(opts.Placeholders, bookUUID, opts.By)

@@ -620,8 +620,9 @@ func updateBookTx(tx *sql.Tx, bookID int64, bookUUID string, meta *OPFMetadata, 
 		return up, err
 	}
 
-	// As stored, to check the next change against.
-	if up.modified, err = bookModified(tx, bookUUID); err != nil {
+	// As stored, to check the next change against. By id: metadata.db has
+	// no index on books.uuid, so by uuid it reads the whole table.
+	if err = tx.QueryRow(`SELECT CAST(last_modified AS TEXT) FROM books WHERE id = ?`, bookID).Scan(&up.modified); err != nil {
 		return up, fmt.Errorf("read last_modified: %w", err)
 	}
 	up.editedIDs, up.customWritten, up.customCols = editedIDs, customWritten, customCols
