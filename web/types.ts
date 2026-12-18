@@ -253,6 +253,16 @@ export interface DiscardExistingResult {
     errors?: string[];
 }
 
+/** A placeholder a waiting book matches (Go: placeholderChoiceRow). */
+export interface PlaceholderChoice {
+    uuid: string;
+    title: string;
+    authors?: string;
+    series?: string;
+    index?: string;
+    why: string;
+}
+
 /** A book waiting in the import queue (Go: importSummary). */
 export interface ImportSummary {
     id: string;
@@ -271,6 +281,8 @@ export interface ImportSummary {
     into?: string;
     into_title?: string;
     link?: string;
+    /** Placeholders adding it replaces; past one, those it matches (the review says which). Absent for none. */
+    placeholders?: PlaceholderChoice[];
 }
 
 /** GET /api/imports (Go: importQueue). */

@@ -7,7 +7,7 @@
 import { api, byId, el, errorMessage, maybeId, statusLine } from "./dom.js";
 import { pendingImport } from "./book-target.js";
 import { epubPages, formatBytes, pdfPages, type CoverChoice } from "./cover-sources.js";
-import type { DuplicateCheck, ImportQueue, ImportSummary } from "./types.js";
+import type { DuplicateCheck, ImportQueue, ImportSummary, PlaceholderChoice } from "./types.js";
 
 const POLL_MS = 5000;
 /** While books are being taken in or checked: they show up one by one. */
@@ -29,8 +29,10 @@ const acceptAll = maybeId("imports-accept-all", HTMLButtonElement); // admins on
 /** Why the last mass import left a book waiting, by id. */
 const notAdded = new Map<string, string>();
 let queue: ImportQueue | null = null;
-/** A mass import can add it: not new files for a book, checked, and not maybe in the library already. */
-const addable = (it: ImportSummary): boolean => !it.into && !it.checking && !it.duplicate?.books.length;
+/** It matches more than one placeholder: the review says which it replaces. */
+const manyPlaceholders = (it: ImportSummary): boolean => (it.placeholders?.length ?? 0) > 1;
+/** A mass import can add it: not new files for a book, checked, not maybe in the library already, and not for more than one placeholder. */
+const addable = (it: ImportSummary): boolean => !it.into && !it.checking && !it.duplicate?.books.length && !manyPlaceholders(it);
 
 /** The waiting book's files the library already holds, byte for byte. */
 function identicalFiles(item: ImportSummary): Set<string> {
@@ -62,6 +64,23 @@ function duplicateNote(item: ImportSummary, dup: DuplicateCheck): HTMLElement {
             }, "merge into it"), ")");
         }
     });
+    return note;
+}
+
+/** “Title” (Series #2), linked to the placeholder's page. */
+function placeholderLink(p: PlaceholderChoice): HTMLAnchorElement {
+    const series = p.series ? ` (${p.series}${p.index ? ` #${p.index}` : ""})` : "";
+    return el("a", { href: `/missing/${encodeURIComponent(p.uuid)}`, target: "_blank", title: `Matched by ${p.why}` }, `“${p.title}”${series}`);
+}
+
+/** The row's note that adding it replaces a placeholder, or that it matches several and the review says which. */
+function placeholderNote(ps: PlaceholderChoice[]): HTMLElement {
+    if (ps.length === 1) {
+        return el("div", { className: "duplicate-note" }, "Replaces the placeholder ", placeholderLink(ps[0]!), ` (${ps[0]!.why}).`);
+    }
+    const note = el("div", { className: "duplicate-note" }, `Matches ${ps.length} placeholders: `);
+    ps.forEach((p, i) => note.append(i ? ", " : "", placeholderLink(p)));
+    note.append(". Review it to say which it replaces; a mass import leaves it here.");
     return note;
 }
 
@@ -101,6 +120,7 @@ function row(item: ImportSummary): HTMLLIElement {
                 ? [el("div", { className: "duplicate-note" }, "New file for ", el("a", { href: `/book/get/${encodeURIComponent(item.into)}` }, `“${item.into_title || "a library book"}”`), ": review it to add it to that book.")]
                 : []),
             ...(item.duplicate?.books.length ? [duplicateNote(item, item.duplicate)] : []),
+            ...(item.placeholders?.length ? [placeholderNote(item.placeholders)] : []),
             ...(item.checking ? [el("div", { className: "auth-muted" }, "Checking whether it's already in the library…")] : []),
             // Why the mass import left it, unless the row already says (new files for a book, a duplicate).
             ...(notAdded.has(item.id) && !item.into && !item.duplicate?.books.length ? [el("div", { className: "import-duplicate import-duplicate-same" }, `Not mass imported: ${notAdded.get(item.id)}`)] : []),
@@ -303,7 +323,8 @@ acceptAll?.addEventListener("click", async () => {
     const items = (queue?.items ?? []).filter(addable);
     if (!items.length || running) return;
     const waiting = queue?.items.length ?? 0;
-    if (!confirm(`Add ${items.length} book${items.length === 1 ? "" : "s"} to the library with the metadata their files offer, without review?${waiting > items.length ? `\n\n${waiting - items.length} other${waiting - items.length === 1 ? "" : "s"} (maybe already in the library, new files for a library book, or not checked yet) stay here for review.` : ""}`)) return;
+    const replacing = items.filter((it) => it.placeholders?.length).length;
+    if (!confirm(`Add ${items.length} book${items.length === 1 ? "" : "s"} to the library with the metadata their files offer, without review?${replacing ? `\n\n${replacing} of them replace${replacing === 1 ? "s" : ""} a placeholder.` : ""}${waiting > items.length ? `\n\n${waiting - items.length} other${waiting - items.length === 1 ? "" : "s"} (maybe already in the library, new files for a library book, matching several placeholders, or not checked yet) stay here for review.` : ""}`)) return;
     startRun(items.length);
     notAdded.clear();
     let added = 0;
