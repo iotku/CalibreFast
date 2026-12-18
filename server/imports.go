@@ -1026,6 +1026,10 @@ type importSummary struct {
 	Into      string `json:"into,omitempty"`
 	IntoTitle string `json:"into_title,omitempty"`
 	Link      string `json:"link,omitempty"`
+	// Placeholders adding it replaces (placeholdersToReplace), or, past
+	// one, those it matches: the mass import leaves it for the review to
+	// say which.
+	Placeholders []placeholderChoiceRow `json:"placeholders,omitempty"`
 }
 
 // importQueue is GET /api/imports (TS: ImportQueue).
@@ -1086,6 +1090,9 @@ func importQueueHandler(w http.ResponseWriter, r *http.Request) {
 			checking = checking || !ok || stale
 			if dup.found() {
 				s.Duplicate = dup
+			}
+			if ms, _ := placeholdersToReplace(&it.Merged.OPFMetadata, it.Placeholder, placeholdersAll); len(ms) > 0 {
+				s.Placeholders = (&tooManyPlaceholdersError{ms}).Rows()
 			}
 		}
 		q.Items = append(q.Items, s)

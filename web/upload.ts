@@ -13,6 +13,7 @@ import {
     type UploadProgress,
 } from "./chunked-upload.js";
 import { byId, el, errorMessage } from "./dom.js";
+import type { PlaceholderChoice } from "./types.js";
 
 interface DuplicateBook {
     uuid: string;
@@ -25,15 +26,6 @@ interface DuplicateCheck {
     books: DuplicateBook[];
 }
 
-interface PlaceholderChoiceRow {
-    uuid: string;
-    title: string;
-    authors?: string;
-    series?: string;
-    index?: string;
-    why: string;
-}
-
 interface UploadResult {
     title: string;
     authors?: string[];
@@ -43,7 +35,7 @@ interface UploadResult {
     files?: string[];
     duplicate?: DuplicateCheck;
     seriesFromPlaceholder?: string;
-    placeholders?: PlaceholderChoiceRow[];
+    placeholders?: PlaceholderChoice[];
 }
 
 const ALLOWED_EXTS = new Set([".epub", ".pdf", ".mobi", ".azw3", ".djvu"]);

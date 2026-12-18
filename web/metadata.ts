@@ -9,7 +9,7 @@ import { isbnDigits, mountIsbnTools, worldcatIsbnUrl } from "./isbn-tools.js";
 import { parseInert } from "./trusted.js";
 import { joinAuthors, splitAuthors, tidyAuthors } from "./authors.js";
 import { mountStarRating, ratingLabel } from "./rating.js";
-import type { DuplicateBook, DuplicateCheck, MetaSource, ValueSuggestion } from "./types.js";
+import type { DuplicateBook, DuplicateCheck, MetaSource, PlaceholderChoice, ValueSuggestion } from "./types.js";
 import { collectCustom, customChanges, markCustomSaved, mountCustomFields, type CustomValue } from "./custom-fields.js";
 
 type FieldKind = "string" | "date" | "list" | "identifiers";
@@ -885,16 +885,6 @@ export class DuplicateError extends Error {
   get sameFile(): boolean {
     return this.check.books.some((b) => b.same_file);
   }
-}
-
-/** A placeholder a waiting book matches (Go: placeholderChoiceRow). */
-export interface PlaceholderChoice {
-  uuid: string;
-  title: string;
-  authors?: string;
-  series?: string;
-  index?: string;
-  why: string;
 }
 
 /**
