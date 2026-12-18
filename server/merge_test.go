@@ -298,14 +298,34 @@ func TestMergeTimesItsSteps(t *testing.T) {
 	db := setupRecycleLibrary(t)
 	a := addOPFTestBook(t, db, "Alpha", []string{"Ann"}, nil, nil)
 	b := addOPFTestBook(t, db, "Alpha (2)", []string{"Ann"}, nil, nil)
+	c, err := buildCatalog(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	libraryCatalog.Store(c)
+	t.Cleanup(func() { logErr(catalogFlush(), "test catalog"); libraryCatalog.Store(nil) })
 	req := &mergeRequest{ApplyMetadataRequest: ApplyMetadataRequest{Title: "Alpha", Creators: "Ann"}, Keep: a.uuid, UUIDs: []string{a.uuid, b.uuid}}
 	req.timing = &stageTimes{}
 	if _, err := mergeBooks(req, "admin"); err != nil {
 		t.Fatal(err)
 	}
 	var names []string
+	inner := map[string]bool{} // the catalog update's steps inside the page steps
 	for _, s := range req.timing.list {
+		if p, ok := strings.CutPrefix(s.name, "pages-"); ok {
+			inner["pages:"+p] = true
+			continue
+		}
+		if p, ok := strings.CutPrefix(s.name, "bin-pages-"); ok {
+			inner["bin-pages:"+p] = true
+			continue
+		}
 		names = append(names, s.name)
+	}
+	for _, k := range []string{"pages:wait", "pages:read", "pages:patch", "bin-pages:wait", "bin-pages:tagrows"} {
+		if !inner[k] {
+			t.Errorf("no %s step in %v", k, req.timing.list)
+		}
 	}
 	want := []string{"load", "hash", "copy", "bin-read", "bin-backup", "bin-move", "bin-delete", "bin-pages", "recycle", "files", "readers", "metadata", "pages"}
 	if !slices.Equal(names, want) {

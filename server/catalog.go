@@ -467,7 +467,11 @@ func catalogFlush() error { return catalogFlushTimed(nil) }
 
 // stageTimes collects how long the named steps of something took, for a
 // slow request's log line (noteStage). A nil *stageTimes records nothing.
-type stageTimes struct{ list []stageTime }
+type stageTimes struct {
+	list   []stageTime
+	prefix string      // for sub
+	parent *stageTimes // for sub: where the steps go
+}
 
 // time runs f, recording it as name.
 func (t *stageTimes) time(name string, f func()) {
@@ -477,7 +481,28 @@ func (t *stageTimes) time(name string, f func()) {
 	}
 	start := time.Now()
 	f()
-	t.list = append(t.list, stageTime{name, time.Since(start)})
+	t.add(name, time.Since(start))
+}
+
+// sub is a stageTimes whose steps join t's, named prefix+name, for a step
+// of something that records its own (nil when t is).
+func (t *stageTimes) sub(prefix string) *stageTimes {
+	if t == nil {
+		return nil
+	}
+	return &stageTimes{prefix: prefix, parent: t}
+}
+
+// add records a step that took d.
+func (t *stageTimes) add(name string, d time.Duration) {
+	if t == nil {
+		return
+	}
+	if t.parent != nil {
+		t.parent.add(t.prefix+name, d)
+		return
+	}
+	t.list = append(t.list, stageTime{name, d})
 }
 
 // note adds them to the request's stages.
@@ -489,7 +514,9 @@ func (t *stageTimes) note(r *http.Request) {
 
 // catalogFlushTimed is catalogFlush, recording its steps in t.
 func catalogFlushTimed(t *stageTimes) error {
+	wait := time.Now()
 	catalogApplyMu.Lock()
+	t.add("wait", time.Since(wait)) // another flush (the queue's own) going on
 	defer catalogApplyMu.Unlock()
 	catalogQueue.Lock()
 	ops := catalogQueue.ops
@@ -556,7 +583,7 @@ func applyCatalogChanges(db queryer, old *catalog, reread, removed []string, t *
 	})
 	readStart := time.Now()
 	if t != nil {
-		defer func() { t.list = append(t.list, stageTime{"read", time.Since(readStart)}) }()
+		defer func() { t.add("read", time.Since(readStart)) }()
 	}
 	names := newCatalog()
 	names.customCols = old.customCols

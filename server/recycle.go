@@ -195,9 +195,7 @@ func recycleBooks(uuids []string, by string) (*recycleBatch, error) {
 func recycleBooksTimed(uuids []string, by string, t *stageTimes) (*recycleBatch, error) {
 	step := time.Now()
 	mark := func(name string) {
-		if t != nil {
-			t.list = append(t.list, stageTime{"bin-" + name, time.Since(step)})
-		}
+		t.add("bin-"+name, time.Since(step))
 		step = time.Now()
 	}
 	recycleMu.Lock()
@@ -315,7 +313,7 @@ func recycleBooksTimed(uuids []string, by string, t *stageTimes) (*recycleBatch,
 	}
 	catalogRemoved(removed...)
 	logErr(removeFromPages(removed), "recycling bin: couldn't take the books out of the library pages")
-	refreshShufflePagesAfter(removed...)
+	refreshShufflePagesAfterTimed(t.sub("bin-pages-"), removed...)
 	refreshAllCaches()
 	mark("pages")
 

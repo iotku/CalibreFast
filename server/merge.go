@@ -648,9 +648,7 @@ func mergeInto(books []*mergeBook, req *mergeRequest, by, coverFile string) (*me
 
 	t, step := req.timing, time.Now()
 	mark := func(name string) { // the step since the last mark
-		if t != nil {
-			t.list = append(t.list, stageTime{name, time.Since(step)})
-		}
+		t.add(name, time.Since(step))
 		step = time.Now()
 	}
 
@@ -903,10 +901,9 @@ func mergeInto(books []*mergeBook, req *mergeRequest, by, coverFile string) (*me
 	}
 
 	mark("metadata")
-	formatsChanged(keep.UUID)
 	// The kept book changed in place; the others already left the pages
 	// (recycleBooks): only the pages holding it are written again.
-	refreshPagesFor(keep.UUID)
+	formatsChangedTimed(t.sub("pages-"), keep.UUID)
 	refreshAllCaches() // the category lists: in the background
 	mark("pages")
 	if len(recycled) > 0 {

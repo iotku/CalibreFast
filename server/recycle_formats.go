@@ -117,7 +117,10 @@ func (b *recycleBatch) takeFormatRows(f *recycledFormat, tables []string) error 
 
 // formatsChanged updates what's kept about a book's files after one was
 // added, removed or replaced.
-func formatsChanged(uuid string) {
+func formatsChanged(uuid string) { formatsChangedTimed(nil, uuid) }
+
+// formatsChangedTimed: formatsChanged, recording the pages' update in t.
+func formatsChangedTimed(t *stageTimes, uuid string) {
 	formatCache.Delete(uuid)
 	bookMetadataCache.Delete(uuid)
 	if appDB != nil {
@@ -125,7 +128,7 @@ func formatsChanged(uuid string) {
 		logErr(execErr(appDB.Exec(`DELETE FROM book_digests WHERE book_uuid = ?`, uuid)), "formats: forget "+uuid+"'s file hashes")
 	}
 	catalogChanged(uuid)
-	refreshPagesFor(uuid)
+	refreshPagesForTimed(t, uuid)
 }
 
 func execErr(_ sql.Result, err error) error { return err }
