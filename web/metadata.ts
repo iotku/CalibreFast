@@ -1631,14 +1631,16 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
       }
       const values = collectValues(form);
 
+      // The label as it is now: adding files, it follows the file choices.
+      const label = saveBtn?.textContent ?? applyLabel;
       if (saveBtn) {
         saveBtn.disabled = true;
-        saveBtn.textContent = book.adding ? "Adding…" : book.merge ? "Merging…" : book.pending ? "Adding…" : "Applying Changes…";
+        saveBtn.textContent = book.adding ? "Saving…" : book.merge ? "Merging…" : book.pending ? "Adding…" : "Applying Changes…";
       }
       if (statusEl) {
         statusEl.className = "edit-status pending";
         statusEl.textContent = book.adding
-          ? "Adding the files to the book…"
+          ? "Saving the files to the book…"
           : book.merge
           ? "Merging the books…"
           : book.pending ? "Adding the book to the Calibre library…" : "Saving metadata to Calibre library…";
@@ -1707,7 +1709,7 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
       } finally {
         saving = false; // a failed apply leaves the changes unsaved (guard back on)
         if (saveBtn) {
-          saveBtn.textContent = applyLabel;
+          saveBtn.textContent = label;
           // A waiting book is gone from the queue once added: no second click.
           if (always) saveBtn.disabled = added;
         }

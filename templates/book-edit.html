@@ -600,9 +600,40 @@ import { mountMetadataEditor } from {{ asset "metadata.js" }};
                     }
                 };
                 readersNotes();
+                // Adding files: the buttons say what the choices do. A
+                // format the book has already is replaced, not added.
+                const fileButtons = () => {
+                    if (!form.dataset.incoming) return;
+                    const added = [], replaced = [];
+                    for (const li of mergePanel.querySelectorAll("li.merge-format")) {
+                        const radios = [...li.querySelectorAll("input[data-format]")];
+                        const chosen = radios.find((r) => r.checked);
+                        const own = radios.find((r) => r.value === form.dataset.uuid);
+                        if (!chosen || chosen === own) continue;
+                        const ext = li.dataset.format.toUpperCase();
+                        if (!own) added.push(ext);
+                        else if (!own.dataset.hash || own.dataset.hash !== chosen.dataset.hash) replaced.push(ext);
+                    }
+                    const parts = [];
+                    if (replaced.length) parts.push(`Replace ${replaced.join(", ")}`);
+                    if (added.length) parts.push(`${parts.length ? "add" : "Add"} ${added.join(", ")}`);
+                    const label = parts.join(", ") || "Keep current files";
+                    const save = document.getElementById("btn-save");
+                    if (save && !save.disabled) save.textContent = label;
+                    const apply = document.getElementById("compare-apply");
+                    if (apply) apply.textContent = label;
+                    const quick = document.getElementById("btn-quick-accept");
+                    if (quick) {
+                        quick.textContent = `${label}, keep metadata`;
+                        quick.title = parts.length
+                            ? `${parts.join(", ")} with the metadata in the form (the book's own, unless you changed it). A replaced file goes to the Recycling Bin.`
+                            : "Keeps the book's own files and discards the new ones, with the metadata in the form";
+                    }
+                };
+                fileButtons();
                 mergePanel.addEventListener("change", (e) => {
                     if (e.target.name === "merge-cover") showCover();
-                    if (e.target.dataset.format) readersNotes();
+                    if (e.target.dataset.format) { readersNotes(); fileButtons(); }
                     // Another record to keep: the page again, with its metadata as current.
                     if (e.target.name === "merge-keep") {
                         const q = new URLSearchParams({ ids: mergePanel.dataset.ids, keep: e.target.value });
