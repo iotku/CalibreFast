@@ -103,7 +103,7 @@
         {{ if .Authors }}<span class="cover-placeholder-author">{{ range $i, $a := .Authors }}{{ if $i }}, {{ end }}{{ $a }}{{ end }}</span>{{ end }}
     </span>
     {{ if .HasCover }}
-    <img class="thumbnail" alt="Cover"{{ if and .CoverW .CoverH }} width="{{ .CoverW }}" height="{{ .CoverH }}"{{ end }} src="/cover-thumb/{{ .UUID }}{{ if .ModTime }}?t={{ .ModTime }}{{ end }}"
+    <img class="thumbnail" alt="Cover"{{ if and .CoverW .CoverH }} width="{{ .CoverW }}" height="{{ .CoverH }}"{{ end }} src="{{ .ThumbSrc }}"
         onload="this.classList.add('loaded')" onerror="this.remove()" />
     <img class="cover-full" alt=""{{ if and .CoverW .CoverH }} width="{{ .CoverW }}" height="{{ .CoverH }}"{{ end }} aria-hidden="true" decoding="async"
         src="/cover/{{ .UUID }}?t={{ .CoverStamp }}" onload="this.classList.add('loaded')" onerror="this.remove()" />
@@ -117,7 +117,7 @@
         <span class="cover-placeholder-title">{{ .Title }}</span>
     </span>
     {{ if .HasCover }}
-    <img class="thumbnail" alt="Cover"{{ if and .CoverW .CoverH }} width="{{ .CoverW }}" height="{{ .CoverH }}"{{ end }} src="/cover-thumb/{{ .UUID }}{{ if .ModTime }}?t={{ .ModTime }}{{ end }}"
+    <img class="thumbnail" alt="Cover"{{ if and .CoverW .CoverH }} width="{{ .CoverW }}" height="{{ .CoverH }}"{{ end }} src="{{ .ThumbSrc }}"
         onload="this.classList.add('loaded')" onerror="this.remove()" />
     {{ end }}
 </span>{{ end }}

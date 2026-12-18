@@ -123,7 +123,8 @@ var errShelfNotFound = errors.New("no such shelf")
 func (s Shelf) BookCount() int { return s.Count - s.Series }
 
 // ThumbURL: the entry's grid thumbnail (a series: its first book's), as
-// web/utils.ts coverUrl makes it. For the shelf cards on /shelves.
+// web/utils.ts coverUrl makes it on most screens (always the 1x: the shelf
+// cards' covers are small). For the shelf cards on /shelves.
 func (b Book) ThumbURL() string {
 	cover := b.UUID
 	if b.SeriesCard != nil {

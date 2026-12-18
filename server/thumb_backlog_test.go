@@ -15,8 +15,8 @@ import (
 func drainBacklog() {
 	for {
 		select {
-		case uuid := <-thumbBacklog:
-			backlogged.Delete(uuid)
+		case job := <-thumbBacklog:
+			backlogged.Delete(job)
 		default:
 			return
 		}
@@ -25,11 +25,12 @@ func drainBacklog() {
 
 func TestBacklogThumbOnce(t *testing.T) {
 	defer drainBacklog()
-	backlogThumb("a-1")
-	backlogThumb("a-1")
-	backlogThumb("b-2")
-	if n := len(thumbBacklog); n != 2 {
-		t.Errorf("backlog has %d entries, want 2", n)
+	backlogThumb("a-1", thumb1x)
+	backlogThumb("a-1", thumb1x)
+	backlogThumb("a-1", thumb2x) // another thumbnail of the same book
+	backlogThumb("b-2", thumb1x)
+	if n := len(thumbBacklog); n != 3 {
+		t.Errorf("backlog has %d entries, want 3", n)
 	}
 }
 
@@ -56,7 +57,7 @@ func TestCoverThumbCancelledWhileWaiting(t *testing.T) {
 	req := httptest.NewRequest("GET", "/cover-thumb/c-3", nil).WithContext(ctx)
 	coverThumbHandler(httptest.NewRecorder(), req)
 
-	if _, ok := backlogged.Load("c-3"); !ok {
+	if _, ok := backlogged.Load(thumbJob{"c-3", thumb1x}); !ok {
 		t.Error("cancelled request wasn't backlogged")
 	}
 	if thumbRequests.Load() != 0 {
@@ -77,7 +78,7 @@ func warmingOn(t *testing.T) {
 }
 
 // queued waits for the warming goroutines to queue want thumbnails, and
-// returns what the backlog has.
+// returns what the backlog has (by uuid; a 2x one as uuid@2x).
 func queued(t *testing.T, want int) map[string]bool {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
@@ -88,9 +89,13 @@ func queued(t *testing.T, want int) map[string]bool {
 	out := map[string]bool{}
 	for {
 		select {
-		case u := <-thumbBacklog:
-			backlogged.Delete(u)
-			out[u] = true
+		case job := <-thumbBacklog:
+			backlogged.Delete(job)
+			key := job.uuid
+			if job.size == thumb2x {
+				key += "@2x"
+			}
+			out[key] = true
 		default:
 			return out
 		}
@@ -102,7 +107,7 @@ func queued(t *testing.T, want int) map[string]bool {
 func TestWarmThumbsSkipsWhatsThere(t *testing.T) {
 	db := catalogFixture(t)
 	covered, bare := thumbLibrary(t, db, 2)
-	if _, _, err := loadThumb(covered[0], func() error { return nil }); err != nil {
+	if _, _, err := loadThumb(covered[0], thumb1x, func() error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	noCover.Store(bare, struct{}{})

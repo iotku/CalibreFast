@@ -115,10 +115,26 @@ export function debounce<A extends unknown[]>(fn: (...args: A) => void, ms: numb
     return Object.assign(run, { cancel: () => clearTimeout(timer) });
 }
 
+/**
+ * The sharper (600px, server/covers.go thumb2x) thumbnail on a screen with
+ * more than 1.5 device pixels per CSS pixel: the 400px one covers the
+ * largest card (scales.css --cover-lg, at most 280 CSS px) up to 1.5. Read
+ * once per page, so every card, preload and loaded-cover check agrees on
+ * one URL per cover. The cookie tells the server (covers.go thumb2xCookie),
+ * so the popup and the list's pane ask for the same thumbnail the grid
+ * loaded.
+ */
+const thumb2x = window.devicePixelRatio > 1.5;
+const coverSize = thumb2x ? "&s=2" : "";
+const THUMB2X_COOKIE = "cf-thumb2x";
+if (document.cookie.split(";").some((c) => c.trim() === `${THUMB2X_COOKIE}=1`) !== thumb2x) {
+    document.cookie = thumb2x ? `${THUMB2X_COOKIE}=1; Path=/; Max-Age=31536000; SameSite=Lax` : `${THUMB2X_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
+}
+
 /** URL of a book's grid thumbnail. */
 export function coverUrl(book: Pick<Book, "uuid" | "last_modified" | "series_card">): string {
     const coverOf = book.series_card?.cover ?? book.uuid; // a series: its first book's
-    return `/cover-thumb/${encodeURIComponent(coverOf)}?t=${encodeURIComponent(book.last_modified)}`;
+    return `/cover-thumb/${encodeURIComponent(coverOf)}?t=${encodeURIComponent(book.last_modified)}${coverSize}`;
 }
 
 /** "Series · 5 books", a series card's banner and its Arrange row's line. */

@@ -50,11 +50,11 @@ func TestBuildThumbnails(t *testing.T) {
 		t.Errorf("first run:\n%s", out.String())
 	}
 	for _, u := range covered {
-		if !thumbCached(u) {
+		if !thumbCached(u, thumb1x) {
 			t.Errorf("%s: no thumbnail", u)
 		}
 	}
-	if thumbCached(bare) {
+	if thumbCached(bare, thumb1x) {
 		t.Error("a thumbnail for a book without cover.jpg")
 	}
 	// Whole files only: no temporary ones left behind.

@@ -50,8 +50,7 @@ func uploadCoverHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Remove the old cover's thumbnail, then give the new cover a new stamp.
 	coverStamp, _ := bookCoverStamp(uuid)
-	thumbPath := thumbCachePath(uuid, coverStamp)
-	if err := os.Remove(thumbPath); err != nil && !os.IsNotExist(err) {
+	if err := removeThumbs(uuid, coverStamp); err != nil {
 		log.Printf("upload-cover: failed to remove thumbnail cache for %s: %v", uuid, err)
 	}
 	coverChanged(uuid)
@@ -257,8 +256,7 @@ func revertCoverHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Remove the old cover's thumbnail, then give the restored cover a new stamp.
 	bookStamp, _ := bookCoverStamp(uuid)
-	thumbPath := thumbCachePath(uuid, bookStamp)
-	if err := os.Remove(thumbPath); err != nil && !os.IsNotExist(err) {
+	if err := removeThumbs(uuid, bookStamp); err != nil {
 		log.Printf("revert-cover: failed to remove thumbnail cache for %s: %v", uuid, err)
 	}
 	coverChanged(uuid)
