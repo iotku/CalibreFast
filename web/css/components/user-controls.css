@@ -235,7 +235,10 @@ div.book-shelves:not(.user-ph) {
     gap: var(--space-6);
 }
 
+/* A long shelf name wraps; the badge beside it keeps its one line. */
 .book-shelf-global {
+    flex-shrink: 0;
+    white-space: nowrap;
     margin-left: var(--space-6);
     padding: 0 var(--space-6);
     font-size: var(--font-size-2xs);
