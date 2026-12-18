@@ -301,7 +301,11 @@ func bookModified(q interface {
 func updateBookIfUnchanged(db *sql.DB, baseDir string, bookUUID string, meta *OPFMetadata, expect string) (string, string, error) {
 	var bookID int64
 	var bookPath string
-	err := db.QueryRow(`SELECT id, path FROM books WHERE uuid = ?`, bookUUID).Scan(&bookID, &bookPath)
+	where, args := bookWhere(bookUUID) // by id where known: by uuid it reads the whole table
+	err := db.QueryRow(`SELECT b.id, b.path FROM books b WHERE `+where, args...).Scan(&bookID, &bookPath)
+	if errors.Is(err, sql.ErrNoRows) && len(args) > 1 { // a hint gone stale
+		err = db.QueryRow(`SELECT id, path FROM books WHERE uuid = ?`, bookUUID).Scan(&bookID, &bookPath)
+	}
 	if err != nil {
 		return "", "", fmt.Errorf("book with uuid %s not found: %w", bookUUID, err)
 	}

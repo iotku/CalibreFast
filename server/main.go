@@ -1174,8 +1174,12 @@ func applyMetadataHandler(w http.ResponseWriter, r *http.Request) {
 
 	// bulkMu: not at the same time as a queued bulk edit of it (bulk_queue.go).
 	bulkMu.Lock()
+	done := timeStage(r, "snapshot")
 	before := snapBook(uuid)
+	done()
+	done = timeStage(r, "write")
 	bookPath, err := updateBookInCalibreDB(calibreDB, baseDir, uuid, &meta)
+	done()
 	bulkMu.Unlock()
 	if errors.Is(err, errCustomColumn) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -1186,9 +1190,12 @@ func applyMetadataHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Failed to update metadata: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
+	done = timeStage(r, "editlog")
+	after := snapBook(uuid)
 	if before != nil {
-		logBookEdit(currentUser(r), "edit", uuid, before)
+		logBookEditSnaps(currentUser(r), "edit", uuid, before, after)
 	}
+	done()
 
 	// Update cached format options if present
 	if val, ok := bookMetadataCache.Load(uuid); ok {
@@ -1203,9 +1210,12 @@ func applyMetadataHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// The pages holding this book (the order doesn't change).
+	done = timeStage(r, "pages")
 	catalogChanged(uuid)
 	refreshPagesFor(uuid)
-	refreshAllCaches()
+	done()
+	// The Authors, Tags… pages: only those the edit changed, after answering.
+	refreshCachesForEdit(before, after)
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{

@@ -177,6 +177,7 @@ func withTestLibrary(t *testing.T) *sql.DB {
 	origDB, origBase := calibreDB, baseDir
 	calibreDB, baseDir = db, tempDir
 	t.Cleanup(func() {
+		waitCategoryRefreshes() // they read calibreDB
 		calibreDB, baseDir = origDB, origBase
 		db.Close()
 		os.RemoveAll(tempDir)

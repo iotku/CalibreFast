@@ -289,7 +289,11 @@ func (s *bookSnap) metadata() OPFMetadata {
 // before (nil: a new book); the after is read now. Nothing is recorded
 // for a change that changed nothing.
 func logBookEdit(u *User, action, uuid string, before *bookSnap) {
-	after := snapBook(uuid)
+	logBookEditSnaps(u, action, uuid, before, snapBook(uuid))
+}
+
+// logBookEditSnaps is logBookEdit with the after already read.
+func logBookEditSnaps(u *User, action, uuid string, before, after *bookSnap) {
 	if after == nil {
 		return
 	}
