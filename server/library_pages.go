@@ -138,10 +138,16 @@ func restoreToPages(uuid string) error {
 	}
 
 	var b Book
-	if err := calibreDB.QueryRow(`SELECT b.title, `+bookAuthorsSQL+`, b.series_index, b.pubdate, b.path, b.uuid, b.last_modified
-		FROM books b WHERE b.uuid = ?`, uuid).Scan(&b.Title, &b.Authors, &b.SeriesIndex, &b.PubDate, &b.Path, &b.UUID, &b.LastModified); err != nil {
+	var id int64
+	var index seriesIndex
+	if err := calibreDB.QueryRow(`SELECT b.id, b.title, `+bookAuthorsSQL+`, b.series_index, b.pubdate, b.path, b.uuid, b.last_modified
+		FROM books b WHERE b.uuid = ?`, uuid).Scan(&id, &b.Title, &b.Authors, &index, &b.PubDate, &b.Path, &b.UUID, &b.LastModified); err != nil {
 		return err
 	}
+	b.SeriesIndex = index.F
+	bad := seriesIndexFallbacks{where: "library pages"}
+	bad.note(id, b.Title, index)
+	bad.done()
 	b.LastModified = coverStamp(b.LastModified)
 	total := int(totalBooks.Load())
 	page := max(1, (total+booksPerPage-1)/booksPerPage)

@@ -648,7 +648,7 @@ func compareListEntries(series bool, a, b *listEntry) int {
 // order than the page's default (key), the placeholders come after the books.
 func filteredPageWithPlaceholders(c *category, members []string, phs []*placeholder, page int, key string) ([]Book, error) {
 	query := fmt.Sprintf(`
-		SELECT b.uuid, b.title, `+bookAuthorsSQL+` AS authors,
+		SELECT b.id, b.uuid, b.title, `+bookAuthorsSQL+` AS authors,
 			b.pubdate, b.path, b.last_modified, b.sort, b.series_index
 		FROM books b
 		JOIN %s x ON x.book = b.id
@@ -663,12 +663,18 @@ func filteredPageWithPlaceholders(c *category, members []string, phs []*placehol
 	}
 	defer rows.Close()
 	var lib []listEntry
+	bad := seriesIndexFallbacks{where: "filtered page"}
+	defer bad.done()
 	for rows.Next() {
 		var e listEntry
+		var id int64
 		var sortKey sql.NullString
-		if err := rows.Scan(&e.UUID, &e.Title, &e.Authors, &e.PubDate, &e.Path, &e.LastModified, &sortKey, &e.SeriesIndex); err != nil {
+		var index seriesIndex
+		if err := rows.Scan(&id, &e.UUID, &e.Title, &e.Authors, &e.PubDate, &e.Path, &e.LastModified, &sortKey, &index); err != nil {
 			continue
 		}
+		e.SeriesIndex = index.F
+		bad.note(id, e.Title, index)
 		e.LastModified = coverStamp(e.LastModified)
 		uuidPathIndex.Store(e.UUID, e.Path)
 		e.sort, e.index, e.date = sortKey.String, e.SeriesIndex, seriesDate(e.PubDate)

@@ -740,7 +740,7 @@ func writePage1FromDB() {
 	pagesMu.Lock()
 	defer pagesMu.Unlock()
 	rows, err := calibreDB.Query(`
-		SELECT b.title, `+bookAuthorsSQL+`, b.series_index, b.pubdate, b.path, b.uuid, b.last_modified
+		SELECT b.id, b.title, `+bookAuthorsSQL+`, b.series_index, b.pubdate, b.path, b.uuid, b.last_modified
 		FROM books b
 		ORDER BY b.timestamp DESC
 		LIMIT ?`, booksPerPage)
@@ -751,11 +751,17 @@ func writePage1FromDB() {
 	defer rows.Close()
 
 	books := make([]Book, 0, booksPerPage)
+	bad := seriesIndexFallbacks{where: "library pages"}
+	defer bad.done()
 	for rows.Next() {
 		var b Book
-		if err := rows.Scan(&b.Title, &b.Authors, &b.SeriesIndex, &b.PubDate, &b.Path, &b.UUID, &b.LastModified); err != nil {
+		var id int64
+		var index seriesIndex
+		if err := rows.Scan(&id, &b.Title, &b.Authors, &index, &b.PubDate, &b.Path, &b.UUID, &b.LastModified); err != nil {
 			continue
 		}
+		b.SeriesIndex = index.F
+		bad.note(id, b.Title, index)
 		b.LastModified = coverStamp(b.LastModified)
 		uuidPathIndex.Store(b.UUID, b.Path)
 		notePage(b.UUID, 1)

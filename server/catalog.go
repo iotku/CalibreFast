@@ -220,12 +220,17 @@ func loadCatalogBooksWhere(db queryer, cond string, args []any, names *catalog) 
 	}
 	var books []catalogBook
 	at := map[int64]int{}
+	bad := seriesIndexFallbacks{where: "catalog"}
+	defer bad.done()
 	for rows.Next() {
 		var b catalogBook
-		if err := rows.Scan(&b.ID, &b.Timestamp, &b.Title, &b.SeriesIndex, &b.PubDate, &b.Path, &b.UUID, &b.LastModified, &b.HasCover, &b.Sort); err != nil {
+		var index seriesIndex
+		if err := rows.Scan(&b.ID, &b.Timestamp, &b.Title, &index, &b.PubDate, &b.Path, &b.UUID, &b.LastModified, &b.HasCover, &b.Sort); err != nil {
 			rows.Close()
 			return nil, err
 		}
+		b.SeriesIndex = index.F
+		bad.note(b.ID, b.Title, index)
 		b.LastModified = coverStamp(b.LastModified)
 		at[b.ID] = len(books)
 		books = append(books, b)
