@@ -481,7 +481,7 @@ func TestCatalogRereadByIDChecksUUID(t *testing.T) {
 	for _, s := range times.list {
 		names[s.name] = true
 	}
-	for _, want := range []string{"copy", "read", "featured", "tagrows"} {
+	for _, want := range []string{"copy", "read"} { // featured, tagrows: after (refreshDiscoverSoon)
 		if !names[want] {
 			t.Errorf("no %q step timed: %v", want, times.list)
 		}
@@ -518,4 +518,27 @@ func TestCatalogCountsMatchDB(t *testing.T) {
 		}
 	}
 	libraryCatalog.Store(nil)
+}
+
+// Discover's tag rows follow a catalog change after the flush, not in it.
+func TestDiscoverRefreshAfterFlush(t *testing.T) {
+	db := catalogFixture(t)
+	setupTestAppDB(t)
+	u := addTestBook(t, db, "One", []string{"Ann"}, []string{"Alpha"}, "")
+	c, err := buildCatalog(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	libraryCatalog.Store(c)
+	tagRows.Store(nil)
+	categoryRefreshInline = false
+	t.Cleanup(func() { waitCategoryRefreshes(); categoryRefreshInline = true })
+	catalogChanged(u)
+	if err := catalogFlush(); err != nil {
+		t.Fatal(err)
+	}
+	waitCategoryRefreshes()
+	if tagRows.Load() == nil {
+		t.Error("tag rows not refreshed after the flush")
+	}
 }

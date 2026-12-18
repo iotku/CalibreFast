@@ -558,9 +558,51 @@ func catalogFlushTimed(t *stageTimes) error {
 	t.time("placeholders", func() { placeholdersCatalogChanged(next, reread) }) // a book edited to be a placeholder's (placeholder_resolve.go)
 	t.time("favorites", func() { favoritesCatalogChanged(old, next, reread) })  // news for those who starred its authors or series (aggregate_favorites_notify.go)
 	scheduleCatalogSnapshot()
-	t.time("featured", refreshFeatured) // a title or cover on a featured shelf
-	t.time("tagrows", refreshTagRows)   // the tags' counts
+	refreshDiscoverSoon() // featured shelves and tag rows, after answering
 	return nil
+}
+
+// discoverRefresh brings Discover's featured shelves (a title or cover on
+// one) and tag rows (the tags' counts) up to date after the catalog
+// changed, in the background: both go over the whole catalog, about a
+// third of a second together on a large library, which every edit, merge
+// and removal waited for (a merge twice). Changes while one runs are
+// caught by one more run.
+var discoverRefresh struct {
+	sync.Mutex
+	pending, running bool
+	wg               sync.WaitGroup // tests: waitCategoryRefreshes
+}
+
+func refreshDiscoverSoon() {
+	if categoryRefreshInline { // tests: at once (category_refresh_test.go)
+		refreshFeatured()
+		refreshTagRows()
+		return
+	}
+	discoverRefresh.Lock()
+	defer discoverRefresh.Unlock()
+	discoverRefresh.pending = true
+	if discoverRefresh.running {
+		return
+	}
+	discoverRefresh.running = true
+	discoverRefresh.wg.Add(1)
+	go func() {
+		defer discoverRefresh.wg.Done()
+		for {
+			discoverRefresh.Lock()
+			if !discoverRefresh.pending {
+				discoverRefresh.running = false
+				discoverRefresh.Unlock()
+				return
+			}
+			discoverRefresh.pending = false
+			discoverRefresh.Unlock()
+			refreshFeatured()
+			refreshTagRows()
+		}
+	}()
 }
 
 // applyCatalogChanges returns a copy of old with the books in reread read
