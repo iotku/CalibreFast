@@ -291,9 +291,33 @@ func replacePlaceholderLogged(p *placeholder, bookUUID, why string, by *User) er
 	if err := removePlaceholder(p.UUID, bookUUID, why, by); err != nil {
 		return err
 	}
-	log.Printf("placeholder %q is in the library now (%s)", p.Meta.Title, why)
+	log.Print(placeholderReplacedLogLine(p, bookUUID, why, by))
 	logEdit(by, "placeholder in library ("+why+")", logKindPlaceholder, p.UUID, p.Meta.Title, snapPlaceholder(p), nil)
 	return nil
+}
+
+// placeholderReplacedLogLine: the server log's line for library book
+// bookUUID replacing p: how they were matched and by whom, then each side's
+// title, authors and uuid:
+//
+//	placeholder "Dune Messiah" by "Frank Herbert" [p-uuid] is in the library
+//	now (merged with a library book, by "boss"): book "Dune Messiah (2)"
+//	by "Frank Herbert" [b-uuid]
+//
+// Titles and names are data: %q keeps a newline in one from forging a line.
+func placeholderReplacedLogLine(p *placeholder, bookUUID, why string, by *User) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "placeholder %q by %q [%s] is in the library now (%s", p.Meta.Title, p.authors(), p.UUID, why)
+	if by != nil {
+		fmt.Fprintf(&b, ", by %q", by.Username)
+	}
+	b.WriteString(")")
+	if lib, ok := libBookByUUID(bookUUID); ok {
+		fmt.Fprintf(&b, ": book %q by %q [%s]", lib.title, strings.Join(lib.authors, " & "), bookUUID)
+	} else if bookUUID != "" {
+		fmt.Fprintf(&b, ": book [%s]", bookUUID)
+	}
+	return b.String()
 }
 
 // removeUnusedPlaceholderCover deletes a cover no placeholder uses, removed

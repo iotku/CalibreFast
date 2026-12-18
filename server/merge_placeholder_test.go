@@ -143,6 +143,14 @@ func TestMergePlaceholderIntoBook(t *testing.T) {
 		t.Errorf("%d of the two books left", n)
 	}
 	checkPlaceholderReplaced(t, p, a.uuid)
+	// The log says what replaced it: the book's own title, authors and uuid.
+	q := *p
+	q.Meta.Title = "Dune\nMessiah" // a forged line stays on this one
+	line := placeholderReplacedLogLine(&q, a.uuid, whyMerged, admin)
+	want := `placeholder "Dune\nMessiah" by "Frank Herbert" [` + p.UUID + `] is in the library now (merged with a library book, by "boss"): book "Dune Messiah" by "Frank Herbert" [` + a.uuid + `]`
+	if line != want {
+		t.Errorf("log line\n %s\nwant\n %s", line, want)
+	}
 	var who string
 	if err := appDB.QueryRow(`SELECT replaced_user FROM placeholders WHERE uuid = ?`, p.UUID).Scan(&who); err != nil || who != "boss" {
 		t.Errorf("replaced by user %q, %v", who, err)
