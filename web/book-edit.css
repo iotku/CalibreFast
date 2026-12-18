@@ -1933,6 +1933,28 @@ body.preview-hidden .edit-preview {
     visibility: hidden;
 }
 
+/* The top bar's buttons: an icon and a label, and just the icon when the
+   bar is at its tightest (a phone, or a crowded bar: nav.ts), as the
+   search box is. The label stays for screen readers. */
+.site-bar .tb-view-book {
+    gap: var(--space-6);
+}
+
+.site-bar.tb-tightest .tb-view-book {
+    width: 36px;
+    padding: 0;
+    justify-content: center;
+}
+
+.site-bar.tb-tightest .tb-view-book .tb-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
 /* Show Book while the book shows. */
 .site-bar #read-preview[aria-pressed="true"] {
     border-color: var(--accent-line);
