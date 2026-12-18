@@ -38,8 +38,8 @@ interface UploadResult {
     placeholders?: PlaceholderChoice[];
 }
 
-const ALLOWED_EXTS = new Set([".epub", ".pdf", ".mobi", ".azw3", ".djvu"]);
-const KNOWN_FORMATS = new Set(["epub", "pdf", "mobi", "azw3", "djvu"]);
+const ALLOWED_EXTS = new Set([".epub", ".pdf", ".mobi", ".azw3", ".djvu", ".cbz", ".cbr"]);
+const KNOWN_FORMATS = new Set(["epub", "pdf", "mobi", "azw3", "djvu", "cbz", "cbr"]);
 
 const mainEl = document.querySelector("main");
 const chunkBytes = parseUploadChunkBytes(mainEl?.dataset["uploadChunkBytes"]);

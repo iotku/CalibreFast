@@ -1339,11 +1339,17 @@ func resolveFormats(uuid, baseDir, path string) []string {
 }
 
 // hasBookExt takes a filepath and returns true if the extension matches
-// a well known e-book format (e.g. .epub, .pdf, .mobi, etc)
+// a format a book can be uploaded or imported as (e.g. .epub, .pdf, .cbz).
 func hasBookExt(path string) bool {
-	ext := filepath.Ext(path)
-	return ext == ".epub" || ext == ".pdf" || ext == ".mobi" || ext == ".azw3" || ext == ".djvu"
+	switch filepath.Ext(path) {
+	case ".epub", ".pdf", ".mobi", ".azw3", ".djvu", ".cbz", ".cbr":
+		return true
+	}
+	return false
 }
+
+// bookExtList names hasBookExt's formats, for messages.
+const bookExtList = "EPUB, PDF, MOBI, AZW3, DJVU, CBZ, CBR"
 
 // calibreFormats is every extension Calibre accepts as a book format
 // (BOOK_EXTENSIONS in calibre/ebooks/__init__.py). A book's folder holds only

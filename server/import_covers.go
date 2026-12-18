@@ -6,7 +6,8 @@ package main
 // With one, the queue shows it and the review page doesn't open the book in
 // the browser to pick a default (web/cover-dialog.ts). Anything harder (a
 // PDF page of text and vectors, an EPUB without a declared cover) is left to
-// the review page, which renders pages itself.
+// the review page, which renders pages itself. A comic's cover is its first
+// page.
 
 import (
 	"context"
@@ -35,7 +36,7 @@ func extractImportCover(dir string, files []importFile) bool {
 	if hasCover, _ := coverFilesIn(dir); hasCover {
 		return true
 	}
-	for _, format := range []string{"epub", "pdf"} {
+	for _, format := range []string{"epub", "pdf", "cbz", "cbr"} {
 		for _, f := range files {
 			if f.Format != format {
 				continue
@@ -43,10 +44,13 @@ func extractImportCover(dir string, files []importFile) bool {
 			p := filepath.Join(dir, f.Name)
 			var data []byte
 			var err error
-			if format == "epub" {
+			switch format {
+			case "epub":
 				data, err = epubzip.CoverData(p, importCoverMaxBytes)
-			} else {
+			case "pdf":
 				data, err = pdfFirstPageData(p)
+			default: // a comic's first page (comic_meta.go)
+				data, err = readComicCover(p)
 			}
 			if err == nil {
 				data, err = coverJPEG(data)

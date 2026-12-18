@@ -219,7 +219,7 @@ func TestComicReaderLinks(t *testing.T) {
 	for _, tc := range []struct{ param, format, want string }{
 		{"uuid", "cbz", "/read-comic?uuid=abc&format=cbz"},
 		{"uuid", "CBR", "/read-comic?uuid=abc&format=cbr"},
-		{"import", "cbz", ""}, // the import queue has no comic reader
+		{"import", "cbz", "/read-comic?import=abc&format=cbz"}, // /import/{id}/comic/cbz
 	} {
 		if got := readerLink(tc.param, "abc", tc.format, ""); got != tc.want {
 			t.Errorf("readerLink(%s, %s) = %q, want %q", tc.param, tc.format, got, tc.want)

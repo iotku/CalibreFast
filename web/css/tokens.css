@@ -169,6 +169,7 @@
     --format-mobi: #4a6e8a;
     --format-azw3: #6e5a8a;
     --format-djvu: #8a784a;
+    --format-comic: #8a5a7a;
     --format-other: #505050;
 
     /* Elevation, lowest to highest. */
