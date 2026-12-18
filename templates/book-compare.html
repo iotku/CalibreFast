@@ -97,6 +97,7 @@
         <h2>Text</h2>
         {{ with .Text }}
         {{ template "compare-text" (dict "T" . "LA" $.A.Book.Letter "LB" $.B.Book.Letter "Pct" $.TextPercent) }}
+        {{ with $.EPUB.TOCSkipped }}<p class="auth-muted">Table of contents not compared (its page numbers and links differ between editions): {{ range $i, $p := . }}{{ if $i }}, {{ end }}<span class="bc-mono">{{ $p }}</span>{{ end }}</p>{{ end }}
         {{ else }}
         <p class="auth-muted">Not compared: {{ .TextError }}</p>
         {{ end }}

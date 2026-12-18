@@ -70,6 +70,10 @@ type EPUBDiff struct {
 	// couldn't be read (TextError says why).
 	Text      *TextDiff `json:"text,omitempty"`
 	TextError string    `json:"textError,omitempty"`
+	// TOCSkipped: the tables of contents left out of Text (either book's
+	// zip paths, sorted). Their page numbers and link text differ between
+	// editions of the same text.
+	TOCSkipped []string `json:"tocSkipped,omitempty"`
 }
 
 // Limits on what is read from an EPUB.
@@ -91,6 +95,7 @@ type book struct {
 	opfPath  string
 	kinds    map[string]Kind // zip path -> kind, from the manifest
 	spine    []string        // zip paths
+	toc      map[string]bool // spine documents that are a table of contents
 	cover    string
 	metadata map[string][]string
 }
@@ -125,8 +130,8 @@ func EPUBReaders(za, zb *zip.Reader, o TextOptions) (*EPUBDiff, error) {
 	d.Entries = entries(ba, bb)
 	d.Metadata = metadataDiff(ba.metadata, bb.metadata)
 	if o.MaxEdits > 0 {
-		ta, errA := ba.text()
-		tb, errB := bb.text()
+		ta, skipA, errA := ba.text()
+		tb, skipB, errB := bb.text()
 		switch {
 		case errA != nil:
 			d.TextError = "A: " + errA.Error()
@@ -135,6 +140,7 @@ func EPUBReaders(za, zb *zip.Reader, o TextOptions) (*EPUBDiff, error) {
 		default:
 			t := Text(ta, tb, o)
 			d.Text = &t
+			d.TOCSkipped = slices.Compact(slices.Sorted(slices.Values(append(skipA, skipB...))))
 		}
 	}
 	return d, nil
@@ -144,7 +150,7 @@ func readBook(zr *zip.Reader) (*book, error) {
 	if len(zr.File) > maxEntries {
 		return nil, fmt.Errorf("more than %d files inside", maxEntries)
 	}
-	b := &book{zr: zr, files: map[string]*zip.File{}, kinds: map[string]Kind{}}
+	b := &book{zr: zr, files: map[string]*zip.File{}, kinds: map[string]Kind{}, toc: map[string]bool{}}
 	for _, f := range zr.File {
 		if !strings.HasSuffix(f.Name, "/") {
 			b.files[f.Name] = f
@@ -169,6 +175,10 @@ func readBook(zr *zip.Reader) (*book, error) {
 		Spine []struct {
 			IDRef string `xml:"idref,attr"`
 		} `xml:"spine>itemref"`
+		Guide []struct {
+			Type string `xml:"type,attr"`
+			Href string `xml:"href,attr"`
+		} `xml:"guide>reference"`
 	}
 	if err := xml11.Unmarshal(opfData, &pkg); err != nil {
 		return nil, fmt.Errorf("parsing the OPF: %w", err)
@@ -178,15 +188,28 @@ func readBook(zr *zip.Reader) (*book, error) {
 	}
 	b.kinds[opfPath] = KindPackage
 	byID := map[string]string{}
+	toc := map[string]bool{}
 	for _, it := range pkg.Items {
 		p := epubzip.HrefPath(opfPath, it.Href)
 		byID[it.ID] = p
 		b.kinds[p] = mediaKind(it.MediaType, p, it.Properties)
+		if slices.Contains(strings.Fields(it.Properties), "nav") {
+			toc[p] = true
+		}
+	}
+	for _, g := range pkg.Guide {
+		if strings.EqualFold(g.Type, "toc") {
+			href, _, _ := strings.Cut(g.Href, "#")
+			toc[epubzip.HrefPath(opfPath, href)] = true
+		}
 	}
 	for _, ref := range pkg.Spine {
 		if p := byID[ref.IDRef]; p != "" {
 			b.spine = append(b.spine, p)
 			b.kinds[p] = KindText
+			if toc[p] || tocName(p) {
+				b.toc[p] = true
+			}
 		}
 	}
 	if b.cover != "" {
@@ -194,6 +217,15 @@ func readBook(zr *zip.Reader) (*book, error) {
 	}
 	b.metadata = readMetadata(opfData)
 	return b, nil
+}
+
+// tocNames: what a table of contents' file is called, without extension.
+var tocNames = map[string]bool{"toc": true, "nav": true, "contents": true, "table-of-contents": true, "table_of_contents": true}
+
+// tocName: the file's name says it's a table of contents.
+func tocName(p string) bool {
+	name := strings.ToLower(path.Base(p))
+	return tocNames[strings.TrimSuffix(name, path.Ext(name))]
 }
 
 func mediaKind(mediaType, p, properties string) Kind {
@@ -273,28 +305,40 @@ func entries(a, b *book) []Entry {
 	return out
 }
 
-// text is the visible text of each spine document, in order.
-func (b *book) text() ([]Section, error) {
-	var out []Section
-	total := 0
+// text is the visible text of each spine document, in order, but for
+// tables of contents (skipped: their paths), unless that leaves none.
+func (b *book) text() ([]Section, []string, error) {
+	var docs, skipped []string
 	for _, p := range b.spine {
 		if _, ok := b.files[p]; !ok {
 			continue // the manifest names a file that isn't there
 		}
+		if b.toc[p] {
+			skipped = append(skipped, p)
+		} else {
+			docs = append(docs, p)
+		}
+	}
+	if len(docs) == 0 {
+		docs, skipped = skipped, nil
+	}
+	var out []Section
+	total := 0
+	for _, p := range docs {
 		data, err := epubzip.ReadEntry(b.zr, p, maxDocBytes)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		total += len(data)
 		if total > maxTextBytes {
-			return nil, fmt.Errorf("text documents larger than %d MB in all", maxTextBytes>>20)
+			return nil, nil, fmt.Errorf("text documents larger than %d MB in all", maxTextBytes>>20)
 		}
 		out = append(out, Section{Label: p, Text: epubzip.XHTMLText(data)})
 	}
 	if len(out) == 0 {
-		return nil, errors.New("no text documents in the spine")
+		return nil, nil, errors.New("no text documents in the spine")
 	}
-	return out, nil
+	return out, skipped, nil
 }
 
 // readMetadata reads the package's <metadata>: each child element's values

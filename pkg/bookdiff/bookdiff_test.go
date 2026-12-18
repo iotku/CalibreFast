@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -16,6 +17,13 @@ type testBook struct {
 	cover    []byte
 	extra    map[string]string // more files: zip path -> contents
 	store    bool              // store instead of deflate
+	front    []frontDoc        // spine documents before the chapters
+}
+
+// frontDoc is a spine document such as a table of contents.
+type frontDoc struct {
+	name, props, body string
+	guide             bool // the OPF's guide names it the "toc"
 }
 
 func baseBook() testBook {
@@ -50,7 +58,15 @@ func (tb testBook) zip(t *testing.T) *zip.Reader {
 	}
 	put("mimetype", "application/epub+zip")
 	put("META-INF/container.xml", `<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`)
-	var manifest, spine strings.Builder
+	var manifest, spine, guide strings.Builder
+	for i, f := range tb.front {
+		fmt.Fprintf(&manifest, `<item id="f%d" href="%s" media-type="application/xhtml+xml" properties="%s"/>`, i, f.name, f.props)
+		fmt.Fprintf(&spine, `<itemref idref="f%d"/>`, i)
+		if f.guide {
+			fmt.Fprintf(&guide, `<reference type="toc" title="Contents" href="%s#start"/>`, f.name)
+		}
+		put("OEBPS/"+f.name, `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>x</title></head><body>`+f.body+`</body></html>`)
+	}
 	for i, ch := range tb.chapters {
 		name := fmt.Sprintf("ch%d.xhtml", i+1)
 		fmt.Fprintf(&manifest, `<item id="c%d" href="%s" media-type="application/xhtml+xml"/>`, i+1, name)
@@ -66,7 +82,7 @@ func (tb testBook) zip(t *testing.T) *zip.Reader {
 <dc:identifier id="id" opf:scheme="uuid">1234</dc:identifier><dc:language>en</dc:language>
 <meta name="cover" content="cover"/></metadata>
 <manifest>`+manifest.String()+`<item id="css" href="style.css" media-type="text/css"/><item id="cover" href="cover.png" media-type="image/png"/></manifest>
-<spine>`+spine.String()+`</spine></package>`)
+<spine>`+spine.String()+`</spine><guide>`+guide.String()+`</guide></package>`)
 	for name, body := range tb.extra {
 		put(name, body)
 	}
@@ -87,6 +103,45 @@ func compare(t *testing.T, a, b testBook) *EPUBDiff {
 		t.Fatal(err)
 	}
 	return d
+}
+
+// Tables of contents (the nav document, the guide's "toc", a file called
+// toc or contents) are left out of the text, but still listed as files.
+func TestEPUBSkipsTOC(t *testing.T) {
+	for _, f := range []frontDoc{
+		{name: "navigation.xhtml", props: "nav"},
+		{name: "front1.xhtml", guide: true},
+		{name: "Contents.html"},
+		{name: "toc.xhtml"},
+	} {
+		a, b := baseBook(), baseBook()
+		f.body = "<p>One 1 Two 5 Three 9</p>"
+		a.front = []frontDoc{f}
+		f.body = "<p>One 3 Two 12 Three 20</p>"
+		b.front = []frontDoc{f}
+		d := compare(t, a, b)
+		if d.Text == nil || !d.Text.Same || !slices.Equal(d.TOCSkipped, []string{"OEBPS/" + f.name}) {
+			t.Errorf("%s: text %+v, skipped %v", f.name, d.Text, d.TOCSkipped)
+		}
+		if !slices.ContainsFunc(d.Entries, func(e Entry) bool { return e.Name == "OEBPS/"+f.name && e.State == Changed }) {
+			t.Errorf("%s: not listed as changed", f.name)
+		}
+	}
+	// A book of nothing but a table of contents still has its text compared.
+	a, b := baseBook(), baseBook()
+	a.chapters, b.chapters = nil, nil
+	a.front = []frontDoc{{name: "toc.xhtml", body: "<p>One 1</p>"}}
+	b.front = []frontDoc{{name: "toc.xhtml", body: "<p>One 2</p>"}}
+	if d := compare(t, a, b); d.Text == nil || d.Text.Same || d.TOCSkipped != nil {
+		t.Errorf("only a toc: text %+v, skipped %v", d.Text, d.TOCSkipped)
+	}
+	// A chapter that only mentions contents is compared.
+	a, b = baseBook(), baseBook()
+	a.front = []frontDoc{{name: "contents-of-the-box.xhtml", body: "<p>Old</p>"}}
+	b.front = []frontDoc{{name: "contents-of-the-box.xhtml", body: "<p>New</p>"}}
+	if d := compare(t, a, b); d.Text == nil || d.Text.Same {
+		t.Errorf("chapter skipped: %+v", d.Text)
+	}
 }
 
 func TestEPUBVerdicts(t *testing.T) {

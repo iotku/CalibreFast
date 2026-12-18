@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -72,6 +73,18 @@ func TestMergeCompare(t *testing.T) {
 	}
 	if pc := byExt["pdf"].Choices[1]; pc.Verdict != "" || pc.Compare == "" {
 		t.Errorf("B's pdf: %+v", pc)
+	}
+	// With B chosen, A's link still puts A (first on the merge page) on
+	// the left.
+	for _, v := range newMergePageData(books, b.uuid, "", nil).Formats {
+		if v.Ext != "epub" {
+			continue
+		}
+		c := v.Choices[0]
+		u, _ := url.Parse(c.Compare)
+		if q := u.Query(); q.Get("a") != a.uuid || q.Get("b") != b.uuid || q.Get("la") != "A" || q.Get("lb") != "B" || c.Against != "B" {
+			t.Errorf("A's epub against B: %+v", c)
+		}
 	}
 
 	editor, _ := createUser("compareadmin", "correct horse battery", true)
@@ -167,6 +180,56 @@ func TestMergeCompareTooDifferent(t *testing.T) {
 	}
 	if strings.Contains(body, "<b>") {
 		t.Error("book text not escaped")
+	}
+}
+
+// withTOC is an EPUB's bytes with its first document renamed toc.xhtml.
+func withTOC(t *testing.T, epub string) string {
+	t.Helper()
+	zr, err := zip.NewReader(strings.NewReader(epub), int64(len(epub)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for _, f := range zr.File {
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, _ := io.ReadAll(rc)
+		rc.Close()
+		name := strings.Replace(f.Name, "Text/doc da.xhtml", "toc.xhtml", 1)
+		data = bytes.Replace(data, []byte("Text/doc%20da.xhtml"), []byte("toc.xhtml"), 1)
+		w, _ := zw.Create(name)
+		w.Write(data)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.String()
+}
+
+// A table of contents that differs is left out of the text, and the page
+// says so.
+func TestMergeCompareSkipsTOC(t *testing.T) {
+	origWrites := allowWrites
+	allowWrites = true
+	t.Cleanup(func() { allowWrites = origWrites })
+	db := setupRecycleLibrary(t)
+	a := addOPFTestBook(t, db, "Gamma", []string{"Ann"}, nil, nil)
+	b := addOPFTestBook(t, db, "Gamma copy", []string{"Ann"}, nil, nil)
+	setEPUB(t, a, "Gamma", withTOC(t, compareTestEPUB(t, "<p>One 1 Two 5</p>", "<p>The text.</p>")))
+	setEPUB(t, b, "Gamma copy", withTOC(t, compareTestEPUB(t, "<p>One 3 Two 9</p>", "<p>The text.</p>")))
+	editor, _ := createUser("compareadmin3", "correct horse battery", true)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /book/merge/compare", requireEditor(comparePage))
+	rec := call(t, mux, editor, "GET", "/book/merge/compare?"+url.Values{"a": {a.uuid}, "b": {b.uuid}, "format": {"epub"}}.Encode(), "")
+	body := rec.Body.String()
+	for _, want := range []string{"The same text, word for word", `Table of contents not compared`, `<span class="bc-mono">OEBPS/toc.xhtml</span>`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("compare page lacks %q", want)
+		}
 	}
 }
 
