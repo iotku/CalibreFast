@@ -299,11 +299,15 @@ func refreshShufflePages() { refreshShufflePagesAfter() }
 // removed, writing again only the pages from the first one that held one
 // of them: encoding every page is most of a second on a large library.
 // With none named, all of them.
-func refreshShufflePagesAfter(removed ...string) {
+func refreshShufflePagesAfter(removed ...string) { refreshShufflePagesAfterTimed(nil, removed...) }
+
+// refreshShufflePagesAfterTimed: refreshShufflePagesAfter, recording its
+// steps in t.
+func refreshShufflePagesAfterTimed(t *stageTimes, removed ...string) {
 	if libraryCatalog.Load() == nil {
 		return
 	}
-	logErr(catalogFlush(), "shuffle pages: couldn't apply the catalog's changes")
+	logErr(catalogFlushTimed(t), "shuffle pages: couldn't apply the catalog's changes")
 	pagesMu.Lock()
 	defer pagesMu.Unlock()
 	c := currentCatalog()
@@ -334,7 +338,7 @@ func refreshPagesForTimed(t *stageTimes, uuids ...string) {
 	logErr(catalogFlushTimed(t), "library pages: couldn't apply the catalog's changes")
 	if t != nil {
 		start := time.Now()
-		defer func() { t.list = append(t.list, stageTime{"patch", time.Since(start)}) }()
+		defer func() { t.add("patch", time.Since(start)) }()
 	}
 	pagesMu.Lock()
 	defer pagesMu.Unlock()
