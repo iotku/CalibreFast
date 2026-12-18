@@ -494,12 +494,14 @@ func bookEditMetadata(uuid string) (*OPFMetadata, error) {
 		m.Date = normalizeDate(m.Date)
 	}
 	m.Series, m.SeriesIndex = "", ""
+	var bookID int64
 	var series sql.NullString
 	var index float64
 	var rating sql.NullInt64
-	err = calibreDB.QueryRow(`SELECT (SELECT s.name FROM books_series_link x JOIN series s ON s.id = x.series WHERE x.book = b.id LIMIT 1), b.series_index,
+	where, args := bookWhere(uuid) // by id where known: by uuid it reads the whole table
+	err = calibreDB.QueryRow(`SELECT b.id, (SELECT s.name FROM books_series_link x JOIN series s ON s.id = x.series WHERE x.book = b.id LIMIT 1), b.series_index,
 			(SELECT r.rating FROM books_ratings_link x JOIN ratings r ON r.id = x.rating WHERE x.book = b.id LIMIT 1)
-		FROM books b WHERE b.uuid = ?`, uuid).Scan(&series, &index, &rating)
+		FROM books b WHERE `+where, args...).Scan(&bookID, &series, &index, &rating)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the series: %w", err)
 	}
@@ -512,13 +514,6 @@ func bookEditMetadata(uuid string) (*OPFMetadata, error) {
 	if cols, err := loadCustomColumns(calibreDB); err != nil {
 		return nil, fmt.Errorf("couldn't read the custom columns: %w", err)
 	} else if len(cols) > 0 {
-		id, ok := currentCatalog().lookup(uuid)
-		bookID := id.ID
-		if !ok || bookID == 0 {
-			if err := calibreDB.QueryRow(`SELECT id FROM books WHERE uuid = ?`, uuid).Scan(&bookID); err != nil {
-				return nil, fmt.Errorf("%w: %s", errNoSuchBook, uuid)
-			}
-		}
 		if m.Custom, err = readBookCustom(calibreDB, bookID, cols); err != nil {
 			return nil, fmt.Errorf("couldn't read the custom columns: %w", err)
 		}

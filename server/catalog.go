@@ -103,9 +103,8 @@ func (c *catalog) known(uuid string) bool {
 // restored from the Recycling Bin gets a new one before the catalog
 // catches up), and then nothing is found rather than another book.
 func bookWhere(uuid string) (string, []any) {
-	c := currentCatalog()
-	if i, ok := c.byUUID[uuid]; ok && c.books[i].ID != 0 {
-		return "b.id = ? AND b.uuid = ?", []any{c.books[i].ID, uuid}
+	if id, ok := bookIDHint(uuid); ok {
+		return "b.id = ? AND b.uuid = ?", []any{id, uuid}
 	}
 	return "b.uuid = ?", []any{uuid}
 }

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -56,8 +57,19 @@ func TestAcceptAllImports(t *testing.T) {
 		t.Errorf("an editor mass imported: %d", c)
 	}
 	for _, it := range items {
-		if c, out := accept(admin, it.ID); c != http.StatusOK || out["uuid"] == "" || out["reason"] != "" {
+		c, out := accept(admin, it.ID)
+		if c != http.StatusOK || out["uuid"] == "" || out["reason"] != "" {
 			t.Fatalf("accept %q: %d %v", it.Merged.Title, c, out)
+		}
+		// Not in the catalog yet, but found by id, not by reading the whole
+		// books table, and logged with its metadata.
+		if where, _ := bookWhere(out["uuid"]); where != "b.id = ? AND b.uuid = ?" {
+			t.Errorf("%q is looked up by %s", it.Merged.Title, where)
+		}
+		var after string
+		appDB.QueryRow(`SELECT COALESCE(after, '') FROM edit_log WHERE action = 'import' AND target = ?`, out["uuid"]).Scan(&after)
+		if !strings.Contains(after, `"title"`) {
+			t.Errorf("%q: edit log %q", it.Merged.Title, after)
 		}
 	}
 	time.Sleep(2 * catalogCoalesce)
