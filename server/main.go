@@ -1405,7 +1405,7 @@ func formatsHandler(w http.ResponseWriter, r *http.Request) {
 // previewReadLink is a book's reader in preview mode (ReaderPageData.Preview),
 // for the metadata editor: EPUB when there is one, else PDF, else a Kindle
 // format (convert_read.go), else "". param names the book: "uuid" in the
-// library, "import" in the import queue (EPUB and PDF only).
+// library, "import" in the import queue (no comics there).
 func previewReadLink(param, id string, formats []string) string {
 	for _, want := range readerFormats {
 		for _, f := range formats {
