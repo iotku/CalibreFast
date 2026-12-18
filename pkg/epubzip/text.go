@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"github.com/iotku/CalibreFast/pkg/xml11"
+	"golang.org/x/net/html"
 )
 
 // Elements whose text isn't shown, and block elements, which end a line.
@@ -62,6 +63,44 @@ func XHTMLText(data []byte) string {
 		}
 	}
 	return b.String()
+}
+
+// HTMLText is the visible text of HTML as XHTMLText gives it, read the way
+// browsers read tag soup: unmatched or cut-off tags don't stop it. For
+// markup that isn't a well-formed document, such as a Kindle book's text
+// (with its <mbp:pagebreak/>s) cut at a record boundary.
+func HTMLText(data []byte) string {
+	z := html.NewTokenizer(bytes.NewReader(data))
+	var b strings.Builder
+	skip := 0
+	for {
+		switch z.Next() {
+		case html.ErrorToken:
+			return b.String()
+		case html.StartTagToken, html.SelfClosingTagToken:
+			name, _ := z.TagName()
+			n := strings.ToLower(string(name))
+			if textSkipElements[n] && z.Token().Type == html.StartTagToken {
+				skip++
+			}
+			if textBlockElements[n] || n == "mbp:pagebreak" {
+				b.WriteByte('\n')
+			}
+		case html.EndTagToken:
+			name, _ := z.TagName()
+			n := strings.ToLower(string(name))
+			if textSkipElements[n] && skip > 0 {
+				skip--
+			}
+			if textBlockElements[n] {
+				b.WriteByte('\n')
+			}
+		case html.TextToken:
+			if skip == 0 {
+				writeCollapsed(&b, html.UnescapeString(string(z.Raw())))
+			}
+		}
+	}
 }
 
 // writeCollapsed writes s with each run of whitespace (newlines included)

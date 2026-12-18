@@ -12,7 +12,7 @@ A feature of the app too big for `server/` but tied to its data lives in a packa
 - [`pkg/epubzip`](../pkg/epubzip): the package document, entries and declared cover of an EPUB's zip.
 - [`pkg/opf`](../pkg/opf): reading and writing OPF metadata (`metadata.opf`), series, identifiers, languages. Main uses aliases (`OPF`, `OPFMetadata`, `opfIdentifier`, `opfMeta`) for its types.
 - [`pkg/langcodes`](../pkg/langcodes): language names and canonical codes.
-- [`pkg/isbn`](../pkg/isbn): checking ISBNs and finding them in EPUB, MOBI/AZW3 and PDF text.
+- [`pkg/isbn`](../pkg/isbn): checking ISBNs and finding them in EPUB, MOBI/AZW/AZW3 and PDF text.
 - [`pkg/metalookup`](../pkg/metalookup): Open Library, Google Books and (given a `pkg/hardcover` client) Hardcover as lookup sources, with limits and a cache.
 - [`pkg/hardcover`](../pkg/hardcover): Hardcover's GraphQL API for series and their books, with a budget that holds work over the plan's limits instead of refusing it.
 - [`pkg/kosync`](../pkg/kosync): KOReader progress sync protocol pieces (document ids, keys, errors).
@@ -247,7 +247,7 @@ The server is meant to run in a small container (2 GB is plenty), whatever the s
 
 Both are behind `requireWrites` and only add options to the metadata editor (`web/isbn-tools.ts`). They never write.
 
-- **`/metadata/{uuid}/isbns`** (`server/isbn.go`, with the work in `pkg/isbn`) finds ISBNs in the book's files. GET reads EPUB (package identifiers, then the first 5 and last 3 spine documents' visible text), MOBI and AZW3 (EXTH record 104). It names the book's PDF, if any.
+- **`/metadata/{uuid}/isbns`** (`server/isbn.go`, with the work in `pkg/isbn`) finds ISBNs in the book's files. GET reads EPUB (package identifiers, then the first 5 and last 3 spine documents' visible text), MOBI, AZW and AZW3 (EXTH record 104, then the visible text of the first 32 and last 16 text records, about 128 KB and 64 KB). It names the book's PDF, if any.
   - Go has no reliable PDF text extraction, so the editor reads the PDF with pdf.js: the XMP packet and the first and last few pages, with range requests and `disableAutoFetch`. It POSTs them to the same endpoint.
   - All parsing, check digits, ISBN-13 normalisation, labels and ranking happen on the server, so there's one implementation.
 - **`/metadata/lookup?source=openlibrary|google|hardcover&isbn=…`** (or `&title=…&author=…`) (`server/lookup.go`; the clients are `pkg/metalookup`) asks one source per request and answers a list of `matches`, best first, each an `UploadedBookMeta` (Format "Open Library", "Google Books" or "Hardcover") and its cover. The editor's lookup bar (`web/isbn-tools.ts`) asks Open Library by ISBN (its box follows the form's ISBN field, and a valid ISBN searched there fills it) or by title and author, a button each; Google only on **Try Google Books**, Hardcover only on **Try Hardcover**. Each match the admin ticks is added as a source with `External` set and its own Format ("Open Library", "Open Library 2", …); unticking removes that Format. Lookup sources with the same value for a field share one pill (`data-formats` lists them; `web/metadata.ts`), which goes when its last source does.

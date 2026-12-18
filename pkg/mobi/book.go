@@ -129,8 +129,54 @@ func (b *Book) Close() error {
 // text returns the book's decompressed text (the "raw markup").
 func (b *Book) text() ([]byte, error) {
 	h := b.h
+	out := make([]byte, 0, min(int(h.textLength), b.limits.MaxText))
+	dec, err := b.textDecoder()
+	if err != nil {
+		return nil, err
+	}
+	for i := 1; i <= h.textRecords; i++ {
+		if out, err = dec(out, i); err != nil {
+			return nil, err
+		}
+	}
+	if int(h.textLength) < len(out) {
+		out = out[:h.textLength]
+	}
+	return out, nil
+}
+
+// TextEdges returns the decompressed text (raw markup) of the book's first
+// `first` and last `last` text records, none twice: its front and back
+// matter, without decompressing the whole book. A text record holds about
+// 4 KB of text. The tail starts at a record boundary, which may cut a tag
+// or a character in two.
+func (b *Book) TextEdges(first, last int) (head, tail []byte, err error) {
+	n := b.h.textRecords
+	first = min(max(first, 0), n)
+	last = min(max(last, 0), n-first)
+	dec, err := b.textDecoder()
+	if err != nil {
+		return nil, nil, err
+	}
+	for i := 1; i <= first; i++ {
+		if head, err = dec(head, i); err != nil {
+			return nil, nil, err
+		}
+	}
+	for i := n - last + 1; i <= n; i++ {
+		if tail, err = dec(tail, i); err != nil {
+			return nil, nil, err
+		}
+	}
+	return head, tail, nil
+}
+
+// textDecoder returns a function that appends text record i (1-based)
+// decompressed to out. Each record decompresses on its own; out may not
+// grow past Limits.MaxText.
+func (b *Book) textDecoder() (func(out []byte, i int) ([]byte, error), error) {
+	h := b.h
 	max := b.limits.MaxText
-	out := make([]byte, 0, min(int(h.textLength), max))
 	var huff *huffcdic
 	if h.compression == compHuff {
 		if h.huffCount == noIndex || h.huffCount == 0 || h.huffCount > 256 {
@@ -145,7 +191,7 @@ func (b *Book) text() ([]byte, error) {
 			return nil, err
 		}
 	}
-	for i := 1; i <= h.textRecords; i++ {
+	return func(out []byte, i int) ([]byte, error) {
 		rec := b.p.record(h.start + i)
 		if rec == nil {
 			return nil, errCorrupt("text record %d", i)
@@ -166,11 +212,8 @@ func (b *Book) text() ([]byte, error) {
 		if len(out) > max {
 			return nil, ErrTooLarge
 		}
-	}
-	if int(h.textLength) < len(out) {
-		out = out[:h.textLength]
-	}
-	return out, nil
+		return out, nil
+	}, nil
 }
 
 // resource is an image or font from the book. An image's bytes stay in
