@@ -141,8 +141,10 @@ func newRecycleBatchID(now time.Time) string {
 	return now.UTC().Format("20060102-150405") + "-" + hex.EncodeToString(r[:])
 }
 
-// create gives the batch its id and folder, with a copy of metadata.db as
-// it is now, before anything is removed. abandon drops it again.
+// create gives the batch its id and folder, with what a restore of its
+// books needs from metadata.db as it is now, before anything is removed
+// (backupBooksDB; a batch of files alone needs none). abandon drops it
+// again.
 func (b *recycleBatch) create() (abandon func(), err error) {
 	now := time.Now()
 	b.ID = newRecycleBatchID(now)
@@ -154,9 +156,15 @@ func (b *recycleBatch) create() (abandon func(), err error) {
 		return nil, fmt.Errorf("recycling bin: %w", err)
 	}
 	abandon = func() { logErr(os.RemoveAll(b.dir()), "recycling bin: couldn't remove abandoned batch "+b.ID) }
-	if _, err := calibreDB.Exec(`VACUUM INTO ?`, filepath.Join(b.dir(), recycleDBFile)); err != nil {
-		abandon()
-		return nil, fmt.Errorf("couldn't back up metadata.db: %w", err)
+	if len(b.Books) > 0 {
+		ids := make([]int64, len(b.Books))
+		for i, bk := range b.Books {
+			ids[i] = bk.ID
+		}
+		if err := backupBooksDB(filepath.Join(b.dir(), recycleDBFile), ids); err != nil {
+			abandon()
+			return nil, fmt.Errorf("couldn't back up metadata.db: %w", err)
+		}
 	}
 	return abandon, nil
 }
@@ -179,6 +187,19 @@ func libraryBookDir(path string) (string, error) {
 // recycleBooks removes the books with these UUIDs from the library into a
 // new batch. Either all of them are removed or none.
 func recycleBooks(uuids []string, by string) (*recycleBatch, error) {
+	return recycleBooksTimed(uuids, by, nil)
+}
+
+// recycleBooksTimed: recycleBooks, noting in t (if not nil) how long its
+// steps took, as bin-*.
+func recycleBooksTimed(uuids []string, by string, t *stageTimes) (*recycleBatch, error) {
+	step := time.Now()
+	mark := func(name string) {
+		if t != nil {
+			t.list = append(t.list, stageTime{"bin-" + name, time.Since(step)})
+		}
+		step = time.Now()
+	}
 	recycleMu.Lock()
 	defer recycleMu.Unlock()
 
@@ -220,6 +241,7 @@ func recycleBooks(uuids []string, by string) (*recycleBatch, error) {
 	if err := checkVirtualTables(context.Background(), calibreDB, "main"); err != nil {
 		return nil, err
 	}
+	mark("read")
 
 	abandon, err := batch.create()
 	if err != nil {
@@ -233,6 +255,7 @@ func recycleBooks(uuids []string, by string) (*recycleBatch, error) {
 		abandon()
 		return nil, fmt.Errorf("recycling bin: %w", err)
 	}
+	mark("backup")
 
 	// The folders, then the rows. If anything fails, the moved folders go
 	// back and the batch is dropped.
@@ -265,6 +288,7 @@ func recycleBooks(uuids []string, by string) (*recycleBatch, error) {
 		}
 		moved = append(moved, b)
 	}
+	mark("move")
 	ids := make([]int64, len(batch.Books))
 	for i, b := range batch.Books {
 		ids[i] = b.ID
@@ -283,6 +307,7 @@ func recycleBooks(uuids []string, by string) (*recycleBatch, error) {
 			_ = os.Remove(parent)
 		}
 	}
+	mark("delete")
 	removed := make([]string, len(batch.Books))
 	for i, b := range batch.Books {
 		forgetBook(b.UUID)
@@ -292,6 +317,7 @@ func recycleBooks(uuids []string, by string) (*recycleBatch, error) {
 	logErr(removeFromPages(removed), "recycling bin: couldn't take the books out of the library pages")
 	refreshShufflePages()
 	refreshAllCaches()
+	mark("pages")
 
 	titles := make([]string, len(batch.Books))
 	for i, b := range batch.Books {

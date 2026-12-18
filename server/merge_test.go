@@ -307,7 +307,8 @@ func TestMergeTimesItsSteps(t *testing.T) {
 	for _, s := range req.timing.list {
 		names = append(names, s.name)
 	}
-	if want := []string{"load", "hash", "copy", "recycle", "files", "readers", "metadata", "pages"}; !slices.Equal(names, want) {
+	want := []string{"load", "hash", "copy", "bin-read", "bin-backup", "bin-move", "bin-delete", "bin-pages", "recycle", "files", "readers", "metadata", "pages"}
+	if !slices.Equal(names, want) {
 		t.Errorf("steps %v, want %v", names, want)
 	}
 }
