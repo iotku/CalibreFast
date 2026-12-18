@@ -42,7 +42,7 @@ func buildAppDBTemplate() ([]byte, error) {
 
 // openTestAppDB opens a fresh, fully migrated app DB in a per-test temp dir.
 // The caller owns the handle; it is not installed as the global appDB.
-func openTestAppDB(t *testing.T) *sql.DB {
+func openTestAppDB(t testing.TB) *sql.DB {
 	t.Helper()
 	appDBTemplateOnce.Do(func() { appDBTemplate, appDBTemplateErr = buildAppDBTemplate() })
 	if appDBTemplateErr != nil {
@@ -62,7 +62,7 @@ func openTestAppDB(t *testing.T) *sql.DB {
 // setupTestAppDB installs a fresh app DB as the global appDB for one test,
 // with Hardcover reading sync (off, as on a server without a client id)
 // series links and author lookups on it, restoring the previous ones when the test ends.
-func setupTestAppDB(t *testing.T) {
+func setupTestAppDB(t testing.TB) {
 	t.Helper()
 	db := openTestAppDB(t)
 	orig, origSync, origLinks, origAuthors := appDB, hcSync, hcLinks, hcAuthors
