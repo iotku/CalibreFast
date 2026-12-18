@@ -19,6 +19,7 @@ package main
 //     their reading data moved to it (user_placeholder_filled,
 //     user_placeholders.go), or an admin listed it as missing from the
 //     library, a global placeholder (user_placeholder_listed).
+//   - Admins: a backup failed its check (backup_failed, backup_verify.go).
 //
 // Saving books that aren't in the library yet, and being told when they are.
 //
@@ -85,6 +86,10 @@ const (
 	// it moves to the book when it comes. BookUUID, Title, Authors the
 	// placeholder's.
 	notifyUserPlaceholderListed = "user_placeholder_listed"
+	// notifyBackupCheckFailed: a new backup failed its check
+	// (backup_verify.go); admins only. Title the backup's name, Subject
+	// the error.
+	notifyBackupCheckFailed = "backup_failed"
 	// notificationsMax: the most kept per user, active and dismissed
 	// together; the oldest dismissed go first.
 	notificationsMax = 200
@@ -288,6 +293,8 @@ func queryNotifications(tail string, userID int64) ([]notification, error) {
 			n.Href = "/me/sync#hardcover"
 		case n.Kind == notifyShelfInvite:
 			n.Href = "/shelves#invites"
+		case n.Kind == notifyBackupCheckFailed:
+			n.Href = "/admin/server#backups"
 		case n.ShelfID != 0:
 			n.Href = "/shelf/" + itoa(n.ShelfID)
 		case n.Count > 1 && n.Kind == notifyFavoriteAuthor:

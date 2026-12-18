@@ -18,7 +18,7 @@ cp calibrefast.conf.example calibrefast.conf
 
 Each line is `name = value`, with the same names as the [command-line flags](../README.md#getting-started). An on/off flag can be just its name (`allow-writes`). Lines starting with `#` are comments. An option given on the command line as well overrides the file's value. `calibrefast.conf` is in `.gitignore`, so your settings stay out of git and a `git pull` never touches them.
 
-The flags that run a one-off task and exit (`-create-user`, `-admin`, `-empty-recycle-bin`, `-build-thumbnails`) only work on the command line. They do read the rest of the options from the file, so `-datadir` and `-basedir` match the server's:
+The flags that run a one-off task and exit (`-create-user`, `-admin`, `-empty-recycle-bin`, `-build-thumbnails`, `-restore-backup`) only work on the command line. They do read the rest of the options from the file, so `-datadir` and `-basedir` match the server's:
 
 ```bash
 ./CalibreFast -config calibrefast.conf -create-user yourname -admin
@@ -157,16 +157,30 @@ The server backs itself up (`server/backup.go`), into `-backup-dir` (default `ba
 
 The newest 7 of each are kept (`-backup-keep`); `-backups=false` turns them off. Times are UTC. Each is a whole SQLite database made while the server runs (`VACUUM INTO`). An admin can make one now, or download one, under **Backups** on the Server page.
 
+Each new backup is then **checked**: opened read-only for SQLite's `PRAGMA quick_check`, and for an app backup, its `secrets.key` copy (below) must be there and match. The result is in the backup's `.json` (`"check"`), and the Server page shows it beside each one: **OK**, **Failed** with the error, or **Not checked** (made before checks, or still being checked). A failure is logged (`backup: CHECK FAILED for …`) and every admin gets a notification. Pruning never removes the newest backup that passed its check, even when the newer ones all failed. The Storage card says how big `-backup-dir` and the Recycling Bin are, measured in the background every 10 minutes, and warns past 20 GB of backups (`-backup-dir-warn-gb`) or 50 GB in the bin (`-recycle-bin-warn-gb`; `0` turns a warning off).
+
 `secrets.key` (the key users' Hardcover sign-ins are encrypted with) is never put in `-backup-dir` or a download: with the database it opens every linked sign-in ([SECURITY.md](SECURITY.md#where-data-is-stored)). It never changes, so only one copy is kept per key, in `secrets.key.d/` beside it in `-datadir`. Each app backup's `.json` says which key it was made with (`"key"`, the start of its SHA-256); without it, users only link Hardcover again.
 
-**Restoring the app database:**
+**Restoring** (`-restore-backup`): stop the server (and Calibre, for `metadata.db`), then, with the same options as the server (`-config`, or `-datadir`, `-backup-dir` and `-basedir`):
 
-1. Stop the server.
-2. In `-datadir`, delete `calibrefast.db-wal` and `calibrefast.db-shm` if they're there, and replace `calibrefast.db` with the backup (renamed to `calibrefast.db`, mode `0600`).
-3. If `secrets.key` is gone or differs from the backup's key, copy `secrets.key.d/secrets-<key>.key` to `secrets.key`.
-4. Start the server.
+```bash
+./CalibreFast -config calibrefast.conf -restore-backup list
+./CalibreFast -config calibrefast.conf -restore-backup app-20261218-030000.db
+```
 
-**Restoring `metadata.db`:** stop the server and Calibre, keep the current `metadata.db` aside, copy the backup into the library as `metadata.db` (with no `metadata.db-wal` beside it), and start them. Books added after the backup are still in their folders; Calibre's **Library maintenance → Restore database** can find them.
+`list` shows each backup with its check. Given a name from that list, it:
+
+1. refuses if a server answers on `-port` or holds `calibrefast.db` open, or if `metadata.db` is locked (Calibre in the middle of something; close it anyway, since it can't be detected while idle);
+2. checks the backup again (`quick_check`, and an app backup's key copy) and refuses one that fails;
+3. copies it beside the file it replaces (`calibrefast.db` in `-datadir`, or `metadata.db` in `-basedir`) and checks the copy;
+4. renames the current file, and its `-wal`, `-shm` and `-journal` if they're there, to `<file>.before-restore-<UTC time>`: **nothing is deleted**;
+5. puts the copy in place: `calibrefast.db` mode `0600`, `metadata.db` with the mode the old one had;
+6. for an app backup, puts back the `secrets.key` it was made with from `secrets.key.d/`, renaming the current one aside the same way, unless it's the same key;
+7. prints each file it moved and wrote.
+
+Then start the server. An older app database is brought up to date as it starts. After restoring `metadata.db`, books added since the backup are still in their folders; Calibre's **Library maintenance → Restore database** can find them. Remove the `.before-restore-` files yourself once you're happy.
+
+By hand, it's the same: with the server stopped, rename `calibrefast.db` (and any `calibrefast.db-wal`, `-shm`) aside, copy the backup in as `calibrefast.db` (mode `0600`), and if `secrets.key` is gone or differs from the backup's key, copy `secrets.key.d/secrets-<key>.key` to `secrets.key`. For `metadata.db`, the same in the library, with Calibre closed.
 
 ## Moving accounts between servers
 

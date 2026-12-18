@@ -290,6 +290,7 @@ type serverPageData struct {
 	Manager   string // what starts the server again when it stops: "systemd", "supervisor" or ""
 	GoVersion string
 	Storage   []storageMeter
+	Folders   []folderSize // -backup-dir and the Recycling Bin (folder_sizes.go)
 	Budgets   []apiBudget
 	TTSUsage  ttsUsageView
 	Backups   backupView
@@ -316,6 +317,7 @@ func serverData() serverPageData {
 		Manager:   restartManager(),
 		GoVersion: goVersion,
 		Storage:   serverStorage(),
+		Folders:   serverFolderSizes(),
 		Budgets:   apiBudgets(now),
 		TTSUsage:  ttsUsage.snapshot(loadTTSConfig()),
 		Backups:   backupData(),
