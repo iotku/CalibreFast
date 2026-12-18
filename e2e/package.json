@@ -1,0 +1,11 @@
+{
+  "name": "calibrefast-e2e",
+  "private": true,
+  "description": "Opt-in end-to-end smoke tests (Playwright). Not part of go test; see README.md here.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}
