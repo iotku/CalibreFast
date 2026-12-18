@@ -141,4 +141,26 @@
 </ol>
 {{ if $t.HunksCut }}<p class="auth-muted">Only the first {{ len $t.Hunks }} are shown.</p>{{ end }}
 {{ end }}
+{{ if or $t.OnlyA $t.OnlyB }}
+<p class="auth-muted">The words one has more of than the other, most first, each where it first appears. Pieces of words split by bad formatting show up here.</p>
+<div class="bc-words">
+    {{ template "compare-words" (dict "W" $t.OnlyA "Cut" $t.OnlyACut "Side" .LA "Kind" "del") }}
+    {{ template "compare-words" (dict "W" $t.OnlyB "Cut" $t.OnlyBCut "Side" .LB "Kind" "ins") }}
+</div>
+{{ end }}
+{{ end }}
+
+{{ define "compare-words" }}
+<div class="bc-words-side">
+    <h3>More in {{ .Side }}</h3>
+    {{ if .W }}
+    <ol class="bc-word-list">
+        {{ range .W }}
+        <li><span class="bc-word-head">{{ if eq $.Kind "del" }}<del class="bc-del">{{ .Word }}</del>{{ else }}<ins class="bc-ins">{{ .Word }}</ins>{{ end }} <span class="bc-word-count">×{{ .Count }}</span></span>
+            <span class="bc-word-where"><span class="bc-mono">{{ .Label }}</span> …{{ .Before }} <mark>{{ .Word }}</mark> {{ .After }}…</span></li>
+        {{ end }}
+    </ol>
+    {{ if .Cut }}<p class="auth-muted">Only the first {{ len .W }} are shown.</p>{{ end }}
+    {{ else }}<p class="auth-muted">None</p>{{ end }}
+</div>
 {{ end }}

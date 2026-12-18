@@ -32,6 +32,13 @@ interface Hunk {
     labelB: string;
     ops: Op[];
 }
+interface WordCount {
+    word: string;
+    count: number;
+    label: string;
+    before: string;
+    after: string;
+}
 interface TextDiff {
     same: boolean;
     wordsA: number;
@@ -43,6 +50,10 @@ interface TextDiff {
     hunksCut?: boolean;
     tooDifferent?: boolean;
     common: number;
+    onlyA?: WordCount[] | null;
+    onlyB?: WordCount[] | null;
+    onlyACut?: boolean;
+    onlyBCut?: boolean;
 }
 
 /** Pages drawn side by side, at most. */
@@ -291,8 +302,39 @@ function showText(d: TextDiff, la: string, lb: string): void {
         );
         if (d.hunksCut) parts.push(el("p", { className: "auth-muted" }, `Only the first ${hunks.length} are shown.`));
     }
+    if (d.onlyA?.length || d.onlyB?.length) {
+        parts.push(
+            el("p", { className: "auth-muted" }, "The words one has more of than the other, most first, each where it first appears. Pieces of words split by bad formatting show up here."),
+            el("div", { className: "bc-words" }, wordList(d.onlyA ?? [], !!d.onlyACut, la, "del"), wordList(d.onlyB ?? [], !!d.onlyBCut, lb, "ins")),
+        );
+    }
     body.replaceChildren(...parts);
     section.hidden = false;
+}
+
+/** One side's extra words (as the template's "compare-words"). */
+function wordList(words: WordCount[], cut: boolean, side: string, kind: "del" | "ins"): HTMLElement {
+    const box = el("div", { className: "bc-words-side" }, el("h3", {}, `More in ${side}`));
+    if (!words.length) {
+        box.append(el("p", { className: "auth-muted" }, "None"));
+        return box;
+    }
+    box.append(
+        el(
+            "ol",
+            { className: "bc-word-list" },
+            ...words.map((w) =>
+                el(
+                    "li",
+                    {},
+                    el("span", { className: "bc-word-head" }, el(kind, { className: `bc-${kind}` }, w.word), " ", el("span", { className: "bc-word-count" }, `×${w.count}`)),
+                    el("span", { className: "bc-word-where" }, el("span", { className: "bc-mono" }, w.label), ` …${w.before} `, el("mark", {}, w.word), ` ${w.after}…`),
+                ),
+            ),
+        ),
+    );
+    if (cut) box.append(el("p", { className: "auth-muted" }, `Only the first ${words.length} are shown.`));
+    return box;
 }
 
 /** "Page 12" → 12. */

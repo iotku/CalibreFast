@@ -264,6 +264,33 @@ func TestTextTooDifferent(t *testing.T) {
 	if !strings.Contains(d.Verdict("A", "B"), "33% of words in common") {
 		t.Errorf("verdict %q", d.Verdict("A", "B"))
 	}
+	if d.OnlyA != nil || d.OnlyB != nil {
+		t.Errorf("words listed without MaxWords: %v %v", d.OnlyA, d.OnlyB)
+	}
+}
+
+// Texts too far apart to line up still list the words only one has, such
+// as pieces of words split by bad formatting.
+func TestTextTooDifferentWords(t *testing.T) {
+	var a, b []string
+	for i := range 400 {
+		a = append(a, fmt.Sprintf("w%d", i), "beautiful", "day")
+		b = append(b, fmt.Sprintf("w%d", (i*7)%400), "beau", "tiful", "day")
+	}
+	b = append(b, "extra")
+	d := Text(sections(strings.Join(a, " ")), sections(strings.Join(b, " ")), TextOptions{MaxEdits: 50, MaxWords: 2, Context: 1})
+	if !d.TooDifferent {
+		t.Fatal("not too different")
+	}
+	if len(d.OnlyA) != 1 || d.OnlyA[0].Word != "beautiful" || d.OnlyA[0].Count != 400 || d.OnlyACut {
+		t.Errorf("only in A: %+v cut %v", d.OnlyA, d.OnlyACut)
+	}
+	if len(d.OnlyB) != 2 || d.OnlyB[0].Word != "beau" || d.OnlyB[1].Word != "tiful" || d.OnlyB[0].Count != 400 || !d.OnlyBCut {
+		t.Errorf("only in B: %+v cut %v", d.OnlyB, d.OnlyBCut)
+	}
+	if w := d.OnlyB[0]; w.Before != "w0" || w.After != "tiful" || w.Label != "Page 1" {
+		t.Errorf("context %+v", w)
+	}
 }
 
 func TestMyersRandomised(t *testing.T) {
