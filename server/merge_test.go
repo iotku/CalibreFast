@@ -322,7 +322,7 @@ func TestMergeTimesItsSteps(t *testing.T) {
 		}
 		names = append(names, s.name)
 	}
-	for _, k := range []string{"pages:wait", "pages:read", "pages:patch", "bin-pages:wait", "bin-pages:tagrows"} {
+	for _, k := range []string{"pages:wait", "pages:read", "pages:patch", "bin-pages:wait", "bin-pages:copy"} {
 		if !inner[k] {
 			t.Errorf("no %s step in %v", k, req.timing.list)
 		}
