@@ -18,6 +18,7 @@ import (
 
 	"github.com/iotku/CalibreFast/pkg/epubzip"
 	"github.com/iotku/CalibreFast/pkg/logsafe"
+	"github.com/iotku/CalibreFast/pkg/mobi"
 	"github.com/iotku/CalibreFast/pkg/xml11"
 )
 
@@ -55,7 +56,7 @@ func FindInBook(dir string, files []string, pdf *PDFSources) Response {
 		switch strings.ToLower(filepath.Ext(f)) {
 		case ".epub":
 			found, err = EPUB(p, f)
-		case ".mobi", ".azw3":
+		case ".mobi", ".azw3", ".azw":
 			found, err = MOBI(p, f)
 		case ".pdf":
 			// /download/<uuid>/pdf serves the first PDF, so that's the one
@@ -445,7 +446,17 @@ func EPUB(p, file string) ([]Candidate, error) {
 	return out, nil
 }
 
-// MOBI reads EXTH record 104 (ISBN) of a MOBI or AZW3 file.
+// Text records MOBI reads from each end of a Kindle book (about 4 KB of
+// text each): its front matter, where the copyright page usually is, and
+// its back matter.
+const (
+	mobiHeadRecords = 32
+	mobiTailRecords = 16
+)
+
+// MOBI reads EXTH record 104 (ISBN) of a MOBI, AZW or AZW3 file, then the
+// text at the start and end of the book. A DRM-protected book has its EXTH
+// record only.
 func MOBI(p, file string) ([]Candidate, error) {
 	f, err := os.Open(p)
 	if err != nil {
@@ -462,7 +473,33 @@ func MOBI(p, file string) ([]Candidate, error) {
 			out = append(out, Candidate{ISBN13: isbn, File: file, Source: "exth"})
 		}
 	}
-	return out, nil
+	text, err := mobiText(p)
+	if err != nil && !errors.Is(err, mobi.ErrDRM) {
+		return out, err
+	}
+	return append(out, InText(text, file)...), nil
+}
+
+// mobiText is the visible text of a Kindle book's first and last text
+// records, one block per line.
+func mobiText(p string) (string, error) {
+	b, err := mobi.OpenFile(p, mobi.Limits{MaxText: 4 << 20})
+	if err != nil {
+		return "", err
+	}
+	defer b.Close()
+	head, tail, err := b.TextEdges(mobiHeadRecords, mobiTailRecords)
+	if err != nil {
+		return "", err
+	}
+	// The tail starts wherever a record does, maybe inside a tag: from the
+	// next one.
+	if i := bytes.IndexByte(tail, '<'); i >= 0 {
+		tail = tail[i:]
+	} else {
+		tail = nil
+	}
+	return epubzip.HTMLText(head) + "\n" + epubzip.HTMLText(tail), nil
 }
 
 // mobiEXTH returns the values of EXTH records of type typ. A MOBI file is a

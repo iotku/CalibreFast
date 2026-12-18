@@ -198,11 +198,22 @@ func TestEPUBISBNs(t *testing.T) {
 }
 
 // testMOBI builds a MOBI file whose first record has an EXTH block with
-// these records (when exth is non-nil).
-func testMOBI(exth map[uint32]string) []byte {
+// these records (when exth is non-nil), and these text records,
+// uncompressed (one with "text record" when none are given).
+func testMOBI(exth map[uint32]string, texts ...string) []byte {
 	be := binary.BigEndian
 	const mobiLen = 232
+	if len(texts) == 0 {
+		texts = []string{"text record"}
+	}
 	rec0 := make([]byte, 16+mobiLen)
+	be.PutUint16(rec0[0:], 1) // no compression
+	textLen := 0
+	for _, x := range texts {
+		textLen += len(x)
+	}
+	be.PutUint32(rec0[4:], uint32(textLen))
+	be.PutUint16(rec0[8:], uint16(len(texts)))
 	copy(rec0[16:], "MOBI")
 	be.PutUint32(rec0[20:], mobiLen)
 	if exth != nil {
@@ -225,12 +236,24 @@ func testMOBI(exth map[uint32]string) []byte {
 		be.PutUint32(h[8:], uint32(len(exth)))
 		rec0 = append(rec0, append(h, recs...)...)
 	}
-	hdr := make([]byte, 78+16+2)
+	records := append([][]byte{rec0}, make([][]byte, len(texts))...)
+	for i, x := range texts {
+		records[i+1] = []byte(x)
+	}
+	hdr := make([]byte, 78+8*len(records)+2)
 	copy(hdr[60:], "BOOKMOBI")
-	be.PutUint16(hdr[76:], 2)
-	be.PutUint32(hdr[78:], uint32(len(hdr)))
-	be.PutUint32(hdr[86:], uint32(len(hdr)+len(rec0)))
-	return append(append(hdr, rec0...), []byte("text record")...)
+	be.PutUint16(hdr[76:], uint16(len(records)))
+	at := len(hdr)
+	for i, r := range records {
+		be.PutUint32(hdr[78+8*i:], uint32(at))
+		be.PutUint32(hdr[78+8*i+4:], uint32(i)) // unique ids
+		at += len(r)
+	}
+	out := hdr
+	for _, r := range records {
+		out = append(out, r...)
+	}
+	return out
 }
 
 func TestMobiEXTH(t *testing.T) {
@@ -262,6 +285,47 @@ func TestMobiEXTH(t *testing.T) {
 	}
 }
 
+// A Kindle book with no ISBN in its metadata: the copyright page near the
+// start, and an "also by" page at the end, are read; the middle isn't.
+func TestMOBITextISBNs(t *testing.T) {
+	texts := []string{`<html><body><p>Chapter list</p><p>Copyright © 2020. eBook ISBN: 978-0-13-419058-7</p>`}
+	for i := 0; i < mobiHeadRecords+mobiTailRecords+4; i++ {
+		texts = append(texts, `<p>Filler paragraph with some words, and no ISBN.</p>`)
+	}
+	// The last record starts inside a tag, as records may.
+	texts = append(texts, `lass="x">The end.</p><p>Hardcover ISBN 0-306-40615-2</p></body></html>`)
+	middle := mobiHeadRecords + 2
+	texts[middle] = `<p>Also ISBN 978-1-4028-9462-6, deep in the book.</p>`
+	path := filepath.Join(t.TempDir(), "b.azw")
+	os.WriteFile(path, testMOBI(nil, texts...), 0o644)
+
+	resp := FindInBook(filepath.Dir(path), []string{"b.azw"}, nil)
+	got := map[string]string{}
+	for _, c := range resp.Candidates {
+		if c.Source != "text" {
+			t.Errorf("source %q", c.Source)
+		}
+		got[c.ISBN13] = c.Label
+	}
+	if l, ok := got["9780134190587"]; !ok || l != "ebook" {
+		t.Errorf("copyright page: %v", got)
+	}
+	if l, ok := got["9780306406157"]; !ok || l != "hardcover" {
+		t.Errorf("back page: %v", got)
+	}
+	if _, ok := got["9781402894626"]; ok {
+		t.Errorf("read the middle of the book: %v", got)
+	}
+
+	// A book whose text can't be read still gives its EXTH ISBN.
+	data := testMOBI(map[uint32]string{104: "978-0-13-419058-7"})
+	binary.BigEndian.PutUint16(data[78+16+2:], 9) // unknown compression
+	os.WriteFile(path, data, 0o644)
+	if cs, err := MOBI(path, "b.azw"); len(cs) != 1 || cs[0].Source != "exth" || err == nil {
+		t.Errorf("unreadable text: %+v, %v", cs, err)
+	}
+}
+
 func TestXMPISBNs(t *testing.T) {
 	xmp := `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
 <x:xmpmeta xmlns:x="adobe:ns:meta/">
@@ -279,5 +343,22 @@ func TestXMPISBNs(t *testing.T) {
 	want := []isbnLabel{{"9780134190587", "ebook"}, {"9780134190440", ""}, {"9780306406157", ""}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+// Calibre's conversions of one book (pkg/mobi/testdata): the text at both
+// ends is read, from a KF8, a MOBI 6 and a joint file.
+func TestMOBITextFixtures(t *testing.T) {
+	for _, name := range []string{"tiny.azw3", "tiny_mobi6.mobi", "tiny_joint.mobi"} {
+		text, err := mobiText(filepath.Join("..", "mobi", "testdata", name))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		for _, want := range []string{"Chapter One", "dark & stormy night", "This is the link target.", "The end."} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s: no %q in %q", name, want, text)
+			}
+		}
 	}
 }

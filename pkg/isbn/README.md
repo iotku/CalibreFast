@@ -26,7 +26,7 @@ in the text (`ebook`, `hardcover`, `paperback`, `print`, `audio`, …).
 | Function | Looks at |
 | --- | --- |
 | `EPUB(path, name)` | `dc:identifier`, `dc:source` (labelled `print`), then the text of the first 5 and last 3 spine documents |
-| `MOBI(path, name)` | EXTH record 104 of MOBI/AZW3 |
+| `MOBI(path, name)` | EXTH record 104 of MOBI/AZW/AZW3, then the text of the first 32 and last 16 text records (about 128 KB and 64 KB) |
 | `XMP(packet, name)` | XMP properties named like an ISBN (`prism:isbn`, `prism:eIsbn`, …) and `dc:identifier` |
 | `InText(text, name)` | Free text, such as a copyright page; checks every match and picks up nearby edition labels |
 | `PDF(PDFSources{XMP, Pages}, name)` | XMP + page text that you extracted yourself |

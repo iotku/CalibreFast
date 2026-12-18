@@ -23,3 +23,14 @@ func TestXHTMLText(t *testing.T) {
 		}
 	}
 }
+
+// Tag soup, as a Kindle book's text cut at a record boundary: an end tag
+// with no start, a cut-off tag at the end, Kindle's page breaks.
+func TestHTMLText(t *testing.T) {
+	got := HTMLText([]byte(`</p><head><title>Hidden</title></head><p>One &amp; two</p><mbp:pagebreak/>` +
+		`<p>ISBN&nbsp;978-0-13-419058-7</div><script>no()</script><p>Last <b>bit</b></p><p cla`))
+	want := "\n\nOne & two\n\n\nISBN 978-0-13-419058-7\n\nLast bit\n"
+	if got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}

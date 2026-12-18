@@ -105,7 +105,7 @@ Authors are shown by name everywhere ("Alan A. A. Donovan & Brian W. Kernighan")
 
 **Series:** the series name and the book's number in it (2, 2.5), in this editor, the import queue and merging. Each source offers its value (the library's, the files' Calibre or EPUB 3 series), and names already in the library are suggested. Saving gives the book exactly that series, or none when the name is empty (its number then goes back to 1, as in Calibre). "Next in series" on the home page goes by these.
 
-**Preview Book** in the editor's top bar (and on a book waiting in the import queue) opens the book's EPUB, or else its PDF, in a new tab to look things up (the copyright page, an ISBN, the series). It's a **preview**: your place, bookmarks, highlights and reading status aren't saved or changed, no copy is kept for offline reading, and Back closes the tab (or split view, or window) rather than going back to the editor. In-book jumps in a preview add no history, since browsers only let a page close a tab with a single history entry.
+**Preview Book** in the editor's top bar (and on a book waiting in the import queue) opens the book's EPUB, or else its PDF, or else its AZW3, AZW or MOBI (converted for reading), in a new tab to look things up (the copyright page, an ISBN, the series). It's a **preview**: your place, bookmarks, highlights and reading status aren't saved or changed, no copy is kept for offline reading, and Back closes the tab (or split view, or window) rather than going back to the editor. In-book jumps in a preview add no history, since browsers only let a page close a tab with a single history entry.
 
 ### Nothing is lost by accident
 
@@ -153,7 +153,7 @@ Both only offer choices. Nothing is saved until **Apply Changes**.
 
 - **ISBNs in the book's files** are listed under Identifiers. For a book without an ISBN they're looked for when the editor opens; otherwise **Find ISBNs in files** looks. **↻ Refresh**, next to the list, looks again.
   - **EPUB:** the package's identifiers, then the text of the first 5 and last 3 chapters, where copyright pages are. An EPUB 3 `dc:source` ISBN is the print edition.
-  - **MOBI/AZW3:** the ISBN in the file's EXTH header.
+  - **MOBI/AZW/AZW3:** the ISBN in the file's EXTH header, then the text at the start and end of the book (its first 128 KB or so and last 64 KB), as for EPUB.
   - **PDF:** the XMP metadata, then the text of the first 5 and last 3 pages, read in the browser with pdf.js. Only those pages are downloaded.
   - **Checked:** ISBN-10 and ISBN-13 check digits, so phone numbers and typos are skipped. A 10-digit number needs "ISBN" shortly before it. Every ISBN is shown as ISBN-13, once.
   - **Ranked:** copyright pages list the print editions too, so ISBNs labelled ebook/e-book/EPUB/PDF/digital come first. Next are those from the files' metadata, then other ISBNs in the text, then those labelled hardcover, paperback, print or audio.
