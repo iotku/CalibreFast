@@ -304,7 +304,13 @@ func mergeVerdicts(books []*mergeBook, v *mergeFormatView) {
 		if c.Chosen || other == nil || c.Hash != "" && c.Hash == v.chosenHash() {
 			continue
 		}
-		c.Compare = compareURL(ref, other, v.Ext, label(ref), label(other))
+		// The page puts them in the merge page's order: the book first,
+		// new files after.
+		if slices.Index(books, other) < slices.Index(books, ref) {
+			c.Compare = compareURL(other, ref, v.Ext, label(other), label(ref))
+		} else {
+			c.Compare = compareURL(ref, other, v.Ext, label(ref), label(other))
+		}
 		c.Against = label(ref)
 		var forRef, forOther []bookdiff.Tag
 		switch v.Ext {
