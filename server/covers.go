@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"image"
 	"io/fs"
 	"log"
 	"net/http"
@@ -127,6 +129,7 @@ func coverThumbHandler(w http.ResponseWriter, r *http.Request) {
 	size := thumb1x
 	if r.URL.Query().Get("s") == "2" {
 		size = thumb2x
+		lastThumb2x.Store(time.Now().UnixNano())
 	}
 	defer thumbRequestStarted()()
 
@@ -135,6 +138,10 @@ func coverThumbHandler(w http.ResponseWriter, r *http.Request) {
 	// Fast path: serve cached thumbnails without waiting for imageSem.
 	if data, ok := readCachedThumb(uuid, size); ok {
 		writeThumb(w, data, true)
+		return
+	}
+	// No 2x yet: the 1x, if there is one, at once, and the 2x made later.
+	if size == thumb2x && serveThumb1xFor2x(w, uuid) {
 		return
 	}
 	// A book already found to have no cover isn't looked for again on the
@@ -150,7 +157,7 @@ func coverThumbHandler(w http.ResponseWriter, r *http.Request) {
 	// A request the browser cancels (a cover scrolled away) stops before the
 	// next expensive step and leaves its thumbnail to the idle-time backlog.
 	case <-ctx.Done():
-		backlogThumb(uuid) // the 1x: 2x thumbnails are only made when asked for
+		backlogThumb(uuid, size)
 		return
 	}
 	defer func() { <-imageSem }()
@@ -164,7 +171,7 @@ func coverThumbHandler(w http.ResponseWriter, r *http.Request) {
 	data, _, err := loadThumb(uuid, size, ctx.Err)
 	switch {
 	case errors.Is(err, context.Canceled):
-		backlogThumb(uuid)
+		backlogThumb(uuid, size)
 	case err != nil:
 		if errors.Is(err, fs.ErrNotExist) {
 			noCover.Store(uuid, struct{}{})
@@ -252,16 +259,43 @@ func writeThumbFile(path string, data []byte, modTime time.Time) error {
 	return err
 }
 
-// thumbCached: the book's 1x thumbnail for its current cover is in the
-// cache (a stat, nothing read). The backlog and -build-thumbnails make only
-// the 1x; a 2x is made when a high-density screen first asks for it.
-func thumbCached(uuid string) bool {
+// thumbCached: the book's thumbnail at size for its current cover is in the
+// cache (a stat, nothing read).
+func thumbCached(uuid string, size thumbSize) bool {
 	stamp, err := bookCoverStamp(uuid)
 	if err != nil {
 		return false
 	}
-	_, err = os.Stat(thumbCachePath(uuid, stamp, thumb1x))
+	_, err = os.Stat(thumbCachePath(uuid, stamp, size))
 	return err == nil
+}
+
+// thumbFallbackMaxAge: how long a browser keeps the 1x sent for a 2x that
+// isn't made yet (serveThumb1xFor2x), so it asks again on a later view.
+const thumbFallbackMaxAge = 60
+
+// serveThumb1xFor2x answers a request for a 2x thumbnail that isn't cached
+// with the 1x, when that one is, rather than making the 2x while the cover
+// waits (reading cover.jpg from a library that may be on a slow disk). The
+// 2x goes to the backlog; the browser keeps the 1x only briefly and gets
+// the 2x on a later view. A 1x narrower than thumbWidth is the whole cover:
+// the 2x would be the same, so it's sent to be kept like any thumbnail.
+// false: no 1x either, and the caller makes the 2x now.
+func serveThumb1xFor2x(w http.ResponseWriter, uuid string) bool {
+	data, ok := readCachedThumb(uuid, thumb1x)
+	if !ok {
+		return false
+	}
+	if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil && cfg.Width < thumbWidth {
+		writeThumb(w, data, true)
+		return true
+	}
+	backlogThumb(uuid, thumb2x)
+	w.Header().Set("Content-Type", http.DetectContentType(data))
+	w.Header().Set("Cache-Control", "public, max-age="+strconv.Itoa(thumbFallbackMaxAge))
+	w.Header().Set("X-Cache-Hit", "fallback")
+	_, _ = w.Write(data)
+	return true
 }
 
 // thumbSize is which of a cover's two thumbnails: 1x for most screens, 2x
