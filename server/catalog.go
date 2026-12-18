@@ -16,6 +16,7 @@ package main
 import (
 	"cmp"
 	"database/sql"
+	"errors"
 	"log"
 	"maps"
 	"math/rand/v2"
@@ -103,6 +104,18 @@ func (c *catalog) known(uuid string) bool {
 // The uuid is checked too: the id may be a moment out of date (a book
 // restored from the Recycling Bin gets a new one before the catalog
 // catches up), and then nothing is found rather than another book.
+// queryBookRow runs QueryRow with "WHERE "+bookWhere(uuid) appended to
+// query and scans into dest; when the id hint was stale (no row), it asks
+// again by uuid alone.
+func queryBookRow(query, uuid string, dest ...any) error {
+	where, args := bookWhere(uuid)
+	err := calibreDB.QueryRow(query+" WHERE "+where, args...).Scan(dest...)
+	if errors.Is(err, sql.ErrNoRows) && len(args) > 1 {
+		err = calibreDB.QueryRow(query+" WHERE b.uuid = ?", uuid).Scan(dest...)
+	}
+	return err
+}
+
 func bookWhere(uuid string) (string, []any) {
 	if id, ok := bookIDHint(uuid); ok {
 		return "b.id = ? AND b.uuid = ?", []any{id, uuid}
