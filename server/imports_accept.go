@@ -30,16 +30,26 @@ import (
 // import, which the page sends one at a time to show its progress. The
 // library's pages aren't rewritten for each (hundreds may follow): the
 // page asks for that every so often, and at the end (importAcceptDoneHandler).
-// reason says why it's still waiting ("" once added).
+// Nor is the in-memory catalog: copying it for every book, with what follows
+// a change, took time from the next add. reason says why it's still waiting
+// ("" once added).
 func importAcceptHandler(w http.ResponseWriter, r *http.Request) {
 	it := importFromRequest(w, r)
 	if it == nil {
 		return
 	}
-	uuid, reason := acceptImport(it, currentUser(r))
+	var t acceptTiming
+	uuid, reason := acceptImportTimed(it, currentUser(r), &t)
+	// The slow-request line says where the time went.
+	for _, s := range []struct {
+		name string
+		d    time.Duration
+	}{{"cover", t.Cover}, {"dup", t.Approve.Dup}, {"journal", t.Approve.Add.Journal}, {"files", t.Approve.Add.Files},
+		{"database", t.Approve.Add.Database}, {"metadata", t.Approve.Add.Meta}, {"finish", t.Approve.Add.Finish}, {"editlog", t.EditLog}} {
+		noteStage(r, s.name, s.d)
+	}
 	if uuid != "" {
-		catalogChanged(uuid)
-		scheduleAcceptRefresh()
+		scheduleAcceptRefresh(uuid)
 		log.Printf("imports: %q mass-imported by %s", it.Merged.Title, currentUser(r).Username)
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"uuid": uuid, "reason": reason})
@@ -60,34 +70,52 @@ var acceptRefreshDelay = 10 * time.Second
 var acceptRefresh struct {
 	sync.Mutex
 	timer *time.Timer
+	added []string // books added since the catalog was last told
 }
 
-// scheduleAcceptRefresh (re)starts the wait for the rewrite: a run keeps
-// putting it off, the page's own requests rewrite them meanwhile.
-func scheduleAcceptRefresh() {
+// scheduleAcceptRefresh notes a book added and (re)starts the wait for the
+// rewrite: a run keeps putting it off, the page's own requests rewrite
+// them meanwhile.
+func scheduleAcceptRefresh(uuid string) {
 	acceptRefresh.Lock()
 	defer acceptRefresh.Unlock()
+	acceptRefresh.added = append(acceptRefresh.added, uuid)
 	if acceptRefresh.timer != nil {
 		acceptRefresh.timer.Stop()
 	}
 	acceptRefresh.timer = time.AfterFunc(acceptRefreshDelay, acceptRefreshNow)
 }
 
-// acceptRefreshNow rewrites the library's pages for the books added so far.
+// acceptRefreshNow puts the books added so far in the catalog and rewrites
+// the library's pages for them.
 func acceptRefreshNow() {
 	acceptRefresh.Lock()
 	if acceptRefresh.timer != nil {
 		acceptRefresh.timer.Stop()
 		acceptRefresh.timer = nil
 	}
+	added := acceptRefresh.added
+	acceptRefresh.added = nil
 	acceptRefresh.Unlock()
-	refreshLibraryPages()
+	catalogChanged(added...)
+	refreshLibraryPages() // applies the catalog's queued changes first
 	refreshAllCaches()
+}
+
+// acceptTiming is how long a mass import's add took, step by step.
+type acceptTiming struct {
+	Cover   time.Duration // looking in its files for a cover
+	Approve approveTiming
+	EditLog time.Duration
 }
 
 // acceptImport adds one waiting book as its files describe it. reason says
 // why it wasn't ("" and no uuid: someone else took it meanwhile).
 func acceptImport(it *pendingImport, by *User) (uuid, reason string) {
+	return acceptImportTimed(it, by, &acceptTiming{})
+}
+
+func acceptImportTimed(it *pendingImport, by *User, t *acceptTiming) (uuid, reason string) {
 	if it.Into != "" {
 		return "", "new files for a library book: review them against it"
 	}
@@ -95,8 +123,10 @@ func acceptImport(it *pendingImport, by *User) (uuid, reason string) {
 	if _, _, err := opf.CleanSeries(meta.Series, meta.SeriesIndex); err != nil {
 		return "", err.Error()
 	}
+	start := time.Now()
 	imports.coverFromFiles(it) // the page found none either (or it would be there)
-	uuid, err := imports.approveWith(it.ID, meta, false, placeholdersAsk, by)
+	t.Cover = time.Since(start)
+	uuid, err := imports.approveTimed(it.ID, meta, false, placeholdersAsk, by, &t.Approve)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", ""
 	}
@@ -110,6 +140,8 @@ func acceptImport(it *pendingImport, by *User) (uuid, reason string) {
 		log.Printf("imports: mass import of %q: %v", it.Merged.Title, err)
 		return "", "couldn't add it: " + strings.TrimSpace(err.Error())
 	}
+	start = time.Now()
 	logBookEdit(by, "import", uuid, nil)
+	t.EditLog = time.Since(start)
 	return uuid, ""
 }
