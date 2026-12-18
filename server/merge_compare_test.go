@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -129,6 +130,43 @@ func TestMergeCompare(t *testing.T) {
 	}
 	if rec := call(t, mux, editor, "GET", "/book/merge/compare/text", ""); rec.Code != http.StatusMethodNotAllowed {
 		t.Errorf("GET text: %d", rec.Code)
+	}
+}
+
+// Texts too far apart to line up word by word still list the words only
+// one has (here a word split in two by bad formatting), escaped.
+func TestMergeCompareTooDifferent(t *testing.T) {
+	origWrites := allowWrites
+	allowWrites = true
+	t.Cleanup(func() { allowWrites = origWrites })
+	db := setupRecycleLibrary(t)
+	a := addOPFTestBook(t, db, "Beta", []string{"Ann"}, nil, nil)
+	b := addOPFTestBook(t, db, "Beta copy", []string{"Ann"}, nil, nil)
+	var ta, tb strings.Builder
+	n := bookdiff.DefaultTextOptions.MaxEdits
+	for i := range n {
+		fmt.Fprintf(&ta, "w%d beautiful &lt;b&gt; ", i)
+		fmt.Fprintf(&tb, "w%d beau tiful &lt;b&gt; ", (i*7)%n)
+	}
+	setEPUB(t, a, "Beta", compareTestEPUB(t, "<p>"+ta.String()+"</p>", "<p>The end.</p>"))
+	setEPUB(t, b, "Beta copy", compareTestEPUB(t, "<p>"+tb.String()+"</p>", "<p>The end.</p>"))
+
+	editor, _ := createUser("compareadmin2", "correct horse battery", true)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /book/merge/compare", requireEditor(comparePage))
+	path := "/book/merge/compare?" + url.Values{"a": {a.uuid}, "b": {b.uuid}, "format": {"epub"}}.Encode()
+	rec := call(t, mux, editor, "GET", path, "")
+	if rec.Code != 200 {
+		t.Fatalf("compare page: %d %s", rec.Code, rec.Body)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{"Too different to compare word by word", "More in A", `<del class="bc-del">beautiful</del>`, `<ins class="bc-ins">beau</ins>`, `<ins class="bc-ins">tiful</ins>`, fmt.Sprintf("×%d", n)} {
+		if !strings.Contains(body, want) {
+			t.Errorf("compare page lacks %q", want)
+		}
+	}
+	if strings.Contains(body, "<b>") {
+		t.Error("book text not escaped")
 	}
 }
 

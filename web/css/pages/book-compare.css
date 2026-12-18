@@ -234,6 +234,64 @@
     text-decoration: none;
 }
 
+/* The words one text has more of, when they're too far apart to line up. */
+.bc-words {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-16);
+}
+
+.bc-words-side {
+    min-width: 0;
+}
+
+.bc-words-side h3 {
+    margin: 0 0 var(--space-6);
+    font-size: var(--font-size-md);
+}
+
+.bc-word-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.bc-word-list li {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-4) var(--space-8);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    overflow-wrap: anywhere;
+}
+
+.bc-word-head del,
+.bc-word-head ins {
+    padding: 0 var(--space-2);
+    text-decoration: none;
+    white-space: pre-wrap;
+}
+
+.bc-word-count {
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.bc-word-where {
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+}
+
+.bc-word-where mark {
+    background: var(--accent-soft);
+    color: var(--text-primary);
+}
+
 .bc-pages {
     display: flex;
     flex-direction: column;
@@ -269,6 +327,7 @@
 @media (max-width: 640px) {
     .bc-sides,
     .bc-covers,
+    .bc-words,
     .bc-page {
         grid-template-columns: 1fr;
     }

@@ -1,6 +1,8 @@
 package bookdiff
 
 import (
+	"cmp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -49,6 +51,24 @@ type TextDiff struct {
 	// the share of words (counted with repeats) they have in common.
 	TooDifferent bool    `json:"tooDifferent,omitempty"`
 	Common       float64 `json:"common"`
+	// OnlyA and OnlyB, when TooDifferent: the words one text has more of
+	// than the other, most first (at most MaxWords each). Stray pieces of
+	// words from bad formatting stand out here even when the texts are
+	// too far apart to line up. OnlyACut and OnlyBCut: there were more.
+	OnlyA    []WordCount `json:"onlyA,omitempty"`
+	OnlyB    []WordCount `json:"onlyB,omitempty"`
+	OnlyACut bool        `json:"onlyACut,omitempty"`
+	OnlyBCut bool        `json:"onlyBCut,omitempty"`
+}
+
+// WordCount is a word one text has Count more of than the other, with
+// where it first appears: its section and the few words before and after.
+type WordCount struct {
+	Word   string `json:"word"`
+	Count  int    `json:"count"`
+	Label  string `json:"label"`
+	Before string `json:"before"`
+	After  string `json:"after"`
 }
 
 // TextOptions bound a comparison.
@@ -59,10 +79,12 @@ type TextOptions struct {
 	// MaxHunks listed; Context words shown each side of a change.
 	MaxHunks int
 	Context  int
+	// MaxWords listed each side when the texts are TooDifferent.
+	MaxWords int
 }
 
 // DefaultTextOptions suit the full comparison page.
-var DefaultTextOptions = TextOptions{MaxEdits: 3000, MaxHunks: 500, Context: 8}
+var DefaultTextOptions = TextOptions{MaxEdits: 3000, MaxHunks: 500, Context: 8, MaxWords: 80}
 
 // QuickTextOptions suit a verdict computed while a page loads.
 var QuickTextOptions = TextOptions{MaxEdits: 300, MaxHunks: 0, Context: 0}
@@ -97,6 +119,8 @@ func Text(a, b []Section, o TextOptions) TextDiff {
 	edits, ok := myers(ma, mb, o.MaxEdits)
 	if !ok {
 		d.TooDifferent = true
+		d.OnlyA, d.OnlyACut = extraWords(wa, wb, a, o)
+		d.OnlyB, d.OnlyBCut = extraWords(wb, wa, b, o)
 		return d
 	}
 	// edits over the middle, then shifted back to the whole texts.
@@ -274,6 +298,67 @@ func commonShare(a, b []word) float64 {
 		}
 	}
 	return float64(common) / float64(n)
+}
+
+// extraWords: the words a has more of than b, most first, at most
+// o.MaxWords of them, and whether there were more.
+func extraWords(a, b []word, secs []Section, o TextOptions) ([]WordCount, bool) {
+	if o.MaxWords <= 0 {
+		return nil, false
+	}
+	counts := make(map[string]int, len(a))
+	first := make(map[string]int, len(a))
+	for i, w := range a {
+		if _, ok := first[w.key]; !ok {
+			first[w.key] = i
+		}
+		counts[w.key]++
+	}
+	for _, w := range b {
+		if _, ok := counts[w.key]; ok {
+			counts[w.key]--
+		}
+	}
+	var keys []string
+	for k, n := range counts {
+		if n > 0 {
+			keys = append(keys, k)
+		}
+	}
+	slices.SortFunc(keys, func(x, y string) int {
+		if c := cmp.Compare(counts[y], counts[x]); c != 0 {
+			return c
+		}
+		return cmp.Compare(first[x], first[y])
+	})
+	cut := len(keys) > o.MaxWords
+	if cut {
+		keys = keys[:o.MaxWords]
+	}
+	ctx := o.Context
+	if ctx <= 0 {
+		ctx = 4
+	}
+	out := make([]WordCount, len(keys))
+	for n, k := range keys {
+		i := first[k]
+		out[n] = WordCount{
+			Word:   a[i].text,
+			Count:  counts[k],
+			Label:  secs[a[i].sec].Label,
+			Before: joinText(a[max(i-ctx, 0):i]),
+			After:  joinText(a[i+1 : min(i+1+ctx, len(a))]),
+		}
+	}
+	return out, cut
+}
+
+func joinText(ws []word) string {
+	s := make([]string, len(ws))
+	for i, w := range ws {
+		s[i] = w.text
+	}
+	return strings.Join(s, " ")
 }
 
 // myers is the shortest edit script from a to b ('=' kept, '-' deleted
