@@ -521,11 +521,6 @@ func main() {
 	if err := trackLibraryChanges(); err != nil {
 		log.Println("catalog snapshot: can't follow changes to metadata.db, so none will be saved:", err)
 	}
-	// From here, another program's commit to metadata.db makes the editor
-	// check a book wasn't changed since it was opened (foreign_writes.go).
-	if err := watchOtherWriters(); err != nil {
-		log.Println("metadata.db: can't follow other programs' changes, so every save is checked:", err)
-	}
 	generatePages()
 	if allowWrites {
 		if err := checkVirtualTables(context.Background(), calibreDB, "main"); err != nil {
@@ -833,8 +828,8 @@ func bookEditPage(w http.ResponseWriter, r *http.Request) {
 		log.Printf("edit %s: last_modified: %v", logsafe.Text(uuid), err)
 	}
 
-	opfPath := filepath.Join(baseDir, bookPath, "metadata.opf")
-	existingOPF, err := opf.Load(opfPath)
+	// metadata.db's values where Calibre hasn't rewritten the OPF yet.
+	existingOPF, err := loadEditorOPF(uuid, filepath.Join(baseDir, bookPath))
 	if err != nil {
 		http.Error(w, "Failed to load metadata.opf: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -879,6 +874,9 @@ func bookEditPage(w http.ResponseWriter, r *http.Request) {
 		EditBookPageData.Duplicates = dup
 	}
 
+	// Never from the cache: the page carries the book's last_modified as
+	// it is now (foreign_writes.go).
+	w.Header().Set("Cache-Control", "no-store")
 	err = templates.ExecuteTemplate(w, "book-edit.html", EditBookPageData)
 	if err != nil {
 		http.Error(w, err.Error(), 500)
@@ -923,8 +921,11 @@ func GetOptionsForBook(w http.ResponseWriter, r *http.Request) {
 	var metas []*UploadedBookMeta
 
 	// Always try to include the current on-disk merged metadata.
-	opfDoc, err := opf.Load(filepath.Join(baseDir, path, "metadata.opf"))
-	if err == nil {
+	// metadata.db's values where Calibre hasn't rewritten the OPF yet.
+	opfDoc, err := loadEditorOPF(uuid, filepath.Join(baseDir, path))
+	if err != nil {
+		log.Printf("metadata %s: %v", logsafe.Text(uuid), logsafe.Text(err))
+	} else {
 		opfDoc.Metadata.Date = normalizeDateOnly(opfDoc.Metadata.Date)
 		// The series as metadata.db has it (what "next in series" goes by),
 		// which the OPF may not match.
@@ -1022,8 +1023,9 @@ type ApplyMetadataRequest struct {
 	// (placeholders.go: placeholdersToReplace); "" asks first.
 	Placeholders string `json:"placeholders"`
 	// Modified: the book's last_modified when the editor was opened
-	// (EditBookPageData.Modified), so a save never goes over a change
-	// another program made since (foreign_writes.go); "" isn't checked.
+	// (EditBookPageData.Modified), or as the editor's own last change left
+	// it, so a save never goes over a change made elsewhere since (Calibre,
+	// another window: foreign_writes.go); "" isn't checked.
 	Modified string `json:"modified,omitempty"`
 }
 
@@ -1124,7 +1126,7 @@ func unparseableStoredDate(uuid string) string {
 	if err != nil {
 		return ""
 	}
-	opfDoc, err := opf.Load(filepath.Join(baseDir, bookPath, "metadata.opf"))
+	opfDoc, err := loadEditorOPF(uuid, filepath.Join(baseDir, bookPath))
 	if err != nil {
 		return ""
 	}
@@ -1207,7 +1209,7 @@ func applyMetadataHandler(w http.ResponseWriter, r *http.Request) {
 	before := snapBook(uuid)
 	done()
 	done = timeStage(r, "write")
-	bookPath, _, err := updateBookChecked(calibreDB, baseDir, uuid, &meta, "", req.Modified)
+	bookPath, modified, err := updateBookIfUnchanged(calibreDB, baseDir, uuid, &meta, req.Modified)
 	done()
 	bulkMu.Unlock()
 	if errors.Is(err, errChangedElsewhere) {
@@ -1259,6 +1261,8 @@ func applyMetadataHandler(w http.ResponseWriter, r *http.Request) {
 		"uuid":    uuid,
 		"path":    bookPath,
 		"title":   meta.Title,
+		// What the editor saves against next (foreign_writes.go).
+		"modified": modified,
 	})
 }
 

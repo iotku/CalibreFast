@@ -41,7 +41,7 @@ export interface BookTarget {
     /**
      * A library book's last_modified when the page was made, sent with the save so it isn't
      * written over a change made elsewhere since (Go: foreign_writes.go). Moved on by the
-     * editor's own cover changes.
+     * editor's own saves and cover changes.
      */
     modified?: string;
 }

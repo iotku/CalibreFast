@@ -299,15 +299,6 @@ func bookModified(q interface {
 // transaction as the write: errChangedElsewhere if not. It answers the
 // book's path and its new last_modified.
 func updateBookIfUnchanged(db *sql.DB, baseDir string, bookUUID string, meta *OPFMetadata, expect string) (string, string, error) {
-	return updateBookChecked(db, baseDir, bookUUID, meta, expect, "")
-}
-
-// updateBookChecked is updateBookIfUnchanged with opened too: the book's
-// last_modified when its editor was opened ("": none). It's checked as
-// expect is, but only once another program has written to metadata.db
-// (otherWriterSeen, foreign_writes.go): until then the book is as
-// CalibreFast left it, and the check would only cost.
-func updateBookChecked(db *sql.DB, baseDir string, bookUUID string, meta *OPFMetadata, expect, opened string) (string, string, error) {
 	var bookID int64
 	var bookPath string
 	where, args := bookWhere(bookUUID) // by id where known: by uuid it reads the whole table
@@ -327,11 +318,6 @@ func updateBookChecked(db *sql.DB, baseDir string, bookUUID string, meta *OPFMet
 	tx, err := db.Begin()
 	if err != nil {
 		return "", "", fmt.Errorf("begin tx: %w", err)
-	}
-	// First in the transaction: the pragma starts its read, so no commit
-	// by another program can come between it and the write.
-	if expect == "" && opened != "" && otherWriterSeen(tx) {
-		expect = opened
 	}
 	up, err := updateBookTx(tx, bookID, bookUUID, meta, expect)
 	if err != nil {

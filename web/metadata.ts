@@ -871,6 +871,8 @@ export interface ApplyResult {
   next?: string;
   /** Merged, but something went wrong on the way (Go: mergeApplyHandler). */
   warning?: string;
+  /** A library book's last_modified as this save left it: what the editor saves against next (Go: foreign_writes.go). */
+  modified?: string;
 }
 
 /**
@@ -900,7 +902,7 @@ export class PlaceholdersError extends Error {
 
 /**
  * The book was changed elsewhere (Calibre, another window) since the editor
- * was opened, and nothing was saved (Go: errChangedElsewhere, 409).
+ * was opened or last saved, and nothing was saved (Go: errChangedElsewhere, 409).
  */
 export class ChangedElsewhereError extends Error {}
 
@@ -935,7 +937,11 @@ export async function applyValues(
     }
     throw new Error(text || `HTTP ${res.status}`);
   }
-  return (await res.json()) as ApplyResult;
+  const result = (await res.json()) as ApplyResult;
+  // Its own save moved last_modified: the next one (a page kept, or brought
+  // back with the back button) is checked against that, not the first.
+  if (book.modified && result.modified) book.modified = result.modified;
+  return result;
 }
 
 /** Plain text of a description's HTML, cut short. */

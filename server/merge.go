@@ -482,7 +482,8 @@ func mergeSourcesWith(books []*mergeBook, keep string, p *placeholder) []Uploade
 		if b.Incoming() {
 			continue // new files have no record: what they say follows
 		}
-		opf, err := opf.Load(filepath.Join(b.Dir, "metadata.opf"))
+		// metadata.db's values where Calibre hasn't rewritten the OPF yet.
+		opf, err := loadEditorOPF(b.UUID, b.Dir)
 		if err != nil {
 			log.Printf("merge: %s: %v", b.UUID, err)
 			continue
@@ -651,8 +652,8 @@ func mergeInto(books []*mergeBook, req *mergeRequest, by, coverFile string) (*me
 	if keep == nil {
 		return nil, errors.New("the book to keep must be one of the books merged")
 	}
-	// The kept book's metadata is written over last: not if another
-	// program changed it since the editor was opened (foreign_writes.go),
+	// The kept book's metadata is written over last: not if it was
+	// changed elsewhere since the editor was opened (foreign_writes.go),
 	// checked before anything is moved. opened follows the cover this
 	// writes, for the metadata's own check at the end.
 	opened := req.Modified
@@ -902,7 +903,7 @@ func mergeInto(books []*mergeBook, req *mergeRequest, by, coverFile string) (*me
 		}
 	}
 	meta := metadataFromRequest(req.ApplyMetadataRequest)
-	if _, _, err := updateBookChecked(calibreDB, baseDir, keep.UUID, &meta, "", opened); err != nil {
+	if _, _, err := updateBookIfUnchanged(calibreDB, baseDir, keep.UUID, &meta, opened); err != nil {
 		errs = append(errs, fmt.Errorf("metadata: %w", err))
 	}
 	note.Title = meta.Title
