@@ -210,3 +210,13 @@ The update script and the config file work anywhere:
 (`./CalibreFast` is a link to `current/CalibreFast`, and the checkout is kept at the commit it was built from.) Any supervisor that restarts a process when it exits (launchd, runit, s6, supervisord, a container's restart policy) can take systemd's place. Have it run the line above, so that it restarts on exit status 0 too.
 
 **Planned:** a way for CalibreFast to restart itself after **Stop server** when no service manager runs it. That would let the button update a server started by hand. It isn't implemented yet: without a supervisor, **Stop server** only stops.
+
+## Problems in the library
+
+**`series_index … isn't a number; read as 1` in the log.** Calibre stores a book's number in its series as a number, but other tools (and uploads to CalibreFast before this was fixed) could leave text such as `two` in `books.series_index`. CalibreFast reads such a book as number 1 in its series and logs it each time it reads the library: the first 20 books by id and title, then how many more. It never changes `metadata.db` to fix them. To list them all, stop anything writing to the library and run:
+
+```bash
+sqlite3 metadata.db "SELECT id, title, series_index FROM books WHERE typeof(series_index) NOT IN ('real','integer') OR abs(series_index) = 9e999"
+```
+
+Then set each book's number in Calibre or in CalibreFast's editor (saving it writes a proper number).

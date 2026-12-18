@@ -290,19 +290,12 @@ func addBook(meta *UploadedBookMeta, entries []formatEntry, opts addOptions) (bo
 
 	timing.Files = time.Since(start)
 	start = time.Now()
-	bookOPF := &OPF{
-		Metadata: OPFMetadata{ // TODO: Can we get things to a state where we can just pass in `merged` directly?
-			Title:       meta.Title,
-			Description: meta.Description,
-			Publisher:   meta.Publisher,
-			Date:        meta.Date,
-			Languages:   meta.Languages,
-			Identifiers: meta.Identifiers,
-			Subjects:    meta.Subjects,
-			Creators:    meta.Creators,
-			Meta:        meta.Meta,
-		},
-	}
+	// metadata.opf says what metadata.db will: the series in Calibre's form
+	// (opf.Write writes the meta, not Series), the tags as they're stored.
+	bookOPF := &OPF{Metadata: meta.OPFMetadata}
+	bookOPF.Metadata.FillSeries()
+	bookOPF.Metadata.SyncSeriesMeta()
+	bookOPF.Metadata.Subjects = opf.UniqueTags(meta.Subjects)
 	_, bookUUID, bookPath, err = insertBookTx(calibreDB, meta, entries, func(tx *sql.Tx, id int64, uuid, path string) error {
 		j.BookID, j.UUID, j.Path = id, uuid, path
 		if j.Import != nil {

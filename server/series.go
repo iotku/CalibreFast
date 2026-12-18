@@ -10,9 +10,14 @@ package main
 import (
 	"cmp"
 	"database/sql"
+	"fmt"
+	"log"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/iotku/CalibreFast/pkg/opf"
 )
 
 // setBookSeries replaces a book's series in metadata.db: its link and
@@ -32,6 +37,93 @@ func setBookSeries(tx *sql.Tx, bookID int64, name string, index float64) error {
 	}
 	_, err := tx.Exec(`UPDATE books SET series_index = ? WHERE id = ?`, index, bookID)
 	return err
+}
+
+// seriesIndex scans books.series_index. Calibre stores a number there, but
+// other tools (and older CalibreFast uploads) left text such as "two", and a
+// column without Calibre's NOT NULL can hold NULL: scanned into a float64,
+// one such row failed the whole catalog. Text that is a number the editor
+// would take (opf.CleanSeries: 0 to a million) is that number; anything else
+// (other text, NULL, a blob, an infinity) is 1, as opf.SanitizeSeries reads
+// a file's, with Bad set and Raw what was stored, for seriesIndexFallbacks.
+// metadata.db is never repaired here: the admin decides.
+type seriesIndex struct {
+	F   float64
+	Bad bool
+	Raw any
+}
+
+func (s *seriesIndex) Scan(src any) error {
+	switch v := src.(type) {
+	case float64: // the usual case first: no allocation, no parsing
+		if !math.IsNaN(v) && !math.IsInf(v, 0) {
+			*s = seriesIndex{F: v}
+			return nil
+		}
+	case int64:
+		*s = seriesIndex{F: float64(v)}
+		return nil
+	case string:
+		if strings.TrimSpace(v) != "" {
+			if _, f, err := opf.CleanSeries("x", v); err == nil {
+				*s = seriesIndex{F: f}
+				return nil
+			}
+		}
+	}
+	*s = seriesIndex{F: 1, Bad: true, Raw: src}
+	return nil
+}
+
+// seriesIndexLogMax: how many books one read logs by name before it only
+// counts them.
+const seriesIndexLogMax = 20
+
+// seriesIndexFindSQL finds every book whose series_index isn't a number.
+const seriesIndexFindSQL = `SELECT id, title, series_index FROM books WHERE typeof(series_index) NOT IN ('real','integer') OR abs(series_index) = 9e999`
+
+// seriesIndexFallbacks logs the books one read of metadata.db took 1 for
+// (seriesIndex.Bad): the first seriesIndexLogMax one per line, then how
+// many more, and the query that finds them all. where names the read.
+type seriesIndexFallbacks struct {
+	where string
+	n     int
+}
+
+func (f *seriesIndexFallbacks) note(id int64, title string, s seriesIndex) {
+	if !s.Bad {
+		return
+	}
+	f.n++
+	if f.n <= seriesIndexLogMax {
+		// %q: the title is the book's (hostile) and stays on its line.
+		log.Printf("%s: book %d %q: series_index %s isn't a number; read as 1", f.where, id, title, seriesIndexRaw(s.Raw))
+	}
+}
+
+// done ends the read: the count past seriesIndexLogMax and the hint.
+func (f *seriesIndexFallbacks) done() {
+	if f.n == 0 {
+		return
+	}
+	if more := f.n - seriesIndexLogMax; more > 0 {
+		log.Printf("%s: %d more books with a series_index that isn't a number, read as 1", f.where, more)
+	}
+	log.Printf("%s: to list every book with a series_index that isn't a number (fix them in Calibre): sqlite3 metadata.db \"%s\"", f.where, seriesIndexFindSQL)
+}
+
+// seriesIndexRaw is a stored series_index for the log, quoted (it's data).
+func seriesIndexRaw(v any) string {
+	switch v := v.(type) {
+	case nil:
+		return "NULL"
+	case string:
+		return fmt.Sprintf("%q", v)
+	case []byte:
+		return fmt.Sprintf("(a blob of %d bytes)", len(v))
+	default:
+		return fmt.Sprintf("%q", fmt.Sprint(v))
+	}
 }
 
 // librarySeries: a library book's series as metadata.db has it (from the

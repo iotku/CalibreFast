@@ -259,7 +259,7 @@ func (ci *comicInfo) metadata() OPFMetadata {
 	m.Series = oneLine(ci.Series)
 	number := oneLine(ci.Number)
 	if m.Series != "" {
-		m.SeriesIndex = opf.FormatSeriesIndex(number)
+		m.SeriesIndex = opf.FileSeriesIndex(number)
 		m.SyncSeriesMeta()
 	}
 	if m.Title == "" && m.Series != "" {
