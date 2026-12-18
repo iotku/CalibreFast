@@ -332,3 +332,23 @@ func TestMergeTimesItsSteps(t *testing.T) {
 		t.Errorf("steps %v, want %v", names, want)
 	}
 }
+
+// A merge finds its books by id when the catalog knows it, and by uuid
+// when that id is stale (the book read again under another).
+func TestLoadMergeBookStaleIDHint(t *testing.T) {
+	db := setupRecycleLibrary(t)
+	a := addOPFTestBook(t, db, "Alpha", []string{"Ann"}, nil, nil)
+	c, err := buildCatalog(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	libraryCatalog.Store(c)
+	t.Cleanup(func() { libraryCatalog.Store(nil) })
+	if b, err := loadMergeBook(a.uuid, "A"); err != nil || b.ID != a.id {
+		t.Fatalf("by id: %+v, %v", b, err)
+	}
+	mustExec(t, db, `UPDATE books SET id = id + 100 WHERE id = ?`, a.id)
+	if b, err := loadMergeBook(a.uuid, "A"); err != nil || b.ID != a.id+100 {
+		t.Fatalf("stale id: %+v, %v", b, err)
+	}
+}

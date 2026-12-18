@@ -212,8 +212,9 @@ func recycleBooksTimed(uuids []string, by string, t *stageTimes, caches bool) (*
 		}
 		seen[u] = true
 		b := recycledBook{UUID: u}
-		err := calibreDB.QueryRow(`SELECT b.id, b.title, `+bookAuthorsSQL+`, b.path FROM books b WHERE b.uuid = ?`, u).
-			Scan(&b.ID, &b.Title, &b.Authors, &b.Path)
+		// By id where it's known (bookWhere): uuid has no index.
+		err := queryBookRow(`SELECT b.id, b.title, `+bookAuthorsSQL+`, b.path FROM books b`, u,
+			&b.ID, &b.Title, &b.Authors, &b.Path)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("%w: %s", errNoSuchBook, u)
 		}
