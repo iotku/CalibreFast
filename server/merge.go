@@ -904,7 +904,9 @@ func mergeInto(books []*mergeBook, req *mergeRequest, by, coverFile string) (*me
 
 	mark("metadata")
 	formatsChanged(keep.UUID)
-	refreshLibraryPages()
+	// The kept book changed in place; the others already left the pages
+	// (recycleBooks): only the pages holding it are written again.
+	refreshPagesFor(keep.UUID)
 	refreshAllCaches() // the category lists: in the background
 	mark("pages")
 	if len(recycled) > 0 {

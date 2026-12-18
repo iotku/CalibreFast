@@ -315,7 +315,7 @@ func recycleBooksTimed(uuids []string, by string, t *stageTimes) (*recycleBatch,
 	}
 	catalogRemoved(removed...)
 	logErr(removeFromPages(removed), "recycling bin: couldn't take the books out of the library pages")
-	refreshShufflePages()
+	refreshShufflePagesAfter(removed...)
 	refreshAllCaches()
 	mark("pages")
 

@@ -241,11 +241,15 @@ func warmShufflePage(page int) {
 // pages, only files whose contents change are written: an edit rewrites the
 // page holding the book, an upload only the last page (new books go at the
 // end of the order). Sets shuffleTotal; doesn't bump pagesVersion (callers
-// do). Callers hold pagesMu.
-func writeShufflePages(c *catalog) (changed bool, err error) {
+// do). Pages before from are taken as they are (from 1: all of them): the
+// books before a removed one keep their places. Callers hold pagesMu.
+func writeShufflePages(c *catalog, from int) (changed bool, err error) {
 	var books []Book
 	page := 1
 	flush := func() error {
+		if page < from {
+			return nil
+		}
 		data, err := json.Marshal(books)
 		if err != nil {
 			return err
@@ -289,14 +293,25 @@ func writeShufflePages(c *catalog) (changed bool, err error) {
 // refreshShufflePages brings the shuffle pages up to date after books were
 // removed or restored (the library pages keep gaps then, but a random order
 // has no place to keep: the files after a removed book shift).
-func refreshShufflePages() {
+func refreshShufflePages() { refreshShufflePagesAfter() }
+
+// refreshShufflePagesAfter: refreshShufflePages after these books were
+// removed, writing again only the pages from the first one that held one
+// of them: encoding every page is most of a second on a large library.
+// With none named, all of them.
+func refreshShufflePagesAfter(removed ...string) {
 	if libraryCatalog.Load() == nil {
 		return
 	}
 	logErr(catalogFlush(), "shuffle pages: couldn't apply the catalog's changes")
 	pagesMu.Lock()
 	defer pagesMu.Unlock()
-	changed, err := writeShufflePages(currentCatalog())
+	c := currentCatalog()
+	from := 1
+	if len(removed) > 0 {
+		from = shuffleFirstPage(c, removed)
+	}
+	changed, err := writeShufflePages(c, from)
 	logErr(err, "shuffle pages: couldn't write")
 	if changed {
 		pagesVersion.Store(time.Now().UnixNano())
@@ -457,7 +472,7 @@ func writePagesFromCatalog(c *catalog) (changed bool, err error) {
 	if total := int64(len(order)); totalBooks.Swap(total) != total {
 		changed = true
 	}
-	shuffled, err := writeShufflePages(c)
+	shuffled, err := writeShufflePages(c, 1)
 	if err != nil {
 		return changed, err
 	}
@@ -466,4 +481,28 @@ func writePagesFromCatalog(c *catalog) (changed bool, err error) {
 		pagesVersion.Store(time.Now().UnixNano())
 	}
 	return changed, nil
+}
+
+// shuffleFirstPage: the first shuffle page that held one of the books
+// removed (each book's place counts only the books not removed before it,
+// as the pages were written); 1 when one isn't in the catalog.
+func shuffleFirstPage(c *catalog, removed []string) int {
+	want := map[string]bool{}
+	for _, u := range removed {
+		if _, ok := c.byUUID[u]; !ok {
+			return 1
+		}
+		want[u] = true
+	}
+	n := 0
+	for _, i := range c.shuffle {
+		b := &c.books[i]
+		if want[b.UUID] {
+			return n/booksPerPage + 1
+		}
+		if !b.Removed {
+			n++
+		}
+	}
+	return 1
 }

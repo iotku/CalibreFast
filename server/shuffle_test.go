@@ -146,3 +146,45 @@ func TestShuffleListSkipsFinished(t *testing.T) {
 		t.Errorf("latest page: %s", body)
 	}
 }
+
+// A removal writes the shuffle pages again only from the page that held
+// the book: those before it stay as they were, and the result is what
+// writing every page gives.
+func TestShuffleRemovalWritesFromItsPage(t *testing.T) {
+	db := catalogFixture(t)
+	t.Chdir(t.TempDir())
+	for i := range 2*booksPerPage + 10 {
+		addTestBook(t, db, "Book "+strconv.Itoa(i), []string{"A"}, nil, "")
+	}
+	if err := writeLibraryPages(); err != nil {
+		t.Fatal(err)
+	}
+	gone := readShufflePages(t)[booksPerPage+5].UUID // on page 2
+	first := pageEntryFor(shufflePageFile(1))
+	catalogRemoved(gone)
+	refreshShufflePagesAfter(gone)
+	if pageEntryFor(shufflePageFile(1)) != first {
+		t.Error("page 1 was written again")
+	}
+	after := readShufflePages(t)
+	for _, b := range after {
+		if b.UUID == gone {
+			t.Fatal("the removed book is still in the shuffle files")
+		}
+	}
+	pagesMu.Lock()
+	_, err := writeShufflePages(currentCatalog(), 1)
+	pagesMu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if full := readShufflePages(t); len(full) != len(after) {
+		t.Fatalf("%d books after the removal, %d written in full", len(after), len(full))
+	} else {
+		for i := range full {
+			if full[i].UUID != after[i].UUID {
+				t.Fatalf("book %d: %s, written in full %s", i, after[i].UUID, full[i].UUID)
+			}
+		}
+	}
+}
