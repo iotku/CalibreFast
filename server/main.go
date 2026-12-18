@@ -796,6 +796,7 @@ func libraryInfoHandler(w http.ResponseWriter, r *http.Request) {
 
 func serveLibraryHTTP() {
 	go runThumbBacklog()          // thumbnails of cancelled requests, made when idle
+	go warmSeriesStatuses()       // the Series page's statuses, before anyone opens it (series_complete.go)
 	hcFillPlaceholderCoversSoon() // Hardcover covers placeholders don't have yet
 	registerRoutes()              // routes.go
 	serve(":"+hostPort, serverTiming(securityHeaders(robotsHeader(csrfProtect(withAuth(http.DefaultServeMux))))))

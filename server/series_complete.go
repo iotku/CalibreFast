@@ -155,6 +155,24 @@ func seriesStatusesLocked() {
 
 // seriesStatuses: every series with a status, by lower-cased name (as
 // browsed: a group's name).
+// warmSeriesStatuses works the series' statuses out once the server has
+// started, a little after, so the first Series or author page a reader
+// opens doesn't wait for it (matching Hardcover's series against a large
+// library takes seconds). It isn't done before serving: the server would
+// start that much later.
+func warmSeriesStatuses() {
+	time.Sleep(seriesStatusWarmDelay)
+	start := time.Now()
+	seriesStatuses()
+	if took := time.Since(start); took >= time.Second {
+		log.Printf("series status: worked out in %v", took.Round(time.Millisecond))
+	}
+}
+
+// seriesStatusWarmDelay: how long after starting warmSeriesStatuses waits,
+// leaving the first requests (pages a browser had open) to go first.
+const seriesStatusWarmDelay = 5 * time.Second
+
 func seriesStatuses() map[string]seriesStatus {
 	c := &seriesStatusCache
 	c.Lock()

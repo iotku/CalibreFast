@@ -1087,7 +1087,16 @@ func aggregatePageHandler(c *category) http.HandlerFunc {
 		doneFeatured()
 		items, discover := d.Items, discoverSample(c, d, discoverCount)
 		completeOnly, completeCount, coverageOrder := false, 0, false
-		if st := seriesStatuses(); c.Key == "series" && len(st) > 0 {
+		// Only the Series page shows them: worked out the first time, with
+		// Hardcover's series matched against the library, they took
+		// seconds on the first view of Authors too.
+		var st map[string]seriesStatus
+		if c.Key == "series" {
+			doneStatus := timeStage(r, "status") // part of data
+			st = seriesStatuses()
+			doneStatus()
+		}
+		if len(st) > 0 {
 			complete := func(name string) bool { return st[strings.ToLower(name)].Complete }
 			var all []AggregateDisplayItem
 			for _, it := range d.All {
