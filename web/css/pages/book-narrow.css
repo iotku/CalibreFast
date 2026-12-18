@@ -3,8 +3,9 @@
    it's shown in, a phone's popup and the list view's details pane alike,
    chosen by the box's own width rather than the screen's.
 
-   Favorite and the reading status on top; then a small cover, with the
-   title, authors, your rating and the reading note beside it; the tags
+   Favorite and the reading status on top; then the cover, with the
+   title, authors, your rating, the reading note and the permalink,
+   preview and edit links beside it; the tags
    (two lines) and the shelves; the read buttons, two formats to a row;
    keeping it offline and syncing to Hardcover side by side, how each
    stands under both; the details, the description and Admin. A small
@@ -33,14 +34,15 @@
 
 @container book-view (max-width: 640px) {
     .book-page {
-        --cover-w: 88px;
+        /* About a third of the width: room for the title beside it. */
+        --cover-w: clamp(104px, 33%, 136px);
         --col-gap: var(--space-16);
         display: grid;
         grid-template-columns:
             var(--cover-w)
             minmax(0, calc(50% - var(--cover-w) - 1.5 * var(--col-gap)))
             minmax(0, 1fr);
-        grid-template-rows: [top] auto [book] auto [rating] auto [note] 1fr [rest];
+        grid-template-rows: [top] auto [book] auto [rating] auto [note] auto [links] 1fr [rest];
         grid-template-areas: none;
         column-gap: var(--col-gap);
         row-gap: var(--space-12);
@@ -91,7 +93,7 @@
 
     /* ...but the top rows: Favorite and the reading status (or the
        throbber, or the hint to sign in), then the cover with the title,
-       your rating and the reading note beside it. */
+       your rating, the reading note and the links beside it. */
     .book-user-row,
     .book-user-actions > .throbber,
     .user-signin-hint {
@@ -103,6 +105,31 @@
     .book-page-main > .book-header { grid-area: book / 2 / auto / -1; }
     .book-my-rating-row { grid-area: rating / 2 / auto / -1; }
     .book-status-note { grid-area: note / 2 / auto / -1; }
+    .book-page-main > .book-quick-row { grid-area: links / 2 / auto / -1; }
+
+    /* The links in a row of their own, touch-sized, the first icon
+       level with the text above it; not after the title. */
+    .book-page-main > .book-quick-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-4);
+        /* the 44px boxes pad the icons already */
+        margin: calc(-1 * var(--space-12)) 0 0 calc(-1 * var(--space-12));
+    }
+
+    .book-quick-row .icon-link {
+        min-width: var(--touch-target);
+        min-height: var(--touch-target);
+        margin: 0;
+        padding: 0;
+        align-items: center;
+        justify-content: center;
+        border-radius: var(--radius-round);
+    }
+
+    .title-row .book-quick-links {
+        display: none;
+    }
 
     .book-my-rating-row {
         flex-wrap: wrap;
@@ -230,13 +257,6 @@
         --tag-line: 2.1rem;
     }
 
-    /* A rule over the details only: the description's heading follows
-       them. */
-    .book-info-body > .book-details {
-        padding-bottom: 0;
-        border-bottom: none;
-    }
-
     .description {
         margin-top: 0;
     }
@@ -256,7 +276,7 @@
     /* The pane: the top row in its band (book-pane.css), the cover
        straight under it. */
     .book-pane-body > .book-page {
-        grid-template-rows: [top] auto [book] auto [rating] auto [note] 1fr [rest];
+        grid-template-rows: [top] auto [book] auto [rating] auto [note] auto [links] 1fr [rest];
     }
 
     .book-pane-body > .book-page::before {

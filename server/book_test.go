@@ -94,7 +94,7 @@ func TestBookPageDetails(t *testing.T) {
 		`<dt>Goodreads</dt><dd class="book-details-id"><a href="https://www.goodreads.com/book/show/123"`,
 		`<div class="book-series-kicker"><a href="/series/Saga">Saga</a> · Book 2</div>`,
 		`<span class="book-subtitle">Sub</span></h1>`,
-		`<h1>T <span class="pill book-edition">2nd Edition</span> <a href="/book/get/`,
+		`<h1>T <span class="pill book-edition">2nd Edition</span> <span class="book-quick-links"><a href="/book/get/`,
 		`<title>T: Sub (2nd Edition)</title>`,
 	} {
 		if !strings.Contains(html, want) {

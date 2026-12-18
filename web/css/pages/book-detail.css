@@ -74,6 +74,12 @@ body.book-standalone .book-page {
     overflow-wrap: break-word;
 }
 
+/* The permalink, preview and edit links: after the title; laid out narrow,
+   their own row beside the cover instead (book-narrow.css). */
+.book-quick-row {
+    display: none;
+}
+
 /* "Name (2nd Edition)": the edition as a pill after the name, at the size
    of the words around it, as on the reading desk (desk.css). */
 .book-edition {
