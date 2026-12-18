@@ -317,7 +317,10 @@ func recycleBooksTimed(uuids []string, by string, t *stageTimes, caches bool) (*
 	}
 	catalogRemoved(removed...)
 	logErr(removeFromPages(removed), "recycling bin: couldn't take the books out of the library pages")
-	refreshShufflePagesAfterTimed(t.sub("bin-pages-"), removed...)
+	// The catalog has them removed before answering; the shuffle pages
+	// follow (refreshShufflePagesSoon).
+	logErr(catalogFlushTimed(t.sub("bin-pages-")), "recycling bin: couldn't apply the catalog's changes")
+	refreshShufflePagesSoon(removed...)
 	if caches {
 		refreshAllCaches()
 	}

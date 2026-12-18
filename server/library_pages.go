@@ -295,6 +295,51 @@ func writeShufflePages(c *catalog, from int) (changed bool, err error) {
 // has no place to keep: the files after a removed book shift).
 func refreshShufflePages() { refreshShufflePagesAfter() }
 
+// shuffleRefresh: removals' shuffle page updates, made in the background
+// (refreshShufflePagesSoon).
+var shuffleRefresh struct {
+	sync.Mutex
+	removed []string
+	running bool
+	wg      sync.WaitGroup // tests: waitCategoryRefreshes
+}
+
+// refreshShufflePagesSoon is refreshShufflePagesAfter after answering:
+// from the first page holding a removed book to the end, every page is
+// encoded again, up to a quarter of a second on a large library depending
+// on where in the random order the book was, which a removal or a merge
+// waited for. Until then the shuffle pages still list the books removed.
+// Removals made meanwhile join the same update.
+func refreshShufflePagesSoon(removed ...string) {
+	if categoryRefreshInline { // tests: at once (category_refresh_test.go)
+		refreshShufflePagesAfter(removed...)
+		return
+	}
+	shuffleRefresh.Lock()
+	defer shuffleRefresh.Unlock()
+	shuffleRefresh.removed = append(shuffleRefresh.removed, removed...)
+	if shuffleRefresh.running {
+		return
+	}
+	shuffleRefresh.running = true
+	shuffleRefresh.wg.Add(1)
+	go func() {
+		defer shuffleRefresh.wg.Done()
+		for {
+			shuffleRefresh.Lock()
+			todo := shuffleRefresh.removed
+			shuffleRefresh.removed = nil
+			if len(todo) == 0 {
+				shuffleRefresh.running = false
+				shuffleRefresh.Unlock()
+				return
+			}
+			shuffleRefresh.Unlock()
+			refreshShufflePagesAfter(todo...)
+		}
+	}()
+}
+
 // refreshShufflePagesAfter: refreshShufflePages after these books were
 // removed, writing again only the pages from the first one that held one
 // of them: encoding every page is most of a second on a large library.

@@ -443,7 +443,11 @@ func refreshCategoriesSoon(cs []*category) {
 }
 
 // waitCategoryRefreshes waits for the background rebuilds asked for so far.
-func waitCategoryRefreshes() { categoryRefresh.wg.Wait(); discoverRefresh.wg.Wait() }
+func waitCategoryRefreshes() {
+	categoryRefresh.wg.Wait()
+	discoverRefresh.wg.Wait()
+	shuffleRefresh.wg.Wait()
+}
 
 // refreshAllCaches rebuilds every cache. Called after book upload, metadata
 // edits and group edits, where the exact scope of changes is hard to predict.
