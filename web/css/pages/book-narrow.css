@@ -3,9 +3,9 @@
    it's shown in, a phone's popup and the list view's details pane alike,
    chosen by the box's own width rather than the screen's.
 
-   Favorite and the reading status on top; then the cover, with the
-   title, authors, your rating, the reading note and the permalink,
-   preview and edit links beside it; the tags
+   Favorite and the reading status on top; then the cover, with where
+   you are in the book under it, and the title, authors, the permalink,
+   preview and edit links and your rating beside it; the tags
    (two lines) and the shelves; the read buttons, two formats to a row;
    keeping it offline and syncing to Hardcover side by side, how each
    stands under both; the details, the description and Admin. A small
@@ -42,7 +42,7 @@
             var(--cover-w)
             minmax(0, calc(50% - var(--cover-w) - 1.5 * var(--col-gap)))
             minmax(0, 1fr);
-        grid-template-rows: [top] auto [book] auto [rating] auto [note] auto [links] 1fr [rest];
+        grid-template-rows: [top] auto [book] auto [links] auto [rating] 1fr [under] auto [rest];
         grid-template-areas: none;
         column-gap: var(--col-gap);
         row-gap: var(--space-12);
@@ -92,8 +92,8 @@
     .book-page > .book-admin { order: 70; }
 
     /* ...but the top rows: Favorite and the reading status (or the
-       throbber, or the hint to sign in), then the cover with the title,
-       your rating, the reading note and the links beside it. */
+       throbber, or the hint to sign in), then the cover (where you are
+       under it) with the title, the links and your rating beside it. */
     .book-user-row,
     .book-user-actions > .throbber,
     .user-signin-hint {
@@ -101,20 +101,21 @@
         margin-bottom: 0;
     }
 
-    .book-page-side > .book-page-cover { grid-area: book / 1 / rest / 2; }
+    .book-page-side > .book-page-cover { grid-area: book / 1 / under / 2; }
     .book-page-main > .book-header { grid-area: book / 2 / auto / -1; }
     .book-my-rating-row { grid-area: rating / 2 / auto / -1; }
-    .book-status-note { grid-area: note / 2 / auto / -1; }
+    .book-status-note { grid-area: under / 1 / auto / 2; }
     .book-page-main > .book-quick-row { grid-area: links / 2 / auto / -1; }
 
-    /* The links in a row of their own, touch-sized, the first icon
-       level with the text above it; not after the title. */
+    /* The links in a row of their own under the authors, touch-sized,
+       the first icon level with the text above it; not after the
+       title. */
     .book-page-main > .book-quick-row {
         display: flex;
         flex-wrap: wrap;
         gap: var(--space-4);
         /* the 44px boxes pad the icons already */
-        margin: calc(-1 * var(--space-12)) 0 0 calc(-1 * var(--space-12));
+        margin: calc(-1 * var(--space-8)) 0 calc(-1 * var(--space-8)) calc(-1 * var(--space-12));
     }
 
     .book-quick-row .icon-link {
@@ -139,8 +140,8 @@
     }
 
     .book-status-note {
-        margin-top: calc(-1 * var(--space-8));
-        text-align: left;
+        margin-top: calc(-1 * var(--space-6));
+        text-align: center;
     }
 
     /* Two formats to a row, each Read with its Download, the halves
@@ -276,7 +277,7 @@
     /* The pane: the top row in its band (book-pane.css), the cover
        straight under it. */
     .book-pane-body > .book-page {
-        grid-template-rows: [top] auto [book] auto [rating] auto [note] auto [links] 1fr [rest];
+        grid-template-rows: [top] auto [book] auto [links] auto [rating] 1fr [under] auto [rest];
     }
 
     .book-pane-body > .book-page::before {
