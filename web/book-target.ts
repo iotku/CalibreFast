@@ -38,6 +38,12 @@ export interface BookTarget {
     importSource?: string;
     /** New files that were a book of their own in the import queue: back there once added. */
     fromQueue?: boolean;
+    /**
+     * A library book's last_modified when the page was made, sent with the save so it isn't
+     * written over a change made elsewhere since (Go: foreign_writes.go). Moved on by the
+     * editor's own cover changes.
+     */
+    modified?: string;
 }
 
 /** localStorage key for the import review's edits, offered in a library book's editor. */

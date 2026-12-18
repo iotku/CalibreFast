@@ -283,6 +283,10 @@ type EditBookPageData struct { // TODO I Hate this, these page structs are all o
 	Duplicates *duplicateCheck
 	// Merge: merging books into one (merge.go); UUID is the one kept.
 	Merge *mergePageData
+	// Modified: the library book's last_modified as the page was made,
+	// sent back with the save (ApplyMetadataRequest.Modified,
+	// foreign_writes.go); "" for a book waiting in the import queue.
+	Modified string
 	// PlaceholderCover: the picture of the placeholder a waiting book
 	// stands for (importPlaceholder), offered in the cover dialog; "" for none.
 	PlaceholderCover string
@@ -516,6 +520,11 @@ func main() {
 	// counts as unchanged (catalog_snapshot.go).
 	if err := trackLibraryChanges(); err != nil {
 		log.Println("catalog snapshot: can't follow changes to metadata.db, so none will be saved:", err)
+	}
+	// From here, another program's commit to metadata.db makes the editor
+	// check a book wasn't changed since it was opened (foreign_writes.go).
+	if err := watchOtherWriters(); err != nil {
+		log.Println("metadata.db: can't follow other programs' changes, so every save is checked:", err)
 	}
 	generatePages()
 	if allowWrites {
@@ -817,6 +826,13 @@ func bookEditPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Before anything the form shows is read: a change after this is
+	// caught when saving (foreign_writes.go).
+	modified, err := libraryBookModified(uuid)
+	if err != nil {
+		log.Printf("edit %s: last_modified: %v", logsafe.Text(uuid), err)
+	}
+
 	opfPath := filepath.Join(baseDir, bookPath, "metadata.opf")
 	existingOPF, err := opf.Load(opfPath)
 	if err != nil {
@@ -842,6 +858,7 @@ func bookEditPage(w http.ResponseWriter, r *http.Request) {
 
 	EditBookPageData := EditBookPageData{
 		UUID:         uuid,
+		Modified:     modified,
 		Metadata:     &existingOPF.Metadata,
 		Date:         dateStr,
 		RawDate:      rawDate,
@@ -1004,6 +1021,17 @@ type ApplyMetadataRequest struct {
 	// than one placeholder, whether it replaces them "all" or "none"
 	// (placeholders.go: placeholdersToReplace); "" asks first.
 	Placeholders string `json:"placeholders"`
+	// Modified: the book's last_modified when the editor was opened
+	// (EditBookPageData.Modified), so a save never goes over a change
+	// another program made since (foreign_writes.go); "" isn't checked.
+	Modified string `json:"modified,omitempty"`
+}
+
+// writeChangedElsewhere answers a save refused because the book was
+// changed since its editor was opened (errChangedElsewhere): 409, with
+// changed_elsewhere for the editor to say so and keep the form.
+func writeChangedElsewhere(w http.ResponseWriter) {
+	writeJSON(w, http.StatusConflict, map[string]any{"error": errChangedElsewhereMsg, "changed_elsewhere": true})
 }
 
 // requestLanguages prefers the multi-language "languages" field and falls
@@ -1179,9 +1207,14 @@ func applyMetadataHandler(w http.ResponseWriter, r *http.Request) {
 	before := snapBook(uuid)
 	done()
 	done = timeStage(r, "write")
-	bookPath, err := updateBookInCalibreDB(calibreDB, baseDir, uuid, &meta)
+	bookPath, _, err := updateBookChecked(calibreDB, baseDir, uuid, &meta, "", req.Modified)
 	done()
 	bulkMu.Unlock()
+	if errors.Is(err, errChangedElsewhere) {
+		log.Printf("apply metadata %s: changed elsewhere since the editor was opened; not saved", logsafe.Text(uuid))
+		writeChangedElsewhere(w)
+		return
+	}
 	if errors.Is(err, errCustomColumn) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return

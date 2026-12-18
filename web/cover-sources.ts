@@ -15,6 +15,9 @@ import { setVendorScriptSrc } from "./trusted.js";
 export interface CoverStatus {
     hasCover?: boolean;
     hasBackup?: boolean;
+    /** A library book's last_modified before and after the cover was saved (Go: coverChanged). */
+    previous?: string;
+    modified?: string;
 }
 
 /** A picture that can become the book's cover. */
@@ -66,14 +69,25 @@ export function formatBytes(n: number): string {
 async function postCover(book: BookTarget, body: string | FormData): Promise<CoverStatus> {
     const resp = await fetch(book.saveCover, { method: "POST", body });
     if (!resp.ok) throw new Error(await resp.text());
-    return resp.json();
+    return followModified(book, await resp.json() as CoverStatus);
 }
 
 /** Brings back the cover before the last change. */
 export async function revertCover(book: BookTarget): Promise<CoverStatus> {
     const resp = await fetch(book.revertCover, { method: "POST" });
     if (!resp.ok) throw new Error(await resp.text());
-    return resp.json();
+    return followModified(book, await resp.json() as CoverStatus);
+}
+
+/**
+ * The editor's own cover change moves the book's last_modified: the editor
+ * takes the new one to save against, but only if the old one was its own,
+ * so a change made elsewhere before it still stops the save (Go:
+ * foreign_writes.go).
+ */
+function followModified(book: BookTarget, status: CoverStatus): CoverStatus {
+    if (book.modified && status.modified && status.previous === book.modified) book.modified = status.modified;
+    return status;
 }
 
 /** Whether the book has a cover, and one to revert to. */

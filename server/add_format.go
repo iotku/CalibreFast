@@ -37,6 +37,7 @@ import (
 	"strings"
 
 	"github.com/iotku/CalibreFast/pkg/isbn"
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/opf"
 )
 
@@ -253,8 +254,13 @@ func addFormatPage(w http.ResponseWriter, r *http.Request) {
 	for _, f := range it.Files {
 		d.IncomingFiles = append(d.IncomingFiles, f.Name)
 	}
+	modified, err := libraryBookModified(keep.UUID) // as for the merge page
+	if err != nil {
+		log.Printf("add format %s: last_modified: %v", logsafe.Text(keep.UUID), err)
+	}
 	data := EditBookPageData{
 		UUID:         keep.UUID,
+		Modified:     modified,
 		CoverModTime: keep.CoverModTime,
 		ReadLink:     previewReadLink("uuid", keep.UUID, keep.FormatList()),
 		Lookups:      !noLookups,
@@ -318,6 +324,11 @@ func addFormatApplyHandler(w http.ResponseWriter, r *http.Request) {
 	res, err := addFormats(u, it, &req, currentUser(r).Username)
 	if res != nil {
 		logMerge(currentUser(r), "add format", res, before, coverDone)
+	}
+	if res == nil && errors.Is(err, errChangedElsewhere) {
+		imports.put(it)
+		writeChangedElsewhere(w)
+		return
 	}
 	if res == nil {
 		imports.put(it)

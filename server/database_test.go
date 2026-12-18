@@ -15,7 +15,7 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
-func setupTestDB(t *testing.T) (*sql.DB, string) {
+func setupTestDB(t testing.TB) (*sql.DB, string) {
 	t.Helper()
 	registerCalibreDriver()
 	tempDir := t.TempDir()

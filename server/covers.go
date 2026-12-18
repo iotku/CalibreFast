@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"image"
 	"io/fs"
@@ -400,15 +401,43 @@ func noThumb(w http.ResponseWriter, r *http.Request) {
 }
 
 // coverChanged records a new cover.jpg in metadata.db, as Calibre does: the
-// book has a cover and was modified now.
-func coverChanged(uuid string) {
+// book has a cover and was modified now. It answers the book's
+// last_modified before and after ("" if it couldn't be written), for an
+// editor that's open to move its own on only if it was the one before
+// (foreign_writes.go).
+func coverChanged(uuid string) (prev, now string) {
 	noCover.Delete(uuid)
-	if _, err := calibreDB.Exec(`UPDATE books SET has_cover = 1, last_modified = ? WHERE uuid = ?`,
-		calibreDateTime(time.Now()), uuid); err != nil {
+	if err := func() error {
+		tx, err := calibreDB.Begin()
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		var id int64
+		var old sql.NullString
+		where, args := bookWhere(uuid) // by id where known: by uuid it reads the whole table
+		err = tx.QueryRow(`SELECT b.id, CAST(b.last_modified AS TEXT) FROM books b WHERE `+where, args...).Scan(&id, &old)
+		if errors.Is(err, sql.ErrNoRows) && len(args) > 1 { // a hint gone stale
+			err = tx.QueryRow(`SELECT id, CAST(last_modified AS TEXT) FROM books WHERE uuid = ?`, uuid).Scan(&id, &old)
+		}
+		if err != nil {
+			return err
+		}
+		stamp := calibreDateTime(time.Now())
+		if _, err := tx.Exec(`UPDATE books SET has_cover = 1, last_modified = ? WHERE id = ?`, stamp, id); err != nil {
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+		prev, now = old.String, stamp
+		return nil
+	}(); err != nil {
 		log.Printf("cover: failed to update %s in metadata.db: %v", uuid, err)
 	}
 	catalogChanged(uuid)
 	// The page files carry the cover's stamp: the grid, Discover and
 	// Shuffle ask for the new cover, not the one browsers cached.
 	refreshPagesFor(uuid)
+	return prev, now
 }

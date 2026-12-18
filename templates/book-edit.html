@@ -280,7 +280,7 @@
             {{ end }}
 
             <!-- Metadata Edit Form -->
-            <form id="metadata-form" data-uuid="{{.UUID}}"{{ if .Import }} data-import="{{ .Import.ID }}"{{ end }}{{ with .PlaceholderCover }} data-placeholder-cover="{{ . }}"{{ end }}{{ if .Merge }}{{ if .Merge.Incoming }} data-incoming="{{ .Merge.Incoming }}"{{ if .Merge.FromQueue }} data-from-queue{{ end }}{{ else }} data-merge="{{ .Merge.IDs }}"{{ with .Merge.Placeholder }} data-placeholder="{{ .UUID }}"{{ end }}{{ end }}{{ end }}>
+            <form id="metadata-form" data-uuid="{{.UUID}}"{{ with .Modified }} data-modified="{{ . }}"{{ end }}{{ if .Import }} data-import="{{ .Import.ID }}"{{ end }}{{ with .PlaceholderCover }} data-placeholder-cover="{{ . }}"{{ end }}{{ if .Merge }}{{ if .Merge.Incoming }} data-incoming="{{ .Merge.Incoming }}"{{ if .Merge.FromQueue }} data-from-queue{{ end }}{{ else }} data-merge="{{ .Merge.IDs }}"{{ with .Merge.Placeholder }} data-placeholder="{{ .UUID }}"{{ end }}{{ end }}{{ end }}>
                 <div class="form-grid">
                     <!-- Title, swap button, Author(s): one grid cell so the spacing
                          around the swap button can be set exactly. -->
@@ -564,6 +564,8 @@ import { mountMetadataEditor } from {{ asset "metadata.js" }};
                         ...mergeChoices(),
                     }), form.dataset.placeholder)
                   : libraryBook(form.dataset.uuid, new URLSearchParams(location.search).get("import"));
+            // Saved against: a change made elsewhere since isn't written over.
+            if (form.dataset.modified && !form.dataset.import) book.modified = form.dataset.modified;
             if (mergePanel) {
                 // No cover of the kept book's: the first book's that has one.
                 if (!mergePanel.querySelector('[name="merge-cover"]:checked')) {
