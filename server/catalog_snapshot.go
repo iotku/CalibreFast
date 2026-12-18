@@ -205,6 +205,21 @@ func libraryDataVersion() (int64, error) {
 	return v, err
 }
 
+// catalogMatchesLibrary reports whether nothing but CalibreFast has
+// committed to metadata.db since the catalog was read, so the catalog (with
+// the changes CalibreFast has told it of) is metadata.db as it is. False
+// when that isn't being tracked (trackLibraryChanges).
+func catalogMatchesLibrary() bool {
+	snapshots.Lock()
+	enabled, stale, baseline := snapshots.enabled, snapshots.stale, snapshots.baseline
+	snapshots.Unlock()
+	if !enabled || stale {
+		return false
+	}
+	v, err := libraryDataVersion()
+	return err == nil && v == baseline
+}
+
 // scheduleCatalogSnapshot saves the catalog a little after the last change.
 func scheduleCatalogSnapshot() {
 	snapshots.Lock()

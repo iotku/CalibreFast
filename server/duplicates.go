@@ -129,7 +129,16 @@ func findDuplicates(db *sql.DB, libDir, title string, authors []string, files []
 // findDuplicatesISBN is findDuplicates that also looks at the books with
 // one of these ISBNs (any form: isbn.Normalize), whatever their titles.
 func findDuplicatesISBN(db *sql.DB, libDir, title string, authors []string, files []dupFile, exclude string, isbns []string) (*duplicateCheck, error) {
+	return findDuplicatesAmong(db, libDir, title, authors, files, exclude, isbns, nil)
+}
+
+// findDuplicatesAmong is findDuplicatesISBN among the books with these ids
+// only (all of them when among is nil).
+func findDuplicatesAmong(db *sql.DB, libDir, title string, authors []string, files []dupFile, exclude string, isbns []string, among []int64) (*duplicateCheck, error) {
 	check := &duplicateCheck{Books: []duplicateBook{}}
+	if among != nil && len(among) == 0 {
+		return check, nil
+	}
 	title = strings.Join(strings.Fields(title), " ")
 	if db == nil {
 		return check, nil
@@ -180,11 +189,18 @@ func findDuplicatesISBN(db *sql.DB, libDir, title string, authors []string, file
 	if like := likeTitlePattern(want); like != "" {
 		// LIKE: case aside (ASCII letters only, as Calibre's own title
 		// column); the rows are narrowed to the same main title above.
-		if err := query(true, `SELECT id, COALESCE(uuid, ''), title, path FROM books WHERE title LIKE ? AND COALESCE(uuid, '') != ?`, like, exclude); err != nil {
+		q, args := `SELECT id, COALESCE(uuid, ''), title, path FROM books WHERE title LIKE ? AND COALESCE(uuid, '') != ?`, []any{like, exclude}
+		if among != nil {
+			q += ` AND id IN (` + placeholders(len(among)) + `)`
+			for _, id := range among {
+				args = append(args, id)
+			}
+		}
+		if err := query(true, q, args...); err != nil {
 			return nil, err
 		}
 	}
-	if forms := isbnForms(isbns); len(forms) > 0 {
+	if forms := isbnForms(isbns); len(forms) > 0 && among == nil {
 		if err := query(false, `SELECT b.id, COALESCE(b.uuid, ''), b.title, b.path FROM books b
 			WHERE COALESCE(b.uuid, '') != ? AND b.id IN (SELECT book FROM identifiers WHERE lower(type) = 'isbn'
 				AND upper(replace(replace(val, '-', ''), ' ', '')) IN (`+placeholders(len(forms))+`))`,
@@ -505,6 +521,64 @@ func (x *dupIndex) find(libDir, title string, authors []string, files []dupFile)
 	return check, nil
 }
 
+// libraryDuplicates is findDuplicates (no ISBNs, nothing excluded) for a
+// book about to be added. Where the in-memory catalog is known to hold
+// metadata.db as it is, its title index answers (indexedDuplicates);
+// otherwise metadata.db does, which on a large library on slow disks reads
+// the whole books table (LIKE can't use an index) for every book added.
+func libraryDuplicates(libDir, title string, authors []string, files []dupFile) (*duplicateCheck, error) {
+	if check, ok, err := indexedDuplicates(libDir, title, authors, files); ok || err != nil {
+		return check, err
+	}
+	return findDuplicates(calibreDB, libDir, title, authors, files, "")
+}
+
+// indexedDuplicates is findDuplicates from the catalog's title index, ok
+// only when that finds what metadata.db would:
+//   - nothing but CalibreFast has written to metadata.db since the catalog
+//     was read (catalogMatchesLibrary: Calibre desktop, calibre-server);
+//   - CalibreFast's own changes waiting to be applied to it are applied
+//     first (catalogFlush);
+//   - books added since that aren't in it yet (a mass import tells the
+//     catalog only with the library's pages: imports_accept.go) are looked
+//     at in metadata.db, by id.
+func indexedDuplicates(libDir, title string, authors []string, files []dupFile) (check *duplicateCheck, ok bool, err error) {
+	if calibreDB == nil || !catalogMatchesLibrary() {
+		return nil, false, nil
+	}
+	if catalogFlush() != nil {
+		return nil, false, nil
+	}
+	idx := currentDupIndex()
+	if idx == nil {
+		return nil, false, nil
+	}
+	if check, err = idx.find(libDir, title, authors, files); err != nil {
+		return nil, false, err
+	}
+	among := []int64{}
+	uuids := map[string]bool{}
+	addedBookIDs.Range(func(uuid, id any) bool {
+		if _, in := idx.cat.byUUID[uuid.(string)]; in {
+			addedBookIDs.Delete(uuid) // the catalog has it now
+		} else {
+			among = append(among, id.(int64))
+			uuids[uuid.(string)] = true
+		}
+		return true
+	})
+	more, err := findDuplicatesAmong(calibreDB, libDir, title, authors, files, "", nil, among)
+	if err != nil {
+		return nil, false, err
+	}
+	for _, d := range more.Books {
+		if uuids[d.UUID] { // the id is that book's still (not one recycled and reused)
+			check.Books = append(check.Books, d)
+		}
+	}
+	return check, true, nil
+}
+
 // dupResult is a waiting book's check for the queue's list, and the
 // catalog it was made against.
 type dupResult struct {
@@ -520,7 +594,7 @@ type dupResult struct {
 // for the queue's list, kept while it waits. It is checked against the
 // in-memory catalog (dupIndex), and again in the background whenever the
 // catalog changes, the old result shown meanwhile. Adding a book checks it
-// against metadata.db (approve), and its review page does too
+// against metadata.db as it is (approve: libraryDuplicates), and its review page does too
 // (recheckDuplicates), so a result a moment stale never lets a duplicate
 // in: the list may only show a book as new that adding would stop.
 func (b *importInbox) duplicates(it *pendingImport) *duplicateCheck {

@@ -431,7 +431,7 @@ func (b *importInbox) approveTimed(id string, meta OPFMetadata, override bool, p
 	dir := b.itemDir(id)
 
 	start := time.Now()
-	check, err := findDuplicates(calibreDB, baseDir, meta.Title, meta.Creators, b.dupFiles(it), "")
+	check, err := libraryDuplicates(baseDir, meta.Title, meta.Creators, b.dupFiles(it))
 	dupTime := time.Since(start)
 	t.Dup = dupTime
 	if err != nil {

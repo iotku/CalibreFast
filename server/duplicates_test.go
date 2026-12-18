@@ -498,3 +498,81 @@ func TestDuplicatesBySubtitleAndEdition(t *testing.T) {
 		}
 	}
 }
+
+// Adding a book checks it against the catalog's title index only while that
+// is metadata.db as it is: books added since it was read are found too, and
+// once something else has written to metadata.db, metadata.db is asked.
+func TestLibraryDuplicatesFromIndex(t *testing.T) {
+	db := withTestLibrary(t)
+	db.SetMaxOpenConns(1) // as calibreDB is: data_version is per connection
+	uploadFiles(t, "Dune.epub", titledEPUB(t, "Dune", "Frank Herbert", "first"), false)
+	c, err := buildCatalog(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	libraryCatalog.Store(c)
+	snapshots.Lock()
+	origSnap := snapshots
+	snapshots.Unlock()
+	t.Cleanup(func() {
+		libraryCatalog.Store(nil)
+		addedBookIDs.Clear()
+		snapshots.Lock()
+		snapshots.enabled, snapshots.stale, snapshots.baseline = origSnap.enabled, origSnap.stale, origSnap.baseline
+		snapshots.Unlock()
+	})
+	if err := trackLibraryChanges(); err != nil {
+		t.Fatal(err)
+	}
+	snapshots.Lock()
+	if snapshots.timer != nil {
+		snapshots.timer.Stop()
+	}
+	snapshots.Unlock()
+
+	// Added after the catalog was read, which isn't told (as a mass import).
+	uploadFiles(t, "Emma.epub", titledEPUB(t, "Emma", "Jane Austen", ""), false)
+	catalogQueue.Lock()
+	catalogQueue.ops = nil
+	catalogQueue.Unlock()
+	if _, ok := c.byUUID[func() string {
+		var u string
+		db.QueryRow(`SELECT uuid FROM books WHERE title = 'Emma'`).Scan(&u)
+		return u
+	}()]; ok {
+		t.Fatal("Emma is in the catalog")
+	}
+
+	for _, tc := range []struct {
+		title, author string
+		found         bool
+	}{{"Dune", "Frank Herbert", true}, {"emma", "Jane Austen", true}, {"Persuasion", "Jane Austen", false}} {
+		check, ok, err := indexedDuplicates(baseDir, tc.title, []string{tc.author}, nil)
+		if err != nil || !ok {
+			t.Fatalf("%s: index not used: %v", tc.title, err)
+		}
+		if check.found() != tc.found {
+			t.Errorf("%s: found %v", tc.title, check.found())
+		}
+		fromDB, _ := findDuplicates(db, baseDir, tc.title, []string{tc.author}, nil, "")
+		a, _ := json.Marshal(fromDB)
+		b, _ := json.Marshal(check)
+		if string(a) != string(b) {
+			t.Errorf("%s:\n db    %s\n index %s", tc.title, a, b)
+		}
+	}
+
+	// Calibre desktop renames a book: the index no longer answers.
+	other, err := sql.Open("sqlite3_calibre", calibreDSN(filepath.Join(baseDir, "metadata.db"), false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	mustExec(t, other, `UPDATE books SET title = 'Persuasion' WHERE title = 'Emma'`)
+	if _, ok, _ := indexedDuplicates(baseDir, "Persuasion", []string{"Jane Austen"}, nil); ok {
+		t.Error("the index answered after another program wrote to metadata.db")
+	}
+	if check, err := libraryDuplicates(baseDir, "Persuasion", []string{"Jane Austen"}, nil); err != nil || !check.found() {
+		t.Errorf("Persuasion not found in metadata.db: %v", err)
+	}
+}
