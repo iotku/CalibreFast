@@ -21,11 +21,11 @@
 
     <main data-upload-chunk-bytes="{{ uploadChunkBytes }}">
         <h1>Add books</h1>
-        <p class="subtitle">epub · pdf · mobi · azw3 · djvu</p>
+        <p class="subtitle">epub · pdf · mobi · azw3 · djvu · cbz · cbr</p>
 
         <!-- Drop zone -->
         <div id="drop-zone">
-            <input type="file" id="file-input" multiple accept=".epub,.pdf,.mobi,.azw3,.djvu" />
+            <input type="file" id="file-input" multiple accept=".epub,.pdf,.mobi,.azw3,.djvu,.cbz,.cbr" />
             <svg class="drop-icon" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <rect x="8" y="6" width="22" height="28" rx="2" stroke="currentColor" stroke-width="1.5" />
                 <rect x="14" y="12" width="22" height="28" rx="2" stroke="currentColor" stroke-width="1.5" />
@@ -39,7 +39,7 @@
                 Multiple formats of the same book will be combined
                 automatically
             </p>
-            <p class="drop-formats">epub · pdf · mobi · azw3 · djvu</p>
+            <p class="drop-formats">epub · pdf · mobi · azw3 · djvu · cbz · cbr</p>
         </div>
 
         <!-- Staging -->

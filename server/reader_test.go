@@ -78,8 +78,8 @@ func TestPreviewReadLink(t *testing.T) {
 		{"import", "x y", []string{"epub"}, "/read?import=x+y&preview=1"},
 		{"uuid", "abc-1", []string{"mobi"}, "/read?uuid=abc-1&format=mobi&preview=1"},
 		{"uuid", "abc-1", []string{"mobi", "AZW3"}, "/read?uuid=abc-1&format=azw3&preview=1"},
-		{"import", "x", []string{"azw3"}, "/read?import=x&format=azw3&preview=1"}, // converted, as in the library
-		{"import", "x", []string{"cbz"}, ""},                                        // the comic reader reads library books only
+		{"import", "x", []string{"azw3"}, "/read?import=x&format=azw3&preview=1"},     // converted, as in the library
+		{"import", "x", []string{"cbr"}, "/read-comic?import=x&format=cbr&preview=1"}, // /import/{id}/comic/cbr
 		{"uuid", "abc-1", []string{"djvu"}, ""},
 		{"uuid", "abc-1", nil, ""},
 	} {

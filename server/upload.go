@@ -512,6 +512,12 @@ func readBookMeta(p, name string) *UploadedBookMeta {
 			}
 		case "pdf":
 			meta.OPFMetadata = extractPDFMeta(f, name).Metadata
+		case "cbz", "cbr":
+			if m, err := extractComicMeta(p, name, ext); err != nil {
+				log.Printf("book metadata: comic meta extraction failed for %s: %v", logsafe.Text(name), logsafe.Text(err))
+			} else {
+				meta = m
+			}
 		}
 		f.Close()
 	}
@@ -594,7 +600,12 @@ func processStagedUploadGroup(files []stagedBookFile, override bool, phChoice st
 		result.Placeholders = many.Rows()
 		return result
 	}
-	bookUUID, _, err := addBook(merged, entries, addOptions{By: by, Placeholders: replaces, PlaceholdersDecided: true})
+	opts := addOptions{By: by, Placeholders: replaces, PlaceholdersDecided: true}
+	if cover := comicUploadCover(files); cover != "" {
+		defer os.Remove(cover)
+		opts.Cover = cover
+	}
+	bookUUID, _, err := addBook(merged, entries, opts)
 	if err != nil {
 		cleanupTemps(entries)
 		result.Error = err.Error()

@@ -63,7 +63,7 @@ func readerLink(param, id, format, extra string) string {
 		path = "/read-pdf?"
 	case isConvertedFormat(format): // a waiting book's too: /import/{id}/as-epub/{format}
 		q += "&format=" + format
-	case isComicFormat(format) && param == "uuid": // comic.go
+	case isComicFormat(format): // comic.go; a waiting book's: /import/{id}/comic/{format}
 		path = "/read-comic?"
 		q += "&format=" + format
 	default:

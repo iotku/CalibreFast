@@ -196,6 +196,13 @@ h1 {
     border: 1px solid color-mix(in srgb, var(--format-djvu) 30%, transparent);
 }
 
+.ext-cbz,
+.ext-cbr {
+    background: color-mix(in srgb, var(--format-comic) 20%, transparent);
+    color: color-mix(in srgb, var(--format-comic), var(--tint) 40%);
+    border: 1px solid color-mix(in srgb, var(--format-comic) 30%, transparent);
+}
+
 .ext-other {
     background: color-mix(in srgb, var(--format-other) 20%, transparent);
     color: var(--text-muted);

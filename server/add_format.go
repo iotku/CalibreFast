@@ -159,7 +159,7 @@ func addFormatUploadHandler(w http.ResponseWriter, r *http.Request) {
 		name := filepath.Base(strings.ReplaceAll(fh.Filename, `\`, "/"))
 		format := strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))
 		if !hasBookExt("." + format) {
-			http.Error(w, fmt.Sprintf("%s isn't a book file this library takes (EPUB, PDF, MOBI, AZW3, DJVU)", name), http.StatusBadRequest)
+			http.Error(w, fmt.Sprintf("%s isn't a book file this library takes (%s)", name, bookExtList), http.StatusBadRequest)
 			return
 		}
 		if seen[format] {
@@ -190,7 +190,7 @@ func finishAddFormatUpload(w http.ResponseWriter, r *http.Request, keep *mergeBo
 	for _, f := range files {
 		format := strings.ToLower(f.Ext)
 		if !hasBookExt("." + format) {
-			http.Error(w, fmt.Sprintf("%s isn't a book file this library takes (EPUB, PDF, MOBI, AZW3, DJVU)", f.Name), http.StatusBadRequest)
+			http.Error(w, fmt.Sprintf("%s isn't a book file this library takes (%s)", f.Name, bookExtList), http.StatusBadRequest)
 			return
 		}
 		if seen[format] {

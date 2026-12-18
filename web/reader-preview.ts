@@ -38,6 +38,15 @@ function bookId(value: string | null): string | null {
     return value && /^[a-fA-F0-9-]+$/.test(value) && !value.includes("..") ? value : null;
 }
 
+/**
+ * The format this page's reader opens: each takes its own, the comic reader
+ * comics, the EPUB reader EPUB and Kindle formats (anything else reads the EPUB).
+ */
+function readerFormat(format: string | null): BookFormat {
+    if (location.pathname === "/read-comic") return isComicFormat(format) ? format : "cbz";
+    return isConvertedFormat(format) ? format : "epub";
+}
+
 /** The book named by the page's address, or null when there is none. */
 export function readerBook(): ReaderBook | null {
     const params = new URLSearchParams(window.location.search);
@@ -48,8 +57,12 @@ export function readerBook(): ReaderBook | null {
         return {
             id: importId,
             preview: true,
-            format: isConvertedFormat(format) ? format : "epub",
-            file: (f) => (isConvertedFormat(f) ? `${base}/as-epub/${f}` : `${base}/file/${encodeURIComponent(f)}`),
+            format: readerFormat(format),
+            file(f) {
+                if (isConvertedFormat(f)) return `${base}/as-epub/${f}`;
+                if (isComicFormat(f)) return `${base}/comic/${f}`; // as a zip (comic.go)
+                return `${base}/file/${encodeURIComponent(f)}`;
+            },
             editor: base,
         };
     }
@@ -59,9 +72,7 @@ export function readerBook(): ReaderBook | null {
     return {
         id: uuid,
         preview: !!params.get("preview"),
-        // Each reader takes its own formats: the comic reader comics, the
-        // EPUB reader EPUB and Kindle formats (anything else reads the EPUB).
-        format: location.pathname === "/read-comic" ? (isComicFormat(format) ? format : "cbz") : isConvertedFormat(format) ? format : "epub",
+        format: readerFormat(format),
         file(f) {
             if (isConvertedFormat(f)) return `/book/as-epub/${id}/${f}`;
             if (isComicFormat(f)) return `/book/comic/${id}/${f}`; // as a zip (comic.go)

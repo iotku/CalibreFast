@@ -3,7 +3,8 @@ package main
 // Reading comics (CBZ, CBR) in the comic reader (/read-comic?uuid=…&format=cbz,
 // web/reader-comic.ts).
 //
-// GET /book/comic/{uuid}/{format} is the book's comic as a zip, which the
+// GET /book/comic/{uuid}/{format} is the book's comic as a zip (and
+// GET /import/{id}/comic/{format} a waiting book's, for the import review), which the
 // reader opens in the browser a page at a time (web/epub-source.ts reads zip
 // files by HTTP Range): a CBZ as it is, and a CBR (a RAR archive) repacked
 // as a zip of its pictures, made once and kept in the cache folder as
@@ -116,13 +117,41 @@ func comicHandler(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	file, err := comicZip(uuid, format, src)
+	serveComicZip(w, r, uuid, format, src)
+}
+
+// importComicHandler: a waiting book's comic as a zip, for the import
+// review's Show Book (/read-comic?import=…).
+func importComicHandler(w http.ResponseWriter, r *http.Request) {
+	it := importFromRequest(w, r)
+	if it == nil {
+		return
+	}
+	format := strings.ToLower(r.PathValue("format"))
+	if !isComicFormat(format) {
+		http.NotFound(w, r)
+		return
+	}
+	for _, f := range it.Files {
+		if f.Format == format {
+			// Cached under "import-<id>", apart from library books' uuids.
+			serveComicZip(w, r, "import-"+it.ID, format, filepath.Join(imports.itemDir(it.ID), f.Name))
+			return
+		}
+	}
+	http.NotFound(w, r)
+}
+
+// serveComicZip answers with src as a zip (comicZip), a RAR's repacked
+// copy cached under key.
+func serveComicZip(w http.ResponseWriter, r *http.Request, key, format, src string) {
+	file, err := comicZip(key, format, src)
 	switch {
 	case errors.Is(err, rardecode.ErrArchiveEncrypted), errors.Is(err, rardecode.ErrArchivedFileEncrypted):
 		http.Error(w, "this comic is password-protected and can't be read here", http.StatusUnprocessableEntity)
 		return
 	case err != nil:
-		log.Printf("comic %s (%s): %v", uuid, format, logsafe.Text(err.Error())) // names from inside the archive
+		log.Printf("comic %s (%s): %v", key, format, logsafe.Text(err.Error())) // names from inside the archive
 		http.Error(w, "this comic's file couldn't be opened for reading", http.StatusUnprocessableEntity)
 		return
 	}
