@@ -144,15 +144,19 @@ func TestRecycleAndRestore(t *testing.T) {
 		t.Fatal("the other book's folder went too")
 	}
 
-	// In the bin: the database as it was, and the folders as they were.
+	// In the bin: the removed books' rows as they were (only theirs:
+	// backupBooksDB), and the folders as they were.
 	bin := filepath.Join(dataDir, "recycle-bin", batch.ID)
 	snap, err := sql.Open("sqlite3", filepath.Join(bin, "metadata.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer snap.Close()
-	if n := count(t, snap, `SELECT COUNT(*) FROM books`); n != 3 {
-		t.Fatalf("backup has %d books, want 3", n)
+	if n := count(t, snap, `SELECT COUNT(*) FROM books`); n != 2 {
+		t.Fatalf("backup has %d books, want the 2 removed", n)
+	}
+	if n := count(t, snap, `SELECT COUNT(*) FROM books_authors_link WHERE book NOT IN (SELECT id FROM books)`); n != 0 {
+		t.Fatalf("backup has %d links of books not removed", n)
 	}
 	if got, _ := os.ReadFile(filepath.Join(bin, "books", itoa(a.id), "Alpha.epub")); string(got) != "EPUB!" {
 		t.Fatalf("book file in bin: %q", got)

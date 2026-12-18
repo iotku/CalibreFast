@@ -756,7 +756,7 @@ func mergeInto(books []*mergeBook, req *mergeRequest, by, coverFile string) (*me
 	switch {
 	case len(recycled) > 0:
 		var err error
-		if batch, err = recycleBooks(otherUUIDs, by); err != nil {
+		if batch, err = recycleBooksTimed(otherUUIDs, by, t); err != nil {
 			cleanup()
 			return nil, err
 		}
