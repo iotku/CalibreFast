@@ -33,12 +33,17 @@
     /* Cover card widths, the same on every page: the library grid and
        other cover grids are Medium (stretched a little to fill a line),
        Discover's rows Small, Medium or Large (exactly, in a row that
-       scrolls sideways). A wider window shows more books, not bigger
-       ones. 120px is about the least that keeps a card's title and
-       author (book-card.css, sized from the card's width) readable. */
-    --cover-sm: 120px;
-    --cover-md: 160px;
-    --cover-lg: 200px;
+       scrolls sideways). A wider window shows more books and, past
+       1600px, somewhat bigger ones too, so a cover's detail holds up on a
+       big screen: Medium is 160px up to 1600px wide, ~176px at 1920,
+       ~208px at 2560 and at most 224px. Small and Large keep their
+       proportion to it (3/4 and 5/4). Cover thumbnails are 400px wide
+       (server/covers.go thumbWidth), enough for all of these. 120px is
+       about the least that keeps a card's title and author
+       (book-card.css, sized from the card's width) readable. */
+    --cover-md: clamp(160px, 80px + 5vw, 224px);
+    --cover-sm: calc(var(--cover-md) * 0.75);
+    --cover-lg: calc(var(--cover-md) * 1.25);
     /* A grid's columns start this much under its size and stretch to fill
        the line, so its cards come out around the size, not above it. */
     --cover-stretch: var(--space-8);
