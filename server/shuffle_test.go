@@ -188,3 +188,29 @@ func TestShuffleRemovalWritesFromItsPage(t *testing.T) {
 		}
 	}
 }
+
+// After a removal the shuffle pages follow in the background.
+func TestShuffleRemovalInBackground(t *testing.T) {
+	db := catalogFixture(t)
+	t.Chdir(t.TempDir())
+	for i := range booksPerPage + 10 {
+		addTestBook(t, db, "Book "+strconv.Itoa(i), []string{"A"}, nil, "")
+	}
+	if err := writeLibraryPages(); err != nil {
+		t.Fatal(err)
+	}
+	gone := readShufflePages(t)[3].UUID
+	categoryRefreshInline = false
+	t.Cleanup(func() { waitCategoryRefreshes(); categoryRefreshInline = true })
+	catalogRemoved(gone)
+	if err := catalogFlush(); err != nil {
+		t.Fatal(err)
+	}
+	refreshShufflePagesSoon(gone)
+	waitCategoryRefreshes()
+	for _, b := range readShufflePages(t) {
+		if b.UUID == gone {
+			t.Fatal("the removed book is still in the shuffle files")
+		}
+	}
+}
