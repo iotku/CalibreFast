@@ -30,6 +30,9 @@
                 {{ template "book-rating" . }}
             </div>
         </div>
+        <!-- The same links, laid out narrow: beside the cover, under your
+             rating, instead of after the title (book-narrow.css). -->
+        <div class="book-quick-row">{{ template "book-quick-links" . }}</div>
         <div class="book-page-info">
             <!-- The tags and the user's shelves, each under its heading,
                  then the description and the details: beside it when
@@ -125,7 +128,11 @@
 {{/* The book page's pieces. Each takes the page's BookPageData. */}}
 {{ define "book-title-row" }}
             <div class="title-row">
-                <h1>{{ .TitleMain }} {{ with .Edition }}<span class="pill book-edition">{{ . }}</span> {{ end }}<a href="/book/get/{{ .UUID }}" class="icon-link" title="Permalink"
+                <h1>{{ .TitleMain }} {{ with .Edition }}<span class="pill book-edition">{{ . }}</span> {{ end }}<span class="book-quick-links">{{ template "book-quick-links" . }}</span>{{ with .Subtitle }}<span class="book-subtitle">{{ . }}</span>{{ end }}</h1>
+            </div>
+{{ end }}
+
+{{ define "book-quick-links" }}<a href="/book/get/{{ .UUID }}" class="icon-link" title="Permalink"
                         aria-label="Permalink">
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
                             stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -147,9 +154,7 @@
                             <path d="M12 20h9" />
                             <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" />
                         </svg>
-                    </a>{{ end }}{{ with .Subtitle }}<span class="book-subtitle">{{ . }}</span>{{ end }}</h1>
-            </div>
-{{ end }}
+                    </a>{{ end }}{{ end }}
 
 {{ define "book-authors" }}
             {{ if .Authors }}
