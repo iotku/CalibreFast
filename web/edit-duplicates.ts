@@ -19,7 +19,7 @@ function why(b: DuplicateBook): string {
   return b.same_file ? "identical file" : b.same_authors ? "same title & authors" : b.same_isbn ? "same ISBN" : "";
 }
 
-function bookItem(b: DuplicateBook, pick: boolean): HTMLLIElement {
+function bookItem(b: DuplicateBook, pick: boolean, mergeFrom?: string): HTMLLIElement {
   const li = el("li");
   if (pick) {
     const box = el("input", { type: "checkbox", value: b.uuid, checked: b.same_file });
@@ -32,6 +32,22 @@ function bookItem(b: DuplicateBook, pick: boolean): HTMLLIElement {
     " ",
     el("span", { className: "duplicate-why" }, why(b)),
   );
+  // A waiting book that may be this one in another format: straight to
+  // the merge editor, which adds its files to the library's book.
+  if (mergeFrom) {
+    li.append(
+      " ",
+      el(
+        "a",
+        {
+          className: "btn-standard duplicate-merge",
+          href: `/book/add-format/${encodeURIComponent(b.uuid)}/${encodeURIComponent(mergeFrom)}`,
+          title: `Add this book's files to “${b.title}”: pick each field's value and which file to keep where both have one, then back to the import queue`,
+        },
+        "Merge into it",
+      ),
+    );
+  }
   return li;
 }
 
@@ -62,9 +78,16 @@ function render(note: HTMLElement, target: Target, check: DuplicateCheck): void 
     return;
   }
   const pick = !!target.uuid;
-  const list = el("ul", {}, ...books.map((b) => bookItem(b, pick)));
+  const mergeFrom = target.importId && !sameFile ? target.importId : undefined;
+  const list = el("ul", {}, ...books.map((b) => bookItem(b, pick, mergeFrom)));
   if (!pick) {
-    note.replaceChildren(message(target, sameFile), list);
+    // The import's Compare… (web/metadata.ts opens it).
+    const compare = el(
+      "button",
+      { type: "button", id: "duplicate-compare", className: "btn-standard duplicate-merge-selected", title: "This book beside the library's, field by field" },
+      "Compare…",
+    );
+    note.replaceChildren(message(target, sameFile), list, compare);
     return;
   }
   list.id = "duplicate-list";
