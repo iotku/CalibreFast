@@ -551,6 +551,8 @@ type mergeRequest struct {
 	// Placeholder: a book not in the library yet that the kept book
 	// replaces (merge_placeholder.go); then UUIDs may be the kept book alone.
 	Placeholder string `json:"placeholder,omitempty"`
+
+	timing *stageTimes // how long each step took, for the slow-request line (nil: not kept)
 }
 
 type mergeResult struct {
@@ -588,7 +590,8 @@ func mergeBooksAs(req *mergeRequest, u *User) (*mergeResult, error) {
 	if p != nil {
 		min = 1
 	}
-	books, err := loadMergeBooksMin(req.UUIDs, min)
+	var books []*mergeBook
+	req.timing.time("load", func() { books, err = loadMergeBooksMin(req.UUIDs, min) })
 	if err != nil {
 		return nil, err
 	}
@@ -643,6 +646,14 @@ func mergeInto(books []*mergeBook, req *mergeRequest, by, coverFile string) (*me
 		return nil, err
 	}
 
+	t, step := req.timing, time.Now()
+	mark := func(name string) { // the step since the last mark
+		if t != nil {
+			t.list = append(t.list, stageTime{name, time.Since(step)})
+		}
+		step = time.Now()
+	}
+
 	// Which file each format keeps, and whose files are that same file.
 	picked := mergeFormats(books, keep.UUID, req.Formats)
 	formats := make([]string, 0, len(picked))
@@ -675,6 +686,8 @@ func mergeInto(books []*mergeBook, req *mergeRequest, by, coverFile string) (*me
 			}
 		}
 	}
+
+	mark("hash")
 
 	// 1. Copy what's taken from the other books in, under temporary names.
 	// A file identical to the kept book's own needs no copy.
@@ -731,6 +744,8 @@ func mergeInto(books []*mergeBook, req *mergeRequest, by, coverFile string) (*me
 		}
 	}
 
+	mark("copy")
+
 	// 2. The other books go to the Recycling Bin, whole. With none, a batch
 	// of its own holds the files replaced, if any.
 	otherUUIDs := make([]string, len(recycled))
@@ -755,6 +770,8 @@ func mergeInto(books []*mergeBook, req *mergeRequest, by, coverFile string) (*me
 			return nil, err
 		}
 	}
+
+	mark("recycle")
 
 	// 3. The copies take their places.
 	var errs []error
@@ -849,6 +866,8 @@ func mergeInto(books []*mergeBook, req *mergeRequest, by, coverFile string) (*me
 		}
 	}
 
+	mark("files")
+
 	// 4. Readers' data follows the books: bookmarks and highlights only
 	// where the file they were made in is the one kept.
 	dropped, err := mergeReaderData(keep.UUID, otherUUIDs, same)
@@ -856,6 +875,8 @@ func mergeInto(books []*mergeBook, req *mergeRequest, by, coverFile string) (*me
 		errs = append(errs, fmt.Errorf("readers' data: %w", err))
 	}
 	noteMerged(keep.UUID, otherUUIDs) // their old links lead here
+
+	mark("readers")
 
 	// 5. The metadata, as the editor saves it.
 	if strings.TrimSpace(req.Date) == "" {
@@ -881,9 +902,11 @@ func mergeInto(books []*mergeBook, req *mergeRequest, by, coverFile string) (*me
 		res.Batch = batch.ID
 	}
 
+	mark("metadata")
 	formatsChanged(keep.UUID)
 	refreshLibraryPages()
-	refreshAllCaches()
+	refreshAllCaches() // the category lists: in the background
+	mark("pages")
 	if len(recycled) > 0 {
 		log.Printf("merge: %s merged %d book(s) into %q (%s), batch %s; %d bookmark(s)/highlight(s) not carried over", by, len(recycled), meta.Title, keep.UUID, res.Batch, dropped)
 	} else if len(note.AddedFiles) > 0 {
@@ -1017,11 +1040,17 @@ func mergeApplyHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := currentUser(r)
+	done := timeStage(r, "snapshot")
 	before := snapBook(req.Keep)
 	coverDone := coverSnapper(u, "merge", req.Keep, bookTitle(req.Keep))
+	done()
+	req.timing = &stageTimes{}
 	res, err := mergeBooksAs(&req, u)
+	req.timing.note(r)
 	if res != nil {
+		done = timeStage(r, "editlog")
 		logMerge(u, "merge", res, before, coverDone)
+		done()
 	}
 	if res == nil {
 		status := http.StatusInternalServerError

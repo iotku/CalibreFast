@@ -292,3 +292,22 @@ func TestMergeFolderOnlyFiles(t *testing.T) {
 		t.Errorf("pdfs in the kept folder: %v", pdfs)
 	}
 }
+
+// A merge records how long each of its steps took, for its slow-request line.
+func TestMergeTimesItsSteps(t *testing.T) {
+	db := setupRecycleLibrary(t)
+	a := addOPFTestBook(t, db, "Alpha", []string{"Ann"}, nil, nil)
+	b := addOPFTestBook(t, db, "Alpha (2)", []string{"Ann"}, nil, nil)
+	req := &mergeRequest{ApplyMetadataRequest: ApplyMetadataRequest{Title: "Alpha", Creators: "Ann"}, Keep: a.uuid, UUIDs: []string{a.uuid, b.uuid}}
+	req.timing = &stageTimes{}
+	if _, err := mergeBooks(req, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, s := range req.timing.list {
+		names = append(names, s.name)
+	}
+	if want := []string{"load", "hash", "copy", "recycle", "files", "readers", "metadata", "pages"}; !slices.Equal(names, want) {
+		t.Errorf("steps %v, want %v", names, want)
+	}
+}

@@ -381,8 +381,20 @@ var categoryRefresh struct {
 	wg      sync.WaitGroup // tests: waitCategoryRefreshes
 }
 
+// categoryRefreshInline: rebuild at once instead (tests, which read the
+// lists right after a change: category_refresh_test.go).
+var categoryRefreshInline bool
+
 func refreshCategoriesSoon(cs []*category) {
 	if len(cs) == 0 {
+		return
+	}
+	if categoryRefreshInline {
+		for _, c := range cs {
+			refreshAggregateCache(c)
+		}
+		filteredTotalCache.Clear()
+		clearBrowseCache()
 		return
 	}
 	categoryRefresh.Lock()
@@ -426,12 +438,14 @@ func waitCategoryRefreshes() { categoryRefresh.wg.Wait() }
 
 // refreshAllCaches rebuilds every cache. Called after book upload, metadata
 // edits and group edits, where the exact scope of changes is hard to predict.
+// The category lists are rebuilt in the background (refreshCategoriesSoon):
+// each is a query over the whole library, seconds for the five on a large
+// one, which a merge, a removal or an upload used to wait for (a merge
+// twice: its removal's, then its own).
 func refreshAllCaches() {
-	for _, c := range categories {
-		refreshAggregateCache(c)
-	}
 	filteredTotalCache.Clear()
 	clearBrowseCache() // a category page's rail covers its group (browse.go)
+	refreshCategoriesSoon(categories)
 }
 
 // ---------------------------------------------------------------------------
@@ -1271,7 +1285,11 @@ func groupPutHandler(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "failed to save groups: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
-		refreshAllCaches()
+		// Its own list now (the page that follows shows the group); a
+		// group only changes how its category's values are listed.
+		refreshAggregateCache(c)
+		filteredTotalCache.Clear()
+		clearBrowseCache()
 		if c.Key == "tag" {
 			refreshTagRows() // groups decide what a tag row is
 		}

@@ -1015,6 +1015,8 @@ func TestApplyMetadataRefreshesOnlyChangedCategories(t *testing.T) {
 	}
 	preloadCaches()
 	t.Cleanup(func() { aggregateJSONCache.Clear(); aggregateDisplayCache.Clear() })
+	categoryRefreshInline = false // as the server does: after answering
+	t.Cleanup(func() { waitCategoryRefreshes(); categoryRefreshInline = true })
 
 	apply := func(body string) {
 		t.Helper()
