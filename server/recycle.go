@@ -187,12 +187,15 @@ func libraryBookDir(path string) (string, error) {
 // recycleBooks removes the books with these UUIDs from the library into a
 // new batch. Either all of them are removed or none.
 func recycleBooks(uuids []string, by string) (*recycleBatch, error) {
-	return recycleBooksTimed(uuids, by, nil)
+	return recycleBooksTimed(uuids, by, nil, true)
 }
 
 // recycleBooksTimed: recycleBooks, noting in t (if not nil) how long its
-// steps took, as bin-*.
-func recycleBooksTimed(uuids []string, by string, t *stageTimes) (*recycleBatch, error) {
+// steps took, as bin-*. With caches false the category lists are left to
+// the caller (a merge, which rebuilds them once it's done): rebuilt in the
+// background from here, they'd hold metadata.db's one connection while the
+// caller's next queries waited.
+func recycleBooksTimed(uuids []string, by string, t *stageTimes, caches bool) (*recycleBatch, error) {
 	step := time.Now()
 	mark := func(name string) {
 		t.add("bin-"+name, time.Since(step))
@@ -314,7 +317,9 @@ func recycleBooksTimed(uuids []string, by string, t *stageTimes) (*recycleBatch,
 	catalogRemoved(removed...)
 	logErr(removeFromPages(removed), "recycling bin: couldn't take the books out of the library pages")
 	refreshShufflePagesAfterTimed(t.sub("bin-pages-"), removed...)
-	refreshAllCaches()
+	if caches {
+		refreshAllCaches()
+	}
 	mark("pages")
 
 	titles := make([]string, len(batch.Books))

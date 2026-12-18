@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/iotku/CalibreFast/internal/hardcoverauthors"
 	"github.com/iotku/CalibreFast/pkg/langcodes"
@@ -385,6 +386,10 @@ var categoryRefresh struct {
 // lists right after a change: category_refresh_test.go).
 var categoryRefreshInline bool
 
+// categoryRefreshDelay: how long refreshCategoriesSoon waits before it
+// starts; changes in the meantime join the same rebuild.
+const categoryRefreshDelay = 300 * time.Millisecond
+
 func refreshCategoriesSoon(cs []*category) {
 	if len(cs) == 0 {
 		return
@@ -412,6 +417,10 @@ func refreshCategoriesSoon(cs []*category) {
 	categoryRefresh.wg.Add(1)
 	go func() {
 		defer categoryRefresh.wg.Done()
+		// Let the request that asked finish first: its last steps (the
+		// edit log's snapshot) read metadata.db too, over its one
+		// connection, which the lists' queries would hold.
+		time.Sleep(categoryRefreshDelay)
 		for {
 			categoryRefresh.Lock()
 			todo := categoryRefresh.pending
