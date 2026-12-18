@@ -15,7 +15,7 @@
 // A click with a modifier (or the middle button) still opens the link in a
 // tab, as before.
 
-import { el } from "./dom.js";
+import { el, icon, lineIcon } from "./dom.js";
 
 /** The message an embedded preview's Back sends to the page around it. */
 export const previewCloseMessage = "cf-preview-close";
@@ -118,17 +118,24 @@ export function mountEditorPreview(): void {
     // file has none, so one is added for previews of the other books' files.
     let toggle = document.getElementById("read-preview");
     if (!toggle) {
-        toggle = el("button", { type: "button", className: "tb-btn tb-view-book", id: "read-preview", hidden: true }, "Show Book");
+        toggle = el(
+            "button",
+            { type: "button", className: "tb-btn tb-view-book", id: "read-preview", hidden: true },
+            icon({ ...lineIcon(18), class: "tb-btn-icon" }, "M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2zM22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z"),
+            el("span", { className: "tb-label" }, "Show Book"),
+        );
         document.querySelector(".tb-view-book")?.before(toggle);
     }
     const button = toggle;
+    /** Its words (the icon stays); a page's own toggle without a label is all words. */
+    const label = button.querySelector(".tb-label") ?? button;
 
     const visible = (): boolean => !!panel && !document.body.classList.contains("preview-hidden");
 
     const update = (): void => {
         const on = visible();
         const covers = on && covering.matches;
-        button.textContent = covers ? "Show Editor" : "Show Book";
+        label.textContent = covers ? "Show Editor" : "Show Book";
         button.title = covers
             ? "Back to the metadata editor; the book keeps its page"
             : on
