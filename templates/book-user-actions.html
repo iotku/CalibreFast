@@ -24,7 +24,7 @@
         </div>
     </div>
     {{/* where you are in the book, or who set the status: under the cover */}}
-    <span class="book-status-note" data-progress="{{ .Progress }}">{{ if .Progress }}{{ .Progress }}{{ else if and .Status (eq .StatusSource "auto") }}set by the reader{{ end }}</span>
+    <span class="book-status-note" role="status" data-progress="{{ .Progress }}">{{ if .Progress }}{{ .Progress }}{{ else if and .Status (eq .StatusSource "auto") }}set by the reader{{ end }}</span>
     {{/* The reader's own rating (user_rating.go): stars user.ts makes a
          picker of (web/rating.ts) over the hidden value, in half stars. */}}
     <div class="book-my-rating-row">

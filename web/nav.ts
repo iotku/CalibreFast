@@ -9,6 +9,7 @@
 import { keepOnlyUser, registerWorker } from "./book-cache.js";
 import { settleAccountPrefs } from "./account-prefs.js";
 import { startSendingPending } from "./send-pending.js";
+import { MARK_REFUSED, refusalMessage, type MarkRefusal } from "./pending-marks.js";
 import { onSyncChange, readSync, STALE_MS, SYNC_NOW_EVENT, unsentBooks, writeSync, type SyncNowDetail } from "./sync-state.js";
 import { coverKey, forgetOfflineReading, refreshOfflineReading } from "./offline-books.js";
 import { api, el, withPageScheme } from "./dom.js";
@@ -139,6 +140,29 @@ function showSystemNotices(ns: SystemNotice[]): void {
     for (const id of noticeAlerts) if (!now.has(id)) hideSystemAlert(id);
     noticeAlerts.clear();
     for (const id of now) noticeAlerts.add(id);
+}
+
+/** How long the top bar says a change was refused, unless dismissed sooner. */
+const REFUSAL_SHOWN_MS = 15_000;
+
+/**
+ * A favorite, status or rating change the server refused for good
+ * (pending-marks.ts), already put back on the page: a cover button's, or
+ * one made in a popup closed since. A book whose controls are shown says it
+ * there (user.ts); otherwise it's said here, naming the book by its card's
+ * title when the page shows one (data: text only).
+ */
+function showMarkRefused(r: MarkRefusal): void {
+    const own = [...document.querySelectorAll<HTMLElement>(".book-user-controls")].some((c) => c.dataset["uuid"] === r.uuid && c.getClientRects().length > 0);
+    if (own) return;
+    const card = [...document.querySelectorAll<HTMLElement>(".book[data-uuid]")].find((c) => c.dataset["uuid"] === r.uuid);
+    const title = card?.querySelector(".book-info h2")?.textContent?.trim();
+    showSystemAlert({
+        id: `mark-refused-${r.uuid}`,
+        text: refusalMessage(r, title ? `“${title}”` : "a book"),
+        ephemeral: true,
+        expiresAt: Date.now() + REFUSAL_SHOWN_MS,
+    });
 }
 
 function init(bar: HTMLElement): void {
@@ -1077,5 +1101,8 @@ function whenIdle(fn: () => void): void {
 
 // Last, so the constants above are initialized (init may render synchronously).
 const bar = document.querySelector<HTMLElement>(".site-bar");
-if (bar) init(bar);
+if (bar) {
+    init(bar);
+    document.addEventListener(MARK_REFUSED, (e) => showMarkRefused((e as CustomEvent<MarkRefusal>).detail));
+}
 registerWorker();
