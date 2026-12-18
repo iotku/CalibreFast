@@ -360,6 +360,9 @@ func main() {
 	flag.BoolVar(&backupsOn, "backups", true, "back up the app database daily and metadata.db weekly (when it changed) into -backup-dir")
 	flag.StringVar(&backupDir, "backup-dir", "", "where backups go (default <datadir>/backups); best on another disk")
 	flag.IntVar(&backupKeep, "backup-keep", backupKeep, "how many backups of each kind to keep")
+	flag.IntVar(&backupWarnGB, "backup-dir-warn-gb", backupWarnGB, "warn on the Server page when -backup-dir holds more than this many GB (0: never)")
+	flag.IntVar(&recycleWarnGB, "recycle-bin-warn-gb", recycleWarnGB, "warn on the Server page when the Recycling Bin holds more than this many GB (0: never)")
+	restoreBackupArg := flag.String("restore-backup", "", "with the server stopped: put back the backup with this name from -backup-dir (the current file is renamed aside, never deleted), or \"list\" to list them with their checks, and exit")
 	flag.BoolVar(&publicCatalog, "public", false, "let anonymous visitors browse the library catalog (by default everything requires signing in)")
 	flag.BoolVar(&publicRead, "public-read", false, "public read-only mode: anonymous visitors can also read and download books (implies -public)")
 	flag.BoolVar(&allowRobots, "robots-allowed", false, "let search engines index the library (only with -public-read; otherwise robots.txt, X-Robots-Tag and a meta tag on every page tell them to stay out)")
@@ -412,8 +415,16 @@ func main() {
 	if *healthcheck {
 		os.Exit(runHealthcheck(hostPort))
 	}
-	if *supervise && !supervisedChild() && *createUserName == "" && *emptyRecycle == "" && !*buildThumbs {
+	if *supervise && !supervisedChild() && *createUserName == "" && *emptyRecycle == "" && !*buildThumbs && *restoreBackupArg == "" {
 		os.Exit(runSupervisor(":" + hostPort))
+	}
+
+	if *restoreBackupArg != "" {
+		// Before anything opens the app database: it's what may be replaced.
+		if err := runRestoreBackup(*restoreBackupArg, os.Stdout); err != nil {
+			log.Fatal("restore-backup: ", err)
+		}
+		return
 	}
 
 	if *emptyRecycle != "" {

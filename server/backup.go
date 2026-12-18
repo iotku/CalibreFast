@@ -21,10 +21,13 @@ package main
 // newest -backup-keep of each kind are kept. Admins list, start and
 // download them on the Server page (server.go, templates/admin-server.html).
 // The files are as sensitive as -datadir itself: owner-only.
+//
+// Each new backup is then checked (backup_verify.go): opened read-only for
+// PRAGMA quick_check, and for an app backup, its key copy found. The result
+// goes in its sidecar; the Server page shows it, and a failure is logged
+// and sent to admins as a notification. -restore-backup puts one back.
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -68,8 +71,16 @@ func backupRoot() string {
 
 // backupSidecar is what's kept beside a backup.
 type backupSidecar struct {
-	Key     string      `json:"key,omitempty"`     // app: the secrets.key fingerprint ("" if there was none)
-	Library *libraryKey `json:"library,omitempty"` // library: metadata.db as it was
+	Key     string             `json:"key,omitempty"`     // app: the secrets.key fingerprint ("" if there was none)
+	Library *libraryKey        `json:"library,omitempty"` // library: metadata.db as it was
+	Check   *backupCheckResult `json:"check,omitempty"`   // nil: made before backups were checked
+}
+
+// backupCheckResult is how checking a backup went (backup_verify.go).
+type backupCheckResult struct {
+	OK    bool      `json:"ok"`
+	Error string    `json:"error,omitempty"`
+	At    time.Time `json:"at"`
 }
 
 // backupInfo is one backup, as the Server page lists it.
@@ -79,6 +90,33 @@ type backupInfo struct {
 	At   time.Time
 	Size int64
 	Key  string // app backups: the key it goes with
+	// Check: how checking it went; nil when it wasn't (older than checks,
+	// or still being checked).
+	Check *backupCheckResult
+}
+
+// CheckClass names the check's result for the page's styles: ok, failed or none.
+func (b backupInfo) CheckClass() string {
+	switch {
+	case b.Check == nil:
+		return "none"
+	case b.Check.OK:
+		return "ok"
+	default:
+		return "failed"
+	}
+}
+
+// CheckText is the check's result in a word, as the page and -restore-backup list say it.
+func (b backupInfo) CheckText() string {
+	switch {
+	case b.Check == nil:
+		return "not checked"
+	case b.Check.OK:
+		return "ok"
+	default:
+		return "failed"
+	}
 }
 
 func (b backupInfo) When() string     { return b.At.Local().Format("2006-01-02 15:04") }
@@ -115,7 +153,7 @@ func listBackups() ([]backupInfo, error) {
 		}
 		b := backupInfo{Name: e.Name(), Kind: m[1], At: at, Size: info.Size()}
 		if sc, err := readSidecar(e.Name()); err == nil {
-			b.Key = sc.Key
+			b.Key, b.Check = sc.Key, sc.Check
 		}
 		out = append(out, b)
 	}
@@ -160,25 +198,72 @@ var backupState struct {
 	lastErr string
 }
 
+// backupsChecking: checks (and the pruning after them) running in the
+// background after makeBackupQuick; tests wait for them.
+var backupsChecking sync.WaitGroup
+
 // makeBackup makes a backup of kind now, unless force is false and
-// metadata.db hasn't changed since the last library backup. It returns the
-// new backup's name ("" when skipped).
+// metadata.db hasn't changed since the last library backup, then checks it
+// and prunes the old ones. It returns the new backup's name ("" when
+// skipped). A failed check isn't an error: the backup is there, and its
+// sidecar, the Server page and the admins' notifications say it failed.
 func makeBackup(kind string, now time.Time, force bool) (string, error) {
+	return makeBackupThen(kind, now, force, true)
+}
+
+// makeBackupQuick is makeBackup for a request that waits on the copy: the
+// check and pruning run after it returns, in the background.
+func makeBackupQuick(kind string, now time.Time, force bool) (string, error) {
+	return makeBackupThen(kind, now, force, false)
+}
+
+func makeBackupThen(kind string, now time.Time, force, wait bool) (string, error) {
 	backupMu.Lock()
-	defer backupMu.Unlock()
-	backupState.Lock()
-	backupState.running = kind
-	backupState.Unlock()
+	setBackupRunning(kind)
 	name, err := makeBackupLocked(kind, now, force)
 	backupState.Lock()
-	backupState.running = ""
 	if err != nil {
 		backupState.lastErr = fmt.Sprintf("%s backup failed: %v", kind, err)
 	} else {
 		backupState.lastErr = ""
 	}
 	backupState.Unlock()
-	return name, err
+	if err != nil || name == "" || !wait {
+		setBackupRunning("")
+		backupMu.Unlock()
+		if err == nil && name != "" {
+			backupsChecking.Add(1)
+			go func() {
+				defer backupsChecking.Done()
+				backupMu.Lock()
+				defer backupMu.Unlock()
+				setBackupRunning(kind)
+				finishBackupLocked(kind, name)
+				setBackupRunning("")
+			}()
+		}
+		return name, err
+	}
+	finishBackupLocked(kind, name)
+	setBackupRunning("")
+	backupMu.Unlock()
+	return name, nil
+}
+
+func setBackupRunning(kind string) {
+	backupState.Lock()
+	backupState.running = kind
+	backupState.Unlock()
+}
+
+// finishBackupLocked checks a new backup, records how that went, and prunes
+// the old ones of its kind (backupMu held).
+func finishBackupLocked(kind, name string) {
+	if c := checkAndRecordBackup(name, time.Now()); !c.OK {
+		notifyBackupFailed(name, c.Error)
+	}
+	pruneBackups(kind)
+	refreshFolderSizes()
 }
 
 func makeBackupLocked(kind string, now time.Time, force bool) (string, error) {
@@ -259,7 +344,6 @@ func makeBackupLocked(kind string, now time.Time, force bool) (string, error) {
 		size = info.Size()
 	}
 	log.Printf("backup: %s (%s) in %s", name, humanSize(size), time.Since(start).Round(time.Millisecond))
-	pruneBackups(kind)
 	return name, nil
 }
 
@@ -274,8 +358,7 @@ func backupSecretKey() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256(key)
-	fp := hex.EncodeToString(sum[:])[:16]
+	fp := keyFingerprint(key)
 	path := keyBackupPath(fp)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return "", err
@@ -312,7 +395,9 @@ func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
 }
 
 // pruneBackups keeps the newest backupKeep of kind, and the key copies the
-// app backups kept still need.
+// app backups kept still need. When none of those passed its check, the
+// newest older one that did is kept too, so backups that keep failing never
+// push out the last good one.
 func pruneBackups(kind string) {
 	list, err := listBackups()
 	if err != nil {
@@ -320,12 +405,20 @@ func pruneBackups(kind string) {
 		return
 	}
 	n := 0
+	keptGood := false
 	for _, b := range list {
 		if b.Kind != kind {
 			continue
 		}
 		n++
+		good := b.Check != nil && b.Check.OK
 		if n <= max(backupKeep, 1) {
+			keptGood = keptGood || good
+			continue
+		}
+		if good && !keptGood {
+			keptGood = true
+			log.Printf("backup: keeping %s, the newest that passed its check", b.Name)
 			continue
 		}
 		logErr(os.Remove(filepath.Join(backupRoot(), b.Name)), "backup: remove "+b.Name)

@@ -18,7 +18,10 @@ func useTestBackups(t *testing.T) string {
 	dir := filepath.Join(t.TempDir(), "backups")
 	origDir, origKeep := backupDir, backupKeep
 	backupDir, backupKeep = dir, 3
-	t.Cleanup(func() { backupDir, backupKeep = origDir, origKeep })
+	t.Cleanup(func() {
+		backupsChecking.Wait() // makeBackupQuick's checks, before the folder goes
+		backupDir, backupKeep = origDir, origKeep
+	})
 	return dir
 }
 

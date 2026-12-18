@@ -94,6 +94,27 @@
     color: var(--accent);
 }
 
+/* A backup's check (backup_verify.go): a mark and a word, the error under
+   it when it failed. */
+.backup-check--ok {
+    color: var(--success-text);
+}
+
+.backup-check--failed {
+    color: var(--danger-text);
+}
+
+.backup-check-error {
+    display: block;
+    font-size: var(--font-size-xs);
+    overflow-wrap: anywhere;
+}
+
+/* How big the backups and the Recycling Bin are (folder_sizes.go). */
+.server-folders {
+    margin-top: var(--space-12);
+}
+
 /* Read-aloud voice (admin-server.ts): whether the engine answers, beside its
    address: a dot, grey when off, pulsing while asking, green or red after. */
 .tts-conn {
