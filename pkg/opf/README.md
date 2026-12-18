@@ -12,9 +12,11 @@ per-book `metadata.opf` and the package document inside an EPUB.
   (with `opf:scheme` and `id`), `subject`.
 - `<meta>` in both EPUB 2 (`name`/`content`) and EPUB 3
   (`property`/`refines`/text) form, kept as they are on a round trip.
-- Series: `Load` fills `Metadata.Series`/`SeriesIndex` from
-  `calibre:series`/`calibre:series_index`, or from EPUB 3's
-  `belongs-to-collection` (+ `collection-type`, `group-position`).
+- Series: `Load` fills `Metadata.Series`/`SeriesIndex` as Calibre's OPF 3
+  reader does: EPUB 3's `belongs-to-collection` (with an `id`, +
+  `collection-type` series or none, `group-position`) first, else
+  `calibre:series`/`calibre:series_index`. Names are tidied and bounded, and
+  an index `CleanSeries` wouldn't take is left out (1).
   `SyncSeriesMeta` writes them back as Calibre's meta and drops the EPUB 3
   form, so the file says one thing.
 - Identifiers: `Write` puts `id="uuid_id"` (which `unique-identifier` points
@@ -25,8 +27,9 @@ per-book `metadata.opf` and the package document inside an EPUB.
   the like.
 - XML 1.1 documents (via `pkg/xml11`).
 
-Helpers: `CleanLanguages`, `ParseLanguages`, `CleanSeries`,
-`FormatSeriesIndex`, `ParseAnyDate` (OPF, Calibre, PDF and written dates),
+Helpers: `CleanLanguages`, `ParseLanguages`, `CleanSeries` (the editor's
+series), `SanitizeSeries`/`SeriesName`/`FileSeriesIndex` (a file's, never
+failing), `FormatSeriesIndex`, `ParseAnyDate` (OPF, Calibre, PDF and written dates),
 `UniqueTags`.
 
 ## Usage

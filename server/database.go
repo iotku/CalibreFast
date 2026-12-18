@@ -74,10 +74,12 @@ func insertBookTx(db *sql.DB, meta *UploadedBookMeta, formats []formatEntry, bef
 
 	// The book's author_sort is set once its authors are linked, below.
 	authorSort := authorSortKey(meta.Creators[0])
-	seriesIndex := meta.GetMeta("calibre:series_index") // TODO: do we actually set this anywhere?
-	if seriesIndex == "" {
-		seriesIndex = "1.0"
-	}
+	// The series as Calibre reads it from the file's OPF (opf.FillSeries,
+	// tidied by SanitizeSeries). books.series_index is 1 when there's no
+	// series, as in Calibre, and always a number: a string there breaks
+	// reading the library.
+	meta.FillSeries()
+	seriesName, seriesIndex := opf.SanitizeSeries(meta.Series, meta.SeriesIndex)
 
 	pubDate := normalizeDate(meta.Date)
 	tSort := titleSort(meta.Title)
@@ -171,7 +173,6 @@ func insertBookTx(db *sql.DB, meta *UploadedBookMeta, formats []formatEntry, bef
 		}
 	}
 
-	seriesName := meta.GetMeta("calibre:series")
 	if seriesName != "" {
 		seriesID, sErr := upsertSimpleEntity(tx, "series", seriesName)
 		if sErr != nil {

@@ -149,6 +149,7 @@ To run it as a service that updates itself (systemd: pull, rebuild, restart), se
 | `-account-delete-grace` | How long a deleted account is kept, restorable by an admin and exportable by its owner through a one-time link (default `168h`); `0` deletes it at once |
 | `-recycle-bin DIR` | Where books removed from the library are kept until you empty it (default `<datadir>/recycle-bin`). On the library's filesystem, removing and restoring are instant; elsewhere the files are copied. |
 | `-empty-recycle-bin AGE` | Permanently delete what was removed from the library more than `AGE` ago (`30d`, `12h`; `0` for everything) and exit. The only way to empty the Recycling Bin: it can't be done from the web. |
+| `-restore-backup NAME` | With the server stopped, put back a backup from `-backup-dir` (`list` lists them with their checks) and exit. The current file is renamed aside, never deleted. See [DEPLOY.md](docs/DEPLOY.md#backups-and-restoring). |
 | `-create-user NAME` | Create a user (or reset their password) and exit; add `-admin` to make them an admin |
 | `-build-thumbnails` | Make every cover thumbnail missing from `-cachedir`, then exit. Otherwise each is made the first time its cover is shown, so on a large library this saves that wait. About 30–40 KB and 40 ms of one core per book; safe to run while the server is running. |
 | `-config FILE` | Read the options from a file, one `name = value` per line (see `calibrefast.conf.example`); options also on the command line win |

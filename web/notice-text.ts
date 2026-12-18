@@ -5,7 +5,7 @@
 
 export interface Notice {
     id: number;
-    /** placeholder_added, favorite_author, favorite_series, favorite_tag, hardcover_relink, shelf_invite, shelf_promoted, shelf_helper_added, user_placeholder_filled or user_placeholder_listed (notifications.go). */
+    /** placeholder_added, favorite_author, favorite_series, favorite_tag, hardcover_relink, shelf_invite, shelf_promoted, shelf_helper_added, user_placeholder_filled, user_placeholder_listed or backup_failed (notifications.go). */
     kind: string;
     title: string;
     on_deck: boolean;
@@ -36,6 +36,8 @@ export function noticeText(n: Notice): [headline: string, note: string] {
             return ["Your book is in the library:", `${n.title}${n.authors ? ` by ${n.authors}` : ""}`];
         case "user_placeholder_listed": // title, authors: the global placeholder it is now; not in the library yet
             return ["Your book is listed as missing from the library:", `${n.title}${n.authors ? ` by ${n.authors}` : ""}`];
+        case "backup_failed": // title: the backup; subject: the error (admins only)
+            return [`A backup failed its check: ${n.title}`, subject];
         case "hardcover_relink":
             return ["Link Hardcover again", `To ${n.title}`];
         case "favorite_series":

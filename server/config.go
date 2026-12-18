@@ -31,6 +31,7 @@ var notInConfig = map[string]bool{
 	"admin":             true,
 	"empty-recycle-bin": true,
 	"build-thumbnails":  true,
+	"restore-backup":    true,
 	"supervise":         true,
 	"healthcheck":       true,
 }

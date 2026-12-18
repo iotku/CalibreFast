@@ -28,6 +28,7 @@
     <section class="auth-card">
         <h2>Storage</h2>
         {{ template "server-storage" . }}
+        {{ template "server-folders" . }}
     </section>
     </div>
 
@@ -77,7 +78,7 @@
         <p id="tts-status" class="auth-notice" role="status" hidden></p>
         {{ template "server-tts-usage" . }}
     </section>
-    <section class="auth-card">
+    <section class="auth-card" id="backups">
         <h2>Backups</h2>
         {{ if .Backups.On }}
         <p class="auth-muted">The app's data (accounts, reading, highlights, shelves) is backed up daily, and Calibre's <code>metadata.db</code> weekly when it changed, into <code>{{ .Backups.Dir }}</code>. The newest {{ .Backups.Keep }} of each are kept. Backups hold everyone's accounts and reading: keep them as safe as the server's data folder. The key for users' Hardcover sign-ins (<code>secrets.key</code>) is never in a backup or a download; copies stay in the data folder.</p>
@@ -121,7 +122,7 @@
 </html>
 {{/* The live parts, each in its own card on the page; all of them in
      /admin/server/live (server-live-all), where only [data-live][id] counts. */}}
-{{ define "server-live" }}{{ template "server-facts" . }}{{ template "server-budgets" . }}{{ template "server-storage" . }}{{ template "server-tts-usage" . }}{{ end }}
+{{ define "server-live" }}{{ template "server-facts" . }}{{ template "server-budgets" . }}{{ template "server-storage" . }}{{ template "server-folders" . }}{{ template "server-tts-usage" . }}{{ end }}
 
 {{ define "server-facts" }}
         <dl class="sync-facts" id="server-facts" data-live>
@@ -176,6 +177,21 @@
         </div>
 {{ end }}
 
+{{/* How big the backups and the Recycling Bin are (folder_sizes.go):
+     measured in the background, so "measuring…" until the first time. */}}
+{{ define "server-folders" }}
+        <div class="server-folders" id="server-folders" data-live>
+            {{- range .Folders }}
+            {{ with .Warn }}<p class="auth-error" role="alert">{{ . }}</p>{{ end }}
+            {{- end }}
+            <dl class="sync-facts">
+                {{- range .Folders }}
+                <dt>{{ .Name }}</dt><dd>{{ with .Size }}{{ . }}{{ else }}<span class="auth-muted">measuring…</span>{{ end }}</dd>
+                {{- end }}
+            </dl>
+        </div>
+{{ end }}
+
 {{/* The backups list: on the page, and in /admin/server/live with server-live. */}}
 {{ define "server-backups" }}
         <div class="server-backups" id="server-backups" data-live>
@@ -183,10 +199,10 @@
             {{ with .Backups.Error }}<p class="auth-error">{{ . }}</p>{{ end }}
             {{ if .Backups.List }}
             <table class="server-backup-list">
-                <thead><tr><th scope="col">Backup</th><th scope="col">Made</th><th scope="col">Size</th><th scope="col"></th></tr></thead>
+                <thead><tr><th scope="col">Backup</th><th scope="col">Made</th><th scope="col">Size</th><th scope="col">Check</th><th scope="col"></th></tr></thead>
                 <tbody>
                 {{ range .Backups.List }}
-                <tr><td>{{ .Label }}</td><td>{{ .When }}</td><td>{{ .SizeText }}</td><td><a href="/api/admin/backups/{{ .Name }}" download aria-label="Download the {{ .Label }} backup made {{ .When }}">Download</a></td></tr>
+                <tr><td>{{ .Label }}</td><td>{{ .When }}</td><td>{{ .SizeText }}</td><td class="backup-check backup-check--{{ .CheckClass }}">{{ template "backup-check" . }}</td><td><a href="/api/admin/backups/{{ .Name }}" download aria-label="Download the {{ .Label }} backup made {{ .When }}">Download</a></td></tr>
                 {{ end }}
                 </tbody>
             </table>
@@ -195,6 +211,9 @@
             {{ end }}
         </div>
 {{ end }}
+{{/* A backup's check (backup_verify.go): a mark and a word, so it isn't
+     told by color alone; the error under it when it failed. */}}
+{{ define "backup-check" }}{{ if not .Check }}<span class="auth-muted">Not checked</span>{{ else if .Check.OK }}<span aria-hidden="true">✓</span> OK{{ else }}<span aria-hidden="true">✗</span> <strong>Failed</strong><span class="backup-check-error">{{ .Check.Error }}</span>{{ end }}{{ end }}
 {{ define "server-tts-usage" }}
         <div id="server-tts-usage" data-live>
             {{- if .TTSUsage.On }}
