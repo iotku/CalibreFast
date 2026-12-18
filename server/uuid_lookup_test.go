@@ -67,18 +67,26 @@ func TestBooksByUUIDsSkipsGone(t *testing.T) {
 		t.Errorf("new book: %q", uuids(got))
 	}
 
-	// Never in the library: asked once, then skipped until the catalog changes.
+	// Never in the library: asked once, then skipped until the catalog
+	// knows of more books; an edit or a removal doesn't change that.
 	if got, _ := booksByUUIDs([]string{"no-such-book"}); len(got) != 0 {
 		t.Errorf("unknown id: %q", uuids(got))
 	}
 	if !notInLibrary.has("no-such-book") {
 		t.Error("an id metadata.db didn't have is remembered")
 	}
-	catalogChanged(fresh)
+	catalogChanged(ids["mango"]) // an edit
+	if err := catalogFlush(); err != nil {
+		t.Fatal(err)
+	}
+	if !notInLibrary.has("no-such-book") {
+		t.Error("an edit forgets the ids metadata.db didn't have")
+	}
+	catalogChanged(fresh) // a book the catalog didn't know of
 	if err := catalogFlush(); err != nil {
 		t.Fatal(err)
 	}
 	if notInLibrary.has("no-such-book") {
-		t.Error("a new catalog forgets the ids metadata.db didn't have")
+		t.Error("a catalog with more books keeps the ids metadata.db didn't have")
 	}
 }

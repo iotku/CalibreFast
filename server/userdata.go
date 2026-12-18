@@ -99,23 +99,34 @@ func booksByUUIDsFor(viewer *User, uuids []string) ([]Book, error) {
 }
 
 // notInLibrary: uuids metadata.db was asked about and didn't have, so
-// booksByUUIDs skips them while the catalog is the same one. A book that
-// turns up in the library later (added or restored here) comes with a new
-// catalog, which forgets them; changes made outside CalibreFast are read at
-// the next start, which does too. So a gone book in someone's Reading or
-// Saved list costs one scan per catalog, not one a minute.
+// booksByUUIDs skips them until the catalog knows of more books than it
+// did. Only a book that turns up in the library (added, or restored here)
+// can make one of them found, and it grows the catalog; edits and removals
+// don't, so they don't make a gone book in someone's Reading or Saved list
+// cost a scan of the whole books table again (a second or more on a large
+// library, after every merge). Changes made outside CalibreFast are read at
+// the next start, which forgets them too.
 var notInLibrary = &missingUUIDs{}
 
 type missingUUIDs struct {
-	mu   sync.Mutex
-	cat  *catalog
-	seen map[string]bool
+	mu    sync.Mutex
+	known int // the books the catalog knew of (catalogKnown) when they were noted
+	seen  map[string]bool
+}
+
+// catalogKnown: how many books the catalog knows of, removed ones too; -1
+// with no catalog (tests that don't build one), where nothing is kept.
+func catalogKnown() int {
+	if c := libraryCatalog.Load(); c != nil {
+		return len(c.byUUID)
+	}
+	return -1
 }
 
 func (m *missingUUIDs) has(uuid string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.cat != currentCatalog() {
+	if n := catalogKnown(); n < 0 || m.known != n {
 		return false
 	}
 	return m.seen[uuid]
@@ -124,8 +135,8 @@ func (m *missingUUIDs) has(uuid string) bool {
 func (m *missingUUIDs) add(uuid string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if c := currentCatalog(); m.cat != c || m.seen == nil {
-		m.cat, m.seen = c, map[string]bool{}
+	if n := catalogKnown(); m.known != n || m.seen == nil {
+		m.known, m.seen = n, map[string]bool{}
 	}
 	if len(m.seen) >= 10000 { // made-up ids: don't grow without end
 		clear(m.seen)
