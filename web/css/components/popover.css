@@ -14,7 +14,8 @@
 .lt-cell-menu,
 .lt-help-body,
 .info-tip-body,
-.shelf-menu {
+.shelf-menu,
+.anchored-note {
     padding: var(--space-6);
     background: var(--bg-elevated);
     color: var(--text-primary);

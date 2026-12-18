@@ -407,16 +407,18 @@ function paintActions(card: HTMLElement, uuid: string, marks: Marks): void {
 export async function coverAction(action: string, uuid: string, marks: Marks, repaint: () => void): Promise<void> {
     const user = marks.user;
     if (!user) return;
+    // What showed before goes with the change: put back if the server refuses it.
     if (action === "favorite") {
         const on = !marks.favorites.has(uuid);
         if (on) marks.favorites.add(uuid);
         else marks.favorites.delete(uuid);
-        noteMark(user, uuid, { favorite: on });
+        noteMark(user, uuid, { favorite: on }, { favorite: !on });
     } else if (action === "want") {
+        const was = statusOf(marks, uuid);
         const on = !marks.wanted.has(uuid);
         if (on) marks.wanted.add(uuid);
         else marks.wanted.delete(uuid);
-        noteMark(user, uuid, { status: on ? "wanted" : "" });
+        noteMark(user, uuid, { status: on ? "wanted" : "" }, { status: was });
     } else return;
     saveMarks(marks);
     repaint();

@@ -1,0 +1,93 @@
+/* A short message beside the control just used, or a toast in the corner
+   of the window when that control isn't on screen (web/anchored-note.ts):
+   "couldn't do that, and why". It joins the .popover surface (popover.css)
+   and floats, so nothing on the page moves for it. Over the book popup, as
+   the alerts strip is. */
+.anchored-note {
+    position: fixed;
+    z-index: var(--z-alerts);
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-4);
+    box-sizing: border-box;
+    width: max-content;
+    max-width: min(22rem, calc(100vw - 2 * var(--space-8)));
+    padding: var(--space-4) var(--space-4) var(--space-4) var(--space-12);
+    border-color: var(--danger-line);
+    font-size: var(--font-size-sm);
+    line-height: var(--leading-normal);
+    cursor: pointer;
+    animation: anchored-note-in var(--duration-normal) var(--ease-out);
+}
+
+.anchored-note-text {
+    align-self: center;
+    padding-block: var(--space-6);
+}
+
+.anchored-note-text p {
+    margin: 0;
+}
+
+.anchored-note-text p + p {
+    margin-top: var(--space-4);
+}
+
+/* A touch-sized ×: a click anywhere on the note dismisses it too. */
+.anchored-note-close {
+    flex: none;
+    width: var(--touch-target);
+    height: var(--touch-target);
+    margin: calc(-1 * var(--space-4)) 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--text-muted);
+    font-size: var(--font-size-lg);
+    cursor: pointer;
+}
+
+.anchored-note-close:hover {
+    color: var(--text-primary);
+}
+
+.anchored-note-close:focus-visible {
+    outline: var(--focus-ring);
+}
+
+/* With its control off screen: the bottom right of the window, clear of
+   the notch and home bar. */
+.anchored-note.is-toast {
+    right: max(var(--space-16), env(safe-area-inset-right, 0px));
+    bottom: max(var(--space-16), env(safe-area-inset-bottom, 0px));
+}
+
+@keyframes anchored-note-in {
+    from {
+        opacity: 0;
+        transform: translateY(var(--space-4));
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .anchored-note {
+        animation-name: anchored-note-fade;
+    }
+
+    @keyframes anchored-note-fade {
+        from {
+            opacity: 0;
+        }
+    }
+}
+
+/* A phone: across the bottom, above the home bar. */
+@media (max-width: 640px) {
+    .anchored-note.is-toast {
+        left: max(var(--space-8), env(safe-area-inset-left, 0px));
+        right: max(var(--space-8), env(safe-area-inset-right, 0px));
+        width: auto;
+        max-width: none;
+    }
+}

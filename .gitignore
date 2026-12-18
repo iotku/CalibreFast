@@ -32,3 +32,7 @@ Icon\r
 /server/server
 # Docker Compose settings (compose.yaml)
 /.env
+# End-to-end tests (e2e/README.md)
+/e2e/node_modules/
+/e2e/test-results/
+/e2e/playwright-report/

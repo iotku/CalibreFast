@@ -16,3 +16,74 @@ There are various potential bottlenecks for performance given faster hardware.
   --> If we do not start using the sqliteDB directly for everything, we may be able to pre-cache the results of the authors and tags queries in memory or on disk to avoid repeated database queries. This would be a good area for improvement, especially if we can cache the results of the authors and tags queries in memory or on disk to avoid repeated database queries.
   -- Also, the sqliteDB should be assumed to be on slow storage which may go to sleep (my external hard drive goes into standby mode which takes upwards of 15s to recover from). If possible it may be good to load the entire database into memory and work off of that, then sync the database over time back to disk.
   -- Ideally we only query the database once to avoid issues with read/write locks to leave space for very specific search queries and metadata edits without blocking otherwise.
+
+## Large-library benchmarks
+
+`server/benchlib_bench_test.go` measures what a big library costs, through the server's own functions, on a synthetic library (`server/benchlib_test.go`): a `metadata.db` with Calibre's real schema (`TestData/calibre-schema.sql`) and N books. At 100k books that's about 27k authors (half the books by a few prolific ones, 2% of authors with a comma in their name, stored as `|`), 6.6k series with numbers, 12k tags (a long tail, 0–8 a book), 2.5k publishers, ten languages, ISBN-13s and other identifiers, formats, descriptions, ratings, and a small `cover.jpg` per book (`CF_BENCH_COVERS=0` leaves them out). The thumbnail benchmark has its own 192 full-size covers (1200×1800, ~600 KB each).
+
+They never run in a normal `go test`: benchmarks need `-bench`, and these skip unless a size is given. The library is generated once per size (about 40 s at 100k books, 500 MB with covers) and kept in `CF_BENCH_DIR` (default: the user cache dir, `calibrefast-bench/`), named by size and `benchLibVersion`, so reruns start at once.
+
+```sh
+tools/bench-library.sh                  # 10k and 100k books, a table like the one below
+tools/bench-library.sh 50000            # other sizes
+BENCH='Lib(EditorSave|RefreshPagesFor)' BENCHTIME=20x tools/bench-library.sh 100000
+# or directly (benchstat-friendly):
+CF_BENCH_BOOKS=100000 go test -tags sqlite_fts5 ./server -run '^$' -bench '^BenchmarkLib' -benchtime 5x
+```
+
+Run it before and after a change that could slow any of these, at the library size you care about.
+
+| Benchmark | What it measures |
+|---|---|
+| StartupCold/read catalog | `buildCatalog`: every table of `metadata.db`, no snapshot (a first start, or after Calibre changed the library) |
+| StartupCold/save snapshot | `writeCatalogSnapshot`, which a cold start does after reading |
+| StartupSnapshot/load snapshot | `loadCatalogSnapshot`: the catalog when `metadata.db` hasn't changed |
+| StartupSnapshot/writeLibraryPages | the whole startup page step from the snapshot: catalog, page files, featured shelves, tag rows |
+| WritePages/from scratch, unchanged | `writePagesFromCatalog`: every Latest and Shuffle page; again with nothing changed (compared, not stored) |
+| RefreshPagesFor | one book edited in `metadata.db`, then `catalogChanged` + `refreshPagesFor`: the catalog's copy and re-read, patching its pages |
+| EditorSave | the editor's Apply (`applyMetadataHandler`) for one book, to the answer: edit-log snapshots, the write, `metadata.opf`, catalog, pages. The category lists and tag rows follow in the background, untimed |
+| CategoryList/… | `refreshAggregateCache` for each category (the Authors, Tags… lists), after an edit that changes its names |
+| Recommend/index+rank, rank | `rankRecs` for a user with ~40 marks: the first `/api/me/home` after a catalog change (index built), and later ones |
+| DuplicateCheck/build index, metadata.db, catalog index | `currentDupIndex` after a catalog change; `findDuplicates` (uploads: a `LIKE` over every title); `libraryDuplicates` (approving from the queue) once the index is built |
+| Thumbnails/sem=N | 32 requests at a time to `coverThumbHandler` for 192 covers with no thumbnail yet, `imageSem` sized N |
+
+### Results, 2026-12-18
+
+Apple M4 (4 performance and 6 efficiency cores, `GOMAXPROCS` 10), 16 GB, macOS 27.3, Go 1.27.4. Libraries, covers and caches on the internal SSD. `-benchtime 5x`. The machine was doing other work at the same time (load average 6–12): runs differed by up to ~20%, and the thumbnail rates above 8 slots by more, without a consistent order. Files were read through a warm page cache: the "cold" start is cold for CalibreFast (no snapshot), not for the disk, so a hard disk, above all one asleep, adds its seeks and spin-up on top. `metadata.db` is 12 MB at 10k books and 126 MB at 100k.
+
+| Benchmark | 10000 books | 100000 books |
+|---|---:|---:|
+| StartupCold/read catalog | 88 ms | 1164 ms |
+| StartupCold/save snapshot | 8 ms | 98 ms |
+| StartupSnapshot/load snapshot | 7 ms | 87 ms |
+| StartupSnapshot/writeLibraryPages | 23 ms | 298 ms |
+| WritePages/from scratch | 12 ms | 186 ms |
+| WritePages/unchanged | 9 ms | 144 ms |
+| RefreshPagesFor | 0.9 ms | 13 ms |
+| EditorSave | 3.5 ms | 12 ms |
+| CategoryList/authors | 3.7 ms | 50 ms |
+| CategoryList/publishers | 1.1 ms | 21 ms |
+| CategoryList/tags | 5.9 ms | 167 ms |
+| CategoryList/languages | 0.7 ms | 7 ms |
+| CategoryList/series | 1.0 ms | 13 ms |
+| CategoryList/all | 12 ms | 246 ms |
+| Recommend/index+rank | 3.3 ms | 42 ms |
+| Recommend/rank | 1.4 ms | 1.5 ms |
+| DuplicateCheck/build index | 19 ms | 201 ms |
+| DuplicateCheck/metadata.db | 1.7 ms | 16 ms |
+| DuplicateCheck/catalog index | 0.1 ms | 0.3 ms |
+| Thumbnails/sem=1 | 22/s | 21/s |
+| Thumbnails/sem=4 | 71/s | 73/s |
+| Thumbnails/sem=8 | 110/s | 103/s |
+| Thumbnails/sem=10 (`GOMAXPROCS`) | 116/s | 116/s |
+| Thumbnails/sem=16 | 112/s | 108/s |
+| Thumbnails/sem=32 | 114/s | 104/s |
+
+What this answers:
+
+- **`imageSem`: leave it at `GOMAXPROCS`.** Thumbnail throughput grows with slots up to the core count (21/s with one, 73/s with four, 116/s with ten) and stays flat above it (104–112/s at 16 and 32, within the noise). A thumbnail is ~45 ms of CPU (decode, scale, encode a 1200×1800 cover), and the read is a small part of it, so faster storage doesn't make more slots pay: the cores are the limit. On a hard disk more slots would only mean more seeking between covers at once. Not measured: a cold hard disk (to try it, put `CF_BENCH_DIR` on that disk and run `sudo purge` before `BENCH=LibThumbnails`).
+- **Loading the database into memory** is what the catalog does, and it's what a large library needs: 1.2 s to read 100k books from `metadata.db` (warm page cache; much more from a sleeping disk), 87 ms from the snapshot, and the whole startup page step from the snapshot is 0.3 s. Page loads read nothing from the library.
+- **Authors and tags are cached now** (the category lists, `aggregate.go`). Rebuilding all five after an edit that changes every kind of name is 0.25 s at 100k books, two thirds of it the tag list's query. It runs after the editor answers, but over `metadata.db`'s one connection: a save or a filtered page in that quarter second waits for it. Counting from the catalog instead of SQL (as `countWith` already does for the catalog's facets) would take this off the connection.
+- **Edits are cheap at 100k books:** the editor answers in ~12 ms, and patching the pages (`refreshPagesFor`) is ~13 ms, mostly copying the catalog.
+- **The duplicate index is the slow part of an approve after a change:** 0.2 s at 100k books to rebuild `dupIndex`, nearly all of it `splitTitle`'s regular expressions on every title, paid by the first approve (or `/api/imports` recheck) after any catalog change. A check after that is 0.3 ms, against 16 ms through `metadata.db`. Keeping each book's main title in the catalog, or updating the index only for the books that changed, would remove it.
+- **Recommendations** are 42 ms for the first `/api/me/home` after a catalog change (the index) and 1.5 ms after.

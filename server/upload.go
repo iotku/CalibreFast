@@ -169,7 +169,6 @@ func mergeMeta(metas []*UploadedBookMeta) *UploadedBookMeta {
 		if len(m.Description) > len(merged.Description) {
 			merged.Description = m.Description
 		}
-		// TODO: confirm series and seriesIdx is in meta
 		if len(m.Meta) > len(merged.Meta) {
 			merged.Meta = m.Meta
 		}
@@ -198,12 +197,21 @@ func mergeMeta(metas []*UploadedBookMeta) *UploadedBookMeta {
 	if merged.Date == "" {
 		merged.Date = "0101-01-01 00:00:00+00:00"
 	}
-	// TODO: do we really want to set a series idx at all if there is none?
-	// if merged.SeriesIdx == 0 && merged.Series != "" {
-	// 	merged.SeriesIdx = 1.0
-	// }
-	//
-	// TODO: should we set a default empty SUBJECT (tags) array?
+	// The series: the first file's (an EPUB's first) that names one, which
+	// needn't be the file whose meta was kept above. It's written into the
+	// meta as calibre:series and calibre:series_index, as Calibre's own
+	// metadata.opf has it, so metadata.db, metadata.opf and the editor all
+	// say the same. No series, no index: books.series_index is 1 then, as
+	// in Calibre (insertBookTx). No tags is no tags.
+	for _, m := range sorted {
+		s := m.OPFMetadata
+		s.FillSeries()
+		if s.Series != "" {
+			merged.Series, merged.SeriesIndex = s.Series, s.SeriesIndex
+			break
+		}
+	}
+	merged.SyncSeriesMeta()
 	return merged
 }
 
@@ -732,7 +740,7 @@ func writePage1FromDB() {
 	pagesMu.Lock()
 	defer pagesMu.Unlock()
 	rows, err := calibreDB.Query(`
-		SELECT b.title, `+bookAuthorsSQL+`, b.series_index, b.pubdate, b.path, b.uuid, b.last_modified
+		SELECT b.id, b.title, `+bookAuthorsSQL+`, b.series_index, b.pubdate, b.path, b.uuid, b.last_modified
 		FROM books b
 		ORDER BY b.timestamp DESC
 		LIMIT ?`, booksPerPage)
@@ -743,11 +751,17 @@ func writePage1FromDB() {
 	defer rows.Close()
 
 	books := make([]Book, 0, booksPerPage)
+	bad := seriesIndexFallbacks{where: "library pages"}
+	defer bad.done()
 	for rows.Next() {
 		var b Book
-		if err := rows.Scan(&b.Title, &b.Authors, &b.SeriesIndex, &b.PubDate, &b.Path, &b.UUID, &b.LastModified); err != nil {
+		var id int64
+		var index seriesIndex
+		if err := rows.Scan(&id, &b.Title, &b.Authors, &index, &b.PubDate, &b.Path, &b.UUID, &b.LastModified); err != nil {
 			continue
 		}
+		b.SeriesIndex = index.F
+		bad.note(id, b.Title, index)
 		b.LastModified = coverStamp(b.LastModified)
 		uuidPathIndex.Store(b.UUID, b.Path)
 		notePage(b.UUID, 1)

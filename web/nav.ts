@@ -9,6 +9,8 @@
 import { keepOnlyUser, registerWorker } from "./book-cache.js";
 import { settleAccountPrefs } from "./account-prefs.js";
 import { startSendingPending } from "./send-pending.js";
+import { MARK_REFUSED, refusalMessage, type MarkRefusal } from "./pending-marks.js";
+import { onScreen, showAnchoredNote } from "./anchored-note.js";
 import { onSyncChange, readSync, STALE_MS, SYNC_NOW_EVENT, unsentBooks, writeSync, type SyncNowDetail } from "./sync-state.js";
 import { coverKey, forgetOfflineReading, refreshOfflineReading } from "./offline-books.js";
 import { api, el, withPageScheme } from "./dom.js";
@@ -139,6 +141,78 @@ function showSystemNotices(ns: SystemNotice[]): void {
     for (const id of noticeAlerts) if (!now.has(id)) hideSystemAlert(id);
     noticeAlerts.clear();
     for (const id of now) noticeAlerts.add(id);
+}
+
+/**
+ * The controls a favorite or status change was last made with, per book and
+ * field ("uuid:field"): a cover button (grid, Discover, home) or a
+ * placeholder's Save. A refusal's message goes beside it (showMarkRefused).
+ */
+const markSources = new Map<string, { selector: string; title?: string }>();
+
+/** Notes which control a click on a mark button used (capture: before its own handler repaints it). */
+function noteMarkSource(e: Event): void {
+    const t = e.target instanceof Element ? e.target : null;
+    const cover = t?.closest<HTMLElement>(".cover-actions button[data-action]");
+    if (cover) {
+        const card = cover.closest<HTMLElement>(".book[data-uuid]");
+        const uuid = card?.dataset["uuid"];
+        const action = cover.dataset["action"] ?? "";
+        const field = action === "favorite" ? "favorite" : action === "want" ? "status" : "";
+        if (uuid && field)
+            markSources.set(`${uuid}:${field}`, {
+                // The card may be gone by the time the server answers (the virtual grid).
+                title: card?.querySelector(".book-info h2")?.textContent?.trim() || undefined,
+                selector: `.book[data-uuid="${CSS.escape(uuid)}"] .cover-actions button[data-action="${CSS.escape(action)}"]`,
+            });
+        return;
+    }
+    const save = t?.closest<HTMLElement>("button[data-placeholder-save]");
+    const uuid = save?.dataset["placeholderSave"];
+    if (uuid) {
+        markSources.set(`${uuid}:status`, { selector: `button[data-placeholder-save="${CSS.escape(uuid)}"]` });
+        return;
+    }
+    // A change made in the book's own controls is said there (user.ts).
+    const controls = t?.closest<HTMLElement>(".book-user-controls[data-uuid]")?.dataset["uuid"];
+    if (controls) for (const f of ["favorite", "status", "rating"]) markSources.delete(`${controls}:${f}`);
+}
+
+/**
+ * The control a change was made with, found again each time it's asked
+ * for: a repaint (the rollback's own) may have replaced the button. The
+ * first one on screen, else its card's, else the first there is.
+ */
+function sourceOf(uuid: string, field: string): (() => Element | null) | null {
+    const src = markSources.get(`${uuid}:${field}`);
+    if (!src) return null;
+    return () => {
+        const all = [...document.querySelectorAll(src.selector)];
+        const shown = all.find(onScreen);
+        if (shown) return shown;
+        const card = all.map((b) => b.closest(".book")).find(onScreen);
+        return card ?? all[0] ?? null;
+    };
+}
+
+/**
+ * A favorite, status or rating change the server refused for good
+ * (pending-marks.ts), already put back on the page: a cover button's, a
+ * placeholder's Save, or one made in a popup closed since. A book whose
+ * controls are shown says it there (user.ts); otherwise a note says it
+ * beside the control the change was made with, or in the corner of the
+ * window when that's not on screen (anchored-note.ts), naming the book by
+ * its card's title (now, or when the change was made; data: text only).
+ */
+function showMarkRefused(r: MarkRefusal): void {
+    // The controls box is display: contents (no box of its own): shown if a piece of it is.
+    const own = [...document.querySelectorAll<HTMLElement>(".book-user-controls")].some(
+        (c) => c.dataset["uuid"] === r.uuid && [...c.children].some((p) => p.getClientRects().length > 0),
+    );
+    if (own) return;
+    const card = [...document.querySelectorAll<HTMLElement>(".book[data-uuid]")].find((c) => c.dataset["uuid"] === r.uuid);
+    const title = card?.querySelector(".book-info h2")?.textContent?.trim() || markSources.get(`${r.uuid}:${r.field}`)?.title;
+    showAnchoredNote(refusalMessage(r, title ? `“${title}”` : "a book"), { anchor: sourceOf(r.uuid, r.field) });
 }
 
 function init(bar: HTMLElement): void {
@@ -1077,5 +1151,9 @@ function whenIdle(fn: () => void): void {
 
 // Last, so the constants above are initialized (init may render synchronously).
 const bar = document.querySelector<HTMLElement>(".site-bar");
-if (bar) init(bar);
+if (bar) {
+    init(bar);
+    document.addEventListener("click", noteMarkSource, true);
+    document.addEventListener(MARK_REFUSED, (e) => showMarkRefused((e as CustomEvent<MarkRefusal>).detail));
+}
 registerWorker();

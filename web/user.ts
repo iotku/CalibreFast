@@ -30,9 +30,9 @@ import "./series-shelf.js"; // a series on shelves: the series popup's and the s
 import "./offline-control.js"; // "On this device" and keeping the book (book.html)
 import "./read-link.js"; // the cover opens the format last read (book.html)
 import "./placeholder-save.js"; // Save in a placeholder's popup (placeholder.html)
-import { ICONS, cachedMarks, changeWaits, statusOf, type BookChange, type BookState } from "./reading.js";
+import { ICONS, applyChange, cachedMarks, changeWaits, saveMarks, statusOf, type BookChange, type BookState } from "./reading.js";
 import { lastKnownUser } from "./local-keys.js";
-import { noteMark, pendingMark } from "./pending-marks.js";
+import { MARK_REFUSED, STATUS_OPTIONS, noteMark, pendingMark, refusalMessage, type MarkRefusal } from "./pending-marks.js";
 import { sendPending } from "./send-pending.js";
 import { onServerBack } from "./server-watch.js";
 import { mountStarRating } from "./rating.js";
@@ -320,7 +320,7 @@ function showLocal(container: HTMLElement, uuid: string): void {
     }
     const read = m.reading.get(uuid);
     const progress = status === "reading" && read != null ? `${Math.round(read * 100)}% read` : "";
-    const note = el("span", { className: "book-status-note", textContent: progress });
+    const note = el("span", { className: "book-status-note", role: "status", textContent: progress });
     note.dataset["progress"] = progress;
     // This device doesn't keep ratings: the row waits for the server, as shelves do.
     const rating = el(
@@ -399,10 +399,39 @@ document.addEventListener("cf:status", (e) => {
         const select = controls.querySelector<HTMLSelectElement>(".book-status");
         if (select && c.status !== undefined && !changeWaits(user, c.uuid, "status")) {
             select.value = c.status;
+            select.dataset["shown"] = c.status;
             const btn = controls.querySelector<HTMLButtonElement>(".btn-want");
             if (btn) paintWant(btn, c.status);
         }
         if (c.rating !== undefined && !changeWaits(user, c.uuid, "rating")) setRating(controls, c.rating);
+    }
+});
+
+/**
+ * The line under the status: where the user is in the book, or why a
+ * change was refused (until the next change). reset: a status was chosen
+ * here, so it's no longer one "set by the reader" either.
+ */
+function showNote(controls: HTMLElement, refusal = "", reset = false): void {
+    const note = controls.querySelector<HTMLElement>(".book-status-note");
+    if (!note || (!refusal && !reset && !note.classList.contains("is-error"))) return;
+    note.classList.toggle("is-error", refusal !== "");
+    note.textContent = refusal || (note.dataset["progress"] ?? ""); // set here, not by the reader
+}
+
+// A change the server refused for good (pending-marks.ts) is already put
+// back ("cf:status", above); the book's controls say why, under the status.
+// With none shown for the book, the top bar says it (nav.ts). The marks
+// kept on this device (a cover button or Save changed them at once) go
+// back too, for pages without a grid of their own to keep them.
+document.addEventListener(MARK_REFUSED, (e) => {
+    const r = (e as CustomEvent<MarkRefusal>).detail;
+    if (r.was !== undefined && r.field !== "rating") {
+        const marks = cachedMarks();
+        if (marks.user && applyChange(marks, { uuid: r.uuid, [r.field]: r.was } as BookChange)) saveMarks(marks);
+    }
+    for (const controls of document.querySelectorAll<HTMLElement>(".book-user-controls")) {
+        if (controls.dataset["uuid"] === r.uuid) showNote(controls, refusalMessage(r, "this book"));
     }
 });
 
@@ -432,16 +461,6 @@ function reportState(container: HTMLElement, uuid: string): void {
 function reportChange(change: BookChange): void {
     document.dispatchEvent(new CustomEvent<BookChange>("cf:status", { detail: change }));
 }
-
-/** The status menu's choices, as book-user-actions.html has them. */
-const STATUS_OPTIONS = [
-    ["", "Not reading"],
-    ["wanted", "Saved"],
-    ["reading", "Reading"],
-    ["paused", "Paused"],
-    ["finished", "Finished"],
-    ["dropped", "Dropped"],
-] as const;
 
 /** The Save button's look for a status that isn't Saved or none. */
 const STATUS_LOOK: Record<string, [() => SVGSVGElement, string]> = {
@@ -486,21 +505,24 @@ function bind(controls: HTMLElement): void {
         if (!user) return;
         const want = star.getAttribute("aria-pressed") !== "true";
         paintStar(star, want);
-        noteMark(user, uuid, { favorite: want });
+        showNote(controls);
+        noteMark(user, uuid, { favorite: want }, { favorite: !want });
         void sendNoted({ uuid, favorite: want }, "favorite");
     });
 
     const status = controls.querySelector<HTMLSelectElement>(".book-status");
     const want = controls.querySelector<HTMLButtonElement>(".btn-want");
-    const note = controls.querySelector<HTMLElement>(".book-status-note");
     if (want && status) paintWant(want, status.value);
+    if (status) status.dataset["shown"] = status.value; // what it showed before a change: put back if refused
     let hcRefresh: (() => void) | null = null; // set below, once the Hardcover controls are wired
     const save = async (value: string): Promise<void> => {
         if (!status || !user) return;
+        const was = status.dataset["shown"] ?? "";
         status.value = value;
+        status.dataset["shown"] = value;
         if (want) paintWant(want, value);
-        if (note) note.textContent = note.dataset["progress"] ?? ""; // set here, not by the reader
-        noteMark(user, uuid, { status: value });
+        showNote(controls, "", true);
+        noteMark(user, uuid, { status: value }, { status: was });
         await sendNoted({ uuid, status: value }, "status");
         if (hcRefresh) setTimeout(hcRefresh, 3000); // a shared book is sent to Hardcover
     };
@@ -531,9 +553,11 @@ function bind(controls: HTMLElement): void {
         ratingBox.setAttribute("aria-label", "Your rating");
         ratingInput.addEventListener("input", () => {
             if (!user || ratingInput.value === ratingInput.dataset["shown"]) return; // set from elsewhere (setRating)
+            const was = Number(ratingInput.dataset["shown"]) || 0;
             ratingInput.dataset["shown"] = ratingInput.value;
             const rating = Number(ratingInput.value) || 0;
-            noteMark(user, uuid, { rating });
+            showNote(controls);
+            noteMark(user, uuid, { rating }, { rating: was });
             void sendNoted({ uuid, rating }, "rating").then(() => {
                 if (hcRefresh) setTimeout(hcRefresh, 3000); // a shared book is sent to Hardcover
             });

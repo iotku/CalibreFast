@@ -17,7 +17,7 @@ import { FORMATS_PATTERN } from "./formats.js";
 import { ACTIVITY_RECORD, sendActivity } from "./activity.js";
 import { api } from "./dom.js";
 import { localKey } from "./local-keys.js";
-import { dropMark, sendMark } from "./pending-marks.js";
+import { sendMark } from "./pending-marks.js";
 import { isUnreachable, onServerBack, serverDown } from "./server-watch.js";
 
 function read<T>(key: string): T | null {
@@ -136,14 +136,13 @@ async function sendAnnotations(key: string, uuid: string): Promise<void> {
     }
 }
 
+/** A change refused for good is put back, and the page told why (sendMark). */
 async function sendMarkOf(user: string, uuid: string): Promise<void> {
-    try {
-        await sendMark(user, uuid, send);
-    } catch (e) {
-        if (e instanceof Unreachable || !refusedForGood(e)) throw e;
+    await sendMark(user, uuid, send, (e) => {
+        if (e instanceof Unreachable || !refusedForGood(e)) return false;
         gaveUp(`a favorite, status or rating change to ${uuid}`, e);
-        dropMark(user, uuid);
-    }
+        return true;
+    });
 }
 
 const RECORD = new RegExp(`^(progress|bookmarks-deleted|bookmarks|annotations|mark)-(.+?)(?:-(${FORMATS_PATTERN}))?$`);

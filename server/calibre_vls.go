@@ -385,14 +385,16 @@ func calibreVLExportHandler(w http.ResponseWriter, r *http.Request) {
 // backupBeforeVLWrite makes a library backup (backup.go) for a write to
 // Calibre's virtual libraries and returns its name. When metadata.db hasn't
 // changed since the newest library backup, that one already is the copy.
+// Its check (quick_check) runs after, in the background: the request waits
+// only for the copy.
 func backupBeforeVLWrite(now time.Time) (string, error) {
-	name, err := makeBackup(backupLibrary, now, false)
+	name, err := makeBackupQuick(backupLibrary, now, false)
 	if errors.Is(err, errBackupExists) {
 		// One made this same second, before the last write: wait for the
 		// next second's name rather than skip the copy.
 		time.Sleep(now.Truncate(time.Second).Add(time.Second).Sub(time.Now()))
 		now = time.Now()
-		name, err = makeBackup(backupLibrary, now, false)
+		name, err = makeBackupQuick(backupLibrary, now, false)
 	}
 	if err != nil || name != "" {
 		return name, err
@@ -404,7 +406,7 @@ func backupBeforeVLWrite(now time.Time) (string, error) {
 	if last, ok := newestBackup(list, backupLibrary); ok {
 		return last.Name, nil
 	}
-	return makeBackup(backupLibrary, now, true) // unchanged, yet none kept: make one
+	return makeBackupQuick(backupLibrary, now, true) // unchanged, yet none kept: make one
 }
 
 func vlNames[T any](xs []T, name func(T) string) string {

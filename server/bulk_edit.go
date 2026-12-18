@@ -216,14 +216,19 @@ func tableBooks(db *sql.DB, uuids []string) ([]tableBook, error) {
 	}
 	defer rows.Close()
 	out := []tableBook{}
+	bad := seriesIndexFallbacks{where: "bulk editor"}
+	defer bad.done()
 	for rows.Next() {
 		var b tableBook
 		var pub, added, tags, langs, formats, ids string
-		if err := rows.Scan(&b.ID, &b.UUID, &b.Title, &b.Authors, &b.SeriesIndex, &b.Series, &b.Publisher,
+		var index seriesIndex
+		if err := rows.Scan(&b.ID, &b.UUID, &b.Title, &b.Authors, &index, &b.Series, &b.Publisher,
 			&pub, &added, &tags, &langs, &formats, &b.ISBN, &b.HasCover, &b.path, &b.modified,
 			&b.Rating, &ids, &b.Size); err != nil {
 			return nil, err
 		}
+		b.SeriesIndex = index.F
+		bad.note(b.ID, b.Title, index)
 		b.PubDate, b.Added = tableDate(pub), tableDate(added)
 		if b.Added != "" {
 			b.AddedAt = tableAddedAt(added)
@@ -498,7 +503,7 @@ func bookEditMetadata(uuid string) (*OPFMetadata, error) {
 	m.Series, m.SeriesIndex = "", ""
 	var bookID int64
 	var series sql.NullString
-	var index float64
+	var index seriesIndex
 	var rating sql.NullInt64
 	where, args := bookWhere(uuid) // by id where known: by uuid it reads the whole table
 	err = calibreDB.QueryRow(`SELECT b.id, (SELECT s.name FROM books_series_link x JOIN series s ON s.id = x.series WHERE x.book = b.id LIMIT 1), b.series_index,
@@ -507,8 +512,11 @@ func bookEditMetadata(uuid string) (*OPFMetadata, error) {
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the series: %w", err)
 	}
+	bad := seriesIndexFallbacks{where: "editor"}
+	bad.note(bookID, m.Title, index)
+	bad.done()
 	if series.Valid && strings.TrimSpace(series.String) != "" {
-		m.Series, m.SeriesIndex = series.String, strconv.FormatFloat(index, 'f', -1, 64)
+		m.Series, m.SeriesIndex = series.String, strconv.FormatFloat(index.F, 'f', -1, 64)
 	}
 	m.Rating = min(max(int(rating.Int64), 0), 10) // metadata.db's, not the OPF's (opf is shadowed here)
 	// The custom columns, as metadata.db has them (custom_columns.go).
