@@ -251,6 +251,7 @@ func reloadLibrary() error {
 	refreshDiscoverSoon()
 	go warmLatestRow()
 	scheduleCatalogSnapshot()
+	releaseMemorySoon()
 	slog.Info("library watch: metadata.db was changed by another program; read again", "elapsed", time.Since(start).Round(time.Millisecond), "changed", len(changed), "removed", len(removed))
 	return nil
 }

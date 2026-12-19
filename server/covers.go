@@ -23,8 +23,8 @@ import (
 	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
-var uuidPathIndex sync.Map // map[string]string uuid -> relative path to book dir
-var modTimeCache sync.Map  // map[string]int64 uuid -> last modified time of book from calibre database, used for cache-busting cover.jpg and cover-thumb.jpg
+var uuidPathIndex stringMap[string] // uuid -> relative path to book dir
+var modTimeCache stringMap[string]  // uuid -> last modified time of book from calibre database, used for cache-busting cover.jpg and cover-thumb.jpg
 // noCover: uuid -> struct{}, books whose cover.jpg wasn't there when a
 // thumbnail was asked for. Cleared by coverChanged and catalogChanged.
 var noCover sync.Map
@@ -98,11 +98,9 @@ func ensureDir(path string) error {
 // OR fallsbacks to os.stat if modTimeCache can't find the uuid
 func bookCoverStamp(uuid string) (string, error) {
 	// Prefer Calibre's cached modification timestamp.
-	if value, ok := modTimeCache.Load(uuid); ok {
-		if lastModified, ok := value.(string); ok {
-			if stamp := coverStamp(lastModified); stamp != "" {
-				return stamp, nil
-			}
+	if lastModified, ok := modTimeCache.Load(uuid); ok {
+		if stamp := coverStamp(lastModified); stamp != "" {
+			return stamp, nil
 		}
 	}
 
