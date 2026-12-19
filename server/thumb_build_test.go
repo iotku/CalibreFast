@@ -36,8 +36,8 @@ func thumbLibrary(t *testing.T, db *sql.DB, with int) (covered []string, bare st
 	return covered, bare
 }
 
-// -build-thumbnails makes what's missing, and only that; a book whose
-// cover.jpg isn't there is counted, not a failure.
+// -build-thumbnails makes what's missing (1x and 2x), and only that; a book
+// whose cover.jpg isn't there is counted, not a failure.
 func TestBuildThumbnails(t *testing.T) {
 	db := catalogFixture(t)
 	covered, bare := thumbLibrary(t, db, 2)
@@ -50,9 +50,12 @@ func TestBuildThumbnails(t *testing.T) {
 		t.Errorf("first run:\n%s", out.String())
 	}
 	for _, u := range covered {
-		if !thumbCached(u, thumb1x) {
-			t.Errorf("%s: no thumbnail", u)
+		if !thumbCached(u, thumb1x) || !thumbCached(u, thumb2x) {
+			t.Errorf("%s: 1x %t, 2x %t; want both", u, thumbCached(u, thumb1x), thumbCached(u, thumb2x))
 		}
+	}
+	if !strings.Contains(out.String(), "made 4 thumbnails") {
+		t.Errorf("first run made other than 4 thumbnails:\n%s", out.String())
 	}
 	if thumbCached(bare, thumb1x) {
 		t.Error("a thumbnail for a book without cover.jpg")
@@ -71,6 +74,40 @@ func TestBuildThumbnails(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "3/3: 0 made, 2 already there, 1 without cover.jpg, 0 failed") {
 		t.Errorf("second run:\n%s", out.String())
+	}
+}
+
+// A 1x that's already there gets its 2x; a cover narrower than the 1x
+// gets no 2x (it would be the same image).
+func TestBuildThumbnails2x(t *testing.T) {
+	db := catalogFixture(t)
+	covered, _ := thumbLibrary(t, db, 1)
+	if _, _, err := loadThumb(covered[0], thumb1x, func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	small := addTestBook(t, db, "Small", []string{"A"}, nil, "")
+	var path string
+	if err := db.QueryRow(`SELECT path FROM books WHERE uuid = ?`, small).Scan(&path); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(baseDir, path, "cover.jpg"), testJPEG(t, 300, 450, 90))
+	if _, err := db.Exec(`UPDATE books SET has_cover = 1`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { forgetBook(small) })
+
+	var out bytes.Buffer
+	if err := buildThumbnails(context.Background(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "made 2 thumbnails") {
+		t.Errorf("want the covered book's 2x and the small one's 1x:\n%s", out.String())
+	}
+	if !thumbCached(covered[0], thumb2x) {
+		t.Error("no 2x beside a 1x made earlier")
+	}
+	if !thumbCached(small, thumb1x) || thumbCached(small, thumb2x) {
+		t.Errorf("small cover: 1x %t, 2x %t; want only the 1x", thumbCached(small, thumb1x), thumbCached(small, thumb2x))
 	}
 }
 
