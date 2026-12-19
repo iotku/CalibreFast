@@ -13,8 +13,9 @@ package main
 //   - After that, only changes CalibreFast makes and tells the catalog about
 //     are folded in. A commit by anything else (Calibre desktop,
 //     calibre-server) shows as a new PRAGMA data_version on calibreDB; the
-//     snapshot is then deleted and not written again this run, so the next
-//     start reads the library.
+//     snapshot is then deleted and not written again until the library is
+//     read again: by the library watch (library_watch.go), or at the next
+//     start.
 
 import (
 	"bytes"
@@ -250,7 +251,7 @@ func saveCatalogSnapshot() error {
 	}
 	if v != snapshots.baseline {
 		snapshots.stale = true
-		log.Println("catalog: metadata.db was changed outside CalibreFast; the next start reads the library again")
+		log.Println("catalog: metadata.db was changed outside CalibreFast; the snapshot is dropped until the library is read again")
 		if err := os.Remove(catalogSnapshotPath()); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
