@@ -319,28 +319,46 @@ func sanitizePath(s string) string {
 	return strings.TrimSpace(b.String())
 }
 
-func normalizeDate(s string) string {
+// calibreNoDate is Calibre's "no date" (UNDEFINED_DATE, year 101).
+const calibreNoDate = "0101-01-01 00:00:00+00:00"
+
+// leadingDate is the "2009", "2009-11" or "2009-11-24" at the start of a
+// date whose time part couldn't be read.
+var leadingDate = regexp.MustCompile(`^\d{4}(?:-\d{2}(?:-\d{2})?)?`)
+
+// parseDateLoosely is opf.ParseAnyDate, falling back to the date at the start
+// of s when the rest can't be read.
+func parseDateLoosely(s string) (time.Time, bool) {
 	s = strings.TrimSpace(s)
-	if s == "" {
-		return "0101-01-01 00:00:00+00:00"
+	if t, err := opf.ParseAnyDate(s); err == nil {
+		return t, true
 	}
-	t, err := opf.ParseAnyDate(s)
-	if err != nil {
-		return s
+	if d := leadingDate.FindString(s); d != "" {
+		if t, err := opf.ParseAnyDate(d); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
+}
+
+// normalizeDate is a date as metadata.db stores it. It is always a date
+// time.Parse accepted, never the text it was given: Calibre's own parser
+// (calibre/db/tables.py c_parse) crashes the whole library on a value like
+// "2009-11-24T24:00:00Z", so a date that can't be read is no date.
+func normalizeDate(s string) string {
+	t, ok := parseDateLoosely(s)
+	if !ok {
+		return calibreNoDate
 	}
 	return t.UTC().Format("2006-01-02 15:04:05-07:00")
 }
 
+// normalizeDateOnly is the day of a date, "" when it can't be read.
 func normalizeDateOnly(s string) string {
-	if s == "" {
+	t, ok := parseDateLoosely(s)
+	if !ok {
 		return ""
 	}
-
-	t, err := opf.ParseAnyDate(s)
-	if err != nil {
-		return s
-	}
-
 	return t.Format("2006-01-02")
 }
 

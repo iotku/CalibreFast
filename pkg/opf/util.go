@@ -3,9 +3,14 @@ package opf
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 )
+
+// endOfDay matches ISO 8601's "24:00" (midnight at the end of the day), which
+// time.Parse refuses: "2009-11-24T24:00:00Z" is 2009-11-25 00:00.
+var endOfDay = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2}[T ])24(:00(?::00(?:\.0+)?)?)`)
 
 // UndefinedLanguage is the ISO 639-2 code for an undetermined language.
 const UndefinedLanguage = "und"
@@ -27,6 +32,14 @@ func ParseAnyDate(s string) (time.Time, error) {
 	// Remove PDF timezone apostrophes e.g. +00'00' or -05'00'
 	if strings.Contains(clean, "'") {
 		clean = strings.ReplaceAll(clean, "'", "")
+	}
+
+	if m := endOfDay.FindStringSubmatchIndex(clean); m != nil {
+		t, err := ParseAnyDate(clean[:m[3]] + "00" + clean[m[3]+2:])
+		if err != nil {
+			return time.Time{}, err
+		}
+		return t.AddDate(0, 0, 1), nil
 	}
 
 	layouts := []string{

@@ -618,6 +618,30 @@ func TestNormalizeDate(t *testing.T) {
 			input:    "",
 			expected: "0101-01-01 00:00:00+00:00",
 		},
+		// ISO 8601's end-of-day midnight: Calibre can't open a library
+		// holding hour 24, so it's stored as the next day's 00:00.
+		{
+			input:    "2009-11-24T24:00:00Z",
+			expected: "2009-11-25 00:00:00+00:00",
+		},
+		{
+			input:    "2009-12-31 24:00:00+00:00",
+			expected: "2010-01-01 00:00:00+00:00",
+		},
+		// A time that can't be read keeps its day; text that isn't a date
+		// is no date, never stored as it was.
+		{
+			input:    "2009-11-24T25:61:00Z",
+			expected: "2009-11-24 00:00:00+00:00",
+		},
+		{ // seen in a real library: hour 24 with minutes, no seconds
+			input:    "2012-07-18T24:44-06:00",
+			expected: "2012-07-18 00:00:00+00:00",
+		},
+		{
+			input:    "sometime in spring",
+			expected: "0101-01-01 00:00:00+00:00",
+		},
 	}
 
 	for _, tt := range tests {
@@ -788,6 +812,15 @@ func TestApplyMetadataHandler_KeepsUnparseableDate(t *testing.T) {
 	post("")
 	if got := readDate(); got != "Spring 1987" {
 		t.Errorf("empty submit overwrote unparseable date: got %q", got)
+	}
+	// metadata.db never gets it: Calibre can't open a library whose dates
+	// it can't parse.
+	var pub string
+	if err := db.QueryRow(`SELECT CAST(pubdate AS TEXT) FROM books WHERE uuid = ?`, bookUUID).Scan(&pub); err != nil {
+		t.Fatal(err)
+	}
+	if pub != calibreNoDate {
+		t.Errorf("books.pubdate = %q, want Calibre's no date", pub)
 	}
 
 	post("1987-04-01") // an explicit new date still wins
