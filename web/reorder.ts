@@ -28,6 +28,7 @@
  */
 
 import { el, icon, type SvgShape } from "./dom.js";
+import { announce as say } from "./announce.js";
 
 export interface Reorderable {
     /** Take the handles and buttons away again. */
@@ -116,18 +117,10 @@ const GRIP = (): SVGSVGElement =>
 
 const still = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-// One live region and one hint for the page, whatever is arranged on it.
-let live: HTMLElement | null = null;
-function announce(text: string): void {
-    if (!live) {
-        live = el("div", { className: "sr-only" });
-        live.setAttribute("aria-live", "assertive");
-        document.body.append(live);
-    }
-    const region = live;
-    region.textContent = "";
-    requestAnimationFrame(() => (region.textContent = text)); // the same words twice are still read
-}
+// One hint for the page, whatever is arranged on it; what's said goes
+// through the shared live region (announce.ts), assertive: it's the
+// moment-to-moment feedback of a keyboard drag.
+const announce = (text: string): void => say(text, { assertive: true });
 const HINT_ID = "reorder-hint";
 function hint(): string {
     if (!document.getElementById(HINT_ID)) {

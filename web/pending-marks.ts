@@ -71,7 +71,7 @@ export const STATUS_OPTIONS = [
     ["dropped", "Dropped"],
 ] as const;
 
-const statusName = (s: unknown): string => STATUS_OPTIONS.find(([v]) => v === s)?.[1] ?? String(s);
+export const statusName = (s: unknown): string => STATUS_OPTIONS.find(([v]) => v === s)?.[1] ?? String(s);
 
 /**
  * A refused change in words: what didn't happen, why, and what shows again.

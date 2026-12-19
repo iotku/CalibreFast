@@ -5,11 +5,12 @@
 // the control isn't on screen (scrolled away, its card gone from the
 // virtual grid, behind the book popup) it's a small toast in the bottom
 // corner of the window instead. Click, tap or Escape dismisses it; it goes
-// by itself after NOTE_SHOWN_MS. Screen readers hear it once, from one
-// shared live region. One note at a time: a second while one shows joins
+// by itself after NOTE_SHOWN_MS. Screen readers hear it once, from the
+// shared live region (announce.ts). One note at a time: a second while one shows joins
 // it, so neither is lost.
 
 import { el } from "./dom.js";
+import { announce } from "./announce.js";
 
 /** How long a note stays, unless dismissed sooner or pointed at. */
 export const NOTE_SHOWN_MS = 12_000;
@@ -58,20 +59,6 @@ export function onScreen(e: Element | null): e is Element {
     if (r.bottom <= 0 || r.right <= 0 || r.top >= window.innerHeight || r.left >= window.innerWidth) return false;
     const popup = document.querySelector(".modal-overlay.open");
     return !popup || popup.contains(e);
-}
-
-let live: HTMLElement | null = null;
-
-/** Says text to screen readers, once, through the page's one polite live region. */
-export function announce(text: string): void {
-    if (!live?.isConnected) {
-        live = el("div", { className: "sr-only" });
-        live.setAttribute("role", "status");
-        live.setAttribute("aria-live", "polite");
-        document.body.append(live);
-    }
-    // A new node each time, so the same words twice are read twice.
-    live.replaceChildren(el("span", {}, text));
 }
 
 let note: HTMLElement | null = null;

@@ -19,6 +19,7 @@
 import { el, icon, safeUrl } from "./dom.js";
 import { meRequest } from "./me.js";
 import { addStatus, clearStatus, noteMark, overlayPending, pendingMark } from "./pending-marks.js";
+import { announce } from "./announce.js";
 import { sendPending } from "./send-pending.js";
 
 export interface Marks {
@@ -393,7 +394,11 @@ function paintActions(card: HTMLElement, uuid: string, marks: Marks): void {
             break;
         }
     }
+    // A button pressed from the keyboard is replaced by its new look: the
+    // keyboard stays on it, not dropped to the page.
+    const focused = box.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset["action"] : undefined;
     box.replaceChildren(...buttons);
+    if (focused) buttons.find((b) => b.dataset["action"] === focused)?.focus({ preventScroll: true });
 }
 
 /**
@@ -413,12 +418,14 @@ export async function coverAction(action: string, uuid: string, marks: Marks, re
         if (on) marks.favorites.add(uuid);
         else marks.favorites.delete(uuid);
         noteMark(user, uuid, { favorite: on }, { favorite: !on });
+        announce(on ? "Added to favorites" : "Removed from favorites");
     } else if (action === "want") {
         const was = statusOf(marks, uuid);
         const on = !marks.wanted.has(uuid);
         if (on) marks.wanted.add(uuid);
         else marks.wanted.delete(uuid);
         noteMark(user, uuid, { status: on ? "wanted" : "" }, { status: was });
+        announce(on ? "Saved" : "Removed from Saved");
     } else return;
     saveMarks(marks);
     repaint();

@@ -4,6 +4,8 @@
 // arrives later (modal.ts loads it); user.ts imports this for the popup, and
 // placeholder.html loads it for the page.
 
+import { announce } from "./announce.js";
+import { showAnchoredNote } from "./anchored-note.js";
 import { api, el } from "./dom.js";
 import { lastKnownUser } from "./local-keys.js";
 import { ICONS, cachedMarks, saveMarks, type BookChange } from "./reading.js";
@@ -35,13 +37,15 @@ document.addEventListener("click", (e) => {
     if (!btn || !uuid) return;
     const on = btn.getAttribute("aria-pressed") !== "true";
     buttons(uuid).forEach((b) => paint(b, on));
+    announce(on ? "Saved" : "Removed from Saved");
     const marks = cachedMarks();
     const user = marks.user ?? lastKnownUser();
     if (!user) {
         // Nothing known here yet about who's signed in: straight to the server.
-        api("PUT", `/api/me/books/${encodeURIComponent(uuid)}/status`, { status: on ? "wanted" : "" }).catch(() =>
-            buttons(uuid).forEach((b) => paint(b, !on)),
-        );
+        api("PUT", `/api/me/books/${encodeURIComponent(uuid)}/status`, { status: on ? "wanted" : "" }).catch(() => {
+            buttons(uuid).forEach((b) => paint(b, !on));
+            showAnchoredNote(on ? "Couldn't save this book. Try again in a moment." : "Couldn't remove this book from Saved. Try again in a moment.", { anchor: btn });
+        });
         return;
     }
     if (marks.user) {

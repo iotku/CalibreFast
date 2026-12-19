@@ -32,10 +32,12 @@ import "./read-link.js"; // the cover opens the format last read (book.html)
 import "./placeholder-save.js"; // Save in a placeholder's popup (placeholder.html)
 import { ICONS, applyChange, cachedMarks, changeWaits, saveMarks, statusOf, type BookChange, type BookState } from "./reading.js";
 import { lastKnownUser } from "./local-keys.js";
-import { MARK_REFUSED, STATUS_OPTIONS, noteMark, pendingMark, refusalMessage, type MarkRefusal } from "./pending-marks.js";
+import { MARK_REFUSED, STATUS_OPTIONS, noteMark, refusalReason, statusName, pendingMark, refusalMessage, type MarkRefusal } from "./pending-marks.js";
 import { sendPending } from "./send-pending.js";
 import { onServerBack } from "./server-watch.js";
 import { mountStarRating } from "./rating.js";
+import { announce } from "./announce.js";
+import { showAnchoredNote } from "./anchored-note.js";
 
 const PREFETCH_TTL_MS = 30_000; // like the book page's own max-age
 const prefetched = new Map<string, { html: Promise<string | null>; expires: number }>();
@@ -430,8 +432,17 @@ document.addEventListener(MARK_REFUSED, (e) => {
         const marks = cachedMarks();
         if (marks.user && applyChange(marks, { uuid: r.uuid, [r.field]: r.was } as BookChange)) saveMarks(marks);
     }
+    let said = false;
     for (const controls of document.querySelectorAll<HTMLElement>(".book-user-controls")) {
-        if (controls.dataset["uuid"] === r.uuid) showNote(controls, refusalMessage(r, "this book"));
+        if (controls.dataset["uuid"] !== r.uuid) continue;
+        const words = refusalMessage(r, "this book");
+        showNote(controls, words);
+        // Heard once, when the controls are on screen (otherwise the top
+        // bar's note says it, nav.ts). The box is display: contents.
+        if (!said && [...controls.children].some((p) => p.getClientRects().length > 0)) {
+            said = true;
+            announce(words);
+        }
     }
 });
 
@@ -505,6 +516,7 @@ function bind(controls: HTMLElement): void {
         if (!user) return;
         const want = star.getAttribute("aria-pressed") !== "true";
         paintStar(star, want);
+        announce(want ? "Added to favorites" : "Removed from favorites");
         showNote(controls);
         noteMark(user, uuid, { favorite: want }, { favorite: !want });
         void sendNoted({ uuid, favorite: want }, "favorite");
@@ -521,6 +533,7 @@ function bind(controls: HTMLElement): void {
         status.value = value;
         status.dataset["shown"] = value;
         if (want) paintWant(want, value);
+        announce(value === "" ? (was === "wanted" ? "Removed from Saved" : "Status cleared") : value === "wanted" ? "Saved" : `Status: ${statusName(value)}`);
         showNote(controls, "", true);
         noteMark(user, uuid, { status: value }, { status: was });
         await sendNoted({ uuid, status: value }, "status");
@@ -591,14 +604,23 @@ function bind(controls: HTMLElement): void {
     const edit = shelves.querySelector<HTMLButtonElement>(".book-shelves-edit");
     const list = shelves.querySelector<HTMLElement>(".book-shelves-list");
     if (edit && list) wireShelfMenu(edit, list);
+    // Shown at once; put back, and said why, if the server won't.
     shelves.querySelectorAll<HTMLInputElement>("input[data-shelf]").forEach((box) =>
         box.addEventListener("change", async () => {
-            try {
-                await api(box.checked ? "PUT" : "DELETE", `/api/shelves/${box.dataset["shelf"]}/books/${uuid}`);
-            } catch {
-                box.checked = !box.checked;
-            }
+            const adding = box.checked;
+            const name = box.dataset["name"] ?? "the shelf";
             paintPills();
+            announce(adding ? `Added to ${name}` : `Removed from ${name}`);
+            try {
+                await api(adding ? "PUT" : "DELETE", `/api/shelves/${box.dataset["shelf"]}/books/${uuid}`);
+            } catch (err) {
+                box.checked = !adding;
+                paintPills();
+                const why = err instanceof TypeError ? "the server can't be reached" : refusalReason(err);
+                showAnchoredNote(`${adding ? `Couldn't add this book to ${name}` : `Couldn't take this book off ${name}`}${why ? `: ${why}.` : "."}`, {
+                    anchor: () => (box.isConnected && box.getClientRects().length ? box : edit),
+                });
+            }
         }),
     );
 
