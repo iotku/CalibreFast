@@ -851,6 +851,8 @@ function pumpCovers(): void {
         const src = img.dataset["src"] ?? "";
         delete img.dataset["src"];
         coversInflight.add(img);
+        // Before src, or it doesn't count: the screen's covers high, the rest low.
+        img.setAttribute("fetchpriority", dist === 0 ? "high" : "low");
         img.src = src;
     }
 }

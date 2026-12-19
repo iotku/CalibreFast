@@ -134,6 +134,7 @@ func loadCatalogSnapshot(key libraryKey) (*catalog, bool) {
 		publisherSorts: nonNil(s.PublisherSorts),
 		customCols:     s.CustomCols,
 	}
+	c.compact() // catalog_compact.go
 	for i := range c.books {
 		c.byUUID[c.books[i].UUID] = int32(i)
 	}

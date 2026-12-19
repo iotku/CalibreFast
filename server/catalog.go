@@ -36,17 +36,17 @@ type catalogBook struct {
 	TagIDs    []int32
 	AuthorIDs []int32
 	Series    int32    // 0 if none
-	HasCover  bool     // books.has_cover
-	Formats   []string // lower case, from the data table ("epub", "pdf", …)
-	Removed   bool     // recycled since the last full build
 	Publisher int32    // 0 if none
+	HasCover  bool     // books.has_cover
+	Removed   bool     // recycled since the last full build
+	Rating    uint8    // 0–10 half-stars, 0 if none (rating.go); beside the other small fields, so no padding
+	Formats   []string // lower case, from the data table ("epub", "pdf", …)
 	LangIDs   []int32
 	ISBNs     []string // identifiers of type isbn, digits (and X) only (search.go)
 	// Identifiers: every identifier but the library's own (calibre, uuid),
 	// "type:value" as metadata.db keeps them, by type (the bulk editor).
 	Identifiers []string
 	Size        int64 // the book's files' sizes as metadata.db lists them, in bytes (the bulk editor)
-	Rating      uint8 // 0–10 half-stars, 0 if none (rating.go)
 	// Custom: the book's values in the library's custom columns, one cell
 	// per column it has a value in (custom_columns.go).
 	Custom []customCell
@@ -446,10 +446,11 @@ func buildCatalog(db queryer) (*catalog, error) {
 		return nil, err
 	}
 	c.books = books
-	for i := range books {
-		c.byUUID[books[i].UUID] = int32(i)
+	c.compact() // catalog_compact.go
+	for i := range c.books {
+		c.byUUID[c.books[i].UUID] = int32(i)
 	}
-	c.shuffle = randomOrder(0, len(books))
+	c.shuffle = randomOrder(0, len(c.books))
 	log.Printf("catalog: %d books, %d tags, %d authors, %d series in %s",
 		len(books), len(c.tagNames), len(c.authorNames), len(c.seriesNames), time.Since(start).Round(time.Millisecond))
 	return c, nil

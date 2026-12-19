@@ -983,6 +983,7 @@ function cancelCover(img: HTMLImageElement): void {
     const src = img.getAttribute("src");
     if (!src || img.complete) return;
     img.removeAttribute("src");
+    img.setAttribute("fetchpriority", "low");
     img.dataset["src"] = src;
 }
 
@@ -1039,6 +1040,9 @@ function pumpCovers(): void {
         delete img.dataset["src"];
         coversInflight.add(img);
         if (dist === 0) onScreenLoading = true;
+        // Set before src, or it doesn't count: the screen's covers ahead of
+        // anything else the page fetches; the rest stay low (cards make them low).
+        img.setAttribute("fetchpriority", dist === 0 ? "high" : "low");
         img.src = src;
     }
 }
