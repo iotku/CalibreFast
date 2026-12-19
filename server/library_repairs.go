@@ -17,7 +17,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 )
 
@@ -56,7 +56,7 @@ func libraryRepairsCheck(w http.ResponseWriter, r *http.Request) {
 	}
 	bulkMu.Unlock()
 	if err != nil {
-		log.Println("checking the library:", err)
+		slog.ErrorContext(r.Context(), "checking the library", "err", err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -86,12 +86,12 @@ func repairFormatNamesHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		log.Println("repairing format file names:", err)
+		slog.ErrorContext(r.Context(), "repairing format file names", "err", err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	if n > 0 {
-		log.Printf("repair format names: %s pointed %d format(s) at their files", currentUser(r).Username, n)
+		slog.InfoContext(r.Context(), "repair format names: pointed formats at their files", "user", currentUser(r).Username, "formats", n)
 		refreshAllCaches()
 	}
 	w.Header().Set("Content-Type", "application/json")

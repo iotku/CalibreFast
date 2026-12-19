@@ -17,7 +17,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -206,7 +206,7 @@ func systemNoticeCreateHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}
-	log.Printf("admin %q posted system notice %d, until %s", admin, n.ID, time.UnixMilli(n.ExpiresAt).Format(time.RFC3339))
+	slog.InfoContext(r.Context(), "admin posted a system notice", "admin", admin, "id", n.ID, "until", time.UnixMilli(n.ExpiresAt).Format(time.RFC3339))
 	writeJSON(w, http.StatusCreated, n)
 }
 
@@ -227,6 +227,6 @@ func systemNoticeDeleteHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no such notice", http.StatusNotFound)
 		return
 	}
-	log.Printf("admin %q ended system notice %d", currentUser(r).Username, id)
+	slog.InfoContext(r.Context(), "admin ended a system notice", "admin", currentUser(r).Username, "id", id)
 	w.WriteHeader(http.StatusNoContent)
 }

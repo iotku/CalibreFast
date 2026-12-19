@@ -19,7 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"path/filepath"
 	"runtime/debug"
@@ -30,7 +30,6 @@ import (
 	"time"
 
 	"github.com/iotku/CalibreFast/pkg/langcodes"
-	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/opf"
 )
 
@@ -69,12 +68,12 @@ func repairFormatsHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		log.Println("repair formats:", err)
+		slog.ErrorContext(r.Context(), "repair formats", "err", err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	if res.Formats > 0 {
-		log.Printf("repair formats: %s added %d format row(s) to %d book(s)", currentUser(r).Username, res.Formats, res.Books)
+		slog.InfoContext(r.Context(), "repair formats: added format row(s) to book(s)", "username", currentUser(r).Username, "formats", res.Formats, "books", res.Books)
 		catalogChanged(res.UUIDs...)
 		// Now, not in a moment: the bulk editor reads its rows from the catalog next.
 		logErr(catalogFlush(), "repair formats: catalog")
@@ -286,14 +285,14 @@ func libraryTableHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	books, err := tableBooks(calibreDB, uuids)
 	if err != nil {
-		log.Println("library table:", err)
+		slog.ErrorContext(r.Context(), "library table", "err", err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	pendingBulkRows(books)
 	notDups, err := notDuplicateSets()
 	if err != nil {
-		log.Println("library table: not duplicates:", err)
+		slog.ErrorContext(r.Context(), "library table: not duplicates", "err", err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -583,7 +582,7 @@ func bulkEditBook(u string, edit *bulkEdit, by *User, expect string) (changed bo
 	defer bulkMu.Unlock()
 	defer func() {
 		if p := recover(); p != nil {
-			log.Printf("bulk edit %s: panic: %v\n%s", u, p, debug.Stack())
+			slog.Info("bulk edit: panic", "user", u, "panic", p, "stack", string(debug.Stack()))
 			changed, err = false, fmt.Errorf("internal error: %v", p)
 		}
 	}()
@@ -611,7 +610,7 @@ func bulkEditBook(u string, edit *bulkEdit, by *User, expect string) (changed bo
 		return false, expect, nil
 	}
 	if _, modified, err = updateBookIfUnchanged(calibreDB, baseDir, u, m, expect); err != nil {
-		log.Printf("bulk edit %s: %v", logsafe.Text(u), logsafe.Text(err))
+		slog.Error("bulk edit", "user", u, "err", err)
 		return false, "", err
 	}
 	bookMetadataCache.Delete(u)
@@ -639,7 +638,7 @@ func bulkEditsMade(changed []string) []tableBook {
 	for chunk := range slices.Chunk(changed, 500) {
 		got, err := tableBooks(calibreDB, chunk)
 		if err != nil {
-			log.Println("bulk edit: reading rows back:", err)
+			slog.Error("bulk edit: reading rows back", "err", err)
 			break
 		}
 		rows = append(rows, got...)
@@ -730,7 +729,7 @@ func bulkEditHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		log.Println("bulk edit: queueing:", err)
+		slog.ErrorContext(r.Context(), "bulk edit: queueing", "err", err)
 		http.Error(w, "couldn't queue the change: "+err.Error(), http.StatusInternalServerError)
 		return
 	}

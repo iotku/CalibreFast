@@ -29,7 +29,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"os"
 	"time"
 )
@@ -103,7 +103,7 @@ func (b *importInbox) flushAll(deadline time.Time) bool {
 			break
 		}
 		if err := b.flushOne(id); err != nil {
-			log.Printf("imports: saving %s's edits to item.json (tried again later; they're kept meanwhile): %v", id, err)
+			slog.Error("imports: saving 's edits to item.json (tried again later; they're kept meanwhile)", "id", id, "err", err)
 		}
 	}
 	b.mu.Lock()
@@ -204,7 +204,7 @@ func (b *importInbox) replayImportEdits() error {
 	for _, r := range all {
 		b.editSeq = max(b.editSeq, r.version)
 		if r.dir != b.dir {
-			log.Printf("imports: edits of waiting book %s are kept for queue folder %s, not this one (%s): they're made when it's in use again", r.id, r.dir, b.dir)
+			slog.Info("imports: edits of a waiting book are kept for another queue folder: they're made when it's in use again", "book", r.id, "dir", r.dir, "this_dir", b.dir)
 			continue
 		}
 		it := b.items[r.id]
@@ -218,13 +218,13 @@ func (b *importInbox) replayImportEdits() error {
 					gone++
 				}
 			} else {
-				log.Printf("imports: edits of waiting book %s are kept: its folder couldn't be read", r.id)
+				slog.Warn("imports: edits of a waiting book are kept: its folder couldn't be read", "book", r.id)
 			}
 			continue
 		}
 		next := cloneImport(it)
 		if err := json.Unmarshal([]byte(r.merged), &next.Merged); err != nil {
-			log.Printf("imports: edits of waiting book %s are kept, but can't be read: %v", r.id, err)
+			slog.Error("imports: edits of waiting book", "book", r.id, "err", err)
 			continue
 		}
 		b.items[r.id] = next
@@ -232,10 +232,10 @@ func (b *importInbox) replayImportEdits() error {
 		replayed++
 	}
 	if replayed > 0 {
-		log.Printf("imports: %d waiting book(s) had edits not yet in item.json; saving them now", replayed)
+		slog.Info("imports: waiting books had edits not yet in item.json; saving them now", "books", replayed)
 	}
 	if gone > 0 {
-		log.Printf("imports: dropped saved edits of %d book(s) no longer waiting", gone)
+		slog.Info("imports: dropped saved edits of books no longer waiting", "books", gone)
 	}
 	return nil
 }
@@ -248,6 +248,6 @@ func (b *importInbox) stopItemWriter(deadline time.Time) {
 		return
 	}
 	if b.flushAll(deadline) {
-		log.Println("imports: some quick edits aren't in item.json yet; they're kept and saved when the server starts")
+		slog.Info("imports: some quick edits aren't in item.json yet; they're kept and saved when the server starts")
 	}
 }

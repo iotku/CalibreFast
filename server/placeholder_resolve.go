@@ -12,7 +12,7 @@ package main
 // Users' own placeholders are matched too (resolveUserPlaceholdersFor).
 
 import (
-	"log"
+	"log/slog"
 	"strings"
 
 	"github.com/iotku/CalibreFast/pkg/isbn"
@@ -86,7 +86,7 @@ func placeholdersCatalogChanged(next *catalog, uuids []string) {
 		rows, err := calibreDB.Query(`SELECT book, val FROM identifiers WHERE type = 'isbn' AND book IN (?`+
 			strings.Repeat(",?", len(ids)-1)+`)`, ids...)
 		if err != nil {
-			log.Println("placeholders: reading ISBNs:", err)
+			slog.Error("placeholders: reading ISBNs", "err", err)
 		} else {
 			for rows.Next() {
 				var id int64
@@ -106,7 +106,7 @@ func placeholdersCatalogChanged(next *catalog, uuids []string) {
 				continue
 			}
 			if err := replacePlaceholderLogged(p, bookUUIDs[i], whyEdited, nil); err != nil {
-				log.Printf("placeholder %s: %v", p.UUID, err)
+				slog.Error("placeholder", "uuid", p.UUID, "err", err)
 			}
 			break
 		}

@@ -39,7 +39,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -52,7 +52,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/opf"
 	"github.com/iotku/CalibreFast/pkg/textkey"
 )
@@ -145,7 +144,7 @@ func allPlaceholders() []*placeholder {
 	}
 	rows, err := appDB.Query(`SELECT uuid, meta, cover, source, created_at, updated_at FROM placeholders WHERE deleted_at IS NULL`)
 	if err != nil {
-		log.Println("placeholders:", err)
+		slog.Error("placeholders", "err", err)
 		return nil
 	}
 	defer rows.Close()
@@ -154,17 +153,17 @@ func allPlaceholders() []*placeholder {
 		var p placeholder
 		var meta string
 		if err := rows.Scan(&p.UUID, &meta, &p.Cover, &p.Source, &p.CreatedAt, &p.UpdatedAt); err != nil {
-			log.Println("placeholders:", err)
+			slog.Error("placeholders", "err", err)
 			continue
 		}
 		if err := json.Unmarshal([]byte(meta), &p.Meta); err != nil {
-			log.Printf("placeholder %s: %v", p.UUID, err)
+			slog.Error("placeholder", "uuid", p.UUID, "err", err)
 			continue
 		}
 		ps = append(ps, &p)
 	}
 	if err := rows.Err(); err != nil {
-		log.Println("placeholders:", err)
+		slog.Error("placeholders", "err", err)
 		return nil
 	}
 	slices.SortFunc(ps, func(a, b *placeholder) int { return cmp.Compare(titleSort(a.Meta.Title), titleSort(b.Meta.Title)) })
@@ -291,7 +290,7 @@ func replacePlaceholderLogged(p *placeholder, bookUUID, why string, by *User) er
 	if err := removePlaceholder(p.UUID, bookUUID, why, by); err != nil {
 		return err
 	}
-	log.Print(placeholderReplacedLogLine(p, bookUUID, why, by))
+	slog.Info(placeholderReplacedLogLine(p, bookUUID, why, by))
 	logEdit(by, "placeholder in library ("+why+")", logKindPlaceholder, p.UUID, p.Meta.Title, snapPlaceholder(p), nil)
 	return nil
 }
@@ -333,7 +332,7 @@ func removeUnusedPlaceholderCover(name string) {
 		return
 	}
 	if err := os.Remove(filepath.Join(dataDir, placeholderCoversDir, name)); err != nil && !os.IsNotExist(err) {
-		log.Printf("placeholder cover %s: %v", name, err)
+		slog.Error("placeholder cover", "name", name, "err", err)
 	}
 }
 
@@ -534,7 +533,7 @@ func resolvePlaceholders(ms []placeholderMatch, bookUUID string, by *User) {
 	}
 	for _, m := range ms {
 		if err := replacePlaceholderLogged(m.P, bookUUID, m.Why, by); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			log.Printf("placeholder %s: %v", m.P.UUID, err)
+			slog.Error("placeholder", "uuid", m.P.UUID, "err", err)
 		}
 	}
 }
@@ -813,7 +812,7 @@ func removedPlaceholders(limit int) []removedPlaceholder {
 	rows, err := appDB.Query(`SELECT uuid, meta, deleted_at, replaced_by, replaced_why, replaced_user
 		FROM placeholders WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT ?`, limit)
 	if err != nil {
-		log.Println("removed placeholders:", err)
+		slog.Error("removed placeholders", "err", err)
 		return nil
 	}
 	defer rows.Close()
@@ -823,7 +822,7 @@ func removedPlaceholders(limit int) []removedPlaceholder {
 		var meta string
 		var at int64
 		if err := rows.Scan(&r.UUID, &meta, &at, &r.BookUUID, &r.Why, &r.By); err != nil {
-			log.Println("removed placeholders:", err)
+			slog.Error("removed placeholders", "err", err)
 			continue
 		}
 		var m OPFMetadata
@@ -862,7 +861,7 @@ func placeholderRestoreHandler(w http.ResponseWriter, r *http.Request) {
 		err = putPlaceholder(id, snap)
 	}
 	if err != nil {
-		log.Println("placeholder restore:", err)
+		slog.ErrorContext(r.Context(), "placeholder restore", "err", err)
 		http.Error(w, "could not restore it", http.StatusInternalServerError)
 		return
 	}
@@ -1011,7 +1010,7 @@ func missingPageHandler(w http.ResponseWriter, r *http.Request) {
 		done = timeStage(r, "users")
 		var err error
 		if d.Users, err = userPlaceholderGroups(); err != nil {
-			log.Println("users' placeholders:", err)
+			slog.ErrorContext(r.Context(), "users' placeholders", "err", err)
 		}
 		d.ShowUsers = true
 		done()
@@ -1104,7 +1103,7 @@ func placeholderCreateHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	p := &placeholder{Meta: m}
 	if err := savePlaceholder(p, currentUser(r)); err != nil {
-		log.Println("placeholder:", err)
+		slog.ErrorContext(r.Context(), "placeholder", "err", err)
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}
@@ -1151,7 +1150,7 @@ func placeholderUpdateHandler(w http.ResponseWriter, r *http.Request) {
 	hcChanged := !sameSyncIDs(p.Meta, m, hcPlaceholders)
 	p.Meta = m
 	if err := savePlaceholder(p, nil); err != nil {
-		log.Println("placeholder:", err)
+		slog.ErrorContext(r.Context(), "placeholder", "err", err)
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}
@@ -1169,7 +1168,7 @@ func placeholderDeleteHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no such placeholder", http.StatusNotFound)
 		return
 	} else if err != nil {
-		log.Println("placeholder:", err)
+		slog.ErrorContext(r.Context(), "placeholder", "err", err)
 		http.Error(w, "could not delete", http.StatusInternalServerError)
 		return
 	}
@@ -1205,13 +1204,13 @@ func placeholderCoverHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if p.Cover, err = saveHashedImage(placeholderCoversDir, img); err != nil {
-			log.Println("placeholder cover:", err)
+			slog.ErrorContext(r.Context(), "placeholder cover", "err", err)
 			http.Error(w, "could not save the picture", http.StatusInternalServerError)
 			return
 		}
 	}
 	if err := savePlaceholder(p, nil); err != nil {
-		log.Println("placeholder:", err)
+		slog.ErrorContext(r.Context(), "placeholder", "err", err)
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}
@@ -1323,7 +1322,7 @@ func finishPlaceholderFilesUpload(w http.ResponseWriter, p *placeholder, files [
 	}
 	it, err := imports.stageForPlaceholder(paths, p)
 	if err != nil {
-		log.Println("placeholder files:", logsafe.Text(err))
+		slog.Error("placeholder files", "err", err)
 		http.Error(w, "couldn't queue the files: "+err.Error(), http.StatusInternalServerError)
 		return
 	}

@@ -23,7 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"mime"
 	"net/http"
 	"os"
@@ -32,7 +32,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/nwaples/rardecode/v2"
 )
 
@@ -143,15 +142,15 @@ func importComicHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 // serveComicZip answers with src as a zip (comicZip), a RAR's repacked
-// copy cached under key.
-func serveComicZip(w http.ResponseWriter, r *http.Request, key, format, src string) {
-	file, err := comicZip(key, format, src)
+// copy cached under ref (the book's uuid, or "import-" and the item's id).
+func serveComicZip(w http.ResponseWriter, r *http.Request, ref, format, src string) {
+	file, err := comicZip(ref, format, src)
 	switch {
 	case errors.Is(err, rardecode.ErrArchiveEncrypted), errors.Is(err, rardecode.ErrArchivedFileEncrypted):
 		http.Error(w, "this comic is password-protected and can't be read here", http.StatusUnprocessableEntity)
 		return
 	case err != nil:
-		log.Printf("comic %s (%s): %v", key, format, logsafe.Text(err.Error())) // names from inside the archive
+		slog.ErrorContext(r.Context(), "comic", "book", ref, "format", format, "err", err) // names from inside the archive
 		http.Error(w, "this comic's file couldn't be opened for reading", http.StatusUnprocessableEntity)
 		return
 	}

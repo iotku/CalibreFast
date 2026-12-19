@@ -16,7 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -57,7 +57,7 @@ func importDiscardExistingHandler(w http.ResponseWriter, r *http.Request) {
 		res.Files += out.Files
 	}
 	if res.Discarded+res.Split > 0 {
-		log.Printf("imports: %d identical files discarded by %s", res.Files, by.Username)
+		slog.InfoContext(r.Context(), "imports: identical files discarded", "files", res.Files, "username", by.Username)
 	}
 	writeJSON(w, http.StatusOK, res)
 }
@@ -215,7 +215,7 @@ func (b *importInbox) splitOff(id string, names map[string]bool, into string) (*
 	undo := func(err error) (*pendingImport, error) {
 		for _, n := range moved {
 			if mErr := moveFile(filepath.Join(dst, n), filepath.Join(src, n)); mErr != nil {
-				log.Printf("imports: couldn't move %s back: %v", n, mErr)
+				slog.Error("imports: couldn't move a file back", "path", n, "err", mErr)
 			}
 		}
 		os.Remove(filepath.Join(dst, "item.json"))

@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -54,7 +54,7 @@ func loadGroups(path string) *groupStore {
 	if err != nil {
 		s.readOnly = fmt.Errorf("%w: could not load %s (%v); fix or move the file and restart", errGroupsReadOnly, path, err)
 		s.data = map[string][]Group{}
-		log.Println("groups:", s.readOnly)
+		slog.Info("groups: read-only", "read_only", s.readOnly)
 	}
 	return s
 }

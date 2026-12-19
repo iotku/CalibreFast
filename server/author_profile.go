@@ -13,7 +13,7 @@ package main
 
 import (
 	"cmp"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -52,7 +52,7 @@ func newHCAuthors() *hardcoverauthors.Service {
 				return
 			}
 			if err := os.Remove(filepath.Join(dataDir, hcAuthorImagesDir, name)); err != nil && !os.IsNotExist(err) {
-				log.Printf("author image %s: %v", name, err)
+				slog.Error("author image", "name", name, "err", err)
 			}
 		},
 	})
@@ -250,14 +250,14 @@ func authorProfileHandler(refresh bool) http.HandlerFunc {
 		}
 		if refresh {
 			if err := hcAuthors.Forget(data.Name); err != nil {
-				log.Println("hardcover author:", err)
+				slog.ErrorContext(r.Context(), "hardcover author", "err", err)
 				http.Error(w, "couldn't forget the lookup", http.StatusInternalServerError)
 				return
 			}
 		}
 		id, err := hcRequestAuthor(data.Name, currentUser(r))
 		if err != nil {
-			log.Println("hardcover author:", err)
+			slog.ErrorContext(r.Context(), "hardcover author", "err", err)
 			http.Error(w, "couldn't queue the lookup", http.StatusInternalServerError)
 			return
 		}

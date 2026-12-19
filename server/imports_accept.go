@@ -17,7 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -50,7 +50,7 @@ func importAcceptHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if uuid != "" {
 		scheduleAcceptRefresh(uuid)
-		log.Printf("imports: %q mass-imported by %s", it.Merged.Title, currentUser(r).Username)
+		slog.InfoContext(r.Context(), "imports: mass-imported", "title", it.Merged.Title, "username", currentUser(r).Username)
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"uuid": uuid, "reason": reason})
 }
@@ -137,7 +137,7 @@ func acceptImportTimed(it *pendingImport, by *User, t *acceptTiming) (uuid, reas
 		return "", fmt.Sprintf("it matches %d placeholders: review it to say which it replaces", len(many.Matches))
 	}
 	if err != nil {
-		log.Printf("imports: mass import of %q: %v", it.Merged.Title, err)
+		slog.Error("imports: mass import", "title", it.Merged.Title, "err", err)
 		return "", "couldn't add it: " + strings.TrimSpace(err.Error())
 	}
 	start = time.Now()

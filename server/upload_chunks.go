@@ -22,7 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -30,8 +30,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 const (
@@ -121,7 +119,7 @@ func removeUploadSpools() {
 	}
 	dir := filepath.Join(dataDir, uploadSpoolSubdir)
 	if err := os.RemoveAll(dir); err != nil {
-		log.Println("uploads: removing leftover upload spools:", err)
+		slog.Error("uploads: removing leftover upload spools", "err", err)
 	}
 }
 
@@ -148,7 +146,7 @@ func pruneUploadSessionsBefore(cutoff time.Time) {
 	uploadSessions.mu.Unlock()
 	for _, dir := range removeDirs {
 		if err := os.RemoveAll(dir); err != nil {
-			log.Printf("uploads: couldn't remove expired spool %s: %v", logsafe.Text(dir), logsafe.Text(err))
+			slog.Error("uploads: couldn't remove expired spool", "dir", dir, "err", err)
 		}
 	}
 }
@@ -275,7 +273,7 @@ func uploadSessionCreateHandler(w http.ResponseWriter, r *http.Request) {
 	dir := filepath.Join(uploadSpoolDir(), id)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		uploadSessions.mu.Unlock()
-		log.Printf("uploads: couldn't create spool dir %s: %v", logsafe.Text(dir), logsafe.Text(err))
+		slog.ErrorContext(r.Context(), "uploads: couldn't create spool dir", "dir", dir, "err", err)
 		http.Error(w, "couldn't prepare upload storage", http.StatusInternalServerError)
 		return
 	}

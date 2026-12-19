@@ -10,7 +10,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 )
 
@@ -78,7 +78,7 @@ func setRatingHandler(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		log.Println("set rating:", err)
+		slog.ErrorContext(r.Context(), "set rating", "err", err)
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}

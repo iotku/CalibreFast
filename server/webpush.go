@@ -35,7 +35,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -126,7 +126,7 @@ func vapid() (*ecdsa.PrivateKey, error) {
 				return k, nil
 			}
 		}
-		log.Println("web push: the saved key can't be read; making a new one (devices subscribe again)")
+		slog.Warn("web push: the saved key can't be read; making a new one (devices subscribe again)")
 	}
 	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -286,7 +286,7 @@ func pushUser(userID int64) {
 		case err != nil:
 			// Not the endpoint (which may hold the device's id at the
 			// service): only the error's kind.
-			log.Printf("web push: user %d: %v", userID, err)
+			slog.Error("web push: user", "user", userID, "err", err)
 			_, err = appDB.Exec(`UPDATE push_subscriptions SET failures = failures + 1 WHERE id = ?`, t.id)
 			logErr(err, "web push: count failure")
 			_, err = appDB.Exec(`DELETE FROM push_subscriptions WHERE id = ? AND failures >= ?`, t.id, pushMaxFailures)

@@ -1,15 +1,13 @@
 package main
 
 import (
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
 	"github.com/iotku/CalibreFast/internal/hardcoversync"
-
-	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 // Users can delete their own accounts. A deleted account isn't removed at
@@ -60,22 +58,22 @@ func deleteOwnAccountHandler(w http.ResponseWriter, r *http.Request) {
 	if accountDeleteGrace <= 0 {
 		// Nothing kept: no restore, no export link.
 		if err := purgeUser(u); err != nil {
-			log.Println("delete account:", err)
+			slog.ErrorContext(r.Context(), "delete account", "err", err)
 			fail("Your account couldn't be deleted. Try again.", http.StatusInternalServerError)
 			return
 		}
-		log.Printf("user %s deleted their account; it's purged", logsafe.Text(u.Username))
+		slog.InfoContext(r.Context(), "user deleted their account; it's purged", "user", u.Username)
 		endSession(w, r)
 		http.Redirect(w, r, "/login?error="+url.QueryEscape("Your account and everything in it are deleted."), http.StatusSeeOther)
 		return
 	}
 	at, token, err := markAccountDeleted(u.ID)
 	if err != nil {
-		log.Println("delete account:", err)
+		slog.ErrorContext(r.Context(), "delete account", "err", err)
 		fail("Your account couldn't be deleted. Try again.", http.StatusInternalServerError)
 		return
 	}
-	log.Printf("user %s deleted their account; it's purged after %s", u.Username, purgeAt(at).Format(time.RFC3339))
+	slog.InfoContext(r.Context(), "user deleted their account; it's purged later", "user", u.Username, "purge_at", purgeAt(at).Format(time.RFC3339))
 	endSession(w, r)
 	// The export link is shown here, once, and never logged.
 	data := AuthPageData{DeletePurgeDay: purgeAt(at).Format("2 Jan 2006")}
@@ -141,7 +139,7 @@ func adminRestoreUser(w http.ResponseWriter, r *http.Request) {
 	logErr(execErr(appDB.Exec(`DELETE FROM account_export_tokens WHERE user_id = ?`, id)), "restore: drop export links")
 	u, _ := getUserByID(id)
 	if u != nil {
-		log.Printf("admin %s restored the deleted account %s", currentUser(r).Username, u.Username)
+		slog.InfoContext(r.Context(), "admin restored the deleted account", "admin", currentUser(r).Username, "username", u.Username)
 	}
 	hcSync.Wake() // anything they read before deleting it can be sent again
 	writeJSON(w, http.StatusOK, u)
@@ -162,7 +160,7 @@ func deletedAccountView(u User) deletedAccount {
 // users ON DELETE CASCADE), ending its Hardcover sign-in there first.
 func purgeUser(u *User) error {
 	if revoke, err := hcSync.Unlink(u.ID); err != nil || revoke == hardcoversync.RevokeFailed {
-		log.Printf("deleting user %s: their Hardcover sign-in couldn't be revoked (it's deleted here): %v", u.Username, err)
+		slog.Error("deleting user: their Hardcover sign-in couldn't be revoked (it's deleted here)", "user", u.Username, "err", err)
 	}
 	_, err := appDB.Exec(`DELETE FROM users WHERE id = ?`, u.ID)
 	return err
@@ -174,14 +172,14 @@ func purgeDeletedAccounts(now time.Time) {
 	rows, err := appDB.Query(`SELECT `+userCols+` FROM users WHERE deleted_at IS NOT NULL AND deleted_at <= ?`,
 		now.Add(-accountDeleteGrace).Unix())
 	if err != nil {
-		log.Println("purge deleted accounts:", err)
+		slog.Error("purge deleted accounts", "err", err)
 		return
 	}
 	var due []*User
 	for rows.Next() {
 		u, err := scanUser(rows)
 		if err != nil {
-			log.Println("purge deleted accounts:", err)
+			slog.Error("purge deleted accounts", "err", err)
 			break
 		}
 		due = append(due, u)
@@ -189,10 +187,10 @@ func purgeDeletedAccounts(now time.Time) {
 	rows.Close()
 	for _, u := range due {
 		if err := purgeUser(u); err != nil {
-			log.Printf("purge deleted account %s: %v", u.Username, err)
+			slog.Error("purge deleted account", "username", u.Username, "err", err)
 			continue
 		}
-		log.Printf("purged account %s, deleted by its owner on %s", u.Username, formatDay(u.DeletedAt))
+		slog.Info("purged account deleted by its owner", "username", u.Username, "deleted_on", formatDay(u.DeletedAt))
 	}
 }
 

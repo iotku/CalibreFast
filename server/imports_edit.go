@@ -14,13 +14,12 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 
-	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/opf"
 )
 
@@ -184,7 +183,7 @@ func (b *importInbox) editOne(id string, edit *bulkEdit) (*pendingImport, bool, 
 		m.SyncRatingMeta() // and the rating, the same way
 	}
 	if err := b.saveEdit(next); err != nil {
-		log.Printf("imports: editing %s: %v", logsafe.Text(id), logsafe.Text(err))
+		slog.Error("imports: editing", "id", id, "err", err)
 		return nil, false, err
 	}
 	b.items[id] = next
@@ -225,7 +224,7 @@ func importBulkHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	changed, res := imports.editMerged(uniqueStrings(req.UUIDs), &req.Edit)
 	if len(changed) > 0 {
-		log.Printf("imports: %s edited %d waiting book(s) (%d unchanged, %d failed)", currentUser(r).Username, res.Changed, res.Unchanged, len(res.Failed))
+		slog.InfoContext(r.Context(), "imports: edited waiting books", "username", currentUser(r).Username, "changed", res.Changed, "unchanged", res.Unchanged, "failed", len(res.Failed))
 		ids := map[string]bool{}
 		for _, it := range changed {
 			ids[it.ID] = true

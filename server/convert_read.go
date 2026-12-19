@@ -22,7 +22,7 @@ package main
 import (
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"mime"
 	"net/http"
 	"net/url"
@@ -111,15 +111,16 @@ func importAsEPUBHandler(w http.ResponseWriter, r *http.Request) {
 	http.NotFound(w, r)
 }
 
-// serveConvertedEPUB answers with src converted to EPUB, cached under key.
-func serveConvertedEPUB(w http.ResponseWriter, r *http.Request, key, format, src string) {
-	epub, err := convertedEPUB(key, format, src)
+// serveConvertedEPUB answers with src converted to EPUB, cached under ref
+// (the book's uuid, or "import-" and the item's id).
+func serveConvertedEPUB(w http.ResponseWriter, r *http.Request, ref, format, src string) {
+	epub, err := convertedEPUB(ref, format, src)
 	switch {
 	case errors.Is(err, mobi.ErrDRM):
 		http.Error(w, "this book is DRM-protected and can't be read here", http.StatusUnprocessableEntity)
 		return
 	case err != nil:
-		log.Printf("converting %s (%s) to EPUB: %v", key, format, err)
+		slog.ErrorContext(r.Context(), "converting to EPUB", "book", ref, "format", format, "err", err)
 		http.Error(w, "this book's file couldn't be converted for reading", http.StatusUnprocessableEntity)
 		return
 	}

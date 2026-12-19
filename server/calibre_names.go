@@ -15,7 +15,7 @@ package main
 import (
 	"database/sql"
 	"errors"
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -111,7 +111,7 @@ func repairFormatNames(db *sql.DB, libDir string) (int, error) {
 	}
 	for _, m := range bad {
 		formatCache.Delete(m.uuid)
-		log.Printf("metadata.db: %s %s is %q, not %q: repaired", m.book, m.format, m.to, m.from)
+		slog.Info("metadata.db: format file name repaired", "book", m.book, "format", m.format, "to", m.to, "from", m.from)
 	}
 	return len(bad), nil
 }
@@ -264,7 +264,7 @@ func addUnlistedFormats(db *sql.DB, libDir string, uuids []string) (unlistedRepa
 		if len(b.add) > 0 {
 			formatCache.Delete(b.uuid)
 			res.UUIDs = append(res.UUIDs, b.uuid)
-			log.Printf("metadata.db: %s: added %d format row(s) for files in its folder", b.path, len(b.add))
+			slog.Info("metadata.db: added format rows for files in its folder", "path", b.path, "added", len(b.add))
 		}
 	}
 	return res, nil

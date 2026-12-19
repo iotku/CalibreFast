@@ -7,7 +7,7 @@ import (
 	"errors"
 	"image"
 	"io/fs"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"github.com/iotku/CalibreFast/pkg/imageutil"
-	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 var uuidPathIndex sync.Map // map[string]string uuid -> relative path to book dir
@@ -226,7 +225,7 @@ func loadThumb(uuid string, size thumbSize, abort func() error) (data []byte, ca
 	// The thumbnail takes the cover's modification time: it's stale once the
 	// cover is newer.
 	if err := writeThumbFile(thumbPath, data, origStat.ModTime()); err != nil {
-		log.Printf("cover-thumb: failed to write thumbnail %s: %v", logsafe.Text(thumbPath), logsafe.Text(err))
+		slog.Error("cover-thumb: failed to write thumbnail", "thumb_path", thumbPath, "err", err)
 	}
 	return data, false, nil
 }
@@ -433,7 +432,7 @@ func coverChanged(uuid string) (prev, now string) {
 		prev, now = old.String, stamp
 		return nil
 	}(); err != nil {
-		log.Printf("cover: failed to update %s in metadata.db: %v", uuid, err)
+		slog.Error("cover: failed to update metadata.db", "uuid", uuid, "err", err)
 	}
 	catalogChanged(uuid)
 	// The page files carry the cover's stamp: the grid, Discover and

@@ -18,7 +18,7 @@ import (
 	"fmt"
 	"html/template"
 	"io/fs"
-	"log"
+	"log/slog"
 	"mime"
 	"net/http"
 	"net/url"
@@ -36,7 +36,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
-	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/opf"
 	"github.com/mattn/go-sqlite3"
 	_ "github.com/mattn/go-sqlite3"
@@ -68,8 +67,7 @@ var (
 func csrfProtect(h http.Handler) http.Handler {
 	p := http.NewCrossOriginProtection()
 	p.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		log.Printf("blocked cross-origin %s %s (Origin \"%s\", Sec-Fetch-Site \"%s\")",
-			logsafe.Text(r.Method), logsafe.Text(r.URL.Path), logsafe.Text(r.Header.Get("Origin")), logsafe.Text(r.Header.Get("Sec-Fetch-Site")))
+		slog.InfoContext(r.Context(), "blocked cross-origin", "method", r.Method, "path", loggedPath(r.URL.Path), "origin", r.Header.Get("Origin"), "sec_fetch_site", r.Header.Get("Sec-Fetch-Site"))
 		http.Error(w, "cross-origin request refused", http.StatusForbidden)
 	}))
 	return p.Handler(h)
@@ -161,10 +159,10 @@ func initCalibreDB() {
 	// server on a library is safe: metadata.db can't be changed.
 	calibreDB, err = sql.Open("sqlite3_calibre", calibreDSN(filepath.Join(baseDir, "metadata.db"), !allowWrites))
 	if err != nil {
-		log.Fatal("failed to open search db: ", err)
+		fatal("failed to open search db", "err", err)
 	}
 	if !allowWrites {
-		log.Println("read-only mode: metadata.db is opened read-only")
+		slog.Info("read-only mode: metadata.db is opened read-only")
 	}
 	// TODO: Performance, maybe we can increase this later
 	calibreDB.SetMaxOpenConns(1) // supposedly, sqlite doesn't like concurrent writers, reads are fine with 1
@@ -402,20 +400,22 @@ func main() {
 	configPath := flag.String("config", "", "read options from this file, one \"name = value\" per line (see calibrefast.conf.example); options on the command line win")
 	supervise := flag.Bool("supervise", false, "hold the listening socket and run the server as a child process, starting it again whenever it stops, so restarts don't refuse connections (the Docker image's default; see supervise.go)")
 	flag.StringVar(&assetsDir, "assets-dir", "", "for development: read templates/ and static/ from this folder (the repository root) instead of the copy built into the binary, so template edits and `go generate` output show after a restart without a rebuild")
+	flag.BoolVar(&logAsJSON, "log-json", false, "write the log as one JSON object per line instead of key=value text (for log collectors)")
 	healthcheck := flag.Bool("healthcheck", false, "ask the server running on -port whether it answers, and exit 0 if it does, 1 if not (for Docker's HEALTHCHECK)")
 	flag.Parse()
 	if err := applyOptions(flag.CommandLine, *configPath); err != nil {
-		log.Fatal("config: ", err)
+		fatal("config", "err", err)
 	}
+	setupLogging(os.Stderr, logAsJSON)
 	setMemoryLimit()
 	if accountMove.ImportPartMB <= 0 || accountMove.ImportMaxMB <= 0 || accountMove.ImportMaxPlaceholders < 0 {
-		log.Fatal("-account-import-part-mb and -account-import-max-mb must be above 0, -account-import-max-placeholders not below (use -account-import=false to turn imports off)")
+		fatal("account-import-part-mb and -account-import-max-mb must be above 0, -account-import-max-placeholders not below (use -account-import=false to turn imports off)")
 	}
 	if uploadChunkMB < 1 || uploadChunkMB > 95 {
-		log.Fatal("-upload-chunk-mb must be between 1 and 95")
+		fatal("upload-chunk-mb must be between 1 and 95")
 	}
 	if accountDeleteGrace < 0 {
-		log.Fatal("-account-delete-grace can't be negative")
+		fatal("account-delete-grace can't be negative")
 	}
 
 	if *healthcheck {
@@ -428,7 +428,7 @@ func main() {
 	if *restoreBackupArg != "" {
 		// Before anything opens the app database: it's what may be replaced.
 		if err := runRestoreBackup(*restoreBackupArg, os.Stdout); err != nil {
-			log.Fatal("restore-backup: ", err)
+			fatal("restore-backup", "err", err)
 		}
 		return
 	}
@@ -436,10 +436,10 @@ func main() {
 	if *emptyRecycle != "" {
 		age, err := parseAge(*emptyRecycle)
 		if err != nil {
-			log.Fatal(err)
+			fatal("-empty-recycle-bin", "err", err)
 		}
 		if err := emptyRecycleBin(age, os.Stdout); err != nil {
-			log.Fatal(err)
+			fatal("-empty-recycle-bin", "err", err)
 		}
 		return
 	}
@@ -448,34 +448,34 @@ func main() {
 		// Only the library and the cache: not the app database, nor the
 		// catalog or page files.
 		if baseDir == "" {
-			log.Fatal("missing -basedir")
+			fatal("missing -basedir")
 		}
 		if _, err := os.Stat(filepath.Join(baseDir, "metadata.db")); err != nil {
-			log.Fatal("metadata.db not found in ", baseDir)
+			fatal("metadata.db not found in -basedir", "basedir", baseDir)
 		}
 		initCalibreDB()
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		err := buildThumbnails(ctx, os.Stdout)
 		stop()
 		if err != nil {
-			log.Fatal("build-thumbnails: ", err)
+			fatal("build-thumbnails", "err", err)
 		}
 		return
 	}
 
 	if err := useAssetsDir(); err != nil {
-		log.Fatal(err)
+		fatal("-assets-dir", "err", err)
 	}
 
 	var err error
 	if appDB, err = openAppDB(dataDir); err != nil {
-		log.Fatal("app database: ", err)
+		fatal("app database", "err", err)
 	}
 	removeImportSpools()
 	removeUploadSpools()
 	if *createUserName != "" {
 		if err := runCreateUser(*createUserName, *createAdmin); err != nil {
-			log.Fatal(err)
+			fatal("-create-user", "err", err)
 		}
 		return
 	}
@@ -483,45 +483,45 @@ func main() {
 		publicCatalog = true
 	}
 	if allowRobots && !publicRead {
-		log.Println("-robots-allowed has no effect without -public-read: search engines are still kept out")
+		slog.Info("robots-allowed has no effect without -public-read: search engines are still kept out")
 	}
 	if trustedProxies, err = parseTrustedProxies(*trustedProxiesFlag); err != nil {
-		log.Fatal(err)
+		fatal("-trusted-proxies", "err", err)
 	}
 	if len(trustedProxies) > 0 {
-		log.Printf("-trusted-proxies: visitors' addresses come from X-Forwarded-For on requests from %s", *trustedProxiesFlag)
+		slog.Info("-trusted-proxies: visitors' addresses come from X-Forwarded-For on requests from these", "proxies", *trustedProxiesFlag)
 	}
 	pruneSessions()
 	configureOAuth()
 	checkPasswordsDisabled()
 	configureLookups()
 	if allowWrites {
-		log.Println("-allow-writes: admins can change the library")
+		slog.Info("allow-writes: admins can change the library")
 	} else {
-		log.Println("read-only mode: start with -allow-writes to let admins edit, upload and group")
+		slog.Info("read-only mode: start with -allow-writes to let admins edit, upload and group")
 	}
 	switch {
 	case publicRead:
-		log.Println("-public-read: anyone who can reach this server can browse, read and download every book")
+		slog.Info("public-read: anyone who can reach this server can browse, read and download every book")
 	case publicCatalog:
-		log.Println("-public: anyone who can reach this server can browse the catalog; reading needs an account")
+		slog.Info("public: anyone who can reach this server can browse the catalog; reading needs an account")
 	default:
-		log.Println("private library: sign-in required for everything (use -public to open the catalog)")
+		slog.Info("private library: sign-in required for everything (use -public to open the catalog)")
 	}
 	if allowRegistrations {
-		log.Println("WARNING: -allow-registrations: anyone who can reach this server can create an account; bots will try. Only use on trusted networks")
+		slog.Warn("-allow-registrations: anyone who can reach this server can create an account; bots will try. Only use on trusted networks")
 	}
 	if adminCount() == 0 {
-		log.Println("no admin account yet: create one with  -create-user NAME -admin")
+		slog.Info("no admin account yet: create one with -create-user NAME -admin")
 	}
 	if baseDir == "" {
-		log.Fatal("missing -basedir")
+		fatal("missing -basedir")
 	}
 
 	dbPath := filepath.Join(baseDir, "metadata.db")
 
 	if _, err := os.Stat(dbPath); err != nil {
-		log.Fatal("metadata.db not found at: ", dbPath)
+		fatal("metadata.db not found", "path", dbPath)
 	}
 	initCalibreDB()
 	if allowWrites {
@@ -532,12 +532,12 @@ func main() {
 	// Before the catalog is read: what it's read from is the state that
 	// counts as unchanged (catalog_snapshot.go).
 	if err := trackLibraryChanges(); err != nil {
-		log.Println("catalog snapshot: can't follow changes to metadata.db, so none will be saved:", err)
+		slog.Error("catalog snapshot: can't follow changes to metadata.db, so none will be saved", "err", err)
 	}
 	generatePages()
 	if allowWrites {
 		if err := checkVirtualTables(context.Background(), calibreDB, "main"); err != nil {
-			log.Println("WARNING: removing and restoring books won't work:", err)
+			slog.Warn("removing and restoring books won't work", "err", err)
 		}
 	}
 	groups = loadGroups(filepath.Join(baseDir, groupsFileName))
@@ -817,7 +817,7 @@ func serveLibraryHTTP() {
 	go warmSeriesStatuses()       // the Series page's statuses, before anyone opens it (series_complete.go)
 	hcFillPlaceholderCoversSoon() // Hardcover covers placeholders don't have yet
 	registerRoutes()              // routes.go
-	serve(":"+hostPort, serverTiming(securityHeaders(robotsHeader(csrfProtect(withAuth(http.DefaultServeMux))))))
+	serve(":"+hostPort, withRequestID(serverTiming(securityHeaders(robotsHeader(csrfProtect(withAuth(http.DefaultServeMux)))))))
 }
 
 // bookEditPage serves /book/edit/{uuid}: the metadata editor for one
@@ -839,7 +839,7 @@ func bookEditPage(w http.ResponseWriter, r *http.Request) {
 	// caught when saving (foreign_writes.go).
 	modified, err := libraryBookModified(uuid)
 	if err != nil {
-		log.Printf("edit %s: last_modified: %v", logsafe.Text(uuid), err)
+		slog.ErrorContext(r.Context(), "edit: last_modified", "uuid", uuid, "err", err)
 	}
 
 	// metadata.db's values where Calibre hasn't rewritten the OPF yet.
@@ -878,12 +878,12 @@ func bookEditPage(w http.ResponseWriter, r *http.Request) {
 		Hardcover:    hardcoverEnabled(),
 	}
 	if m, err := bookEditMetadata(uuid); err != nil {
-		log.Printf("edit %s: custom columns: %v", uuid, err)
+		slog.ErrorContext(r.Context(), "edit: custom columns", "uuid", uuid, "err", err)
 	} else {
 		EditBookPageData.CustomColumns = bookCustomEditFields(m)
 	}
 	if dup, err := libraryBookDuplicates(calibreDB, baseDir, uuid); err != nil {
-		log.Printf("edit %s: duplicate check: %v", uuid, err)
+		slog.ErrorContext(r.Context(), "edit: duplicate check", "uuid", uuid, "err", err)
 	} else {
 		EditBookPageData.Duplicates = dup
 	}
@@ -899,7 +899,7 @@ func bookEditPage(w http.ResponseWriter, r *http.Request) {
 
 func logErr(err error, why string) {
 	if err != nil {
-		log.Println(logsafe.Text(why) + " :: " + logsafe.Text(err))
+		slog.Error(why, "err", err)
 	}
 }
 
@@ -938,7 +938,7 @@ func GetOptionsForBook(w http.ResponseWriter, r *http.Request) {
 	// metadata.db's values where Calibre hasn't rewritten the OPF yet.
 	opfDoc, err := loadEditorOPF(uuid, filepath.Join(baseDir, path))
 	if err != nil {
-		log.Printf("metadata %s: %v", logsafe.Text(uuid), logsafe.Text(err))
+		slog.ErrorContext(r.Context(), "metadata", "uuid", uuid, "err", err)
 	} else {
 		opfDoc.Metadata.Date = normalizeDateOnly(opfDoc.Metadata.Date)
 		// The series as metadata.db has it (what "next in series" goes by),
@@ -1206,7 +1206,7 @@ func applyMetadataHandler(w http.ResponseWriter, r *http.Request) {
 	// A save that doesn't say which version of the book it was made from
 	// can't be checked against changes made since: refused, never guessed.
 	if req.Modified == "" {
-		log.Printf("apply metadata %s: no last_modified token; not saved", logsafe.Text(uuid))
+		slog.InfoContext(r.Context(), "apply metadata: no last_modified token; not saved", "uuid", uuid)
 		writeRefusedSave(w, errNoToken)
 		return
 	}
@@ -1235,7 +1235,7 @@ func applyMetadataHandler(w http.ResponseWriter, r *http.Request) {
 	done()
 	bulkMu.Unlock()
 	if errors.Is(err, errChangedElsewhere) {
-		log.Printf("apply metadata %s: changed elsewhere since the editor was opened; not saved", logsafe.Text(uuid))
+		slog.InfoContext(r.Context(), "apply metadata: changed elsewhere since the editor was opened; not saved", "uuid", uuid)
 		writeChangedElsewhere(w)
 		return
 	}
@@ -1244,7 +1244,7 @@ func applyMetadataHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		log.Println("apply metadata error:", logsafe.Text(err))
+		slog.ErrorContext(r.Context(), "apply metadata", "err", err)
 		http.Error(w, "Failed to update metadata: "+err.Error(), http.StatusInternalServerError)
 		return
 	}

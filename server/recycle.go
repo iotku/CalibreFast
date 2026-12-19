@@ -27,7 +27,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -38,8 +38,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 var (
@@ -271,7 +269,7 @@ func recycleBooksTimed(uuids []string, by string, t *stageTimes, caches bool) (*
 		for _, b := range moved {
 			dir, _ := libraryBookDir(b.Path)
 			if err := moveDir(batch.bookDir(b.ID), dir); err != nil {
-				log.Printf("recycling bin: COULDN'T PUT %q BACK: %v (its files are in %s)", b.Title, err, batch.bookDir(b.ID))
+				slog.Error("recycling bin: COULDN'T PUT A BOOK BACK (its files are in book_dir)", "title", b.Title, "err", err, "book_dir", batch.bookDir(b.ID))
 				ok = false
 			}
 		}
@@ -330,7 +328,7 @@ func recycleBooksTimed(uuids []string, by string, t *stageTimes, caches bool) (*
 	for i, b := range batch.Books {
 		titles[i] = fmt.Sprintf("%q (%s)", b.Title, b.UUID)
 	}
-	log.Printf("recycling bin: %s moved %d book(s) to batch %s: %s", by, len(batch.Books), batch.ID, strings.Join(titles, ", "))
+	slog.Info("recycling bin: moved books", "by", by, "books", len(batch.Books), "batch", batch.ID, "titles", strings.Join(titles, ", "))
 	return batch, nil
 }
 
@@ -394,7 +392,7 @@ func moveDir(src, dst string) error {
 	}
 	if err := os.RemoveAll(src); err != nil {
 		// Both copies may be partly there now; the new one is whole.
-		log.Printf("moved %s to %s but couldn't remove the original: %v", src, dst, err)
+		slog.Error("moved to but couldn't remove the original", "src", src, "dst", dst, "err", err)
 	}
 	return nil
 }
@@ -739,7 +737,7 @@ func restoreBookRows(ctx context.Context, bakPath, uuid string) (newID int64, er
 			return 0, err
 		}
 		if cols == nil {
-			log.Printf("restore %s: the library has no table %s; its rows there are left out", uuid, t.name)
+			slog.InfoContext(ctx, "restore: the library has no such table; its rows there are left out", "uuid", uuid, "table", t.name)
 			continue
 		}
 		cols = slices.DeleteFunc(cols, func(c string) bool { return c == "id" })
@@ -947,7 +945,7 @@ func restoreFromBin(batchID string, uuids, formats []string, by string) ([]resto
 		r := restoreResult{UUID: b.UUID, Title: b.Title}
 		if err := batch.restoreOne(b, bakPath); err != nil {
 			r.Error = err.Error()
-			log.Printf("recycling bin: %s couldn't restore %q from batch %s: %v", by, b.Title, batch.ID, err)
+			slog.Error("recycling bin: couldn't restore from batch", "by", by, "title", b.Title, "batch", batch.ID, "err", err)
 		} else {
 			b.RestoredAt = time.Now().UTC().Format(time.RFC3339)
 			b.RestoredBy = by
@@ -955,7 +953,7 @@ func restoreFromBin(batchID string, uuids, formats []string, by string) ([]resto
 			catalogChanged(b.UUID)
 			forgetRedirect(b.UUID) // itself again, not the book it was merged into
 			logErr(restoreToPages(b.UUID), "recycling bin: couldn't put "+b.UUID+" back in the library pages")
-			log.Printf("recycling bin: %s restored %q (%s) from batch %s", by, b.Title, b.UUID, batch.ID)
+			slog.Info("recycling bin: restored a book", "by", by, "title", b.Title, "uuid", b.UUID, "batch", batch.ID)
 		}
 		results = append(results, r)
 	}
@@ -971,12 +969,12 @@ func restoreFromBin(batchID string, uuids, formats []string, by string) ([]resto
 		r := restoreResult{UUID: f.UUID, Title: f.Title, Format: f.Format}
 		if err := batch.restoreFormat(f); err != nil {
 			r.Error = err.Error()
-			log.Printf("recycling bin: %s couldn't restore %q's %s from batch %s: %v", by, f.Title, f.Format, batch.ID, err)
+			slog.Error("recycling bin: couldn't restore a format", "by", by, "title", f.Title, "format", f.Format, "batch", batch.ID, "err", err)
 		} else {
 			f.RestoredAt = time.Now().UTC().Format(time.RFC3339)
 			f.RestoredBy = by
 			changed = true
-			log.Printf("recycling bin: %s restored %q's %s (%s) from batch %s", by, f.Title, f.Format, f.UUID, batch.ID)
+			slog.Info("recycling bin: restored a format", "by", by, "title", f.Title, "format", f.Format, "uuid", f.UUID, "batch", batch.ID)
 		}
 		results = append(results, r)
 	}
@@ -1039,7 +1037,7 @@ func (batch *recycleBatch) restoreOne(b *recycledBook, bakPath string) error {
 	if _, err := restoreBookRows(context.Background(), bakPath, b.UUID); err != nil {
 		if !b.NoFiles {
 			if mErr := moveDir(dir, batch.bookDir(b.ID)); mErr != nil {
-				log.Printf("recycling bin: couldn't move %s back to batch %s: %v", dir, batch.ID, mErr)
+				slog.Error("recycling bin: couldn't move a folder back to its batch", "dir", dir, "batch", batch.ID, "err", mErr)
 			}
 		}
 		return fmt.Errorf("couldn't add it back to metadata.db: %w", err)
@@ -1047,9 +1045,9 @@ func (batch *recycleBatch) restoreOne(b *recycledBook, bakPath string) error {
 	// The book is back either way; readers' rows are there unless something
 	// removed them since.
 	if n, err := restoreReaderData(batch, b.UUID); err != nil {
-		log.Printf("recycling bin: %q is back, but its readers' data from batch %s couldn't be checked: %v", b.Title, batch.ID, err)
+		slog.Error("recycling bin: is back, but its readers' data from batch couldn't be checked", "title", b.Title, "batch", batch.ID, "err", err)
 	} else if n > 0 {
-		log.Printf("recycling bin: added back %d bookmark/note/progress row(s) for %q from batch %s", n, b.Title, batch.ID)
+		slog.Info("recycling bin: added back to the batch", "path", n, "title", b.Title, "batch", batch.ID)
 	}
 	forgetBook(b.UUID)
 	return nil
@@ -1076,7 +1074,7 @@ func listRecycleBatches() ([]*recycleBatch, error) {
 		}
 		b, err := loadRecycleBatch(e.Name())
 		if err != nil {
-			log.Printf("recycling bin: skipping %s: %v", e.Name(), err)
+			slog.Error("recycling bin: skipping", "name", e.Name(), "err", err)
 			continue
 		}
 		out = append(out, b)
@@ -1235,7 +1233,7 @@ func recycleDeleteHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		log.Println("recycling bin:", logsafe.Text(err))
+		slog.ErrorContext(r.Context(), "recycling bin", "err", err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

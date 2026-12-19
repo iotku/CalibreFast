@@ -60,12 +60,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"path/filepath"
 	"strings"
 
-	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/opf"
 )
 
@@ -157,7 +156,7 @@ func loadEditorOPF(uuid, dir string) (*OPF, error) {
 	if err != nil {
 		// Can't tell: metadata.db is what a save writes to, so its values
 		// are the safe ones to start from, if they can be read.
-		log.Printf("edit %s: metadata_dirtied: %v", logsafe.Text(uuid), logsafe.Text(err))
+		slog.Error("edit: metadata_dirtied", "uuid", uuid, "err", err)
 		if id == 0 {
 			return doc, nil
 		}

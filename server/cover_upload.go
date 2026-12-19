@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -51,7 +51,7 @@ func uploadCoverHandler(w http.ResponseWriter, r *http.Request) {
 	// Remove the old cover's thumbnail, then give the new cover a new stamp.
 	coverStamp, _ := bookCoverStamp(uuid)
 	if err := removeThumbs(uuid, coverStamp); err != nil {
-		log.Printf("upload-cover: failed to remove thumbnail cache for %s: %v", uuid, err)
+		slog.ErrorContext(r.Context(), "upload-cover: failed to remove thumbnail cache", "uuid", uuid, "err", err)
 	}
 	prev, now := coverChanged(uuid)
 
@@ -258,7 +258,7 @@ func revertCoverHandler(w http.ResponseWriter, r *http.Request) {
 	// Remove the old cover's thumbnail, then give the restored cover a new stamp.
 	bookStamp, _ := bookCoverStamp(uuid)
 	if err := removeThumbs(uuid, bookStamp); err != nil {
-		log.Printf("revert-cover: failed to remove thumbnail cache for %s: %v", uuid, err)
+		slog.ErrorContext(r.Context(), "revert-cover: failed to remove thumbnail cache", "uuid", uuid, "err", err)
 	}
 	prev, now := coverChanged(uuid)
 

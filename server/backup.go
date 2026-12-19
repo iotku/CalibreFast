@@ -32,7 +32,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -343,7 +343,7 @@ func makeBackupLocked(kind string, now time.Time, force bool) (string, error) {
 	if info != nil {
 		size = info.Size()
 	}
-	log.Printf("backup: %s (%s) in %s", name, humanSize(size), time.Since(start).Round(time.Millisecond))
+	slog.Info("backup: made", "name", name, "size", humanSize(size), "elapsed", time.Since(start).Round(time.Millisecond))
 	return name, nil
 }
 
@@ -401,7 +401,7 @@ func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
 func pruneBackups(kind string) {
 	list, err := listBackups()
 	if err != nil {
-		log.Println("backup: prune:", err)
+		slog.Error("backup: prune", "err", err)
 		return
 	}
 	n := 0
@@ -418,7 +418,7 @@ func pruneBackups(kind string) {
 		}
 		if good && !keptGood {
 			keptGood = true
-			log.Printf("backup: keeping %s, the newest that passed its check", b.Name)
+			slog.Info("backup: keeping the newest that passed its check", "name", b.Name)
 			continue
 		}
 		logErr(os.Remove(filepath.Join(backupRoot(), b.Name)), "backup: remove "+b.Name)
@@ -449,7 +449,7 @@ func pruneBackups(kind string) {
 func backupsDue(now time.Time) {
 	list, err := listBackups()
 	if err != nil {
-		log.Println("backup:", err)
+		slog.Error("backup", "err", err)
 		return
 	}
 	for _, kind := range []string{backupApp, backupLibrary} {
@@ -460,7 +460,7 @@ func backupsDue(now time.Time) {
 			continue
 		}
 		if _, err := makeBackup(kind, now, false); err != nil {
-			log.Printf("backup: %s: %v", kind, err)
+			slog.Error("backup", "kind", kind, "err", err)
 		}
 	}
 }
@@ -527,10 +527,10 @@ func backupNowHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	backupMu.Unlock()
-	log.Printf("admin %q asked for a %s backup", currentUser(r).Username, kind)
+	slog.InfoContext(r.Context(), "admin asked for a backup", "admin", currentUser(r).Username, "kind", kind)
 	go func() {
 		if _, err := makeBackup(kind, time.Now(), true); err != nil {
-			log.Printf("backup: %s: %v", kind, err)
+			slog.ErrorContext(r.Context(), "backup", "kind", kind, "err", err)
 		}
 	}()
 	writeJSON(w, http.StatusAccepted, map[string]bool{"started": true})

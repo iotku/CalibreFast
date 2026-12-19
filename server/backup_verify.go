@@ -31,7 +31,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -219,9 +219,9 @@ func checkAndRecordBackup(name string, now time.Time) backupCheckResult {
 	c := backupCheckResult{OK: err == nil, At: now.UTC()}
 	if err != nil {
 		c.Error = truncateText(err.Error(), backupCheckErrMax)
-		log.Printf("backup: CHECK FAILED for %s: %s", name, c.Error)
+		slog.Error("backup: CHECK FAILED", "name", name, "err", c.Error)
 	} else {
-		log.Printf("backup: %s checked: ok in %s", name, time.Since(start).Round(time.Millisecond))
+		slog.Info("backup: checked: ok", "name", name, "elapsed", time.Since(start).Round(time.Millisecond))
 	}
 	if scErr == nil || errors.Is(scErr, fs.ErrNotExist) {
 		sc.Check = &c
@@ -251,7 +251,7 @@ func notifyBackupFailed(name, errText string) {
 	}
 	rows, err := appDB.Query(`SELECT id FROM users WHERE is_admin = 1 AND disabled = 0 AND deleted_at IS NULL`)
 	if err != nil {
-		log.Println("backup: notify admins:", err)
+		slog.Error("backup: notify admins", "err", err)
 		return
 	}
 	var admins []int64
@@ -267,7 +267,7 @@ func notifyBackupFailed(name, errText string) {
 	}
 	ev, err := addEvent(appDB, notificationEvent{Kind: notifyBackupCheckFailed, Title: name, Subject: errText})
 	if err != nil {
-		log.Println("backup: notify admins:", err)
+		slog.Error("backup: notify admins", "err", err)
 		return
 	}
 	for _, id := range admins {

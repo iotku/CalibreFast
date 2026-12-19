@@ -23,7 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"mime"
 	"net/http"
 	"os"
@@ -242,7 +242,7 @@ func serveAccountExport(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	if err != nil {
-		log.Printf("export account %d: %v", u.ID, err)
+		slog.ErrorContext(r.Context(), "export account", "id", u.ID, "err", err)
 		http.Error(w, "export failed", http.StatusInternalServerError)
 		return
 	}
@@ -255,7 +255,7 @@ func serveAccountExport(w http.ResponseWriter, r *http.Request, u *User) {
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment",
 			map[string]string{"filename": "calibrefast-account-" + date + ".json"}))
 		if err := e.writePart(w, 0); err != nil {
-			log.Printf("export account %d: %v", u.ID, err)
+			slog.ErrorContext(r.Context(), "export account", "id", u.ID, "err", err)
 		}
 		return
 	}
@@ -270,12 +270,12 @@ func serveAccountExport(w http.ResponseWriter, r *http.Request, u *User) {
 			err = e.writePart(f, i)
 		}
 		if err != nil {
-			log.Printf("export account %d: %v", u.ID, err)
+			slog.ErrorContext(r.Context(), "export account", "id", u.ID, "err", err)
 			return
 		}
 	}
 	if err := zw.Close(); err != nil {
-		log.Printf("export account %d: %v", u.ID, err)
+		slog.ErrorContext(r.Context(), "export account", "id", u.ID, "err", err)
 	}
 }
 
@@ -918,7 +918,7 @@ func bookIdentities(uuids []string, userMeta map[string]userPlaceholderMeta) map
 			names := newCatalog()
 			found, err := loadCatalogBooks(calibreDB, chunk, names)
 			if err != nil {
-				log.Println("export: reading books:", err)
+				slog.Error("export: reading books", "err", err)
 				break
 			}
 			for i := range found {
@@ -999,7 +999,7 @@ func editedBookIdentities(uuids []string) map[string]userPlaceholderMeta {
 			out[uuid] = placeholderIdentity(&p)
 			return nil
 		}); err != nil {
-			log.Println("export: the activity log:", err)
+			slog.Error("export: the activity log", "err", err)
 			break
 		}
 	}
@@ -1013,7 +1013,7 @@ func recycledIdentities(uuids []string) map[string]userPlaceholderMeta {
 	out := map[string]userPlaceholderMeta{}
 	batches, err := listRecycleBatches() // newest first
 	if err != nil {
-		log.Println("export: the recycling bin:", err)
+		slog.Error("export: the recycling bin", "err", err)
 		return out
 	}
 	want := map[string]bool{}
@@ -1058,7 +1058,7 @@ func recycledBatchIdentities(batch *recycleBatch, uuids []string) map[string]use
 	}
 	db, err := sql.Open("sqlite3", calibreDSN(path, true))
 	if err != nil {
-		log.Printf("export: recycling bin batch %s: %v", batch.ID, err)
+		slog.Error("export: recycling bin batch", "batch", batch.ID, "err", err)
 		return out
 	}
 	defer db.Close()
@@ -1066,7 +1066,7 @@ func recycledBatchIdentities(batch *recycleBatch, uuids []string) map[string]use
 		names := newCatalog()
 		found, err := loadCatalogBooks(db, chunk, names)
 		if err != nil {
-			log.Printf("export: recycling bin batch %s: %v", batch.ID, err)
+			slog.Error("export: recycling bin batch", "batch", batch.ID, "err", err)
 			return out
 		}
 		for i := range found {
@@ -1100,7 +1100,7 @@ func replacedPlaceholderIdentities(uuids []string) map[string]userPlaceholderMet
 			}
 			return nil
 		}); err != nil {
-			log.Println("export: removed placeholders:", err)
+			slog.Error("export: removed placeholders", "err", err)
 			break
 		}
 	}

@@ -17,7 +17,7 @@ package main
 import (
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -79,25 +79,25 @@ const (
 func runSupervisor(addr string) int {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		log.Printf("supervisor: %v", err)
+		slog.Error("supervisor", "err", err)
 		return 1
 	}
 	tl, ok := ln.(*net.TCPListener)
 	if !ok {
-		log.Printf("supervisor: %s isn't a TCP socket", addr)
+		slog.Info("supervisor: not a TCP socket", "addr", addr)
 		return 1
 	}
 	sock, err := tl.File() // a copy the child inherits; ln stays open here
 	if err != nil {
-		log.Printf("supervisor: %v", err)
+		slog.Error("supervisor", "err", err)
 		return 1
 	}
 	exe, err := os.Executable()
 	if err != nil {
-		log.Printf("supervisor: %v", err)
+		slog.Error("supervisor", "err", err)
 		return 1
 	}
-	log.Printf("supervisor: listening on %s; the server runs as a child and is started again when it stops", addr)
+	slog.Info("supervisor: listening on", "addr", addr)
 
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
@@ -110,7 +110,7 @@ func runSupervisor(addr string) int {
 		cmd.Env = append(os.Environ(), supervisedEnv+"=1", listenFDEnv+"=3")
 		started := time.Now()
 		if err := cmd.Start(); err != nil {
-			log.Printf("supervisor: starting the server: %v", err)
+			slog.Error("supervisor: starting the server", "err", err)
 			return 1
 		}
 		done := make(chan error, 1)
@@ -123,7 +123,7 @@ func runSupervisor(addr string) int {
 			select {
 			case sig := <-signals:
 				stopping = true
-				log.Printf("supervisor: %s, stopping the server", sig)
+				slog.Info("supervisor: signal, stopping the server", "signal", sig)
 				_ = cmd.Process.Signal(sig)
 			case waitErr = <-done:
 				break wait
@@ -138,24 +138,24 @@ func runSupervisor(addr string) int {
 		if code == 0 {
 			// Stopped on purpose (the Stop button): back at once.
 			delay, backoff, failures = supervisorCleanDelay, supervisorMinBackoff, 0
-			log.Println("supervisor: the server stopped; starting it again")
+			slog.Info("supervisor: the server stopped; starting it again")
 		} else {
 			if time.Since(started) >= supervisorSteady {
 				backoff, failures = supervisorMinBackoff, 0
 			}
 			failures++
 			if failures >= supervisorMaxFailures {
-				log.Printf("supervisor: the server failed %d times in a row (last: %v); giving up", failures, waitErr)
+				slog.Error("supervisor: the server failed too many times in a row; giving up", "failures", failures, "err", waitErr)
 				return code
 			}
 			delay = backoff
 			backoff = min(backoff*2, supervisorMaxBackoff)
-			log.Printf("supervisor: the server failed (%v); starting it again in %s", waitErr, delay)
+			slog.Error("supervisor: the server failed; starting it again", "err", waitErr, "in", delay)
 		}
 		select {
 		case <-time.After(delay):
 		case sig := <-signals:
-			log.Printf("supervisor: %s while the server was down; exiting", sig)
+			slog.Info("supervisor: signal while the server was down; exiting", "signal", sig)
 			return 0
 		}
 	}

@@ -308,7 +308,7 @@ func TestAuthCSSOnlyNamesAuthPageClasses(t *testing.T) {
 	}
 	css = regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAll(css, nil)
 	for _, m := range regexp.MustCompile(`\.([a-zA-Z][\w-]*)`).FindAllSubmatch(css, -1) {
-		if c := string(m[1]); !generic[c] && !regexp.MustCompile(`class="[^"]*\b` + regexp.QuoteMeta(c) + `\b`).Match(pages) {
+		if c := string(m[1]); !generic[c] && !regexp.MustCompile(`class="[^"]*\b`+regexp.QuoteMeta(c)+`\b`).Match(pages) {
 			t.Errorf("auth.css names .%s, which none of the signed-out pages use", c)
 		}
 	}

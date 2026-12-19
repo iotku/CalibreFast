@@ -22,13 +22,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
-
-	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 var linkLifetimes = map[string]time.Duration{"1h": time.Hour, "1d": 24 * time.Hour, "7d": 7 * 24 * time.Hour}
@@ -179,9 +177,9 @@ func adminCreateLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if target != nil {
-		log.Printf("admin %s created a sign-in link for %s (expires in %s)", logsafe.Text(admin.Username), logsafe.Text(target.Username), logsafe.Text(life))
+		slog.InfoContext(r.Context(), "admin created a sign-in link", "admin", admin.Username, "user", target.Username, "expires_in", life)
 	} else {
-		log.Printf("admin %s created an invite link (admin=%s, expires in %s)", logsafe.Text(admin.Username), logsafe.Text(req.Admin), logsafe.Text(life))
+		slog.InfoContext(r.Context(), "admin created an invite link", "admin", admin.Username, "makes_admin", req.Admin, "expires_in", life)
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"url":        baseURL(r) + "/l/" + token,
@@ -228,7 +226,7 @@ func adminRevokeLink(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no such link", http.StatusNotFound)
 		return
 	}
-	log.Printf("admin %s revoked link %s", currentUser(r).Username, id)
+	slog.InfoContext(r.Context(), "admin revoked link", "admin", currentUser(r).Username, "id", id)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -304,7 +302,7 @@ func linkHandler(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "could not sign in", http.StatusInternalServerError)
 			return
 		}
-		log.Printf("sign-in link used for %s", u.Username)
+		slog.InfoContext(r.Context(), "sign-in link used", "user", u.Username)
 		next := "/"
 		switch {
 		case signInAtRisk(u):
@@ -358,7 +356,7 @@ func linkHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		markNewAccount(w, r)
-		log.Printf("invite link used: created %s (admin=%v)", u.Username, u.IsAdmin)
+		slog.InfoContext(r.Context(), "invite link used: created user", "user", u.Username, "is_admin", u.IsAdmin)
 		if signInAtRisk(u) {
 			http.Redirect(w, r, "/account?notice="+url.QueryEscape("Account created. Link GitHub or Google below, or you won't be able to sign in again.")+"#linked-sign-ins", http.StatusSeeOther)
 			return

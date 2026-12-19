@@ -44,7 +44,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -94,7 +94,7 @@ func logInvite(ex execer, action string, from, to inviteActor, shelfID int64, sh
 	now := time.Now()
 	if _, err := ex.Exec(`INSERT INTO shelf_invite_log (at, action, from_id, from_name, to_id, to_name, shelf_id, shelf_name, detail)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, now.Unix(), action, from.ID, from.Name, to.ID, to.Name, shelfID, shelfName, detail); err != nil {
-		log.Printf("shelf invite log: %v", err)
+		slog.Error("shelf invite log", "err", err)
 	}
 	_, _ = ex.Exec(`DELETE FROM shelf_invite_log WHERE at < ?`, now.Add(-shelfInviteLogKeep).Unix())
 }
@@ -150,12 +150,12 @@ func dropInvite(ex execer, v shelfInvite) error {
 func revokeShelfInvites(s *Shelf, by *User, why string) {
 	invites, err := scanInvites(appDB.Query(`SELECT `+inviteCols+inviteFrom+`WHERE i.shelf_id = ?`, s.ID))
 	if err != nil {
-		log.Printf("shelf invites: %v", err)
+		slog.Error("shelf invites", "err", err)
 		return
 	}
 	for _, v := range invites {
 		if err := dropInvite(appDB, v); err != nil {
-			log.Printf("shelf invites: %v", err)
+			slog.Error("shelf invites", "err", err)
 			continue
 		}
 		logInvite(appDB, inviteRevoked, inviteActor{v.FromID, v.From}, inviteActor{v.ToID, v.To}, s.ID, s.Name, why)

@@ -25,7 +25,7 @@ package main
 
 import (
 	"database/sql"
-	"log"
+	"log/slog"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -61,7 +61,7 @@ func startLibraryWatch() {
 	snapshots.Unlock()
 	if !tracking {
 		// trackLibraryChanges failed at startup and logged why.
-		log.Println("library watch: off, since changes to metadata.db can't be told apart from CalibreFast's own")
+		slog.Warn("library watch: off, since changes to metadata.db can't be told apart from CalibreFast's own")
 		return
 	}
 	go runLibraryWatch(make(chan struct{}))
@@ -80,17 +80,17 @@ func runLibraryWatch(stop <-chan struct{}) {
 	}
 	if err != nil {
 		if libraryPollInterval <= 0 {
-			log.Printf("library watch: can't watch %s (%v); changes made by Calibre are read at the next start (or set -watch-library-poll)", db, err)
+			slog.Warn("library watch: can't watch; changes made by Calibre are read at the next start (or set -watch-library-poll)", "db", db, "err", err)
 			return
 		}
-		log.Printf("library watch: can't watch %s (%v); checking every %s instead", db, err, libraryPollInterval)
+		slog.Error("library watch: can't watch; checking on a timer instead", "db", db, "err", err, "every", libraryPollInterval)
 	} else {
 		defer fsw.Close()
 		if _, err := os.Stat(db + "-wal"); err == nil {
 			logErr(fsw.Add(db+"-wal"), "library watch: metadata.db-wal")
 		}
 		events, errs = fsw.Events, fsw.Errors
-		log.Printf("library watch: following changes other programs make to %s", db)
+		slog.Info("library watch: following changes other programs make", "db", db)
 	}
 
 	var tick <-chan time.Time
@@ -121,13 +121,13 @@ func runLibraryWatch(stop <-chan struct{}) {
 		case ev, ok := <-events:
 			if !ok {
 				events = nil
-				log.Println("library watch: the watcher stopped")
+				slog.Info("library watch: the watcher stopped")
 				continue
 			}
 			if ev.Name == db && ev.Has(fsnotify.Remove|fsnotify.Rename) {
 				// Calibre's "Restore database" and some sync tools put a new
 				// file in its place: calibreDB keeps the old one open.
-				log.Println("library watch: metadata.db was replaced or removed; restart CalibreFast to serve the library as it is now")
+				slog.Info("library watch: metadata.db was replaced or removed; restart CalibreFast to serve the library as it is now")
 				continue
 			}
 			schedule()
@@ -136,7 +136,7 @@ func runLibraryWatch(stop <-chan struct{}) {
 				errs = nil
 				continue
 			}
-			log.Println("library watch:", err) // typically events dropped: look
+			slog.Error("library watch", "err", err) // typically events dropped: look
 			schedule()
 		case <-tick:
 			checkLibraryChanged()
@@ -159,7 +159,7 @@ func checkLibraryChanged() {
 	if !stale {
 		v, err := libraryDataVersion()
 		if err != nil {
-			log.Println("library watch: can't check metadata.db:", err)
+			slog.Error("library watch: can't check metadata.db", "err", err)
 			return
 		}
 		if v == baseline {
@@ -235,8 +235,7 @@ func reloadLibrary() error {
 	refreshDiscoverSoon()
 	go warmLatestRow()
 	scheduleCatalogSnapshot()
-	log.Printf("library watch: metadata.db was changed by another program; read again in %s (%d books added or changed, %d removed)",
-		time.Since(start).Round(time.Millisecond), len(changed), len(removed))
+	slog.Info("library watch: metadata.db was changed by another program; read again", "elapsed", time.Since(start).Round(time.Millisecond), "changed", len(changed), "removed", len(removed))
 	return nil
 }
 

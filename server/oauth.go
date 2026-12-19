@@ -27,7 +27,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -36,8 +36,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 // Identity is an external sign-in (GitHub, Google) linked to a user.
@@ -135,15 +133,15 @@ func configureOAuth() {
 			return
 		}
 		if id == "" || secret == "" {
-			log.Printf("oauth: %s needs both CF_%s_CLIENT_ID and _CLIENT_SECRET; disabled", name, strings.ToUpper(name))
+			slog.Info("oauth: needs both CF_<NAME>_CLIENT_ID and _CLIENT_SECRET; disabled", "provider", name, "name", strings.ToUpper(name))
 			return
 		}
 		if publicURL == "" {
-			log.Printf("oauth: %s needs -public-url (for the callback URL); disabled", name)
+			slog.Info("oauth: needs -public-url (for the callback URL); disabled", "provider", name)
 			return
 		}
 		oauthProviders[name] = mk(id, secret)
-		log.Printf("oauth: %s sign-in enabled (callback %s)", name, callbackURL(name))
+		slog.Info("oauth: sign-in enabled", "provider", name, "callback_url", callbackURL(name))
 	}
 	add("github", githubProvider)
 	add("google", googleProvider)
@@ -305,13 +303,13 @@ func oauthCallback(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	token, err := exchangeCode(ctx, p, code, pa.Verifier)
 	if err != nil {
-		log.Printf("oauth %s: token exchange: %v", logsafe.Text(p.Name), logsafe.Text(err))
+		slog.ErrorContext(r.Context(), "oauth: token exchange", "provider", p.Name, "err", err)
 		fail("Sign-in failed. Please try again.")
 		return
 	}
 	ou, err := p.fetchUser(ctx, p, token)
 	if err != nil || ou.Subject == "" {
-		log.Printf("oauth %s: fetch user: %v", p.Name, err)
+		slog.ErrorContext(r.Context(), "oauth: fetch user", "provider", p.Name, "err", err)
 		fail("Couldn't read your account from " + p.Name + ".")
 		return
 	}
@@ -417,13 +415,13 @@ func resolveOAuthUser(provider string, ou *oauthUser, linkUserID int64, invite s
 	}
 	if invite != "" {
 		markLinkUsedBy(invite, u.ID)
-		log.Printf("invite link used: created %s via %s (admin=%v)", u.Username, provider, makeAdmin)
+		slog.Info("invite link used: created user", "user", u.Username, "provider", provider, "make_admin", makeAdmin)
 	}
 	if _, err := appDB.Exec(`INSERT INTO identities (provider, subject, user_id, email, login, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
 		provider, ou.Subject, u.ID, ou.Email, ou.Login, nowUnix()); err != nil {
 		return 0, "", err
 	}
-	log.Printf("oauth: created user %s from %s", u.Username, provider)
+	slog.Info("oauth: created user", "user", u.Username, "provider", provider)
 	return u.ID, msgNewAccount, nil
 }
 
@@ -477,13 +475,13 @@ func oauthUnlink(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := appDB.Exec(`DELETE FROM identities WHERE user_id = ? AND provider = ?`, u.ID, provider)
 	if err != nil {
-		log.Println("oauth unlink:", err)
+		slog.ErrorContext(r.Context(), "oauth unlink", "err", err)
 		http.Redirect(w, r, "/account?error="+url.QueryEscape("Couldn't unlink. Try again."), http.StatusSeeOther)
 		return
 	}
 	msg := "Unlinked " + provider + "."
 	if n, _ := res.RowsAffected(); n > 0 && lastWay {
-		log.Printf("user %s unlinked their last sign-in (%s): only an admin's sign-in link gets them back in", u.Username, provider)
+		slog.InfoContext(r.Context(), "user unlinked their last sign-in: only an admin's sign-in link gets them back in", "user", u.Username, "provider", provider)
 		msg += " You're signed in until you sign out or this session ends. After that you can only get back in with a sign-in link from an admin."
 	}
 	http.Redirect(w, r, "/account?notice="+url.QueryEscape(msg), http.StatusSeeOther)
@@ -617,13 +615,13 @@ func checkPasswordsDisabled() {
 		return
 	}
 	if len(oauthProviders) == 0 {
-		log.Fatal("-disable-passwords needs GitHub or Google sign-in set up (CF_GITHUB_CLIENT_ID/_SECRET or CF_GOOGLE_CLIENT_ID/_SECRET, and -public-url; see docs/OAUTH.md): nobody could sign in otherwise")
+		fatal("disable-passwords needs GitHub or Google sign-in set up (CF_GITHUB_CLIENT_ID/_SECRET or CF_GOOGLE_CLIENT_ID/_SECRET, and -public-url; see docs/OAUTH.md): nobody could sign in otherwise")
 	}
 	var linked int
 	_ = appDB.QueryRow(`SELECT COUNT(*) FROM users u WHERE u.is_admin = 1 AND u.disabled = 0 AND u.deleted_at IS NULL
 		AND EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id)`).Scan(&linked)
 	if linked == 0 {
-		log.Println("WARNING: -disable-passwords: no admin has a GitHub/Google sign-in linked, so none can sign in. Start without it, sign in, link one on the account page, then turn it back on")
+		slog.Warn("-disable-passwords: no admin has a GitHub/Google sign-in linked, so none can sign in. Start without it, sign in, link one on the account page, then turn it back on")
 	}
-	log.Println("-disable-passwords: passwords are off; people sign in with GitHub/Google or an admin's sign-in link")
+	slog.Info("disable-passwords: passwords are off; people sign in with GitHub/Google or an admin's sign-in link")
 }

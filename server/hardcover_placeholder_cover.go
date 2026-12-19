@@ -15,7 +15,7 @@ package main
 import (
 	"context"
 	"errors"
-	"log"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -61,7 +61,7 @@ func hcFillPlaceholderCoversSoon() {
 func hcPlaceholderImages() map[int64]string {
 	links, err := hcLinks.AllLinks()
 	if err != nil {
-		log.Println("hardcover placeholder covers:", err)
+		slog.Error("hardcover placeholder covers", "err", err)
 		return nil
 	}
 	images := map[int64]string{}
@@ -125,7 +125,7 @@ func hcFillPlaceholderCovers(ctx context.Context) {
 		got, err := c.BookImages(qctx, chunk)
 		cancel()
 		if err != nil {
-			log.Println("hardcover placeholder covers:", err)
+			slog.ErrorContext(ctx, "hardcover placeholder covers", "err", err)
 			break
 		}
 		maps.Copy(images, got)
@@ -137,7 +137,7 @@ func hcFillPlaceholderCovers(ctx context.Context) {
 		}
 		name, err := hcSaveCover(ctx, c, u)
 		if err != nil {
-			log.Printf("hardcover placeholder %q: cover: %v", p.Meta.Title, err)
+			slog.ErrorContext(ctx, "hardcover placeholder: cover", "title", p.Meta.Title, "err", err)
 			continue
 		}
 		setFetchedPlaceholderCover(p, name)
@@ -171,7 +171,7 @@ func setFetchedPlaceholderCover(p *placeholder, name string) {
 	if err == nil {
 		n, _ = res.RowsAffected()
 	} else {
-		log.Printf("hardcover placeholder %q: cover: %v", p.Meta.Title, err)
+		slog.Error("hardcover placeholder: cover", "title", p.Meta.Title, "err", err)
 	}
 	if n == 0 {
 		removeUnusedPlaceholderCover(name)
@@ -190,7 +190,7 @@ func dropFetchedPlaceholderCover(id string) {
 		return
 	}
 	if _, err := appDB.Exec(`UPDATE placeholders SET cover = '', cover_fetched = 0 WHERE uuid = ?`, id); err != nil {
-		log.Printf("placeholder cover %s: %v", name, err)
+		slog.Error("placeholder cover", "name", name, "err", err)
 		return
 	}
 	var n int
@@ -198,6 +198,6 @@ func dropFetchedPlaceholderCover(id string) {
 		return
 	}
 	if err := os.Remove(filepath.Join(dataDir, placeholderCoversDir, name)); err != nil && !os.IsNotExist(err) {
-		log.Printf("placeholder cover %s: %v", name, err)
+		slog.Error("placeholder cover", "name", name, "err", err)
 	}
 }

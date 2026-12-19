@@ -40,7 +40,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
+	"log/slog"
 	"maps"
 	"net/http"
 	"os"
@@ -51,7 +51,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/opf"
 )
 
@@ -147,7 +146,7 @@ func logEdit(u *User, action, kind, target, title string, before, after any) int
 	res, err := appDB.Exec(`INSERT INTO edit_log (user_id, username, at, action, kind, target, title, before, after) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		uid, name, nowUnix(), action, kind, target, title, logJSON(before), logJSON(after))
 	if err != nil {
-		log.Printf("edit log: %s %s %s by %s: %v", action, kind, logsafe.Text(target), logsafe.Text(name), logsafe.Text(err))
+		slog.Error("edit log: by", "action", action, "kind", kind, "target", target, "name", name, "err", err)
 		return 0
 	}
 	id, _ := res.LastInsertId()
@@ -358,13 +357,13 @@ func snapCover(uuid string) (string, error) {
 func coverSnapper(u *User, action, uuid, title string) (done func() int64) {
 	before, err := snapCover(uuid)
 	if err != nil {
-		log.Printf("edit log: %s's cover: %v", logsafe.Text(uuid), logsafe.Text(err))
+		slog.Error("edit log: 's cover", "uuid", uuid, "err", err)
 		return func() int64 { return 0 }
 	}
 	return func() int64 {
 		after, err := snapCover(uuid)
 		if err != nil {
-			log.Printf("edit log: %s's cover: %v", logsafe.Text(uuid), logsafe.Text(err))
+			slog.Error("edit log: 's cover", "uuid", uuid, "err", err)
 			return 0
 		}
 		if after != before {
@@ -403,7 +402,7 @@ func setBookCover(uuid string, data []byte) error {
 		}
 	}
 	if err := removeThumbs(uuid, stamp); err != nil {
-		log.Printf("cover %s: couldn't remove the old thumbnail: %v", uuid, err)
+		slog.Error("cover: couldn't remove the old thumbnail", "uuid", uuid, "err", err)
 	}
 	coverChanged(uuid)
 	return nil
@@ -505,9 +504,9 @@ func revertEntries(entries []editLogEntry, by *User) []revertResult {
 		} else {
 			r.Done = true
 			if _, err := appDB.Exec(`UPDATE edit_log SET reverted_at = ?, reverted_by = ? WHERE id = ?`, nowUnix(), by.Username, e.ID); err != nil {
-				log.Printf("edit log: marking %d undone: %v", e.ID, err)
+				slog.Error("edit log: marking", "id", e.ID, "err", err)
 			}
-			log.Printf("edit log: %s undid %s's %s of %q (#%d)", by.Username, e.Username, e.Action, e.Title, e.ID)
+			slog.Info("edit log: undid a change", "user", by.Username, "changed_by", e.Username, "action", e.Action, "title", e.Title, "id", e.ID)
 		}
 		out = append(out, r)
 	}

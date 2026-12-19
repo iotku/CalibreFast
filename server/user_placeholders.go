@@ -33,7 +33,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"math"
 	"net/http"
 	"net/url"
@@ -47,7 +47,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/iotku/CalibreFast/pkg/isbn"
-	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/textkey"
 )
 
@@ -137,7 +136,7 @@ func loadUserPlaceholders() *userPlaceholderSet {
 		return s
 	}
 	if err := readUserPlaceholders(s); err != nil {
-		log.Println("user placeholders:", err)
+		slog.Error("user placeholders", "err", err)
 		return s
 	}
 	slices.SortFunc(s.all, func(a, b *userBookPlaceholder) int {
@@ -165,11 +164,11 @@ func readUserPlaceholders(s *userPlaceholderSet) error {
 		var p userBookPlaceholder
 		var meta string
 		if err := rows.Scan(&p.UserID, &p.UUID, &meta, &p.Origin, &p.CreatedAt); err != nil {
-			log.Println("user placeholders:", err)
+			slog.Error("user placeholders", "err", err)
 			continue
 		}
 		if err := json.Unmarshal([]byte(meta), &p.Meta); err != nil {
-			log.Printf("user placeholder %d/%s: %v", p.UserID, logsafe.Text(p.UUID), logsafe.Text(err))
+			slog.Error("user placeholder /", "user_id", p.UserID, "uuid", p.UUID, "err", err)
 			continue
 		}
 		s.all = append(s.all, &p)
@@ -613,11 +612,11 @@ func resolveUserPlaceholdersFor(books []userPHLibBook) {
 			if event == 0 {
 				var err error
 				if event, err = userPlaceholderFilledEvent(b.uuid, b.title, strings.Join(b.authors, " & ")); err != nil {
-					log.Printf("user placeholders: %s: its notification: %v", logsafe.Text(b.uuid), logsafe.Text(err))
+					slog.Error("user placeholders: its notification", "uuid", b.uuid, "err", err)
 				}
 			}
 			if err := fillUserPlaceholderNotify(p.UserID, p.UUID, b.uuid, false, event); err != nil && !errors.Is(err, sql.ErrNoRows) {
-				log.Printf("user placeholder %d/%s: %v", p.UserID, logsafe.Text(p.UUID), logsafe.Text(err))
+				slog.Error("user placeholder /", "user_id", p.UserID, "uuid", p.UUID, "err", err)
 			}
 		}
 		// Its own uuid: the book is here now (the same library copied over).
@@ -628,7 +627,7 @@ func resolveUserPlaceholdersFor(books []userPHLibBook) {
 			gone[p] = true
 			uid := p.UserID
 			if _, err := appDB.Exec(`DELETE FROM user_placeholders WHERE user_id = ? AND uuid = ?`, uid, b.uuid); err != nil {
-				log.Printf("user placeholder %d/%s: %v", uid, logsafe.Text(b.uuid), logsafe.Text(err))
+				slog.Error("user placeholder /", "uid", uid, "uuid", b.uuid, "err", err)
 				continue
 			}
 			userPlaceholdersChanged()
@@ -693,7 +692,7 @@ func libraryISBNCounts() map[string]int {
 	}
 	rows, err := calibreDB.Query(`SELECT book, val FROM identifiers WHERE type = 'isbn'`)
 	if err != nil {
-		log.Println("user placeholders: reading ISBNs:", err)
+		slog.Error("user placeholders: reading ISBNs", "err", err)
 		return out
 	}
 	defer rows.Close()
@@ -901,7 +900,7 @@ func userPlaceholderFillHandler(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "no such book", http.StatusNotFound)
 			return
 		}
-		log.Println("fill user placeholder:", err)
+		slog.ErrorContext(r.Context(), "fill user placeholder", "err", err)
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}
@@ -921,7 +920,7 @@ func userPlaceholderDeleteHandler(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "no such book", http.StatusNotFound)
 			return
 		}
-		log.Println("delete user placeholder:", err)
+		slog.ErrorContext(r.Context(), "delete user placeholder", "err", err)
 		http.Error(w, "could not delete", http.StatusInternalServerError)
 		return
 	}

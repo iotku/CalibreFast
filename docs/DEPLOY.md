@@ -70,7 +70,7 @@ The steps below install into `/opt/calibrefast`, running as a `calibrefast` user
    sudo systemctl enable --now calibrefast.socket calibrefast
    ```
 
-   Watch it with `systemctl status calibrefast` and `journalctl -u calibrefast -f`. The first line it logs says where it listens: `Listening on [::]:8080 (socket from systemd; -port is not used)` with the socket.
+   Watch it with `systemctl status calibrefast` and `journalctl -u calibrefast -f`. The first line it logs says where it listens: `msg=listening addr=[::]:8080 socket_from="systemd; -port is not used"` with the socket.
 
 ### How updates work
 

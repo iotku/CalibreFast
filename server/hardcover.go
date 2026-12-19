@@ -6,7 +6,7 @@ package main
 // package; the pages and API in hardcover_http.go.
 
 import (
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -47,7 +47,7 @@ func configureHardcover() {
 	case noLookups:
 		return
 	case noHardcover:
-		log.Println("-no-hardcover: series won't be identified on Hardcover, nor books looked up there")
+		slog.Warn("no-hardcover: series won't be identified on Hardcover, nor books looked up there")
 		return
 	case strings.TrimSpace(token) == "":
 		return
