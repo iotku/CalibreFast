@@ -6,6 +6,8 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 )
 
 // Go follows a container's CPU limit (GOMAXPROCS) but not its memory limit:
@@ -52,4 +54,28 @@ func setMemoryLimit() {
 	soft := limit / 10 * 9
 	debug.SetMemoryLimit(soft)
 	slog.Info("memory: Go's soft limit set from the container's (GOMEMLIMIT overrides)", "container_mib", limit>>20, "soft_limit_mib", soft>>20)
+}
+
+// Building the catalog and its pages (at startup, or when another program
+// changed metadata.db) makes several times the catalog's size in garbage:
+// ~500 MB at 68k books, for ~170 MB that stays. The GC frees it, but Go
+// hands the freed pages back to the system only slowly, so an idle server
+// would show that peak as its size for minutes. releaseMemorySoon gives
+// them back once the build's follow-up work (caches, Discover) is done:
+// one forced GC, off any request's path.
+const releaseMemoryDelay = 30 * time.Second
+
+var releaseMemory struct {
+	sync.Mutex
+	timer *time.Timer
+}
+
+func releaseMemorySoon() {
+	releaseMemory.Lock()
+	defer releaseMemory.Unlock()
+	if releaseMemory.timer != nil {
+		releaseMemory.timer.Reset(releaseMemoryDelay)
+		return
+	}
+	releaseMemory.timer = time.AfterFunc(releaseMemoryDelay, debug.FreeOSMemory)
 }

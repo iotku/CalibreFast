@@ -324,10 +324,7 @@ func bookHandler(w http.ResponseWriter, r *http.Request) {
 		formattedDate = t.Format("January 2, 2006")
 	}
 
-	modTime, ok := modTimeCache.Load(uuid) // cache-busting modtime for cover.jpg and cover-thumb.jpg
-	if !ok {
-		modTime = ""
-	}
+	modTime, _ := modTimeCache.Load(uuid) // cache-busting modtime for cover.jpg and cover-thumb.jpg
 
 	data := BookPageData{
 		UUID:       uuid,
@@ -352,8 +349,8 @@ func bookHandler(w http.ResponseWriter, r *http.Request) {
 		FormatSizes: formatSizes,
 		Identifiers: bookIdentifiers(opfDoc.Metadata.Identifiers),
 		PreviewLink: previewReadLink("uuid", uuid, formats),
-		ModTime:     modTime.(string),
-		ThumbSrc:    thumbSrc(uuid, modTime.(string), thumb2x),
+		ModTime:     modTime,
+		ThumbSrc:    thumbSrc(uuid, modTime, thumb2x),
 		CoverStamp:  strconv.FormatInt(coverTime, 36),
 
 		HasCover: hasCover,

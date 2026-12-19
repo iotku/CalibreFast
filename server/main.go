@@ -554,6 +554,7 @@ func main() {
 	startHardcoverSync() // users' reading, to their Hardcover accounts (internal/hardcoversync/sync.go)
 	startAccountPurge()  // accounts their owners deleted, once they can't be restored (account_delete.go)
 	startBackups()       // the app database daily, metadata.db weekly (backup.go)
+	releaseMemorySoon()  // the startup build's garbage, back to the system (memlimit.go)
 	serveLibraryHTTP()
 }
 
@@ -905,10 +906,8 @@ func logErr(err error, why string) {
 }
 
 func resolveBookPath(uuid string) (string, error) {
-	if val, ok := uuidPathIndex.Load(uuid); ok {
-		if path, ok2 := val.(string); ok2 && path != "" {
-			return path, nil
-		}
+	if path, ok := uuidPathIndex.Load(uuid); ok && path != "" {
+		return path, nil
 	}
 	var path string
 	err := calibreDB.QueryRow("SELECT path FROM books WHERE uuid = ?", uuid).Scan(&path)

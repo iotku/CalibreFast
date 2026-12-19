@@ -19,7 +19,7 @@ import (
 
 // The page templates and browser assets are built into the binary
 // (calibrefast.FS, at the repository root), or read once at startup from
-// -assets-dir. Browser assets are held in memory and gzipped once at startup. Browsers may
+// -assets-dir. Browser assets are gzipped once at startup and held in memory that way. Browsers may
 // cache them forever, because their URLs change whenever their content does:
 //
 //   - static/dist/: our scripts and styles, made by `go generate`
@@ -33,9 +33,23 @@ const (
 	vendorDir = "static/vendor"
 )
 
+// builtAsset: a browser asset. One that gzip makes smaller is held only
+// gzipped (nearly every request accepts that); its plain bytes are read
+// again from where it was loaded (the binary, or -assets-dir) for the rare
+// request that doesn't. The rest (images) is held as is.
 type builtAsset struct {
-	body, gz    []byte // gz is nil when compressing doesn't help
+	body, gz    []byte // one of them is nil
 	contentType string
+	fsys        fs.FS // where the plain file is, when body is nil
+	file        string
+}
+
+// plain: the asset's bytes, not compressed.
+func (a *builtAsset) plain() ([]byte, error) {
+	if a.body != nil {
+		return a.body, nil
+	}
+	return fs.ReadFile(a.fsys, a.file)
 }
 
 var (
@@ -110,7 +124,7 @@ func loadAssets(fsys fs.FS, dir string) error {
 		if err != nil {
 			return err
 		}
-		addAsset("/"+dir+"/"+e.Name(), body)
+		addAsset(fsys, path.Join(dir, e.Name()), "/"+dir+"/"+e.Name(), body)
 	}
 	for name, file := range assetNames {
 		if assetFiles["/"+dir+"/"+file] == nil {
@@ -130,13 +144,14 @@ func loadVendor(fsys fs.FS, dir string) error {
 		if err != nil {
 			return err
 		}
-		addAsset("/"+p, body)
+		addAsset(fsys, p, "/"+p, body)
 		return nil
 	})
 }
 
-// addAsset holds body for serving at urlPath, gzipped when that's smaller.
-func addAsset(urlPath string, body []byte) {
+// addAsset holds body (file in fsys) for serving at urlPath, gzipped when
+// that's smaller.
+func addAsset(fsys fs.FS, file, urlPath string, body []byte) {
 	ext := path.Ext(urlPath)
 	ct := mime.TypeByExtension(ext)
 	if ct == "" {
@@ -151,7 +166,8 @@ func addAsset(urlPath string, body []byte) {
 	_, _ = zw.Write(body)
 	_ = zw.Close()
 	if buf.Len() < len(body) {
-		a.gz = buf.Bytes()
+		a.gz = bytes.Clone(buf.Bytes()) // without the buffer's spare room
+		a.body, a.fsys, a.file = nil, fsys, file
 	}
 	assetFiles[urlPath] = a
 }
@@ -179,10 +195,16 @@ func serveAsset(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Type", a.contentType)
 	h.Set("Cache-Control", "public, max-age=31536000, immutable")
 	h.Set("Vary", "Accept-Encoding")
-	body := a.body
-	if a.gz != nil && acceptsGzip(r) {
+	body := a.gz
+	if body != nil && acceptsGzip(r) {
 		h.Set("Content-Encoding", "gzip")
-		body = a.gz
+	} else {
+		var err error
+		if body, err = a.plain(); err != nil {
+			slog.Error("static asset unreadable", "path", logsafe.Text(r.URL.Path), "err", logsafe.Text(err))
+			http.Error(w, "asset unreadable", http.StatusInternalServerError)
+			return
+		}
 	}
 	h.Set("Content-Length", fmt.Sprint(len(body)))
 	if r.Method == http.MethodHead {

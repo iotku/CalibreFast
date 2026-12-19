@@ -25,10 +25,10 @@ var (
 	pagesMu sync.Mutex
 	// bookPages: uuid -> the page files holding it ([]int). After an upload a
 	// book can be on page 1 and still on the page it was on before.
-	bookPages sync.Map
-	// pageSlots: uuid -> where a book was removed from in this run
-	// ([]pageSlot), so restoring puts it back in the same place.
-	pageSlots sync.Map
+	bookPages stringMap[[]int]
+	// pageSlots: uuid -> where a book was removed from in this run, so
+	// restoring puts it back in the same place.
+	pageSlots stringMap[[]pageSlot]
 )
 
 type pageSlot struct {
@@ -47,10 +47,7 @@ func readPage(page int) ([]Book, error) {
 
 // notePage records that a page file holds a book. Callers hold pagesMu.
 func notePage(uuid string, page int) {
-	var pages []int
-	if v, ok := bookPages.Load(uuid); ok {
-		pages = v.([]int)
-	}
+	pages, _ := bookPages.Load(uuid)
 	if !slices.Contains(pages, page) {
 		bookPages.Store(uuid, append(slices.Clone(pages), page))
 	}
@@ -65,7 +62,7 @@ func removeFromPages(uuids []string) error {
 	for _, u := range uuids {
 		gone[u] = true
 		if v, ok := bookPages.Load(u); ok {
-			for _, p := range v.([]int) {
+			for _, p := range v {
 				pages[p] = true
 			}
 		}
@@ -84,10 +81,7 @@ func removeFromPages(uuids []string) error {
 				kept = append(kept, b)
 				continue
 			}
-			var slots []pageSlot
-			if v, ok := pageSlots.Load(b.UUID); ok {
-				slots = v.([]pageSlot)
-			}
+			slots, _ := pageSlots.Load(b.UUID)
 			pageSlots.Store(b.UUID, append(slices.Clone(slots), pageSlot{page, i, b}))
 		}
 		if len(kept) == len(books) {
@@ -118,7 +112,7 @@ func restoreToPages(uuid string) error {
 
 	if v, ok := pageSlots.LoadAndDelete(uuid); ok {
 		placed := false
-		for _, s := range v.([]pageSlot) {
+		for _, s := range v {
 			books, err := readPage(s.Page)
 			if err != nil || len(books) >= booksPerPage {
 				continue // rewritten since and full: the book goes at the end
@@ -416,7 +410,7 @@ func refreshPagesForTimed(t *stageTimes, uuids ...string) {
 			logErr(err, "library pages: couldn't write")
 			return
 		}
-		for _, p := range v.([]int) {
+		for _, p := range v {
 			pages[p] = true
 		}
 		modTimeCache.Store(u, b.LastModified)

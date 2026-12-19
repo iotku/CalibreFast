@@ -48,13 +48,17 @@ var workerScript = sync.OnceValues(func() ([]byte, error) {
 		}
 	}
 	sort.Strings(keep)
+	plain, err := body.plain()
+	if err != nil {
+		return nil, err
+	}
 	list, err := json.Marshal(keep)
 	if err != nil {
 		return nil, err
 	}
 	// The list goes in front, so the worker changes with every build (and
 	// browsers install the new one).
-	return append([]byte("self.CF_ASSETS="+string(list)+";\n"), body.body...), nil
+	return append([]byte("self.CF_ASSETS="+string(list)+";\n"), plain...), nil
 })
 
 type workerError string
