@@ -8,9 +8,11 @@ package main
 // (writeThumbFile), and either side finding one already there uses it.
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"image"
 	"io"
 	"io/fs"
 	"path/filepath"
@@ -21,8 +23,8 @@ import (
 )
 
 type thumbBuildCounts struct {
-	made, had, noCover, failed atomic.Int64
-	bytes                      atomic.Int64
+	made, had, noCover, failed atomic.Int64 // books
+	thumbs, bytes              atomic.Int64 // thumbnails made, and their size
 }
 
 // buildThumbnails makes the missing thumbnails of every book that has a
@@ -67,26 +69,21 @@ func buildThumbnails(ctx context.Context, out io.Writer) error {
 		go func() {
 			defer wg.Done()
 			for uuid := range jobs {
-				if thumbCached(uuid, thumb1x) {
+				switch made, err := buildBookThumbs(ctx, uuid, &n.bytes); {
+				case errors.Is(err, context.Canceled):
+					continue
+				case errors.Is(err, fs.ErrNotExist):
+					n.noCover.Add(1)
+				case err != nil:
+					n.failed.Add(1)
+					outMu.Lock()
+					fmt.Fprintf(out, "%s: %v\n", uuid, err)
+					outMu.Unlock()
+				case made > 0:
+					n.made.Add(1)
+					n.thumbs.Add(int64(made))
+				default:
 					n.had.Add(1)
-				} else {
-					data, hit, err := loadThumb(uuid, thumb1x, ctx.Err)
-					switch {
-					case errors.Is(err, context.Canceled):
-						continue
-					case errors.Is(err, fs.ErrNotExist):
-						n.noCover.Add(1)
-					case err != nil:
-						n.failed.Add(1)
-						outMu.Lock()
-						fmt.Fprintf(out, "%s: %v\n", uuid, err)
-						outMu.Unlock()
-					case hit:
-						n.had.Add(1)
-					default:
-						n.made.Add(1)
-						n.bytes.Add(int64(len(data)))
-					}
 				}
 				if done := n.made.Load() + n.had.Load() + n.noCover.Load() + n.failed.Load(); done%1000 == 0 {
 					outMu.Lock()
@@ -108,8 +105,47 @@ feed:
 	wg.Wait()
 
 	progress()
-	if made := n.made.Load(); made > 0 {
+	if made := n.thumbs.Load(); made > 0 {
 		fmt.Fprintf(out, "made %d thumbnails, %.1f MB\n", made, float64(n.bytes.Load())/(1<<20))
 	}
 	return ctx.Err()
+}
+
+// buildBookThumbs makes whichever of the book's 1x and 2x thumbnails are
+// missing, and says how many it made. The 2x is left out when the 1x is the
+// whole cover (narrower than thumbWidth): the 2x would be the same, and
+// serveThumb1xFor2x sends the 1x for it.
+func buildBookThumbs(ctx context.Context, uuid string, bytesMade *atomic.Int64) (made int, err error) {
+	build := func(size thumbSize) ([]byte, error) {
+		data, hit, err := loadThumb(uuid, size, ctx.Err)
+		if err == nil && !hit {
+			made++
+			bytesMade.Add(int64(len(data)))
+		}
+		return data, err
+	}
+	var data1x []byte
+	if !thumbCached(uuid, thumb1x) {
+		if data1x, err = build(thumb1x); err != nil {
+			return made, err
+		}
+	}
+	if thumbCached(uuid, thumb2x) {
+		return made, nil
+	}
+	if data1x == nil {
+		data1x, _ = readCachedThumb(uuid, thumb1x)
+	}
+	if thumbIsWholeCover(data1x) {
+		return made, nil
+	}
+	_, err = build(thumb2x)
+	return made, err
+}
+
+// thumbIsWholeCover: a 1x thumbnail narrower than thumbWidth is the cover at
+// its own size, so a 2x would be no sharper.
+func thumbIsWholeCover(data []byte) bool {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	return err == nil && cfg.Width < thumbWidth
 }
