@@ -3,6 +3,7 @@ import { el, icon, lineIcon } from "./dom.js";
 import { parseServerHtml } from "./trusted.js";
 import { isUnreachable, onServerBack, serverDown } from "./server-watch.js";
 import "./htmx-security.js"; // htmx swaps under Trusted Types
+import { prepareAnnouncer } from "./announce.js";
 /* ------------------------------------------------------------------ */
 /* Modal (hash-driven)                                                 */
 /* ------------------------------------------------------------------ */
@@ -33,6 +34,127 @@ function isModalOpen(): boolean {
 /** Show a message in place of the book. */
 function setBodyText(text: string): void {
     bodyEl()?.replaceChildren(text);
+}
+
+/* ------------------------------------------------------------------ */
+/* Dialog semantics and focus                                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The popup is a modal dialog (role and aria-modal in the templates),
+ * named for its book. Focus moves into it as it shows, Tab and Shift+Tab
+ * go round inside it, Escape closes it, and closing puts focus back on the
+ * book's card: the one it was opened from, or the one the arrows stepped
+ * to. The virtual grid may have drawn that card anew meanwhile, so it's
+ * found again by its id.
+ */
+let opener: HTMLElement | null = null; // what had focus when the popup opened
+
+const FOCUSABLE = 'a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
+
+/** What Tab can reach in the popup, in order: shown, enabled, not inert. */
+function tabbables(root: HTMLElement): HTMLElement[] {
+    return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+        (e) =>
+            e.tabIndex >= 0 &&
+            !(e as HTMLButtonElement).disabled &&
+            !e.closest("[inert], [hidden], [popover]:not(:popover-open)") &&
+            e.getClientRects().length > 0 &&
+            getComputedStyle(e).visibility !== "hidden",
+    );
+}
+
+/** A modal <dialog> over the popup (a cover picker, a confirm) has the keyboard instead. */
+const dialogOnTop = (): boolean => document.querySelector("dialog:modal") !== null;
+
+/** Name the dialog: its book's title (the card's, until the book's own heading arrives). */
+function nameDialog(fallback?: string): void {
+    const modal = modalEl();
+    if (!modal) return;
+    const heading = bodyEl()?.querySelector("h1, h2")?.textContent?.replace(/\s+/g, " ").trim();
+    const name = heading || fallback || modal.getAttribute("aria-label") || "Book";
+    modal.setAttribute("aria-label", name);
+}
+
+/** The title shown on a book's card, if it's on the page. */
+function cardTitle(card: HTMLElement | null): string {
+    if (!card) return "";
+    return (
+        card.querySelector(".book-info h2, .bl-title")?.firstChild?.textContent?.trim() ||
+        card.querySelector(".book-link")?.getAttribute("aria-label")?.trim() ||
+        ""
+    );
+}
+
+/** Focus into the popup, unless it's there already: its close button. */
+function focusIn(): void {
+    const modal = modalEl();
+    if (!modal || !isModalOpen() || modal.classList.contains("pending") || dialogOnTop()) return;
+    if (modal.contains(document.activeElement) && document.activeElement !== modal) {
+        const a = document.activeElement as HTMLElement;
+        if (a.getClientRects().length > 0 && !a.closest("[hidden]")) return;
+    }
+    const close = modal.querySelector<HTMLElement>("#modal-close");
+    (close ?? tabbables(modal)[0] ?? modal).focus({ preventScroll: true });
+}
+
+/** Tab and Shift+Tab stay in the popup. */
+function trapTab(e: KeyboardEvent): void {
+    const modal = modalEl();
+    if (e.key !== "Tab" || !modal || !isModalOpen() || dialogOnTop()) return;
+    const all = tabbables(modal);
+    if (all.length === 0) {
+        e.preventDefault();
+        return;
+    }
+    const first = all[0]!;
+    const last = all[all.length - 1]!;
+    const at = document.activeElement;
+    if (!modal.contains(at)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+    } else if (e.shiftKey && (at === first || at === modal)) {
+        e.preventDefault();
+        last.focus();
+    } else if (!e.shiftKey && at === last) {
+        e.preventDefault();
+        first.focus();
+    }
+}
+
+/** Where focus goes back to for a card: its link, or the list it's a row of. */
+function focusTargetIn(card: HTMLElement): HTMLElement | null {
+    const link = card.querySelector<HTMLElement>(".book-link");
+    if (link && link.tabIndex >= 0) return link;
+    const list = card.closest<HTMLElement>('[role="listbox"]');
+    if (list && list.tabIndex >= 0) return list;
+    return link;
+}
+
+const findCard = (id: string): HTMLElement | null => {
+    const q = CSS.escape(id);
+    return document.querySelector<HTMLElement>(`.book[data-uuid="${q}"], .book[data-placeholder="${q}"], .book[data-series-key="${q}"]`);
+};
+
+/**
+ * Focus back on the page after the popup closed: the shown book's card
+ * (the virtual grid may draw it a frame or two later), else what opened it.
+ */
+function returnFocus(id: string | null, from: HTMLElement | null, tries = 3): void {
+    if (isModalOpen()) return; // opened again meanwhile
+    const card = id ? findCard(id) : null;
+    const usable = (e: HTMLElement | null): e is HTMLElement => !!e?.isConnected && e.getClientRects().length > 0;
+    let target: HTMLElement | null = null;
+    if (usable(from) && (!card || card.contains(from) || from.matches('[role="listbox"]'))) target = from;
+    else if (card) target = focusTargetIn(card);
+    if (!target && id && tries > 0) {
+        requestAnimationFrame(() => returnFocus(id, from, tries - 1));
+        return;
+    }
+    if (!target && usable(from)) target = from;
+    const a = document.activeElement;
+    // Only when focus was left in the popup or dropped to the page.
+    if (target && (!a || a === document.body || !a.isConnected || modalEl()?.contains(a))) target.focus({ preventScroll: true });
 }
 
 /** htmx 4's request events carry the request's context. */
@@ -208,12 +330,15 @@ function showModal(): void {
     const keep = isModalOpen() && showsBook();
     loadingTimer = setTimeout(() => {
         modalEl()?.classList.remove("pending");
+        focusIn();
         if (loadingUrl === null) return;
         if (keep) setSwitching(true);
         else bodyEl()?.replaceChildren(loadingBox());
     }, LOADING_DELAY_MS);
     bodyEl()?.setAttribute("aria-busy", "true");
     if (isModalOpen()) return;
+    const a = document.activeElement;
+    opener = a instanceof HTMLElement && a !== document.body && !modalEl()?.contains(a) ? a : null;
     bodyEl()?.replaceChildren();
     // The scrollbar's space stays (base.css), so the page doesn't widen.
     document.body.classList.add("no-scroll");
@@ -234,6 +359,8 @@ function doneLoading(): void {
     setSwitching(false);
     bodyEl()?.removeAttribute("aria-busy");
     updateNavButtons();
+    nameDialog();
+    focusIn(); // as it shows, or after a switch took the focused control away
     checkIdle();
 }
 
@@ -255,6 +382,9 @@ function bodyChanged(): void {
 }
 
 function hideModal(): void {
+    const back = shownUuid;
+    const from = opener;
+    opener = null;
     document.body.classList.remove("no-scroll");
     modalEl()?.classList.remove("open", "pending");
     setSwitching(false);
@@ -275,6 +405,7 @@ function hideModal(): void {
     setBusy(false);
     // The URL no longer has #book/: the grid may write its page now (app-htmx.ts).
     document.dispatchEvent(new Event("cf:modal-closed"));
+    returnFocus(back, from);
 }
 
 /**
@@ -323,6 +454,7 @@ export function loadBook(uuid: string): void {
     }
     const url = bookUrl(uuid, card);
     loadingUrl = url;
+    if (!isModalOpen() || !showsBook()) nameDialog(cardTitle(card) || "Book");
     showModal();
     watchGrid(card);
     updateNavButtons(); // the arrows follow the book asked for, not the one still showing
@@ -552,7 +684,9 @@ function updateNavButtons(): void {
         // A skeleton that way: the arrow stays (a tap waits for the book),
         // so a quick run of taps never finds it gone.
         const next = adjacent(btn.dataset["step"] === "1" ? 1 : -1);
+        const lose = !next && document.activeElement === btn; // at the end: the keyboard mustn't drop to the page
         btn.hidden = !next;
+        if (lose) focusIn();
         btn.classList.toggle("waiting", !!next && !cardId(next));
     }
     if (countEl) {
@@ -711,6 +845,7 @@ function ensureModalSetup(): boolean {
         switchingEl = switchingThrobber();
         countEl = el("span", { className: "modal-nav-count", hidden: true });
         modal.append(...navButtons, switchingEl);
+        prepareAnnouncer(modal); // marks changed in the popup are heard (announce.ts)
     }
     for (const mq of [roomy]) mq.addEventListener("change", updateNavButtons);
     modal?.addEventListener("click", (e) => {
@@ -728,8 +863,13 @@ function ensureModalSetup(): boolean {
     if (content) setupSwipe(content);
 
     // Close: Escape. Left and right: the books either side.
+    document.addEventListener("keydown", trapTab);
     document.addEventListener("keydown", (e) => {
-        if (e.key === "Escape") closeModal();
+        // Not an Escape something inside took (a menu, a note), nor one for a dialog over the popup.
+        if (e.key === "Escape" && isModalOpen() && !e.defaultPrevented && !dialogOnTop()) {
+            e.preventDefault(); // this Escape was the popup's: not also the page's (Edit mode, a selection)
+            closeModal();
+        }
         if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || !isModalOpen()) return;
         if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
         if (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable]")) return;

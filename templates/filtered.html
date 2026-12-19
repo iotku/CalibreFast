@@ -118,7 +118,7 @@
             <div class="group-row group-add-row">
                 <!-- Suggestions come only from the library (custom list, not a
                      datalist, so browsers can't mix in saved form history). -->
-                <input id="group-add" class="input-search" type="text" placeholder="Add a {{ .Label }}…"
+                <input id="group-add" class="input-search" type="text" placeholder="Add a {{ .Label }}…" aria-label="Add a {{ .Label }}"
                        role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="group-suggest"
                        autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
                        data-1p-ignore data-lpignore="true" data-form-type="other"{{ if .GroupsError }} disabled{{ end }} />
@@ -362,9 +362,9 @@
 </nav>
 {{ end }}{{ end }}
 {{ template "book-view" .BookView }}
-<div id="book-modal" class="modal-overlay">
+<div id="book-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Book">
     <div class="modal-content">
-        <button id="modal-close" aria-label="Close modal">✕</button>
+        <button type="button" id="modal-close" aria-label="Close">✕</button>
         <div id="modal-body"></div>
     </div>
 </div>

@@ -51,13 +51,14 @@
  * a few at a time (maxCovers).
  */
 
-import { api, byId, el, icon, lineIcon, maybeId, randomInt, safeUrl, type SvgShape } from "./dom.js";
+import { api, byId, el, icon, lineIcon, maybeId, modalOpen, randomInt, safeUrl, type SvgShape } from "./dom.js";
 import type { Book } from "./types.js";
 import { bookCard, coverUrl, setupCoverStates } from "./utils.js";
 import { makeReorderable, type Reorderable } from "./reorder.js";
 import { setupSelection } from "./select-books.js";
 import { showEditing } from "./editing-tag.js";
 import { setupBookClickHandlers, loadBook, hashUuid } from "./modal.js";
+import "./grid-keys.js"; // the arrow keys between cards
 import {
     agrees,
     applyChange,
@@ -1641,8 +1642,13 @@ function updateMoveButtons(): void {
     rows.forEach((row, i) => {
         const up = row.querySelector<HTMLButtonElement>('[data-act="row-up"]');
         const down = row.querySelector<HTMLButtonElement>('[data-act="row-down"]');
+        // Moved to the top (or bottom) with the keyboard: its button goes
+        // dim, and the keyboard moves to the other one rather than the page.
+        const focused = document.activeElement;
         if (up) up.disabled = i === 0;
         if (down) down.disabled = i === rows.length - 1;
+        if (up?.disabled && focused === up) down?.focus();
+        else if (down?.disabled && focused === down) up?.focus();
         const beside = row.querySelector<HTMLButtonElement>('[data-act="row-beside"]');
         if (beside) beside.disabled = i === 0 && !isBeside(layout, row.dataset["id"] ?? "");
     });
@@ -2112,7 +2118,7 @@ function setupShelves(): void {
         setEditStatus("Restored layout");
     });
     document.addEventListener("keydown", (e) => {
-        if (e.key === "Escape" && editing && !document.querySelector(".modal-overlay.active")) setEditing(false);
+        if (e.key === "Escape" && editing && !e.defaultPrevented && !modalOpen()) setEditing(false);
     });
     const list = byId("home-rows");
     list.addEventListener("click", (e) => {

@@ -380,6 +380,13 @@ export function setupList(g: ListGrid, books: HTMLElement): void {
     grid = g;
     books.setAttribute("role", "listbox");
     books.setAttribute("aria-label", "Books");
+    // One tab stop for the whole list: the arrows move the selection, which
+    // screen readers follow through aria-activedescendant. Tabbed to with
+    // nothing selected, the first row on screen is.
+    books.tabIndex = 0;
+    books.addEventListener("focus", () => {
+        if (selected < 0 && books.matches(":focus-visible")) select(firstOnScreen(), false);
+    });
     document.addEventListener("keydown", onKey);
     books.addEventListener("click", onClick);
     books.addEventListener("pointerover", onHover);
@@ -560,7 +567,8 @@ function setupColumnsMenu(): void {
     const btn = document.querySelector<HTMLButtonElement>(".list-columns-btn");
     if (!btn) return;
     btn.replaceChildren(icon(lineIcon(16), "M4 5h16v14H4zM10 5v14M15 5v14"));
-    const menu = el("div", { className: "popover list-columns-menu", hidden: true, role: "group", ariaLabel: "Columns to show" });
+    const menu = el("div", { className: "popover list-columns-menu", id: "list-columns-menu", hidden: true, role: "group", ariaLabel: "Columns to show" });
+    btn.setAttribute("aria-controls", menu.id);
     const pins = pinned();
     const box = (text: string, checked: boolean, disabled: boolean, onChange?: (on: boolean) => void): HTMLElement => {
         const input = el("input", { type: "checkbox", checked, disabled });

@@ -126,6 +126,7 @@ beforeAll(async () => {
             body,
             createElement: (tag: string) => new FakeElement(tag),
             querySelector: (sel: string) => (sel === ".modal-overlay.open" ? popup : null),
+            querySelectorAll: (sel: string) => (sel.includes(".modal-overlay.open") && popup ? [popup] : []),
             addEventListener: add(docListeners),
             removeEventListener: del(docListeners),
         },

@@ -122,7 +122,6 @@
 .chip:not(.removed):not(.editing):hover,
 .chip:not(.removed):focus-visible {
     background: var(--tint-soft);
-    outline: none;
 }
 
 .chip-btn {

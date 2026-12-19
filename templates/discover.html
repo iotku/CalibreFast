@@ -195,9 +195,9 @@
 
             <p class="discover-empty" id="discover-empty" hidden>No books in this library yet.</p>
         </main>
-        <div id="book-modal" class="modal-overlay">
+        <div id="book-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Book">
             <div class="modal-content">
-                <button id="modal-close" aria-label="Close modal">✕</button>
+                <button type="button" id="modal-close" aria-label="Close">✕</button>
                 <div id="modal-body"></div>
             </div>
         </div>

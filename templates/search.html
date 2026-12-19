@@ -33,9 +33,9 @@
 {{ if .Query }}<p class="search-save"><button type="button" class="btn-link search-save-shelf" data-q="{{ .Query }}" hidden>Save this search as a shelf…</button></p>{{ end }}
 </div>
 {{ template "book-view" .BookView }}
-<div id="book-modal" class="modal-overlay">
+<div id="book-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Book">
     <div class="modal-content">
-        <button id="modal-close" aria-label="Close modal">✕</button>
+        <button type="button" id="modal-close" aria-label="Close">✕</button>
         <div id="modal-body"></div>
     </div>
 </div>

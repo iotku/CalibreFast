@@ -3,7 +3,10 @@
 A handful of Playwright tests that drive the real app in Chrome: the grid and
 the book popup (open, close, focus), a status change being optimistic, the
 EPUB reader turning a page, a title edit in the metadata editor, the popup on
-a phone-sized screen, and layout shift on the grid and the popup.
+a phone-sized screen, layout shift on the grid and the popup, and the
+keyboard and screen-reader paths (the popup as a modal dialog, focus coming
+back to its card, the live region's announcements, the arrow keys between
+cards: `a11y.spec.ts`, checked through Playwright's role locators).
 
 They are **not** part of `go test` (that stays fast). Run them by hand, before
 or after a risky UI or performance change:
@@ -44,10 +47,7 @@ it back.
 A test marked `test.fail(...)` documents a bug the suite found; Playwright
 fails the run if it starts passing, so remove the mark with the fix.
 
-- `status.spec.ts`, *a status the server refuses is put back, with a
-  message*: after a refusal for good (400/404/409), the queued mark is dropped
-  but the popup keeps showing the refused status, with no message, until a
-  reload (DESIGN.md: "If the server refuses, put the screen back and say why").
+None at the moment.
 
 ## Where Playwright comes from
 

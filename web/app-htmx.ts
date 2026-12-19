@@ -39,6 +39,7 @@ import "./search-links.js"; // the search page's author, series and tag links
 import { sortRedirecting, syncSearchSort } from "./grid-sort.js"; // the sort select above the grid
 import { onFilterApply, type FilterApply } from "./filter-rail.js"; // All books' filter rail (browse.go)
 import { listMode, listRow, resetListSelection, setupList, type ListBook } from "./book-list.js"; // the list view, on every page of books
+import "./grid-keys.js"; // the arrow keys between cards
 
 const RENDER_AHEAD = 1; // screens of rows in the DOM past the viewport, in the scroll direction
 const RENDER_BEHIND = 0.5; // ...and the other way
