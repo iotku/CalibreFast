@@ -1,6 +1,7 @@
 // Choosing books in a grid (or the Discover page's rows): to put them on a shelf (anyone signed in), or
 // to merge, edit or remove them (editors, with -allow-writes). A Ctrl+click
-// on a card or a long press on one on a touch screen turns taps on cards into ticks; a bar at the bottom counts them and
+// on a card or a long press on one on a touch screen turns taps on cards into ticks (then Shift+click ticks every
+// book from the last one ticked to this one, as in a file manager); a bar at the bottom counts them and
 // offers Add to shelf (shelf-picker.ts), on a shelf's own page that the viewer may change
 // Remove from shelf (shelf-remove.ts), and, for editors, Merge (the
 // metadata editor's merge mode, Go: merge.go), Edit in table (the bulk
@@ -29,6 +30,8 @@ let tableBtn: HTMLButtonElement | null = null;
 let coversBtn: HTMLButtonElement | null = null;
 let shelfBtn: HTMLButtonElement | null = null;
 let unshelveBtn: HTMLButtonElement | null = null;
+/** The card ticked or unticked last: where a Shift+click's range starts. */
+let anchor: { index: number; card: HTMLElement } | null = null;
 
 /** At most this many books are merged at once (Go: mergeMaxBooks). */
 const MERGE_MAX = 20;
@@ -38,6 +41,8 @@ export const BULK_SELECTION_KEY = "cf-bulk-selection";
 const COVER_SELECTION_KEY = "cf-cover-selection";
 /** At most this many books get new covers at once (Go: coverRefreshMax). */
 const COVERS_MAX = 200;
+/** At most this many books in one Shift+click: the pages between are fetched. */
+const RANGE_MAX = 2000;
 
 /** A card's id: a library book's uuid, or a placeholder's. */
 function cardId(card: HTMLElement): string | undefined {
@@ -128,7 +133,10 @@ function setSelecting(grid: HTMLElement, on: boolean): void {
     selecting = on;
     document.body.classList.toggle("selecting", on);
     if (bar) bar.hidden = !on;
-    if (!on) clearChosen();
+    if (!on) {
+        clearChosen();
+        anchor = null;
+    }
     for (const card of cardsOf(grid)) markSelected(card);
     update();
 }
@@ -146,6 +154,13 @@ export interface SelectionOptions {
      * own (markSelected, from app-htmx.ts).
      */
     watch?: boolean;
+    /**
+     * The library books at grid places [from, to] (cards' data-index), for a
+     * Shift+click's range: in a virtual grid most of them have no card, so
+     * the grid looks them up (fetching their pages). Without it, the range
+     * is the cards between, in the page's order.
+     */
+    range?: (from: number, to: number) => Promise<BookToDelete[]>;
 }
 
 /**
@@ -154,7 +169,7 @@ export interface SelectionOptions {
  * holding cards, rows of them included: one book can be in several (the
  * Discover page), and they're ticked together.
  */
-export function setupSelection(grid: HTMLElement, { editing = true, watch = false }: SelectionOptions = {}): void {
+export function setupSelection(grid: HTMLElement, { editing = true, watch = false, range }: SelectionOptions = {}): void {
     let ready = false;
     let editorReady = false;
     const root = document.documentElement.dataset;
@@ -261,6 +276,7 @@ export function setupSelection(grid: HTMLElement, { editing = true, watch = fals
             target instanceof Element ? target.closest<HTMLElement>(CARD) : null;
         const toggle = (card: HTMLElement): void => {
             const uuid = cardId(card)!;
+            anchor = { index: Number(card.dataset["index"]), card };
             if (chosen.has(uuid)) {
                 chosen.delete(uuid);
                 chosenPlaceholders.delete(uuid);
@@ -278,6 +294,51 @@ export function setupSelection(grid: HTMLElement, { editing = true, watch = fals
             }
             // The same book elsewhere on the page (another row) too.
             for (const c of cardsOf(grid)) if (cardId(c) === uuid) paint(c, chosen.has(uuid));
+            update();
+        };
+        const bookOf = (card: HTMLElement): BookToDelete => ({
+            uuid: cardId(card)!,
+            title: card.querySelector(".book-info h2, .bl-title")?.textContent ?? "",
+            authors: card.querySelector(".book-author, .bl-author")?.textContent ?? "",
+        });
+        // Shift+click: every book from the last card ticked to this one is
+        // ticked (none unticked). The clicked card at once; the ones between
+        // as the grid finds them.
+        const rangeTo = async (card: HTMLElement): Promise<void> => {
+            const from = anchor;
+            if (!from || (!from.card.isConnected && !range)) {
+                if (!chosen.has(cardId(card)!)) toggle(card);
+                return;
+            }
+            const to = Number(card.dataset["index"]);
+            anchor = { index: to, card };
+            const add = (b: BookToDelete): void => {
+                if (!chosen.has(b.uuid)) chosen.set(b.uuid, b);
+            };
+            if (!card.dataset["placeholder"]) add(bookOf(card));
+            paint(card, true);
+            let books: BookToDelete[] = [];
+            if (range && Number.isInteger(from.index) && Number.isInteger(to)) {
+                const lo = Math.min(from.index, to);
+                const hi = Math.max(from.index, to);
+                if (hi - lo + 1 > RANGE_MAX) {
+                    update();
+                    flash(`At most ${RANGE_MAX} books in one Shift+click`);
+                    return;
+                }
+                if (countEl) countEl.textContent = "Selecting…";
+                books = await range(lo, hi);
+                if (!selecting) return; // cleared meanwhile
+            } else {
+                // The cards between, in the page's order (placeholders left out).
+                const all = [...cardsOf(grid)];
+                const a = all.indexOf(from.card);
+                const b = all.indexOf(card);
+                if (a >= 0 && b >= 0)
+                    books = all.slice(Math.min(a, b), Math.max(a, b) + 1).filter((c) => !c.dataset["placeholder"]).map(bookOf);
+            }
+            for (const b of books) add(b);
+            for (const c of cardsOf(grid)) markSelected(c);
             update();
         };
 
@@ -360,10 +421,15 @@ export function setupSelection(grid: HTMLElement, { editing = true, watch = fals
                 if (!selecting || !card) return;
                 e.preventDefault();
                 e.stopPropagation();
-                toggle(card);
+                if (e.shiftKey) void rangeTo(card);
+                else toggle(card);
             },
             true,
         );
+        // Shift+press while selecting: not a text selection from the last click to here.
+        grid.addEventListener("mousedown", (e) => {
+            if (selecting && e.shiftKey && e.button === 0 && cardAt(e.target)) e.preventDefault();
+        });
         document.addEventListener("keydown", (e) => {
             if (e.key === "Escape" && selecting && !modalOpen()) setSelecting(grid, false);
         });

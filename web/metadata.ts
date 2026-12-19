@@ -11,6 +11,7 @@ import { joinAuthors, splitAuthors, tidyAuthors } from "./authors.js";
 import { mountStarRating, ratingLabel } from "./rating.js";
 import type { DuplicateBook, DuplicateCheck, MetaSource, PlaceholderChoice, ValueSuggestion } from "./types.js";
 import { collectCustom, customChanges, markCustomSaved, mountCustomFields, type CustomValue } from "./custom-fields.js";
+import { mountQueueBar, queueNextUrl, queuePosition } from "./edit-queue.js";
 
 type FieldKind = "string" | "date" | "list" | "identifiers";
 type FieldKey =
@@ -1150,6 +1151,12 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
   const ratingStars = maybeId("edit-rating-stars");
   // Before the fields are filled, so the stars follow the rating's value.
   if (ratingInput && ratingStars) mountStarRating(ratingStars, ratingInput);
+  // Editing books one by one (edit-queue.ts): Apply saves and opens the next.
+  const inQueue = !book.pending && !book.merge ? queuePosition(book.id) : null;
+  if (inQueue) {
+    mountQueueBar(form, inQueue);
+    if (saveBtn) saveBtn.textContent = inQueue.next ? "Apply & next" : "Apply & finish";
+  }
   const applyLabel = saveBtn?.textContent ?? "Apply Changes";
   // A waiting book can always be added, and books always merged: changed or not.
   const always = book.pending || !!book.merge;
@@ -1677,6 +1684,8 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
             ? book.fromQueue ? "✓ Added. Back to the import queue…" : "✓ Added. Opening the book…"
             : book.merge
             ? "✓ Merged. Opening the book…"
+            : inQueue
+            ? inQueue.next ? "✓ Metadata applied. Opening the next book…" : "✓ Metadata applied. Back to the table…"
             : !book.pending
             ? "✓ Metadata applied. Opening the book…"
             : result.next ? "✓ Added to the library. Opening the next book to review…" : "✓ Added to the library. Opening the book…";
@@ -1695,6 +1704,8 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
           statusEl.append(link);
         } else if (book.fromQueue) {
           location.assign("/import");
+        } else if (inQueue) {
+          location.assign(queueNextUrl(result.uuid, result.title));
         } else if (book.pending && result.next) {
           // On through the queue; the next page says what was just added.
           location.assign(`/import/${encodeURIComponent(result.next)}?added=${encodeURIComponent(result.uuid)}`);
