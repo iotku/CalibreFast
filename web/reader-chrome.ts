@@ -12,6 +12,7 @@
 
 import { SYNC_PARAM } from "./guest-sync.js";
 import { byId, maybeId, modalOpen } from "./dom.js";
+import { announce } from "./announce.js";
 import { bindSettingControls, getSettings, onSettingsChange } from "./reader-settings.js";
 
 export interface Panel {
@@ -41,7 +42,11 @@ export interface Chrome {
     /** Closes any open panel. True if one was open (the press that did it shouldn't also turn the page). */
     closePanels(): boolean;
     /** The line under the book's title. */
-    setChapter(text: string): void;
+    /**
+     * The chapter line. name (the chapter's own, without the screen count;
+     * text by default) is announced when it changes; null: not known yet.
+     */
+    setChapter(text: string, name?: string | null): void;
     /** Position text, and how far through the book (0..1) for the scrubber. */
     setPosition(text: string, fraction?: number): void;
     /** Whether the scrubber can be used yet (EPUB locations take a moment). */
@@ -350,9 +355,13 @@ export function setupChrome(opts: ChromeOptions): Chrome {
             }
         });
     }
-    const sidebarPanel = makePanel(sidebarEl, maybeId("toc-btn"), () =>
-        sidebarEl.querySelector("[aria-current]")?.scrollIntoView({ block: "center" }),
-    );
+    // Opened: the current chapter in view, and the keyboard on it (or on
+    // the tab shown), so Tab and Enter go on from there.
+    const sidebarPanel = makePanel(sidebarEl, maybeId("toc-btn"), () => {
+        const current = sidebarEl.querySelector<HTMLElement>("[role=tabpanel]:not([hidden]) [aria-current]");
+        current?.scrollIntoView({ block: "center" });
+        (current ?? sidebarEl.querySelector<HTMLElement>("[role=tab][aria-selected=true]"))?.focus({ preventScroll: true });
+    });
     const sidebar: Sidebar = {
         ...sidebarPanel,
         show(tab) {
@@ -422,6 +431,7 @@ export function setupChrome(opts: ChromeOptions): Chrome {
     const chapter = byId("chapter-title");
     const status = maybeId("sync-status");
     const toastEl = byId("reader-toast");
+    let heardChapter: string | null = null;
     let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
     return {
@@ -437,9 +447,15 @@ export function setupChrome(opts: ChromeOptions): Chrome {
         },
         pointerAt,
         closePanels,
-        setChapter(text) {
+        setChapter(text, name = text) {
             chapter.textContent = text;
             chapter.hidden = !text;
+            // Screen readers hear a new chapter, not every page (the
+            // scrubber's value says where in the book, when asked). Not the
+            // first, which the page title already says.
+            if (name === null) return;
+            if (heardChapter !== null && name && name !== heardChapter) announce(name);
+            heardChapter = name;
         },
         setPosition(text, fraction) {
             positionText = text;

@@ -70,7 +70,7 @@
             </div>
             <label>ISBN <input type="text" name="isbn" value="{{ .ISBN }}" autocomplete="off" inputmode="numeric"></label>
             <label>Hardcover <input type="text" name="hardcover" value="{{ .HardcoverField }}" autocomplete="off" placeholder="hardcover.app/books/… link, or the book's id"></label>
-            <div class="ph-field">Tags <input type="text" name="subjects" value="{{ .Tags }}"></div>
+            <div class="ph-field">Tags <input type="text" name="subjects" value="{{ .Tags }}" aria-label="Tags"></div>
             <label>Description <textarea name="description" rows="5">{{ .Meta.Description }}</textarea></label>
             <p id="ph-status" class="auth-notice" role="status" hidden></p>
             <div class="ph-actions">

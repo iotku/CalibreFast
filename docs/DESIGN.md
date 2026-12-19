@@ -62,6 +62,7 @@ Motion is for explaining a change (where a thing came from, where it went, what 
 
 - **Shortcuts are welcome when there's also a visible path.** Hover buttons on covers, swipes, Shift-click, drag-to-arrange: fine, as long as the same action has a visible control that works on a touch screen. Nothing is hover-only or gesture-only.
 - **Keyboard.** Everything works with Tab, Enter, Space, Esc and the arrows; focus is visible and lands somewhere sensible when a popup opens or closes. Single-key shortcuts only where they're natural (← and → in the popup, Home/End on the grid); never take a key while focus is in a text field.
+- **Screen readers.** Every control has a name (an icon-only button an `aria-label`, a field a label), and a popup is a named modal dialog that takes focus and gives it back (the book popup, `web/modal.ts`). A change that doesn't move focus (an optimistic mark, its rollback, a row moved) is said once through the page's one polite live region, `announce()` in `web/announce.ts`; don't add another. Say little: a reader announces a new chapter, not every page.
 - **Touch.** Targets are at least `--touch-target` (44 px). A press-and-hold or swipe must not steal a normal scroll.
 
 ## Layout and density
@@ -97,6 +98,7 @@ State each in the PR (✓, ✗ with why, or n/a):
 - [ ] Reduced motion handled (movement off, fades may stay).
 - [ ] Frequent actions are one click from the book; nothing needs a page load.
 - [ ] Every shortcut has a visible, touch-friendly path; keyboard path works.
+- [ ] Keyboard and screen reader: the change can be done with the keyboard alone (focus visible, lands somewhere sensible, comes back when a popup closes), its controls have names, and a change that doesn't move focus is announced (`web/announce.ts`).
 - [ ] Undo for single items; `.dialog--danger` only for batches, others' data or the unrecoverable.
 - [ ] Colors only from semantic tokens (checked in the light theme).
 - [ ] Copy follows the Words rules.
@@ -106,6 +108,7 @@ State each in the PR (✓, ✗ with why, or n/a):
 ## Where it's done well
 
 - **Popup loading and prefetch:** `web/modal.ts` (hover preload, 100 ms throbber, neighbours on ←/→).
+- **Dialog focus and announcements:** `web/modal.ts` (focus in, Tab kept inside, back to the card by id), `web/announce.ts`; keyboard tests in `e2e/tests/a11y.spec.ts`.
 - **Optimistic marks:** `web/user.ts` (`noteMark`, `sendNoted`).
 - **Undo instead of confirm:** `web/book-files.ts`, `web/delete-books.ts`.
 - **Never a blank grid:** the virtual grid's skeleton rows and nearest-first covers (FEATURES.md, Browsing).

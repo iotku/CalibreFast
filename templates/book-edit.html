@@ -287,7 +287,7 @@
                     <div class="title-author col-span-2">
                         <fieldset class="meta-field">
                             <legend>Title</legend>
-                            <input type="text" name="title" class="meta-input" placeholder="e.g. The Go Programming Language" />
+                            <input aria-label="Title" type="text" name="title" class="meta-input" placeholder="e.g. The Go Programming Language" />
                             <div class="meta-source-buttons" data-field="title"></div>
                         </fieldset>
 
@@ -301,7 +301,7 @@
 
                         <fieldset class="meta-field">
                             <legend>Author(s)</legend>
-                            <input type="text" name="creators" class="meta-input" placeholder="e.g. Alan A. A. Donovan & Brian W. Kernighan" />
+                            <input aria-label="Author(s)" type="text" name="creators" class="meta-input" placeholder="e.g. Alan A. A. Donovan & Brian W. Kernighan" />
                             <p id="creators-split" class="field-note split-note" hidden>
                                 <button type="button" id="btn-split-authors" class="meta-source-btn" title="Rewrite the authors this way (click current to undo)">Split</button>
                                 <span id="creators-split-preview"></span>
@@ -312,7 +312,7 @@
 
                     <fieldset class="meta-field">
                         <legend>Publisher</legend>
-                        <input type="text" name="publisher" class="meta-input" placeholder="e.g. Addison-Wesley" />
+                        <input aria-label="Publisher" type="text" name="publisher" class="meta-input" placeholder="e.g. Addison-Wesley" />
                         <div class="meta-source-buttons" data-field="publisher"></div>
                     </fieldset>
 
@@ -336,7 +336,7 @@
 
                     <fieldset class="meta-field">
                         <legend>Publication Date</legend>
-                        <input type="date" name="date" value="{{ .Date }}" class="meta-input" />
+                        <input aria-label="Publication date" type="date" name="date" value="{{ .Date }}" class="meta-input" />
                         {{ if .RawDate }}
                         <p class="date-raw-note">
                             Stored date <code>{{ .RawDate }}</code> isn't a recognised format.
@@ -350,13 +350,13 @@
                         <legend>Languages</legend>
                         <!-- Pills first: many chips would push them down -->
                         <div class="meta-source-buttons pills-above" data-field="languages"></div>
-                        <input type="text" name="languages" class="meta-input" placeholder="e.g. eng, fra (first is primary)" />
+                        <input aria-label="Languages" type="text" name="languages" class="meta-input" placeholder="e.g. eng, fra (first is primary)" />
                     </fieldset>
 
                     <fieldset class="meta-field">
                         <legend>Tags</legend>
                         <div class="meta-source-buttons pills-above" data-field="subjects"></div>
-                        <input type="text" name="subjects" class="meta-input" placeholder="e.g. Computer Science, Programming, Go" />
+                        <input aria-label="Tags" type="text" name="subjects" class="meta-input" placeholder="e.g. Computer Science, Programming, Go" />
                     </fieldset>
 
                     <fieldset class="meta-field">
@@ -365,7 +365,7 @@
                             <!-- Always present: ISBN Row -->
                             <div class="identifier-row isbn-row">
                                 <div class="identifier-type-label">ISBN</div>
-                                <input
+                                <input aria-label="ISBN"
                                     type="text"
                                     name="identifier_isbn"
                                     autocomplete="off"
@@ -407,7 +407,7 @@
 
                     <fieldset class="meta-field col-span-2">
                         <legend>Description</legend>
-                        <textarea
+                        <textarea aria-label="Description"
                             name="description"
                             class="meta-input"
                             rows="6"

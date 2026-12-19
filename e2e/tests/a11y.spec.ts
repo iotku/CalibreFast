@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { openGrid } from "./helpers";
+import { EPUB_TITLE, openGrid, uuidOf } from "./helpers";
 
 // Keyboard and screen reader paths (DESIGN.md, Accelerators and finding
 // things: "Everything works with Tab, Enter, Space, Esc and the arrows").
@@ -123,4 +123,42 @@ test("the arrow keys move between cards in the grid", async ({ page }) => {
     expect(Math.abs(below.x - top0.x)).toBeLessThan(top0.width / 2);
     await page.keyboard.press("ArrowUp");
     await expect(cards.nth(0).locator(".book-link")).toBeFocused();
+});
+
+test("the reader's contents work from the keyboard, and a new chapter is announced", async ({ page }) => {
+    const uuid = await uuidOf(page, EPUB_TITLE);
+    await page.goto(`/read?uuid=${encodeURIComponent(uuid)}&preview=1`);
+    await expect(page.frameLocator("iframe").first().locator("body > *").first()).toBeAttached({ timeout: 15_000 });
+    const links = page.locator("#toc-list a");
+    await expect(links.nth(3)).toBeAttached();
+
+    // The contents button says what it opens, and focus goes in.
+    const toc = page.getByRole("button", { name: "Contents and bookmarks" });
+    await expect(toc).toHaveAttribute("aria-expanded", "false");
+    await toc.focus();
+    await page.keyboard.press("Enter");
+    await expect(toc).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("tab", { name: "Contents" })).toHaveAttribute("aria-selected", "true");
+    expect(await page.evaluate(() => document.getElementById("toc-sidebar")!.contains(document.activeElement))).toBe(true);
+
+    // A chapter, chosen with Enter: the sidebar closes, and the bars go with
+    // it (reader-chrome.ts barsAway), so the keyboard is on the page, where
+    // the arrow keys turn pages.
+    const chapter = links.nth(3);
+    const name = (await chapter.innerText()).trim();
+    await chapter.focus();
+    await page.keyboard.press("Enter");
+    await expect(toc).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator("#toc-sidebar")).not.toHaveClass(/\bopen\b/);
+    expect(await page.evaluate(() => document.getElementById("toc-sidebar")!.contains(document.activeElement))).toBe(false);
+    const labels = (await links.allInnerTexts()).map((t) => t.trim());
+    await expect(page.locator('body > [data-announce="polite"]')).not.toBeEmpty();
+    const said = (await page.locator('body > [data-announce="polite"]').innerText()).trim();
+    expect(labels, `announced "${said}", chose "${name}"`).toContain(said);
+
+    // The page-turn keys still turn pages.
+    const label = page.locator("#progress-label");
+    const before = await label.innerText();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => label.innerText()).not.toBe(before);
 });

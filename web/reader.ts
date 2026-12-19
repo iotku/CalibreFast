@@ -514,11 +514,13 @@ function positionText(cfi: string, percent: number, endCfi?: string | null): str
     if (!page) return "—";
     return locationsReady ? `${page} · ${Math.round(percent * 100)}%` : page;
 }
+/** The contents are in (book.ready): chapter names are known, so a change of chapter is announced. */
+let tocRendered = false;
 function showPosition(): void {
     if (!currentCfi) return;
     chrome.setPosition(positionText(currentCfi, currentPercent, currentEndCfi), currentPercent);
     const label = currentTocEntry()?.label ?? "";
-    chrome.setChapter(currentScreen ? (label ? `${label} · ${currentScreen}` : `${currentScreen} in this chapter`) : label);
+    chrome.setChapter(currentScreen ? (label ? `${label} · ${currentScreen}` : `${currentScreen} in this chapter`) : label, tocRendered ? label : null);
 }
 
 /**
@@ -1212,6 +1214,7 @@ function markCurrentChapter(): void {
 
 void book.ready.then(() => {
     renderToc(book.navigation.toc, byId("toc-list"));
+    tocRendered = true; // chapter names are known from here: a change of chapter is announced
     if (!tocEntries.length) byId("toc-list").replaceChildren(el("li", { className: "toc-empty" }, "This book has no contents."));
     markCurrentChapter();
     showPosition();
