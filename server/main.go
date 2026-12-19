@@ -68,7 +68,7 @@ var (
 func csrfProtect(h http.Handler) http.Handler {
 	p := http.NewCrossOriginProtection()
 	p.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		slog.InfoContext(r.Context(), "blocked cross-origin", "method", logsafe.Text(r.Method), "path", loggedPath(r.URL.Path), "origin", logsafe.Text(r.Header.Get("Origin")), "sec_fetch_site", logsafe.Text(r.Header.Get("Sec-Fetch-Site")))
+		slog.InfoContext(r.Context(), "blocked cross-origin", "method", logsafe.Text(r.Method), "path", logsafe.Text(loggedPath(r.URL.Path)), "origin", logsafe.Text(r.Header.Get("Origin")), "sec_fetch_site", logsafe.Text(r.Header.Get("Sec-Fetch-Site")))
 		http.Error(w, "cross-origin request refused", http.StatusForbidden)
 	}))
 	return p.Handler(h)
@@ -900,7 +900,7 @@ func bookEditPage(w http.ResponseWriter, r *http.Request) {
 
 func logErr(err error, why string) {
 	if err != nil {
-		slog.Error(why, "err", logsafe.Text(err))
+		slog.Error(logsafe.Text(why), "err", logsafe.Text(err))
 	}
 }
 

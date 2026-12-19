@@ -181,7 +181,7 @@ func adminCreateLink(w http.ResponseWriter, r *http.Request) {
 	if target != nil {
 		slog.InfoContext(r.Context(), "admin created a sign-in link", "admin", logsafe.Text(admin.Username), "user", logsafe.Text(target.Username), "expires_in", life)
 	} else {
-		slog.InfoContext(r.Context(), "admin created an invite link", "admin", logsafe.Text(admin.Username), "makes_admin", req.Admin, "expires_in", life)
+		slog.InfoContext(r.Context(), "admin created an invite link", "admin", logsafe.Text(admin.Username), "makes_admin", logsafe.Text(req.Admin), "expires_in", life)
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"url":        baseURL(r) + "/l/" + token,

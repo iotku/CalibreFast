@@ -142,7 +142,7 @@ func cspReportHandler(w http.ResponseWriter, r *http.Request) {
 		if v.Disposition == "report" {
 			what = "report-only"
 		}
-		slog.InfoContext(r.Context(), "csp "+what, "directive", logsafe.Text(directive), "sample", logsafe.Text(truncate(v.Sample, 120)), "source_file", logsafe.Text(v.SourceFile), "line", v.Line, "column", v.Column, "page", logsafe.Text(pathOnly(v.DocumentURI)))
+		slog.InfoContext(r.Context(), "csp "+what, "directive", logsafe.Text(directive), "sample", logsafe.Text(truncate(v.Sample, 120)), "source_file", logsafe.Text(v.SourceFile), "line", logsafe.Text(v.Line), "column", logsafe.Text(v.Column), "page", logsafe.Text(pathOnly(v.DocumentURI)))
 		if cspSeen.full {
 			slog.InfoContext(r.Context(), "csp: distinct reports logged; not logging more until restart", "reports", cspReportMaxSeen)
 		}

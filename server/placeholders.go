@@ -291,7 +291,7 @@ func replacePlaceholderLogged(p *placeholder, bookUUID, why string, by *User) er
 	if err := removePlaceholder(p.UUID, bookUUID, why, by); err != nil {
 		return err
 	}
-	slog.Info(placeholderReplacedLogLine(p, bookUUID, why, by))
+	slog.Info(logsafe.Text(placeholderReplacedLogLine(p, bookUUID, why, by)))
 	logEdit(by, "placeholder in library ("+why+")", logKindPlaceholder, p.UUID, p.Meta.Title, snapPlaceholder(p), nil)
 	return nil
 }

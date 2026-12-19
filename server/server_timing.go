@@ -23,6 +23,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 // serverTimingHeader: -server-timing.
@@ -80,7 +82,7 @@ func serverTiming(h http.Handler) http.Handler {
 			tw.WriteHeader(http.StatusOK)
 		}
 		if tw.took >= slowRequest {
-			attrs := []any{"method", r.Method, "path", loggedPath(r.URL.Path), "status", tw.status,
+			attrs := []any{"method", logsafe.Text(r.Method), "path", logsafe.Text(loggedPath(r.URL.Path)), "status", tw.status,
 				"took", tw.took.Round(time.Millisecond), "auth", t.auth.Round(time.Millisecond)}
 			for _, s := range t.stages {
 				attrs = append(attrs, slog.Duration("stage_"+s.name, s.dur.Round(time.Millisecond)))
