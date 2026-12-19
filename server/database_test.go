@@ -1043,3 +1043,53 @@ func TestApplyMetadataRefreshesOnlyChangedCategories(t *testing.T) {
 		t.Errorf("authors list: %s", data)
 	}
 }
+
+// A title sort or book author sort set by hand in Calibre survives a save
+// that changes neither the title nor the authors, and is recomputed when
+// they change.
+func TestUpdateBookKeepsCalibreSorts(t *testing.T) {
+	db, tempDir := setupTestDB(t)
+	defer db.Close()
+
+	meta := &UploadedBookMeta{OPFMetadata: OPFMetadata{Title: "The Hobbit", Creators: []string{"J. R. R. Tolkien", "Christopher Tolkien"}}}
+	_, uuid, bookPath, err := insertBookIntoCalibreDB(db, meta, nil)
+	if err != nil {
+		t.Fatalf("insert: %v", err)
+	}
+	_ = os.MkdirAll(filepath.Join(tempDir, bookPath), 0o755)
+	if _, err := db.Exec(`UPDATE books SET sort = 'Hobbit (custom)', author_sort = 'Custom Sort' WHERE uuid = ?`, uuid); err != nil {
+		t.Fatal(err)
+	}
+	sorts := func() (string, string) {
+		t.Helper()
+		var s, a string
+		if err := db.QueryRow(`SELECT sort, author_sort FROM books WHERE uuid = ?`, uuid).Scan(&s, &a); err != nil {
+			t.Fatal(err)
+		}
+		return s, a
+	}
+	save := func(m OPFMetadata) {
+		t.Helper()
+		if _, err := updateBookInCalibreDB(db, tempDir, uuid, &m); err != nil {
+			t.Fatalf("save: %v", err)
+		}
+	}
+
+	// Tags and identifiers only.
+	save(OPFMetadata{Title: "The Hobbit", Creators: []string{"J. R. R. Tolkien", "Christopher Tolkien"}, Subjects: []string{"Fantasy"}, Identifiers: []opf.Identifier{{Scheme: "ISBN", Value: "9780261103344"}}})
+	if s, a := sorts(); s != "Hobbit (custom)" || a != "Custom Sort" {
+		t.Fatalf("tags-only save changed the sorts: %q, %q", s, a)
+	}
+
+	// Authors reordered: author_sort follows, title sort stays.
+	save(OPFMetadata{Title: "The Hobbit", Creators: []string{"Christopher Tolkien", "J. R. R. Tolkien"}})
+	if s, a := sorts(); s != "Hobbit (custom)" || a == "Custom Sort" {
+		t.Fatalf("author change: sort %q (want kept), author_sort %q (want recomputed)", s, a)
+	}
+
+	// Title changed: title sort recomputed.
+	save(OPFMetadata{Title: "The Lord of the Rings", Creators: []string{"Christopher Tolkien", "J. R. R. Tolkien"}})
+	if s, _ := sorts(); s != titleSort("The Lord of the Rings") {
+		t.Fatalf("title change: sort %q, want %q", s, titleSort("The Lord of the Rings"))
+	}
+}
