@@ -133,6 +133,7 @@ func serve(addr string, h http.Handler) {
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 		MaxHeaderBytes:    1 << 20,
+		Protocols:         serverProtocols(),
 	}
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
@@ -188,6 +189,24 @@ func serve(addr string, h http.Handler) {
 	imports.stopItemWriter(time.Now().Add(shutdownTimeout)) // imports_edit_queue.go
 	closeDatabases()
 	slog.Info("stopped")
+}
+
+// cleartextHTTP2: -http2-cleartext.
+var cleartextHTTP2 = true
+
+// serverProtocols: HTTP/1.1, and unless -http2-cleartext=false, HTTP/2
+// without TLS (h2c). Browsers only speak HTTP/2 over TLS, so this is for the
+// proxy in front (Caddy's h2c transport, Traefik's h2c:// servers; not
+// cloudflared, whose HTTP/2 to the origin needs TLS): one
+// connection carries all of a page's covers at once instead of a handful of
+// HTTP/1.1 connections taking turns. Only prior knowledge: Go never honours an
+// "Upgrade: h2c" header, so a request a proxy passes through can't switch a
+// connection to HTTP/2 under it (h2c smuggling).
+func serverProtocols() *http.Protocols {
+	p := new(http.Protocols)
+	p.SetHTTP1(true)
+	p.SetUnencryptedHTTP2(cleartextHTTP2)
+	return p
 }
 
 // passedListener is the listening socket systemd or the supervisor

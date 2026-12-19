@@ -372,6 +372,7 @@ func main() {
 	trustedProxiesFlag := flag.String("trusted-proxies", "", "addresses or CIDR ranges of reverse proxies in front of the server, separated by commas (e.g. 127.0.0.1 or 172.20.0.0/16): for requests from them, the visitor's address comes from X-Forwarded-For, for the limits per address on sign-ins")
 	flag.BoolVar(&allowRegistrations, "allow-registrations", false, "let anyone create an account from the web interface (only on trusted networks: bots will try)")
 	flag.BoolVar(&passwordsDisabled, "disable-passwords", false, "nobody signs in with a password: only GitHub/Google (needs -public-url and their credentials, see docs/OAUTH.md) or a one-time sign-in link from an admin")
+	flag.BoolVar(&cleartextHTTP2, "http2-cleartext", cleartextHTTP2, "also accept HTTP/2 without TLS (h2c, prior knowledge only) from a reverse proxy, alongside HTTP/1.1; false: HTTP/1.1 only")
 	flag.BoolVar(&serverTimingHeader, "server-timing", false, "send a Server-Timing header with every response (the server's own time, shown in the browser's developer tools), to tell it from the network's")
 	flag.BoolVar(&trustedTypesReportOnly, "trusted-types-report-only", false, "only report Trusted Types violations instead of refusing them (a stopgap if a browser feature breaks; see docs/SECURITY.md)")
 	flag.BoolVar(&noLookups, "no-lookups", false, "never look books up online (hides the metadata editor's lookup bar)")
