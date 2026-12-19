@@ -23,7 +23,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"math"
 	"net/http"
 	"slices"
@@ -31,6 +31,8 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 const (
@@ -229,7 +231,7 @@ func refreshTagRows() {
 	defer tagRowsMu.Unlock()
 	set, err := loadDiscoverTagSettings()
 	if err != nil {
-		log.Printf("tag rows: %v", err)
+		slog.Error("tag rows", "err", logsafe.Text(err))
 		return
 	}
 	stats, status, _ := tagStats(c, set)

@@ -11,7 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -23,6 +23,7 @@ import (
 	"unicode"
 
 	"github.com/iotku/CalibreFast/internal/hardcoversync"
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -709,26 +710,26 @@ func (l *limiter) allow(key string) bool {
 // ---------------------------------------------------------------------------
 
 type AuthPageData struct {
-	Title        string
-	Error        string
-	Notice       string
-	Next         string
-	Username     string
-	User         *User
-	Providers    []string // enabled OAuth providers
-	Registration bool
-	Signup       bool // login.html: creating an account first, signing in under it
-	PasswordsOff bool // -disable-passwords
-	AtRisk       bool // account.html: no lasting way to sign in (signInAtRisk)
+	Title            string
+	Error            string
+	Notice           string
+	Next             string
+	Username         string
+	User             *User
+	Providers        []string // enabled OAuth providers
+	Registration     bool
+	Signup           bool // login.html: creating an account first, signing in under it
+	PasswordsOff     bool // -disable-passwords
+	AtRisk           bool // account.html: no lasting way to sign in (signInAtRisk)
 	Identities       []Identity
 	Sessions         []SessionInfo
 	HasOtherSessions bool
-	SyncURL      string       // KOReader's custom sync server address (kosync_server.go)
-	OPDSURL      string       // the OPDS catalog's address (opds.go)
-	SyncKey      *syncKeyInfo // nil: no sync key
-	NewSyncKey   string       // shown once, right after it is generated
-	SyncNotice   string
-	Hardcover    *hardcoversync.AccountView // reading sync to Hardcover (internal/hardcoversync/link.go); nil: off on this server
+	SyncURL          string       // KOReader's custom sync server address (kosync_server.go)
+	OPDSURL          string       // the OPDS catalog's address (opds.go)
+	SyncKey          *syncKeyInfo // nil: no sync key
+	NewSyncKey       string       // shown once, right after it is generated
+	SyncNotice       string
+	Hardcover        *hardcoversync.AccountView // reading sync to Hardcover (internal/hardcoversync/link.go); nil: off on this server
 	// Deleting the account (account_delete.go): when it would be purged if
 	// deleted now, and whether the user is the only admin (who can't).
 	// DeleteGraceDays: -account-delete-grace in days (0: deleted at once);
@@ -816,7 +817,7 @@ func loginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := startSession(w, r, u.ID); err != nil {
-		log.Println("start session:", err)
+		slog.ErrorContext(r.Context(), "start session", "err", logsafe.Text(err))
 		http.Error(w, "could not sign in", http.StatusInternalServerError)
 		return
 	}
@@ -1048,7 +1049,7 @@ func adminUsersPage(w http.ResponseWriter, r *http.Request) {
 	// What each user's account imports stored (admin_import_allowance.go).
 	imported := map[int64]string{}
 	if used, err := importAllowanceUsed(); err != nil {
-		log.Println("admin users: import allowance:", err)
+		slog.ErrorContext(r.Context(), "admin users: import allowance", "err", logsafe.Text(err))
 	} else {
 		for id, n := range used {
 			imported[id] = humanSize(n)
@@ -1091,7 +1092,7 @@ func adminCreateUser(w http.ResponseWriter, r *http.Request) {
 		_, _ = appDB.Exec(`UPDATE users SET is_editor = 1 WHERE id = ?`, u.ID)
 		u.IsEditor = true
 	}
-	log.Printf("admin %s created user %s (admin=%v, editor=%v)", currentUser(r).Username, u.Username, u.IsAdmin, u.IsEditor)
+	slog.InfoContext(r.Context(), "admin created user", "admin", logsafe.Text(currentUser(r).Username), "user", logsafe.Text(u.Username), "is_admin", u.IsAdmin, "is_editor", u.IsEditor)
 	writeJSON(w, http.StatusCreated, u)
 }
 
@@ -1144,7 +1145,7 @@ func adminUpdateUser(w http.ResponseWriter, r *http.Request) {
 		}
 		_, _ = appDB.Exec(`DELETE FROM sessions WHERE user_id = ?`, id)
 	}
-	log.Printf("admin %s updated user %s", currentUser(r).Username, target.Username)
+	slog.InfoContext(r.Context(), "admin updated user", "admin", logsafe.Text(currentUser(r).Username), "user", logsafe.Text(target.Username))
 	u, _ := getUserByID(id)
 	writeJSON(w, http.StatusOK, u)
 }
@@ -1167,7 +1168,7 @@ func adminDeleteUser(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	log.Printf("admin %s deleted user %s", currentUser(r).Username, target.Username)
+	slog.InfoContext(r.Context(), "admin deleted user", "admin", logsafe.Text(currentUser(r).Username), "user", logsafe.Text(target.Username))
 	w.WriteHeader(http.StatusNoContent)
 }
 

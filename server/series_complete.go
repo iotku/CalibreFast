@@ -19,7 +19,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"math"
 	"net/http"
 	"strings"
@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/iotku/CalibreFast/internal/hardcoverseries"
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 // Where a status comes from.
@@ -133,7 +134,7 @@ func seriesStatusesLocked() {
 	}
 	if appDB != nil {
 		if rows, err := appDB.Query(`SELECT name, total, books FROM series_verified`); err != nil {
-			log.Println("series status:", err)
+			slog.Error("series status", "err", logsafe.Text(err))
 		} else {
 			for rows.Next() {
 				var name string
@@ -165,7 +166,7 @@ func warmSeriesStatuses() {
 	start := time.Now()
 	seriesStatuses()
 	if took := time.Since(start); took >= time.Second {
-		log.Printf("series status: worked out in %v", took.Round(time.Millisecond))
+		slog.Info("series status: worked out", "took", took.Round(time.Millisecond))
 	}
 }
 
@@ -331,7 +332,7 @@ func seriesVerifyHandler(w http.ResponseWriter, r *http.Request) {
 		ON CONFLICT(name) DO UPDATE SET total = excluded.total, books = excluded.books, verified_by = excluded.verified_by, verified_at = excluded.verified_at`,
 		s.Name, req.Total, req.Books, uid, time.Now().Unix())
 	if err != nil {
-		log.Println("series verify:", err)
+		slog.ErrorContext(r.Context(), "series verify", "err", logsafe.Text(err))
 		http.Error(w, "couldn't save", http.StatusInternalServerError)
 		return
 	}
@@ -350,7 +351,7 @@ func seriesUnverifyHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	g, members, _ := groups.resolve("series", name)
 	if _, err := appDB.Exec(`DELETE FROM series_verified WHERE name = ?`, g); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		log.Println("series verify:", err)
+		slog.ErrorContext(r.Context(), "series verify", "err", logsafe.Text(err))
 		http.Error(w, "couldn't save", http.StatusInternalServerError)
 		return
 	}

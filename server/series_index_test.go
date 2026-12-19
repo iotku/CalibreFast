@@ -101,12 +101,12 @@ func TestSeriesIndexNotANumber(t *testing.T) {
 		if !ok || b.SeriesIndex != v.want {
 			t.Errorf("%s: catalog series index %v (found %v), want %v", v.title, b.SeriesIndex, ok, v.want)
 		}
-		logged := strings.Contains(logs.String(), fmt.Sprintf("catalog: book %d %q", ids[v.title], v.title))
+		logged := strings.Contains(logs.String(), fmt.Sprintf("where=catalog book=%d title=", ids[v.title]))
 		if logged != v.bad {
 			t.Errorf("%s: logged %v, want %v:\n%s", v.title, logged, v.bad, logs)
 		}
 	}
-	for _, s := range []string{`series_index "two" isn't a number`, `series_index NULL`, `series_index "x\ny"`, seriesIndexFindSQL} {
+	for _, s := range []string{"isn't a number; read as 1", `series_index=two`, `series_index=NULL`, `series_index=x\ny`, `title=Evil\nTitle`, "query="} {
 		if !strings.Contains(logs.String(), s) {
 			t.Errorf("log lacks %s:\n%s", s, logs)
 		}
@@ -128,7 +128,7 @@ func TestSeriesIndexNotANumber(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(logs.String(), fmt.Sprintf("bulk editor: book %d", ids["Text"])) {
+	if !strings.Contains(logs.String(), fmt.Sprintf("where=\"bulk editor\" book=%d", ids["Text"])) {
 		t.Errorf("bulk editor didn't log:\n%s", logs)
 	}
 	for _, v := range values {
@@ -173,7 +173,7 @@ func TestSeriesIndexCalibreColumn(t *testing.T) {
 			t.Errorf("series index %v, want 1", x.SeriesIndex)
 		}
 	}
-	if !strings.Contains(logs.String(), fmt.Sprintf("book %d \"Huge\": series_index \"+Inf\"", b.id)) {
+	if !strings.Contains(logs.String(), fmt.Sprintf("book=%d title=Huge series_index=+Inf", b.id)) {
 		t.Errorf("log:\n%s", logs)
 	}
 }
@@ -190,7 +190,7 @@ func TestSeriesIndexLogLimit(t *testing.T) {
 	if n := strings.Count(logs.String(), "isn't a number; read as 1"); n != seriesIndexLogMax {
 		t.Errorf("%d books logged, want %d", n, seriesIndexLogMax)
 	}
-	if !strings.Contains(logs.String(), "5 more books") {
+	if !strings.Contains(logs.String(), "books=5") {
 		t.Errorf("no count:\n%s", logs)
 	}
 }

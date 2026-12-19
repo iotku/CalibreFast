@@ -16,7 +16,7 @@ import (
 	"compress/gzip"
 	"hash/fnv"
 	"io/fs"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"strconv"
@@ -163,6 +163,6 @@ func etagMatches(header, etag string) bool {
 // be someone else's, so removing it is the admin's call.
 func noteLegacyPagesDir() {
 	if fi, err := os.Stat("pages"); err == nil && fi.IsDir() {
-		log.Println("library pages: the pages/ folder in the working directory is no longer used (page files are kept in memory); if an earlier CalibreFast version made it, it can be removed")
+		slog.Info("library pages: the pages/ folder in the working directory is no longer used (page files are kept in memory); if an earlier CalibreFast version made it, it can be removed")
 	}
 }

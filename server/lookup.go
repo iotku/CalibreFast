@@ -37,7 +37,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"runtime/debug"
@@ -126,11 +126,11 @@ func configureLookups() {
 	configureHardcoverSync()
 	switch {
 	case noLookups:
-		log.Println("-no-lookups: the metadata editor won't look books up online")
+		slog.Warn("no-lookups: the metadata editor won't look books up online")
 	case noGoogleBooks:
-		log.Println("-no-google-books: the metadata editor won't offer Google Books")
+		slog.Warn("no-google-books: the metadata editor won't offer Google Books")
 	case googleBooksKey == "":
-		log.Println("no CF_GOOGLE_BOOKS_KEY: the metadata editor won't offer Google Books")
+		slog.Warn("no CF_GOOGLE_BOOKS_KEY: the metadata editor won't offer Google Books")
 	}
 }
 

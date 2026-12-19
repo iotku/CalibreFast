@@ -8,7 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"os"
@@ -99,7 +99,7 @@ func extractPDFMeta(r io.ReadSeeker, filename string) *OPF {
 		_, _ = r.Seek(0, io.SeekStart)
 		info, err := pdfapi.PDFInfo(context.Background(), r, filename, nil, false, pdfcpuConfig())
 		if err != nil {
-			log.Printf("upload: pdfcpu PDFInfo failed for %s: %v", logsafe.Text(filename), logsafe.Text(err))
+			slog.Error("upload: pdfcpu PDFInfo failed", "filename", logsafe.Text(filename), "err", logsafe.Text(err))
 		} else {
 			meta.Title = strings.TrimSpace(info.Title)
 			if info.Author != "" {
@@ -456,7 +456,7 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 		fmtExt := strings.TrimPrefix(ext, ".")
 		tmpPath, size, err := saveUploadTemp(fh, fmtExt)
 		if err != nil {
-			log.Println("upload:", logsafe.Text(fh.Filename), logsafe.Text(err))
+			slog.ErrorContext(r.Context(), "upload", "filename", logsafe.Text(fh.Filename), "err", logsafe.Text(err))
 			continue
 		}
 		staged = append(staged, stagedBookFile{
@@ -492,7 +492,7 @@ func finishBookUpload(w http.ResponseWriter, r *http.Request, files []stagedBook
 
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(results); err != nil {
-		log.Println("upload: failed to encode results:", err)
+		slog.ErrorContext(r.Context(), "upload: failed to encode results", "err", logsafe.Text(err))
 	}
 }
 
@@ -525,14 +525,14 @@ func readBookMeta(p, name string) *UploadedBookMeta {
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))
 	meta := &UploadedBookMeta{Format: ext, FileName: name}
 	if f, err := os.Open(p); err != nil {
-		log.Printf("book metadata: %s: %v", logsafe.Text(name), logsafe.Text(err))
+		slog.Error("book metadata", "name", logsafe.Text(name), "err", logsafe.Text(err))
 	} else {
 		switch ext {
 		case "epub":
 			if st, err := f.Stat(); err != nil {
-				log.Printf("book metadata: %s: %v", logsafe.Text(name), logsafe.Text(err))
+				slog.Error("book metadata", "name", logsafe.Text(name), "err", logsafe.Text(err))
 			} else if m, err := extractEPUBMeta(f, st.Size(), name); err != nil {
-				log.Printf("book metadata: epub meta extraction failed for %s: %v", logsafe.Text(name), logsafe.Text(err))
+				slog.Error("book metadata: epub meta extraction failed", "name", logsafe.Text(name), "err", logsafe.Text(err))
 			} else {
 				meta = m
 			}
@@ -540,7 +540,7 @@ func readBookMeta(p, name string) *UploadedBookMeta {
 			meta.OPFMetadata = extractPDFMeta(f, name).Metadata
 		case "cbz", "cbr":
 			if m, err := extractComicMeta(p, name, ext); err != nil {
-				log.Printf("book metadata: comic meta extraction failed for %s: %v", logsafe.Text(name), logsafe.Text(err))
+				slog.Error("book metadata: comic meta extraction failed", "name", logsafe.Text(name), "err", logsafe.Text(err))
 			} else {
 				meta = m
 			}
@@ -558,7 +558,7 @@ func processUploadGroup(files []*multipart.FileHeader, override bool, phChoice s
 		ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(fh.Filename), "."))
 		tmpPath, size, err := saveUploadTemp(fh, ext)
 		if err != nil {
-			log.Println("upload:", logsafe.Text(fh.Filename), logsafe.Text(err))
+			slog.Error("upload", "filename", logsafe.Text(fh.Filename), "err", logsafe.Text(err))
 			continue
 		}
 		staged = append(staged, stagedBookFile{
@@ -596,7 +596,7 @@ func processStagedUploadGroup(files []stagedBookFile, override bool, phChoice st
 	// which deletes it. With no series in the files, its says which.
 	ph := fillFromPlaceholder(&merged.OPFMetadata)
 	if ph != nil {
-		log.Printf("upload: %q: series %s #%s from its placeholder", merged.Title, merged.Series, merged.SeriesIndex)
+		slog.Info("upload: series from its placeholder", "title", logsafe.Text(merged.Title), "series", logsafe.Text(merged.Series), "series_index", logsafe.Text(merged.SeriesIndex))
 		result.SeriesFromPlaceholder = merged.Series + " #" + merged.SeriesIndex
 	} else {
 		ph = matchingPlaceholder(&merged.OPFMetadata)
@@ -763,7 +763,7 @@ func writePage1FromDB() {
 		ORDER BY b.timestamp DESC
 		LIMIT ?`, booksPerPage)
 	if err != nil {
-		log.Println("library pages: query failed:", err)
+		slog.Error("library pages: query failed", "err", logsafe.Text(err))
 		return
 	}
 	defer rows.Close()
@@ -787,7 +787,7 @@ func writePage1FromDB() {
 	}
 
 	if err := writePage(1, books); err != nil {
-		log.Println("library pages: write failed:", err)
+		slog.Error("library pages: write failed", "err", logsafe.Text(err))
 		return
 	}
 	pagesVersion.Store(time.Now().UnixNano())

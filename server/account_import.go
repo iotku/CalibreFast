@@ -85,7 +85,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"math"
 	"net/http"
 	"net/url"
@@ -101,6 +101,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/iotku/CalibreFast/pkg/isbn"
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/textkey"
 )
 
@@ -764,7 +765,7 @@ func matchImportBook(lib *importLibrary, b *accountBook) importMatch {
 	for _, d := range b.Identity.Digests {
 		uuids, err := scanStrings(appDB.Query(`SELECT DISTINCT book_uuid FROM book_digests WHERE digest = ?`, d))
 		if err != nil {
-			log.Println("account import: digests:", err)
+			slog.Error("account import: digests", "err", logsafe.Text(err))
 			continue
 		}
 		for _, u := range uuids {
@@ -2030,7 +2031,7 @@ func tooBigForImport(w http.ResponseWriter) {
 func spoolImportBody(w http.ResponseWriter, r *http.Request, limit int64) (*os.File, bool) {
 	f, err := os.CreateTemp(dataDir, ".account-import-*.json")
 	if err != nil {
-		log.Println("account import: temporary file:", err)
+		slog.ErrorContext(r.Context(), "account import: temporary file", "err", logsafe.Text(err))
 		http.Error(w, "could not take the file", http.StatusInternalServerError)
 		return nil, false
 	}
@@ -2048,7 +2049,7 @@ func spoolImportBody(w http.ResponseWriter, r *http.Request, limit int64) (*os.F
 		default:
 			var pe *os.PathError
 			if errors.As(err, &pe) {
-				log.Println("account import: writing the temporary file:", err)
+				slog.ErrorContext(r.Context(), "account import: writing the temporary file", "err", logsafe.Text(err))
 				http.Error(w, "could not take the file", http.StatusInternalServerError)
 			} else {
 				http.Error(w, "the upload didn't finish", http.StatusBadRequest)
@@ -2057,7 +2058,7 @@ func spoolImportBody(w http.ResponseWriter, r *http.Request, limit int64) (*os.F
 		return fail()
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		log.Println("account import: temporary file:", err)
+		slog.ErrorContext(r.Context(), "account import: temporary file", "err", logsafe.Text(err))
 		http.Error(w, "could not take the file", http.StatusInternalServerError)
 		return fail()
 	}
@@ -2070,7 +2071,7 @@ func removeImportSpools() {
 	left, _ := filepath.Glob(filepath.Join(dataDir, ".account-import-*.json"))
 	for _, f := range left {
 		if err := os.Remove(f); err != nil {
-			log.Println("account import: removing a leftover upload:", err)
+			slog.Error("account import: removing a leftover upload", "err", logsafe.Text(err))
 		}
 	}
 }
@@ -2126,7 +2127,7 @@ func readImportBody(w http.ResponseWriter, body io.Reader, withOverrides bool) (
 		if errors.As(err, &ie) {
 			http.Error(w, ie.msg, ie.code)
 		} else {
-			log.Println("account import: reading a part:", err)
+			slog.Error("account import: reading a part", "err", logsafe.Text(err))
 			http.Error(w, "could not read the file", http.StatusInternalServerError)
 		}
 		return nil, nil, false
@@ -2245,12 +2246,12 @@ func accountImportHandler(apply bool) http.HandlerFunc {
 			case errors.As(err, &over):
 				http.Error(w, over.Error(), http.StatusRequestEntityTooLarge)
 			case errors.As(err, &partial):
-				log.Printf("account import (user %d): %v", u.ID, err)
+				slog.ErrorContext(r.Context(), "account import (user", "user", u.ID, "err", logsafe.Text(err))
 				http.Error(w, fmt.Sprintf("The import stopped partway: %d rows from this part were stored, the rest weren't. Send the part again to finish it; what's stored already doesn't count against your allowance again.", partial.rows), http.StatusInternalServerError)
 			case errors.Is(err, errImportOverride):
 				http.Error(w, err.Error(), http.StatusBadRequest)
 			default:
-				log.Printf("account import (user %d): %v", u.ID, err)
+				slog.ErrorContext(r.Context(), "account import (user", "user", u.ID, "err", logsafe.Text(err))
 				http.Error(w, "The import failed; nothing from this part was stored.", http.StatusInternalServerError)
 			}
 			return

@@ -8,11 +8,13 @@ package main
 // again. A redirect is only looked at when the uuid isn't in the library.
 
 import (
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 // noteMerged records that others were merged into keep.
@@ -22,26 +24,26 @@ func noteMerged(keep string, others []string) {
 	}
 	tx, err := appDB.Begin()
 	if err != nil {
-		log.Printf("redirects: %v", err)
+		slog.Error("redirects", "err", logsafe.Text(err))
 		return
 	}
 	defer tx.Rollback()
 	now := time.Now().UnixMilli()
 	// Books merged into these before now lead to keep too.
 	if _, err := tx.Exec(`UPDATE book_redirects SET new_uuid = ? WHERE new_uuid IN (`+placeholders(len(others))+`)`, append([]any{keep}, toArgs(others)...)...); err != nil {
-		log.Printf("redirects: %v", err)
+		slog.Error("redirects", "err", logsafe.Text(err))
 		return
 	}
 	for _, o := range others {
 		if _, err := tx.Exec(`INSERT INTO book_redirects (old_uuid, new_uuid, created_at) VALUES (?, ?, ?)
 			ON CONFLICT (old_uuid) DO UPDATE SET new_uuid = excluded.new_uuid, created_at = excluded.created_at`, o, keep, now); err != nil {
-			log.Printf("redirects: %v", err)
+			slog.Error("redirects", "err", logsafe.Text(err))
 			return
 		}
 	}
 	// The kept book is itself, whatever it was merged into before a restore.
 	if _, err := tx.Exec(`DELETE FROM book_redirects WHERE old_uuid = ?`, keep); err != nil {
-		log.Printf("redirects: %v", err)
+		slog.Error("redirects", "err", logsafe.Text(err))
 		return
 	}
 	logErr(tx.Commit(), "redirects: save")

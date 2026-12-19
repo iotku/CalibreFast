@@ -36,7 +36,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -400,7 +400,7 @@ func setAsideStrayFolder(destDir, token string) error {
 	if err := os.Rename(destDir, aside); err != nil {
 		return fmt.Errorf("%s is in the way: %w", destDir, err)
 	}
-	log.Printf("add: %s was already there, but isn't in metadata.db; moved it to %s", destDir, aside)
+	slog.Info("add: folder was already there, but isn't in metadata.db; moved it aside", "dest_dir", logsafe.Text(destDir), "aside", logsafe.Text(aside))
 	return nil
 }
 
@@ -417,7 +417,7 @@ func finishAdd(j *addJournal) {
 	if !im.Applied {
 		meta := im.meta()
 		if _, err := updateBookInCalibreDB(calibreDB, baseDir, j.UUID, &meta); err != nil {
-			log.Printf("imports: %s: added, but its metadata is incomplete: %v", logsafe.Text(j.UUID), logsafe.Text(err))
+			slog.Error("imports: added, but its metadata is incomplete", "uuid", logsafe.Text(j.UUID), "err", logsafe.Text(err))
 		}
 	}
 	if im.Dir == "" {
@@ -427,12 +427,12 @@ func finishAdd(j *addJournal) {
 	// item.json (and a cover from before covers were moved, copied). Kept if a book file is somehow still there.
 	for _, f := range j.Files {
 		if !f.Copied && filepath.Dir(f.Src) == filepath.Clean(im.Dir) && pathExists(f.Src) {
-			log.Printf("imports: %s is in the library, but %s is still in its queue folder; leaving the folder", j.UUID, f.Src)
+			slog.Info("imports: book is in the library, but still in its queue folder; leaving the folder", "uuid", logsafe.Text(j.UUID), "src", logsafe.Text(f.Src))
 			return
 		}
 	}
 	if err := os.RemoveAll(im.Dir); err != nil {
-		log.Printf("imports: couldn't remove %s: %v", im.Dir, err)
+		slog.Error("imports: couldn't remove", "dir", logsafe.Text(im.Dir), "err", logsafe.Text(err))
 	}
 }
 
@@ -446,7 +446,7 @@ func resolveAdd(j *addJournal) (committed bool, err error) {
 		}
 		if n > 0 {
 			if pathExists(j.staging()) {
-				log.Printf("add: %s is left over beside book %d; leaving it", j.staging(), j.BookID)
+				slog.Info("add: staging folder left over beside the book; leaving it", "staging", logsafe.Text(j.staging()), "book", j.BookID)
 			}
 			finishAdd(j)
 			uuidPathIndex.Store(j.UUID, j.Path)
@@ -490,7 +490,7 @@ func undoAdd(j *addJournal) error {
 			continue
 		}
 		if err := moveFile(staged, f.Src); err != nil {
-			log.Printf("add: couldn't move %s back to %s: %v", staged, f.Src, err)
+			slog.Error("add: couldn't move", "staged", logsafe.Text(staged), "src", logsafe.Text(f.Src), "err", logsafe.Text(err))
 			failed = append(failed, staged)
 		}
 	}
@@ -518,7 +518,7 @@ func recoverInterruptedAdds() {
 		return
 	}
 	if err != nil {
-		log.Printf("add recovery: %v", err)
+		slog.Error("add recovery", "err", logsafe.Text(err))
 		return
 	}
 	journals := map[string]bool{}
@@ -541,16 +541,16 @@ func recoverInterruptedAdds() {
 			err = errors.New("the journal doesn't match its name")
 		}
 		if err != nil {
-			log.Printf("add recovery: %s: %v; left alone", filepath.Join(dir, name), err)
+			slog.Error("add recovery: left alone", "dir", logsafe.Text(filepath.Join(dir, name)), "err", logsafe.Text(err))
 			continue
 		}
 		switch committed, err := resolveAdd(&j); {
 		case err != nil:
-			log.Printf("add recovery: %q: %v", j.Title, err)
+			slog.Error("add recovery", "title", logsafe.Text(j.Title), "err", logsafe.Text(err))
 		case committed:
-			log.Printf("add recovery: %q (book %d) was added before the server stopped; finished adding it", j.Title, j.BookID)
+			slog.Info("add recovery: book was added before the server stopped; finished adding it", "title", logsafe.Text(j.Title), "book", j.BookID)
 		default:
-			log.Printf("add recovery: %q wasn't added before the server stopped; its files are back where they came from", j.Title)
+			slog.Info("add recovery: book wasn't added before the server stopped; its files are back where they came from", "title", logsafe.Text(j.Title))
 		}
 	}
 	// A staging folder without a journal: emptied ones are removed; anything
@@ -561,7 +561,7 @@ func recoverInterruptedAdds() {
 		}
 		p := filepath.Join(dir, e.Name())
 		if os.Remove(p) != nil {
-			log.Printf("add recovery: %s has files but no journal; left alone", p)
+			slog.Info("add recovery: folder has files but no journal; left alone", "dir", logsafe.Text(p))
 		}
 	}
 	os.Remove(dir) // if nothing is left

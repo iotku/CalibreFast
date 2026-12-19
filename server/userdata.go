@@ -8,13 +8,15 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 // ---------------------------------------------------------------------------
@@ -514,7 +516,7 @@ func setFavoriteHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	applied, err := setFavorite(u.ID, uuid, req.Favorite, changeTime(req.AgeMS))
 	if err != nil {
-		log.Println("set favorite:", err)
+		slog.ErrorContext(r.Context(), "set favorite", "err", logsafe.Text(err))
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}
@@ -678,7 +680,7 @@ func setStatusHandler(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		log.Println("set status:", err)
+		slog.ErrorContext(r.Context(), "set status", "err", logsafe.Text(err))
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}

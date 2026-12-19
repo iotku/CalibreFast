@@ -7,7 +7,7 @@ import (
 	"errors"
 	"image"
 	"io/fs"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -215,6 +215,7 @@ func loadThumb(uuid string, size thumbSize, abort func() error) (data []byte, ca
 	if err := abort(); err != nil {
 		return nil, false, err
 	}
+	made := time.Now()
 	orig, err := libraryReadFile(origPath)
 	if err != nil {
 		return nil, false, err
@@ -222,11 +223,12 @@ func loadThumb(uuid string, size thumbSize, abort func() error) (data []byte, ca
 	if data, err = imageutil.Thumb(orig, size.width(), thumbQuality, abort); err != nil {
 		return nil, false, err
 	}
+	noteThumbMade(time.Since(made)) // health.go
 
 	// The thumbnail takes the cover's modification time: it's stale once the
 	// cover is newer.
 	if err := writeThumbFile(thumbPath, data, origStat.ModTime()); err != nil {
-		log.Printf("cover-thumb: failed to write thumbnail %s: %v", logsafe.Text(thumbPath), logsafe.Text(err))
+		slog.Error("cover-thumb: failed to write thumbnail", "thumb_path", logsafe.Text(thumbPath), "err", logsafe.Text(err))
 	}
 	return data, false, nil
 }
@@ -433,7 +435,7 @@ func coverChanged(uuid string) (prev, now string) {
 		prev, now = old.String, stamp
 		return nil
 	}(); err != nil {
-		log.Printf("cover: failed to update %s in metadata.db: %v", uuid, err)
+		slog.Error("cover: failed to update metadata.db", "uuid", logsafe.Text(uuid), "err", logsafe.Text(err))
 	}
 	catalogChanged(uuid)
 	// The page files carry the cover's stamp: the grid, Discover and

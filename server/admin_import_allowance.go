@@ -9,7 +9,7 @@ package main
 import (
 	"database/sql"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -63,6 +63,6 @@ func adminImportAllowanceResetHandler(w http.ResponseWriter, r *http.Request) {
 	by := currentUser(r)
 	logEdit(by, "reset import allowance", logKindAccount, strconv.FormatInt(id, 10), u.Username,
 		map[string]int64{"bytes": before}, map[string]int64{"bytes": 0})
-	log.Printf("admin %s reset %s's import allowance (%d bytes used)", logsafe.Text(by.Username), logsafe.Text(u.Username), before)
+	slog.InfoContext(r.Context(), "admin reset a user's import allowance", "admin", logsafe.Text(by.Username), "user", logsafe.Text(u.Username), "bytes_used", before)
 	writeJSON(w, http.StatusOK, map[string]int64{"bytes": 0, "was": before})
 }

@@ -26,7 +26,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"maps"
 	"net/http"
 	"slices"
@@ -206,7 +206,7 @@ func listCalibreVLs() ([]calibreVL, error) {
 func calibreVLsHandler(w http.ResponseWriter, r *http.Request) {
 	vls, err := listCalibreVLs()
 	if err != nil {
-		log.Printf("calibre virtual libraries: %v", logsafe.Text(err))
+		slog.ErrorContext(r.Context(), "calibre virtual libraries", "err", logsafe.Text(err))
 		http.Error(w, "couldn't read Calibre's virtual libraries", http.StatusInternalServerError)
 		return
 	}
@@ -286,7 +286,7 @@ func calibreVLImportHandler(w http.ResponseWriter, r *http.Request) {
 		imported++
 	}
 	if imported > 0 {
-		log.Printf("user %s imported %d Calibre virtual libraries", logsafe.Text(u.Username), imported)
+		slog.InfoContext(r.Context(), "user imported Calibre virtual libraries", "user", logsafe.Text(u.Username), "imported", imported)
 		refreshFeatured()
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"imported": imported, "skipped": skipped})
@@ -336,7 +336,7 @@ func calibreVLExportHandler(w http.ResponseWriter, r *http.Request) {
 	// and it writes to Calibre's own data. No copy, no write.
 	backup, err := backupBeforeVLWrite(time.Now())
 	if err != nil {
-		log.Printf("calibre-vls: backup before writing: %v", err)
+		slog.ErrorContext(r.Context(), "calibre-vls: backup before writing", "err", logsafe.Text(err))
 		http.Error(w, "could not save a copy of metadata.db first, so nothing was written: "+err.Error(), http.StatusInternalServerError)
 		return
 	}

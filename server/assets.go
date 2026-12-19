@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
-	"log"
+	"log/slog"
 	"mime"
 	"net/http"
 	"os"
@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	calibrefast "github.com/iotku/CalibreFast"
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 // The page templates and browser assets are built into the binary
@@ -85,7 +86,7 @@ func useAssetsDir() error {
 	if err := useUI(os.DirFS(assetsDir)); err != nil {
 		return fmt.Errorf("-assets-dir %s: %w (it should be the repository root, with templates/ and static/)", assetsDir, err)
 	}
-	log.Printf("-assets-dir: templates and static files from %s, not the ones built in", assetsDir)
+	slog.Info("assets-dir: templates and static files from", "assets_dir", logsafe.Text(assetsDir))
 	return nil
 }
 

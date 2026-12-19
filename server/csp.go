@@ -3,7 +3,7 @@ package main
 import (
 	"encoding/json"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -142,10 +142,9 @@ func cspReportHandler(w http.ResponseWriter, r *http.Request) {
 		if v.Disposition == "report" {
 			what = "report-only"
 		}
-		log.Printf("csp %s: %s \"%s\" at %s:%s:%s on %s",
-			what, logsafe.Text(directive), logsafe.Text(truncate(v.Sample, 120)), logsafe.Text(v.SourceFile), logsafe.Text(v.Line), logsafe.Text(v.Column), logsafe.Text(pathOnly(v.DocumentURI)))
+		slog.InfoContext(r.Context(), "csp "+what, "directive", logsafe.Text(directive), "sample", logsafe.Text(truncate(v.Sample, 120)), "source_file", logsafe.Text(v.SourceFile), "line", logsafe.Text(v.Line), "column", logsafe.Text(v.Column), "page", logsafe.Text(pathOnly(v.DocumentURI)))
 		if cspSeen.full {
-			log.Printf("csp: %d distinct reports logged; not logging more until restart", cspReportMaxSeen)
+			slog.InfoContext(r.Context(), "csp: distinct reports logged; not logging more until restart", "reports", cspReportMaxSeen)
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)

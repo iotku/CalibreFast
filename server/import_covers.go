@@ -12,7 +12,7 @@ package main
 import (
 	"context"
 	"errors"
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
@@ -56,14 +56,14 @@ func extractImportCover(dir string, files []importFile) bool {
 				data, err = coverJPEG(data)
 			}
 			if err != nil {
-				log.Printf("imports: no cover from %s: %v", logsafe.Text(f.Name), logsafe.Text(err))
+				slog.Error("imports: no cover from", "name", logsafe.Text(f.Name), "err", logsafe.Text(err))
 				continue
 			}
 			if err := writeNewCover(dir, data); err != nil {
 				if errors.Is(err, os.ErrExist) {
 					return true // chosen meanwhile, on the review page
 				}
-				log.Printf("imports: couldn't save the cover from %s: %v", logsafe.Text(f.Name), logsafe.Text(err))
+				slog.Error("imports: couldn't save the cover", "name", logsafe.Text(f.Name), "err", logsafe.Text(err))
 				continue
 			}
 			return true

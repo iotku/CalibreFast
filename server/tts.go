@@ -22,7 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"mime"
 	"net/http"
 	"net/url"
@@ -33,6 +33,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 const (
@@ -227,12 +229,12 @@ func loadTTSConfig() ttsConfig {
 					if key, err := openSecret(settingTTSKey, v); err == nil {
 						c.Key = key
 					} else {
-						log.Println("read aloud: the engine's saved key can't be read (secrets.key replaced?); set it again")
+						slog.Warn("read aloud: the engine's saved key can't be read (secrets.key replaced?); set it again")
 					}
 				}
 			}
 			if err := rows.Err(); err != nil {
-				log.Printf("read aloud: reading the settings: %v", err)
+				slog.Error("read aloud: reading the settings", "err", logsafe.Text(err))
 			}
 			_ = rows.Close()
 		}
@@ -422,7 +424,7 @@ func ttsSettingsPutHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		sealed, err := sealSecret(settingTTSKey, key)
 		if err != nil {
-			log.Printf("read aloud: sealing the engine's key: %v", err)
+			slog.ErrorContext(r.Context(), "read aloud: sealing the engine's key", "err", logsafe.Text(err))
 			http.Error(w, "could not save the key", http.StatusInternalServerError)
 			return
 		}
@@ -506,7 +508,7 @@ func askEngineVoices(ctx context.Context, c ttsConfig) ([]string, error) {
 	}
 	res, err := ttsHTTP.Do(req)
 	if err != nil {
-		log.Printf("read aloud: asking the engine for its voices: %v", logsafeErr(err))
+		slog.ErrorContext(ctx, "read aloud: asking the engine for its voices", "err", logsafeErr(err))
 		return nil, errors.New("the engine didn't answer")
 	}
 	defer res.Body.Close()
@@ -652,7 +654,7 @@ func ttsSpeakHandler(w http.ResponseWriter, r *http.Request) {
 	res, err := ttsHTTP.Do(out)
 	if err != nil {
 		if r.Context().Err() == nil {
-			log.Printf("read aloud: the engine didn't answer: %v", logsafeErr(err))
+			slog.ErrorContext(r.Context(), "read aloud: the engine didn't answer", "err", logsafeErr(err))
 		}
 		http.Error(w, "the voice didn't answer", http.StatusBadGateway)
 		return
@@ -660,7 +662,7 @@ func ttsSpeakHandler(w http.ResponseWriter, r *http.Request) {
 	defer res.Body.Close()
 	ct, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
 	if res.StatusCode != http.StatusOK || (!strings.HasPrefix(ct, "audio/") && ct != "application/octet-stream") {
-		log.Printf("read aloud: the engine answered %d (%s)", res.StatusCode, ct) // not its message: it may quote the text
+		slog.InfoContext(r.Context(), "read aloud: the engine answered with an error", "status_code", res.StatusCode, "content_type", logsafe.Text(ct)) // not its message: it may quote the text
 		http.Error(w, "the voice failed", http.StatusBadGateway)
 		return
 	}
@@ -668,7 +670,7 @@ func ttsSpeakHandler(w http.ResponseWriter, r *http.Request) {
 	var first [1]byte
 	n, err := io.ReadFull(res.Body, first[:])
 	if n == 0 || (err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF)) {
-		log.Printf("read aloud: the engine returned empty audio")
+		slog.InfoContext(r.Context(), "read aloud: the engine returned empty audio")
 		http.Error(w, "the voice failed", http.StatusBadGateway)
 		return
 	}

@@ -11,12 +11,13 @@ import (
 	"cmp"
 	"database/sql"
 	"fmt"
-	"log"
+	"log/slog"
 	"math"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/opf"
 )
 
@@ -96,8 +97,9 @@ func (f *seriesIndexFallbacks) note(id int64, title string, s seriesIndex) {
 	}
 	f.n++
 	if f.n <= seriesIndexLogMax {
-		// %q: the title is the book's (hostile) and stays on its line.
-		log.Printf("%s: book %d %q: series_index %s isn't a number; read as 1", f.where, id, title, seriesIndexRaw(s.Raw))
+		// The title is the book's (hostile): as an attribute it's quoted
+		// when it needs to be, so it stays on its line.
+		slog.Info("series_index isn't a number; read as 1", "where", logsafe.Text(f.where), "book", id, "title", logsafe.Text(title), "series_index", logsafe.Text(seriesIndexRaw(s.Raw)))
 	}
 }
 
@@ -107,22 +109,23 @@ func (f *seriesIndexFallbacks) done() {
 		return
 	}
 	if more := f.n - seriesIndexLogMax; more > 0 {
-		log.Printf("%s: %d more books with a series_index that isn't a number, read as 1", f.where, more)
+		slog.Info("more books with a series_index that isn't a number, read as 1", "where", logsafe.Text(f.where), "books", more)
 	}
-	log.Printf("%s: to list every book with a series_index that isn't a number (fix them in Calibre): sqlite3 metadata.db \"%s\"", f.where, seriesIndexFindSQL)
+	slog.Info("to list every book with a series_index that isn't a number (fix them in Calibre): sqlite3 metadata.db with this query", "where", logsafe.Text(f.where), "query", seriesIndexFindSQL)
 }
 
-// seriesIndexRaw is a stored series_index for the log, quoted (it's data).
+// seriesIndexRaw is a stored series_index for the log (an attribute, which
+// the handler quotes when it needs to).
 func seriesIndexRaw(v any) string {
 	switch v := v.(type) {
 	case nil:
 		return "NULL"
 	case string:
-		return fmt.Sprintf("%q", v)
+		return v
 	case []byte:
 		return fmt.Sprintf("(a blob of %d bytes)", len(v))
 	default:
-		return fmt.Sprintf("%q", fmt.Sprint(v))
+		return fmt.Sprint(v)
 	}
 }
 

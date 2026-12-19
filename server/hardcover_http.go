@@ -9,7 +9,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -20,6 +20,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/iotku/CalibreFast/internal/hardcoverseries"
 	"github.com/iotku/CalibreFast/pkg/hardcover"
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/textkey"
 )
 
@@ -108,7 +109,7 @@ func hcJobView(j *hardcoverseries.Job) HardcoverJobView {
 func hcOpenJobs(series string) []HardcoverJobView {
 	jobs, err := hcLinks.OpenJobs(series)
 	if err != nil {
-		log.Println("hardcover jobs:", err)
+		slog.Error("hardcover jobs", "err", logsafe.Text(err))
 	}
 	var out []HardcoverJobView
 	for _, j := range jobs {
@@ -123,18 +124,18 @@ func hcOpenJobs(series string) []HardcoverJobView {
 
 // HardcoverReviewData is for hardcover-review.html.
 type HardcoverReviewData struct {
-	Title      string
-	Series     string // as browsed
-	SeriesHref string
-	Linked     bool
-	HCName     string
-	HCURL      string
-	Parts      []hcPartView // when it is linked to several
-	Checked    string       // "3 days ago"
-	Stale      bool
-	Review     hardcoverseries.Review
-	Complete   bool
-	Rows       hcReviewRows
+	Title        string
+	Series       string // as browsed
+	SeriesHref   string
+	Linked       bool
+	HCName       string
+	HCURL        string
+	Parts        []hcPartView // when it is linked to several
+	Checked      string       // "3 days ago"
+	Stale        bool
+	Review       hardcoverseries.Review
+	Complete     bool
+	Rows         hcReviewRows
 	Usage        HardcoverUsage
 	Jobs         []HardcoverJobView
 	BulkJobs     []int64 // active bulk edit jobs touching books in this review
@@ -282,7 +283,7 @@ func hardcoverReviewPage(w http.ResponseWriter, r *http.Request) {
 	}
 	l, err := hcLinks.LinkFor(s.Name)
 	if err != nil {
-		log.Println("hardcover:", err)
+		slog.ErrorContext(r.Context(), "hardcover", "err", logsafe.Text(err))
 		d.Error = "Couldn't read this series' link."
 	}
 	if l != nil {
@@ -293,7 +294,7 @@ func hardcoverReviewPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if d.Review, err = hcLinks.ReviewFor(s, l); err != nil {
-			log.Println("hardcover review:", err)
+			slog.ErrorContext(r.Context(), "hardcover review", "err", logsafe.Text(err))
 			d.Error = "Couldn't match the list against the library."
 		}
 		d.Rows = hcReviewRowsFor(d.Review, s.Write)
@@ -456,7 +457,7 @@ type hcJobAnswer struct {
 func hcAnswerJob(w http.ResponseWriter, r *http.Request, id int64) {
 	j, err := hcLinks.Await(r.Context(), id, hcAwaitTime)
 	if err != nil {
-		log.Println("hardcover:", err)
+		slog.ErrorContext(r.Context(), "hardcover", "err", logsafe.Text(err))
 		http.Error(w, "couldn't read the request's state", http.StatusInternalServerError)
 		return
 	}
@@ -502,7 +503,7 @@ func hardcoverJobHandler(kind string) http.HandlerFunc {
 		}
 		id, err := hcLinks.Enqueue(kind, s.Name, "", p, hcUserID(currentUser(r)))
 		if err != nil {
-			log.Println("hardcover:", err)
+			slog.ErrorContext(r.Context(), "hardcover", "err", logsafe.Text(err))
 			http.Error(w, "couldn't queue the request", http.StatusInternalServerError)
 			return
 		}
@@ -519,7 +520,7 @@ func hardcoverUnlinkHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := hcLinks.Unlink(s.Name); err != nil {
-		log.Println("hardcover:", err)
+		slog.ErrorContext(r.Context(), "hardcover", "err", logsafe.Text(err))
 		http.Error(w, "couldn't unlink", http.StatusInternalServerError)
 		return
 	}
@@ -560,7 +561,7 @@ func hardcoverBatchHandler(w http.ResponseWriter, r *http.Request) {
 	for _, n := range names {
 		id, err := hcLinks.Enqueue(hardcoverseries.JobBatch, n, batch, hardcoverseries.Payload{}, hcUserID(currentUser(r)))
 		if err != nil {
-			log.Println("hardcover:", err)
+			slog.ErrorContext(r.Context(), "hardcover", "err", logsafe.Text(err))
 			http.Error(w, "couldn't queue the requests", http.StatusInternalServerError)
 			return
 		}
@@ -593,7 +594,7 @@ func hardcoverCancelJobHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	ok, err := hcLinks.Cancel(id)
 	if err != nil {
-		log.Println("hardcover:", err)
+		slog.ErrorContext(r.Context(), "hardcover", "err", logsafe.Text(err))
 		http.Error(w, "couldn't cancel", http.StatusInternalServerError)
 		return
 	}
@@ -648,7 +649,7 @@ func hardcoverApplyHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	rev, err := hcLinks.ReviewFor(s, l)
 	if err != nil {
-		log.Println("hardcover apply:", err)
+		slog.ErrorContext(r.Context(), "hardcover apply", "err", logsafe.Text(err))
 		http.Error(w, "couldn't match the list against the library", http.StatusInternalServerError)
 		return
 	}
@@ -722,7 +723,7 @@ func hardcoverApplyHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if n, err := hcLinks.Dismiss(s.Name, dismiss); err != nil {
-		log.Println("hardcover dismiss:", err)
+		slog.ErrorContext(r.Context(), "hardcover dismiss", "err", logsafe.Text(err))
 		res.Errors = append(res.Errors, "couldn't save the dismissals")
 	} else {
 		res.Dismissed = n
@@ -739,7 +740,7 @@ func hcMakePlaceholder(e *hardcover.Entry, s hardcoverseries.SeriesInfo, u *User
 	}
 	p := &placeholder{Meta: m, Source: "hardcover"}
 	if err := savePlaceholder(p, u); err != nil {
-		log.Println("hardcover placeholder:", err)
+		slog.Error("hardcover placeholder", "err", logsafe.Text(err))
 		return nil, fmt.Errorf("%q: couldn't save", e.Title)
 	}
 	logEdit(u, "add placeholder", logKindPlaceholder, p.UUID, p.Meta.Title, nil, snapPlaceholder(p))
@@ -772,7 +773,7 @@ func hardcoverNotMatchHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	rev, err := hcLinks.ReviewFor(s, l)
 	if err != nil {
-		log.Println("hardcover not a match:", err)
+		slog.ErrorContext(r.Context(), "hardcover not a match", "err", logsafe.Text(err))
 		http.Error(w, "couldn't match the list against the library", http.StatusInternalServerError)
 		return
 	}
@@ -789,7 +790,7 @@ func hardcoverNotMatchHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := hcLinks.NotMatch(s.Name, e.BookID, req.UUID); err != nil {
-		log.Println("hardcover not a match:", err)
+		slog.ErrorContext(r.Context(), "hardcover not a match", "err", logsafe.Text(err))
 		http.Error(w, "couldn't save", http.StatusInternalServerError)
 		return
 	}
@@ -829,7 +830,7 @@ func hardcoverUndismissHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(req.IDs) > 0 || len(req.NotMatch) == 0 {
 		if err := hcLinks.Restore(s.Name, req.IDs); err != nil {
-			log.Println("hardcover:", err)
+			slog.ErrorContext(r.Context(), "hardcover", "err", logsafe.Text(err))
 			http.Error(w, "couldn't save", http.StatusInternalServerError)
 			return
 		}
@@ -848,7 +849,7 @@ func hardcoverUndismissHandler(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if err := hcLinks.RestoreMatch(s.Name, m.UUID, ids); err != nil {
-			log.Println("hardcover:", err)
+			slog.ErrorContext(r.Context(), "hardcover", "err", logsafe.Text(err))
 			http.Error(w, "couldn't save", http.StatusInternalServerError)
 			return
 		}

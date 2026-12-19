@@ -29,7 +29,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"os"
@@ -217,7 +217,7 @@ func finishAddFormatUpload(w http.ResponseWriter, r *http.Request, keep *mergeBo
 		http.Error(w, "couldn't keep the files for review: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	log.Printf("add format: %s uploaded %d file(s) for %q (%s), waiting at %s", currentUser(r).Username, len(it.Files), keep.Title, keep.UUID, addFormatPath(it))
+	slog.InfoContext(r.Context(), "add format: files uploaded, waiting for review", "user", logsafe.Text(currentUser(r).Username), "files", len(it.Files), "title", logsafe.Text(keep.Title), "uuid", logsafe.Text(keep.UUID), "add_format_path", logsafe.Text(addFormatPath(it)))
 	writeJSON(w, http.StatusOK, map[string]any{"id": it.ID, "url": addFormatPath(it), "same": same})
 }
 
@@ -256,7 +256,7 @@ func addFormatPage(w http.ResponseWriter, r *http.Request) {
 	}
 	modified, err := libraryBookModified(keep.UUID) // as for the merge page
 	if err != nil {
-		log.Printf("add format %s: last_modified: %v", logsafe.Text(keep.UUID), err)
+		slog.ErrorContext(r.Context(), "add format: last_modified", "uuid", logsafe.Text(keep.UUID), "err", logsafe.Text(err))
 	}
 	data := EditBookPageData{
 		UUID:         keep.UUID,
@@ -341,7 +341,7 @@ func addFormatApplyHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	imports.dropPending(it.ID)
 	if rmErr := os.RemoveAll(imports.itemDir(it.ID)); rmErr != nil {
-		log.Printf("add format: couldn't remove %s: %v", imports.itemDir(it.ID), rmErr)
+		slog.ErrorContext(r.Context(), "add format: couldn't remove", "item_dir", logsafe.Text(imports.itemDir(it.ID)), "err", logsafe.Text(rmErr))
 	}
 	out := map[string]any{"uuid": res.UUID, "title": res.Title, "batch": res.Batch, "success": err == nil}
 	if err != nil {

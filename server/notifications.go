@@ -51,13 +51,15 @@ package main
 import (
 	"database/sql"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 const (
@@ -379,7 +381,7 @@ func placeholderReplacedForSavers(p *placeholder, bookUUID string) {
 	defer placeholderReplacedForSyncs(p.UUID, bookUUID)
 	savers, err := placeholderSavers(p.UUID)
 	if err != nil {
-		log.Printf("placeholder %s: its savers: %v", p.UUID, err)
+		slog.Error("placeholder: its savers", "uuid", logsafe.Text(p.UUID), "err", logsafe.Text(err))
 		return
 	}
 	// Readers with other data about it (brought from another server,
@@ -387,14 +389,14 @@ func placeholderReplacedForSavers(p *placeholder, bookUUID string) {
 	// the book too, without a notice: they didn't ask to be told.
 	holders, err := usersWithBookData(appDB, p.UUID)
 	if err != nil {
-		log.Printf("placeholder %s: its readers: %v", p.UUID, err)
+		slog.Error("placeholder: its readers", "uuid", logsafe.Text(p.UUID), "err", logsafe.Text(err))
 	}
 	for _, uid := range holders {
 		if slices.Contains(savers, uid) {
 			continue
 		}
 		if err := moveOtherPlaceholderData(uid, p.UUID, bookUUID); err != nil {
-			log.Printf("placeholder %s: user %d: %v", p.UUID, uid, err)
+			slog.Error("placeholder: user", "uuid", logsafe.Text(p.UUID), "user", uid, "err", logsafe.Text(err))
 		}
 	}
 	if len(savers) == 0 {
@@ -403,12 +405,12 @@ func placeholderReplacedForSavers(p *placeholder, bookUUID string) {
 	// One event for all of them; On deck is each one's own.
 	event, err := addEvent(appDB, notificationEvent{Kind: notifyPlaceholderAdded, BookUUID: bookUUID, Title: p.Meta.Title, Authors: p.authors()})
 	if err != nil {
-		log.Printf("placeholder %s: its notification: %v", p.UUID, err)
+		slog.Error("placeholder: its notification", "uuid", logsafe.Text(p.UUID), "err", logsafe.Text(err))
 		return
 	}
 	for _, uid := range savers {
 		if err := moveSavedPlaceholder(uid, p, bookUUID, event); err != nil {
-			log.Printf("placeholder %s: user %d: %v", p.UUID, uid, err)
+			slog.Error("placeholder: user", "uuid", logsafe.Text(p.UUID), "user", uid, "err", logsafe.Text(err))
 		}
 	}
 }

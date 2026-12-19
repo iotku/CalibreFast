@@ -1,7 +1,7 @@
 package main
 
 import (
-	"log"
+	"log/slog"
 	"os"
 	"runtime/debug"
 	"strconv"
@@ -51,5 +51,5 @@ func setMemoryLimit() {
 	}
 	soft := limit / 10 * 9
 	debug.SetMemoryLimit(soft)
-	log.Printf("memory: container limit %d MiB, Go's soft limit set to %d MiB (GOMEMLIMIT overrides)", limit>>20, soft>>20)
+	slog.Info("memory: Go's soft limit set from the container's (GOMEMLIMIT overrides)", "container_mib", limit>>20, "soft_limit_mib", soft>>20)
 }

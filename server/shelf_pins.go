@@ -24,7 +24,7 @@ import (
 	"encoding/json"
 	"errors"
 	"hash/fnv"
-	"log"
+	"log/slog"
 	"math/rand/v2"
 	"net/http"
 	"slices"
@@ -32,6 +32,8 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 const (
@@ -370,7 +372,7 @@ func refreshFeatured() {
 	defer featuredMu.Unlock()
 	shelves, err := featuredShelves()
 	if err != nil {
-		log.Printf("featured shelves: %v", err)
+		slog.Error("featured shelves", "err", logsafe.Text(err))
 		return
 	}
 	data, err := json.Marshal(shelves)

@@ -3,7 +3,7 @@ package main
 import (
 	"database/sql"
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
@@ -1140,7 +1140,7 @@ func migrate(db *sql.DB) error {
 		if err := tx.Commit(); err != nil {
 			return err
 		}
-		log.Printf("app db: applied migration %d", i+1)
+		slog.Info("app db: applied migration", "migration", i+1)
 	}
 	return nil
 }

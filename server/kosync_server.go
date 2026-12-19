@@ -26,7 +26,7 @@ import (
 	"crypto/subtle"
 	"database/sql"
 	"encoding/json"
-	"log"
+	"log/slog"
 	"math"
 	"net/http"
 	"strconv"
@@ -35,6 +35,7 @@ import (
 
 	"github.com/iotku/CalibreFast/pkg/koreader"
 	"github.com/iotku/CalibreFast/pkg/kosync"
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 const (
@@ -290,7 +291,7 @@ func kosyncPutHandler(w http.ResponseWriter, r *http.Request, u *User) {
 		ON CONFLICT(user_id, document) DO UPDATE SET progress = excluded.progress, percentage = excluded.percentage,
 			device = excluded.device, device_id = excluded.device_id, updated_at = excluded.updated_at`,
 		u.ID, doc, progress, percentage, device, deviceID, now); err != nil {
-		log.Println("kosync: save progress:", err)
+		slog.ErrorContext(r.Context(), "kosync: save progress", "err", logsafe.Text(err))
 		kosyncError(w, http.StatusBadGateway, kosync.ErrUnknown, "Unknown server error.")
 		return
 	}
@@ -299,7 +300,7 @@ func kosyncPutHandler(w http.ResponseWriter, r *http.Request, u *User) {
 		_ = noteReading(u.ID, b.UUID, b.Format, percentage)
 		if before != nil {
 			if err := recordDeviceActivity(u.ID, b, before, percentage, time.UnixMilli(now)); err != nil {
-				log.Println("kosync: save activity:", err)
+				slog.ErrorContext(r.Context(), "kosync: save activity", "err", logsafe.Text(err))
 			}
 		}
 	}
@@ -422,7 +423,7 @@ func syncKeyHandler(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "could not create a sync key", http.StatusInternalServerError)
 			return
 		}
-		log.Printf("user %s created a device sync key", u.Username)
+		slog.InfoContext(r.Context(), "user created a device sync key", "user", logsafe.Text(u.Username))
 		data := AuthPageData{User: u, NewSyncKey: key}
 		fillSyncKeyData(&data, r)
 		renderAuthPage(w, "me-sync.html", data, http.StatusOK)
@@ -431,7 +432,7 @@ func syncKeyHandler(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "could not revoke the sync key", http.StatusInternalServerError)
 			return
 		}
-		log.Printf("user %s revoked their device sync key", u.Username)
+		slog.InfoContext(r.Context(), "user revoked their device sync key", "user", logsafe.Text(u.Username))
 		http.Redirect(w, r, "/me/sync?sync=revoked#device-sync", http.StatusSeeOther)
 	default:
 		http.Error(w, "unknown action", http.StatusBadRequest)

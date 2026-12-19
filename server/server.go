@@ -21,7 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -140,14 +140,14 @@ func serve(addr string, h http.Handler) {
 	ln, from, err := passedListener()
 	switch {
 	case err != nil:
-		log.Fatal(err)
+		fatal("passed listening socket", "err", logsafe.Text(err))
 	case ln != nil:
-		log.Printf("Listening on %s (socket from %s)", ln.Addr(), from)
+		slog.Info("listening", "addr", logsafe.Text(ln.Addr().String()), "socket_from", logsafe.Text(from))
 	default:
 		if ln, err = net.Listen("tcp", addr); err != nil {
-			log.Fatal(err) // couldn't listen (port in use, …)
+			fatal("can't listen", "addr", logsafe.Text(addr), "err", logsafe.Text(err)) // couldn't listen (port in use, …)
 		}
-		log.Println("Listening on " + addr)
+		slog.Info("listening", "addr", logsafe.Text(addr))
 	}
 
 	prunerCtx, stopPruner := context.WithCancel(context.Background())
@@ -159,27 +159,26 @@ func serve(addr string, h http.Handler) {
 	var why string
 	select {
 	case err := <-served:
-		log.Fatal(err)
+		fatal("server", "err", logsafe.Text(err))
 	case sig := <-signals:
 		why = "signal " + sig.String()
 	case why = <-stopRequests:
 	}
 	signal.Stop(signals) // a second Ctrl-C kills it the usual way
 
-	log.Printf("stopping (%s): finishing requests in progress", why)
+	slog.Info("stopping: finishing requests in progress", "why", logsafe.Text(why))
 	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 	if err := srv.Shutdown(ctx); err != nil {
-		log.Printf("requests still running after %s, closing them: %v", shutdownTimeout, err)
+		slog.Error("requests still running at the shutdown timeout, closing them", "timeout", shutdownTimeout, "err", logsafe.Text(err))
 		_ = srv.Close()
 	}
 	if err := <-served; err != nil && !errors.Is(err, http.ErrServerClosed) {
-		log.Printf("server: %v", err)
+		slog.Error("server", "err", logsafe.Text(err))
 	}
 	// Cut-off connections' handlers may still be saving something.
 	if left := waitForHandlers(time.Now().Add(handlerGrace)); len(left) > 0 {
-		log.Printf("still running after %s, closing the databases under them (their next query fails): %s",
-			handlerGrace, logsafe.Text(strings.Join(left, ", ")))
+		slog.Error("handlers still running after the grace period, closing the databases under them (their next query fails)", "grace", handlerGrace, "running", logsafe.Text(strings.Join(left, ", ")))
 	}
 	stopPruner()
 	<-prunerDone
@@ -188,7 +187,7 @@ func serve(addr string, h http.Handler) {
 	stopHardcoverSync(time.Now().Add(5 * time.Second))      // internal/hardcoversync/sync.go
 	imports.stopItemWriter(time.Now().Add(shutdownTimeout)) // imports_edit_queue.go
 	closeDatabases()
-	log.Println("stopped")
+	slog.Info("stopped")
 }
 
 // passedListener is the listening socket systemd or the supervisor
@@ -294,8 +293,9 @@ type serverPageData struct {
 	Budgets   []apiBudget
 	TTSUsage  ttsUsageView
 	Backups   backupView
-	RefreshMS int64  // how often the page asks for serverLive
-	NoUpdate  string // why Update isn't offered (server_update.go), or ""
+	Health    healthView // health.go
+	RefreshMS int64      // how often the page asks for serverLive
+	NoUpdate  string     // why Update isn't offered (server_update.go), or ""
 }
 
 // serverData is what the Server page shows. Cheap enough to build every
@@ -309,6 +309,7 @@ func serverData() serverPageData {
 	if info != nil {
 		goVersion = info.GoVersion
 	}
+	backups := backupData()
 	return serverPageData{
 		Title:     SiteTitle,
 		Revision:  buildRevision(),
@@ -320,7 +321,8 @@ func serverData() serverPageData {
 		Folders:   serverFolderSizes(),
 		Budgets:   apiBudgets(now),
 		TTSUsage:  ttsUsage.snapshot(loadTTSConfig()),
-		Backups:   backupData(),
+		Backups:   backups,
+		Health:    healthData(now, backups),
 		RefreshMS: serverRefresh.Milliseconds(),
 		NoUpdate:  updateAvailable(),
 	}
@@ -348,7 +350,7 @@ func serverLive(w http.ResponseWriter, r *http.Request) {
 // route is behind requireAdminUser, so editors, users and visitors get a 404.
 func serverStopHandler(w http.ResponseWriter, r *http.Request) {
 	u := currentUser(r)
-	log.Printf("admin %q asked the server to stop", u.Username)
+	slog.InfoContext(r.Context(), "admin asked the server to stop", "admin", logsafe.Text(u.Username))
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusAccepted)
 	_ = json.NewEncoder(w).Encode(map[string]bool{"stopping": true, "restarts": restartManager() != ""})

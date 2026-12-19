@@ -16,7 +16,7 @@ import (
 	"fmt"
 	"html"
 	"io"
-	"log"
+	"log/slog"
 	"os"
 	"path"
 	"strconv"
@@ -344,12 +344,12 @@ func comicUploadCover(files []stagedBookFile) string {
 			data, err = coverJPEG(data)
 		}
 		if err != nil {
-			log.Printf("upload: no cover from %s: %v", logsafe.Text(f.Name), logsafe.Text(err))
+			slog.Error("upload: no cover from", "name", logsafe.Text(f.Name), "err", logsafe.Text(err))
 			continue
 		}
 		tmp, err := os.CreateTemp("", "calibrefast-cover-*.jpg")
 		if err != nil {
-			log.Printf("upload: cover: %v", err)
+			slog.Error("upload: cover", "err", logsafe.Text(err))
 			return ""
 		}
 		_, err = tmp.Write(data)
@@ -358,7 +358,7 @@ func comicUploadCover(files []stagedBookFile) string {
 		}
 		if err != nil {
 			os.Remove(tmp.Name())
-			log.Printf("upload: cover: %v", err)
+			slog.Error("upload: cover", "err", logsafe.Text(err))
 			return ""
 		}
 		return tmp.Name()

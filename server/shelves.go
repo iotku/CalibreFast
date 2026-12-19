@@ -30,13 +30,15 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
 	"sync"
 	"unicode/utf8"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 const (
@@ -852,7 +854,7 @@ func shelfPromoteHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}
-	log.Printf("user %s made shelf %d (owned by %s) global", u.Username, s.ID, s.Owner)
+	slog.InfoContext(r.Context(), "user made shelf (owned by ) global", "user", logsafe.Text(u.Username), "shelf", s.ID, "owner", logsafe.Text(s.Owner))
 	s, err = getShelf(s.ID)
 	if err != nil {
 		http.Error(w, "query failed", http.StatusInternalServerError)

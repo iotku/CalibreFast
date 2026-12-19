@@ -31,7 +31,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"math"
 	"net/http"
 	"net/url"
@@ -426,7 +426,7 @@ func userPHDetail(m userPHMember) (userPHMemberDetail, error) {
 func missingUsersPageHandler(w http.ResponseWriter, r *http.Request) {
 	g, err := userPlaceholderGroup(r.PathValue("key"))
 	if err != nil {
-		log.Println("users' placeholders:", err)
+		slog.ErrorContext(r.Context(), "users' placeholders", "err", logsafe.Text(err))
 		http.Error(w, "could not read them", http.StatusInternalServerError)
 		return
 	}
@@ -438,7 +438,7 @@ func missingUsersPageHandler(w http.ResponseWriter, r *http.Request) {
 	for _, m := range g.Members {
 		d, err := userPHDetail(m)
 		if err != nil {
-			log.Println("users' placeholders:", err)
+			slog.ErrorContext(r.Context(), "users' placeholders", "err", logsafe.Text(err))
 			http.Error(w, "could not read them", http.StatusInternalServerError)
 			return
 		}
@@ -470,7 +470,7 @@ func userPHGroupFromRequest(w http.ResponseWriter, r *http.Request, req *userPHA
 	}
 	g, err := userPlaceholderGroup(req.Key)
 	if err != nil {
-		log.Println("users' placeholders:", err)
+		slog.ErrorContext(r.Context(), "users' placeholders", "err", logsafe.Text(err))
 		http.Error(w, "could not read them", http.StatusInternalServerError)
 		return nil
 	}
@@ -520,7 +520,7 @@ func fillUserPHGroup(g *userPHGroup, to, title, authors string, toPlaceholder bo
 			return len(filled), err
 		}
 		filled = append(filled, userPHLogMember{UserID: m.UserID, Username: m.Username, UUID: m.UUID})
-		log.Printf("admin %s filled user %d's book not in the library with %s", logsafe.Text(by.Username), m.UserID, logsafe.Text(to))
+		slog.Info("admin filled a user's book not in the library", "admin", logsafe.Text(by.Username), "user_id", m.UserID, "with", logsafe.Text(to))
 	}
 	if len(filled) > 0 {
 		logEdit(by, "fill users' books not in the library", logKindUserPlaceholder, to, title, filled, map[string]string{"book_uuid": to})
@@ -553,7 +553,7 @@ func adminUserPHFillHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	n, err := fillUserPHGroup(g, to, title, authors, toPlaceholder, currentUser(r))
 	if err != nil {
-		log.Println("fill users' placeholders:", err)
+		slog.ErrorContext(r.Context(), "fill users' placeholders", "err", logsafe.Text(err))
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}
@@ -625,14 +625,14 @@ func adminUserPHPromoteHandler(w http.ResponseWriter, r *http.Request) {
 	by := currentUser(r)
 	p := &placeholder{Meta: m}
 	if err := savePlaceholder(p, by); err != nil {
-		log.Println("placeholder:", err)
+		slog.ErrorContext(r.Context(), "placeholder", "err", logsafe.Text(err))
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}
 	logEdit(by, "add placeholder", logKindPlaceholder, p.UUID, p.Meta.Title, nil, snapPlaceholder(p))
 	n, err := fillUserPHGroup(g, p.UUID, p.Meta.Title, p.authors(), true, by)
 	if err != nil {
-		log.Println("fill users' placeholders:", err)
+		slog.ErrorContext(r.Context(), "fill users' placeholders", "err", logsafe.Text(err))
 		http.Error(w, "the placeholder was made, but the users' books could not all be moved to it", http.StatusInternalServerError)
 		return
 	}

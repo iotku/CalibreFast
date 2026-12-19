@@ -25,11 +25,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 // catalogSnapshotVersion changes whenever catalogBook or the snapshot's
@@ -107,13 +109,13 @@ func loadCatalogSnapshot(key libraryKey) (*catalog, bool) {
 	data, err := os.ReadFile(catalogSnapshotPath())
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
-			log.Println("catalog snapshot:", err)
+			slog.Error("catalog snapshot", "err", logsafe.Text(err))
 		}
 		return nil, false
 	}
 	var s catalogSnapshot
 	if err := gob.NewDecoder(bytes.NewReader(data)).Decode(&s); err != nil {
-		log.Println("catalog snapshot: unreadable, reading the library:", err)
+		slog.Error("catalog snapshot: unreadable, reading the library", "err", logsafe.Text(err))
 		return nil, false
 	}
 	if s.Version != catalogSnapshotVersion || s.Key != key {
@@ -256,7 +258,7 @@ func saveCatalogSnapshot() error {
 	}
 	if v != snapshots.baseline {
 		snapshots.stale = true
-		log.Println("catalog: metadata.db was changed outside CalibreFast; the snapshot is dropped until the library is read again")
+		slog.Info("catalog: metadata.db was changed outside CalibreFast; the snapshot is dropped until the library is read again")
 		if err := os.Remove(catalogSnapshotPath()); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
@@ -288,7 +290,8 @@ func loadOrBuildCatalog() (*catalog, error) {
 	}
 	if keyOK {
 		if c, ok := loadCatalogSnapshot(key); ok {
-			log.Printf("catalog: %d books from the snapshot in %s (metadata.db unchanged)", len(c.books), time.Since(start).Round(time.Millisecond))
+			slog.Info("catalog: read from the snapshot (metadata.db unchanged)", "books", len(c.books), "elapsed", time.Since(start).Round(time.Millisecond))
+			noteCatalogRead(catalogFromSnapshot, start) // health.go
 			return c, nil
 		}
 	}
@@ -302,6 +305,7 @@ func loadOrBuildCatalog() (*catalog, error) {
 	if err != nil {
 		return nil, err
 	}
+	noteCatalogRead(catalogFullRead, start) // health.go
 	if keyOK {
 		logErr(writeCatalogSnapshot(c, key), "catalog snapshot")
 	}

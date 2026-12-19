@@ -29,13 +29,15 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
-	"log"
+	"log/slog"
 	"math"
 	"net/http"
 	"regexp"
 	"slices"
 	"strconv"
 	"time"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 const (
@@ -207,7 +209,7 @@ func rememberZone(userID int64, zone string) {
 	}
 	if _, err := appDB.Exec(`INSERT INTO user_time_zones (user_id, zone) VALUES (?, ?)
 		ON CONFLICT (user_id) DO UPDATE SET zone = excluded.zone WHERE zone <> excluded.zone`, userID, zone); err != nil {
-		log.Println("save time zone:", err)
+		slog.Error("save time zone", "err", logsafe.Text(err))
 	}
 }
 
@@ -292,7 +294,7 @@ func activityPutHandler(w http.ResponseWriter, r *http.Request) {
 			ON CONFLICT (user_id, day, book_uuid, client_id) DO UPDATE SET
 				pages = MAX(pages, excluded.pages), seconds = MAX(seconds, excluded.seconds), updated_at = excluded.updated_at`,
 			u.ID, e.Day, e.BookUUID, req.ClientID, e.Pages, e.Seconds, nowMilli()); err != nil {
-			log.Println("save activity:", err)
+			slog.ErrorContext(r.Context(), "save activity", "err", logsafe.Text(err))
 			http.Error(w, "could not save", http.StatusInternalServerError)
 			return
 		}
@@ -426,7 +428,7 @@ func statsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	ans, err := userStats(u, today, yearStart)
 	if err != nil {
-		log.Println("stats:", err)
+		slog.ErrorContext(r.Context(), "stats", "err", logsafe.Text(err))
 		http.Error(w, "query failed", http.StatusInternalServerError)
 		return
 	}
