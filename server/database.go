@@ -408,10 +408,9 @@ func updateBookTx(tx *sql.Tx, bookID int64, bookUUID string, meta *OPFMetadata, 
 		authorSort = oldAuthorSort.String
 	}
 
-	pubDate := meta.Date
-	if pubDate == "" {
-		pubDate = "0101-01-01 00:00:00+00:00"
-	}
+	// metadata.opf may keep a date as written ("Spring 1987"); metadata.db
+	// only ever gets one Calibre can parse (normalizeDate).
+	pubDate := normalizeDate(meta.Date)
 
 	// 1. Update books table
 	var res sql.Result

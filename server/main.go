@@ -1213,13 +1213,15 @@ func applyMetadataHandler(w http.ResponseWriter, r *http.Request) {
 
 	// <input type="date"> can't display a date we couldn't parse, so it comes
 	// back empty. Don't let that silently overwrite the stored value.
+	keptDate := ""
 	if strings.TrimSpace(req.Date) == "" {
-		if raw := unparseableStoredDate(uuid); raw != "" {
-			req.Date = raw
-		}
+		keptDate = unparseableStoredDate(uuid)
 	}
 
 	meta := metadataFromRequest(req)
+	if keptDate != "" {
+		meta.Date = keptDate // the OPF keeps it; metadata.db gets no date
+	}
 	if _, _, err := opf.CleanSeries(meta.Series, meta.SeriesIndex); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
