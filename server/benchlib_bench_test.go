@@ -364,6 +364,22 @@ func BenchmarkLibDuplicateCheck(b *testing.B) {
 			currentDupIndex()
 		}
 	})
+	b.Run("rebuild index", func(b *testing.B) {
+		// After one book's title is edited: the catalog's copy (as
+		// applyCatalogChanges makes) and the index built again from the
+		// last one's titles.
+		prev := currentDupIndex()
+		i := 0
+		for b.Loop() {
+			b.StopTimer()
+			next := *prev.cat
+			next.books = slices.Clone(prev.cat.books)
+			next.books[i%len(next.books)].Title += " (edited)"
+			i++
+			b.StartTimer()
+			buildDupIndex(&next, prev)
+		}
+	})
 	b.Run("metadata.db", func(b *testing.B) {
 		i := 0
 		for b.Loop() {
