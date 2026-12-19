@@ -5,7 +5,8 @@ package main
 // After each backup, finishBackupLocked runs checkAndRecordBackup: the copy
 // is opened read-only (immutable: nothing is written beside it) for PRAGMA
 // quick_check, and an app backup's secrets.key copy (named in its sidecar,
-// in -datadir/secrets.key.d/) must be there and match. The result, ok or
+// in -datadir/secrets.key.d/) must be there and match. When the copy is
+// damaged, the live database is checked too, and the error says which. The result, ok or
 // the error, and when, goes in the sidecar's "check"; the Server page shows
 // it, and a failure is logged and sent to every admin as a notification
 // (backup_failed). It runs in the backup's goroutine, never on a request:
@@ -44,7 +45,7 @@ import (
 )
 
 // backupCheckErrMax: how much of a failed check's error is kept and shown.
-const backupCheckErrMax = 300
+const backupCheckErrMax = 500
 
 var registerBackupCheckOnce sync.Once
 
@@ -91,6 +92,12 @@ func quickCheckFile(path string) error {
 	if tables == 0 {
 		return errors.New("no tables: not a whole database")
 	}
+	return quickCheckDB(db)
+}
+
+// quickCheckDB runs PRAGMA quick_check on db and returns its first few
+// problems as the error.
+func quickCheckDB(db *sql.DB) error {
 	rows, err := db.Query(`PRAGMA quick_check`)
 	if err != nil {
 		return err
@@ -150,12 +157,49 @@ func checkBackup(name string, sc backupSidecar) error {
 		return fmt.Errorf("not a backup name: %q", name)
 	}
 	if err := quickCheckFile(filepath.Join(backupRoot(), name)); err != nil {
-		return err
+		return &copyDamagedError{err}
 	}
 	if m[1] == backupApp {
 		return checkKeyCopy(sc.Key)
 	}
 	return nil
+}
+
+// copyDamagedError: the backup's database itself failed its check (not
+// its sidecar or key copy), so the live database is worth checking too.
+type copyDamagedError struct{ err error }
+
+func (e *copyDamagedError) Error() string { return e.err.Error() }
+func (e *copyDamagedError) Unwrap() error { return e.err }
+
+// withLiveCheck adds to a damaged backup's error whether the live database
+// it was copied from is damaged too. VACUUM INTO copies index pages as they
+// are, so a fault in the live file (an index missing a row, say) shows up
+// in every backup until the live file is repaired, and making another
+// backup won't help. Only while the server runs (the live connection is
+// open); -restore-backup checks without it.
+func withLiveCheck(name string, err error) error {
+	m := backupNameRe.FindStringSubmatch(name)
+	if m == nil {
+		return err
+	}
+	db, file := calibreDB, "metadata.db"
+	if m[1] == backupApp {
+		db, file = appDB, "calibrefast.db"
+	}
+	if db == nil {
+		return err
+	}
+	liveErr := quickCheckDB(db)
+	var lc *copyDamagedError
+	switch {
+	case liveErr == nil:
+		return fmt.Errorf("%w (the live %s passes quick_check: only this copy is damaged)", err, file)
+	case errors.As(liveErr, &lc), strings.HasPrefix(liveErr.Error(), "quick_check"):
+		return fmt.Errorf("the live %s is damaged too, so every backup will be until it is repaired (see DEPLOY.md, Backups): %v", file, liveErr)
+	default:
+		return fmt.Errorf("%w (couldn't check the live %s: %v)", err, file, liveErr)
+	}
 }
 
 // checkAndRecordBackup checks backup name and writes the result into its
@@ -168,6 +212,9 @@ func checkAndRecordBackup(name string, now time.Time) backupCheckResult {
 		err = fmt.Errorf("its sidecar: %w", scErr)
 	} else {
 		err = checkBackup(name, sc)
+		if dmg := (*copyDamagedError)(nil); errors.As(err, &dmg) {
+			err = withLiveCheck(name, err)
+		}
 	}
 	c := backupCheckResult{OK: err == nil, At: now.UTC()}
 	if err != nil {
