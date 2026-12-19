@@ -111,7 +111,7 @@ func TestMergeReaderDataByFile(t *testing.T) {
 	readerRows(t, c.uuid, "epub", "c")
 
 	res, err := mergeBooks(&mergeRequest{
-		ApplyMetadataRequest: ApplyMetadataRequest{Title: "Alpha", Creators: "Ann"},
+		ApplyMetadataRequest: ApplyMetadataRequest{Title: "Alpha", Creators: "Ann", Modified: bookToken(t, a.uuid)},
 		Keep:                 a.uuid,
 		UUIDs:                []string{a.uuid, b.uuid, c.uuid},
 	}, "admin")
@@ -218,7 +218,7 @@ func TestAddFormat(t *testing.T) {
 	}
 
 	// Added: the PDF, and the new EPUB over the old one (the default).
-	rec = do("POST", up.URL+"/apply", `{"title":"Alpha","creators":"Ann"}`)
+	rec = do("POST", up.URL+"/apply", withToken(t, a.uuid, `{"title":"Alpha","creators":"Ann"}`))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("apply: %d %s", rec.Code, rec.Body)
 	}
@@ -277,7 +277,7 @@ func TestAddFormatKeepsOwnFileAndRefusesAnotherBooksFile(t *testing.T) {
 	rec := uploadNewFiles(t, mux, admin, a.uuid, map[string]string{"a.epub": "OTHER EPUB"})
 	var up struct{ URL string }
 	_ = json.Unmarshal(rec.Body.Bytes(), &up)
-	rec = do(up.URL+"/apply", `{"title":"Alpha","creators":"Ann","formats":{"epub":"`+a.uuid+`"}}`)
+	rec = do(up.URL+"/apply", withToken(t, a.uuid, `{"title":"Alpha","creators":"Ann","formats":{"epub":"`+a.uuid+`"}}`))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("apply: %d %s", rec.Code, rec.Body)
 	}
@@ -288,7 +288,7 @@ func TestAddFormatKeepsOwnFileAndRefusesAnotherBooksFile(t *testing.T) {
 	// The other Alpha's PDF is that book's file: merge it instead.
 	rec = uploadNewFiles(t, mux, admin, a.uuid, map[string]string{"Alpha.pdf": "ZETA PDF"})
 	_ = json.Unmarshal(rec.Body.Bytes(), &up)
-	rec = do(up.URL+"/apply", `{"title":"Alpha","creators":"Ann"}`)
+	rec = do(up.URL+"/apply", withToken(t, a.uuid, `{"title":"Alpha","creators":"Ann"}`))
 	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), other.uuid) {
 		t.Fatalf("another book's file: %d %s", rec.Code, rec.Body)
 	}
@@ -331,7 +331,7 @@ func TestAddFormatFromQueue(t *testing.T) {
 	if strings.Contains(rec.Body.String(), `/book/merge?ids=`+a.uuid+","+a.uuid) {
 		t.Error("the book is listed as its own duplicate")
 	}
-	if rec := do("POST", path+"/apply", `{"title":"Alpha","creators":"Ann"}`); rec.Code != http.StatusOK {
+	if rec := do("POST", path+"/apply", withToken(t, a.uuid, `{"title":"Alpha","creators":"Ann"}`)); rec.Code != http.StatusOK {
 		t.Fatalf("apply: %d %s", rec.Code, rec.Body)
 	}
 	if formats, _ := bookFormats(a.id); !slices.Equal(formats, []string{"epub", "pdf"}) {

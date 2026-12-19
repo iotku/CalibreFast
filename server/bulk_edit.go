@@ -483,14 +483,16 @@ func splitTags(tags []string, sep string) []string {
 }
 
 // bookEditMetadata is a book's metadata as the editor starts from it: its
-// metadata.opf, with the date as metadata.db stores dates and the series as
+// metadata.opf (loadEditorOPF: metadata.db's values while Calibre hasn't
+// rewritten it after a change), with the date as metadata.db stores dates and the series as
 // metadata.db has it (which the OPF may not match).
 func bookEditMetadata(uuid string) (*OPFMetadata, error) {
 	path, err := resolveBookPath(uuid)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s", errNoSuchBook, uuid)
 	}
-	opf, err := opf.Load(filepath.Join(baseDir, path, "metadata.opf"))
+	// metadata.db's values where Calibre hasn't rewritten the OPF yet.
+	opf, err := loadEditorOPF(uuid, filepath.Join(baseDir, path))
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read metadata.opf: %w", err)
 	}

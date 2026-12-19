@@ -69,7 +69,17 @@ func setupTestAppDB(t testing.TB) {
 	appDB = db
 	hcAuthors = newHCAuthors()
 	hcSync, hcLinks = newHCSync(hardcoversync.Config{}), newHCLinks(hcAuthors)
-	t.Cleanup(func() { db.Close(); appDB, hcSync, hcLinks, hcAuthors = orig, origSync, origLinks, origAuthors })
+	t.Cleanup(func() {
+		// Catalog changes the test left queued are applied, and the
+		// favorites notifications they start written, while this is still
+		// the app's database: a library helper's cleanup, which runs after
+		// this one, would otherwise start them with no appDB, failing a
+		// later test.
+		logErr(catalogFlush(), "test cleanup: catalog")
+		favNotifyWG.Wait()
+		db.Close()
+		appDB, hcSync, hcLinks, hcAuthors = orig, origSync, origLinks, origAuthors
+	})
 	resetKosyncCaches()
 }
 

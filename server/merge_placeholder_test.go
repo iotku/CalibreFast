@@ -108,7 +108,7 @@ func TestMergePlaceholderIntoBook(t *testing.T) {
 	}
 
 	// Without the placeholder, one book is no merge.
-	if _, err := mergeBooks(&mergeRequest{Keep: a.uuid, UUIDs: []string{a.uuid}}, "admin"); err == nil {
+	if _, err := mergeBooks(&mergeRequest{ApplyMetadataRequest: ApplyMetadataRequest{Modified: bookToken(t, a.uuid)}, Keep: a.uuid, UUIDs: []string{a.uuid}}, "admin"); err == nil {
 		t.Fatal("a single book merged without a placeholder")
 	}
 
@@ -118,6 +118,7 @@ func TestMergePlaceholderIntoBook(t *testing.T) {
 		ApplyMetadataRequest: ApplyMetadataRequest{
 			Title: cur.Title, Creators: strings.Join(cur.Creators, " & "), Subjects: "sf", Description: cur.Description,
 			Identifiers: identifierList(cur.Identifiers), Series: &series, SeriesIndex: &index,
+			Modified: bookToken(t, a.uuid),
 		},
 		Keep:        a.uuid,
 		UUIDs:       []string{a.uuid},
@@ -182,7 +183,7 @@ func TestMergePlaceholderRoute(t *testing.T) {
 
 	body, _ := json.Marshal(map[string]any{
 		"title": "Dune Messiah", "creators": "Frank Herbert", "series": "Dune", "series_index": "2",
-		"keep": a.uuid, "uuids": []string{a.uuid, b.uuid}, "placeholder": p.UUID,
+		"keep": a.uuid, "uuids": []string{a.uuid, b.uuid}, "placeholder": p.UUID, "modified": bookToken(t, a.uuid),
 	})
 	// Refused: not an editor, or not a POST. Nothing changes.
 	if rec := call(t, mux, reader, "POST", "/merge/apply", string(body)); rec.Code != http.StatusNotFound {
@@ -294,7 +295,7 @@ func TestMergePlaceholderCover(t *testing.T) {
 	if v := newMergePlaceholderView(ps); v.CoverUsable {
 		t.Error("an SVG offered as the cover")
 	}
-	if _, err := mergeBooksAs(&mergeRequest{Keep: a.uuid, UUIDs: []string{a.uuid}, Placeholder: ps.UUID, Cover: ps.UUID}, admin); err == nil {
+	if _, err := mergeBooksAs(&mergeRequest{ApplyMetadataRequest: ApplyMetadataRequest{Modified: bookToken(t, a.uuid)}, Keep: a.uuid, UUIDs: []string{a.uuid}, Placeholder: ps.UUID, Cover: ps.UUID}, admin); err == nil {
 		t.Error("an SVG became the cover")
 	}
 
@@ -306,7 +307,7 @@ func TestMergePlaceholderCover(t *testing.T) {
 	if v := newMergePlaceholderView(p); !v.CoverUsable {
 		t.Error("the placeholder's JPEG not offered as the cover")
 	}
-	if _, err := mergeBooksAs(&mergeRequest{Keep: a.uuid, UUIDs: []string{a.uuid}, Placeholder: p.UUID, Cover: p.UUID}, admin); err != nil {
+	if _, err := mergeBooksAs(&mergeRequest{ApplyMetadataRequest: ApplyMetadataRequest{Modified: bookToken(t, a.uuid)}, Keep: a.uuid, UUIDs: []string{a.uuid}, Placeholder: p.UUID, Cover: p.UUID}, admin); err != nil {
 		t.Fatal(err)
 	}
 	books, err := loadMergeBooksMin([]string{a.uuid}, 1)

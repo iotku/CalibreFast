@@ -429,8 +429,15 @@ func mergePage(w http.ResponseWriter, r *http.Request) {
 		d.Placeholder = newMergePlaceholderView(p)
 	}
 	kb := d.KeepBook()
+	// Before the form's values are fetched (/merge/metadata): a change to
+	// the kept book after this is caught when merging (foreign_writes.go).
+	modified, err := libraryBookModified(keep)
+	if err != nil {
+		log.Printf("merge %s: last_modified: %v", logsafe.Text(keep), err)
+	}
 	data := EditBookPageData{
 		UUID:         keep,
+		Modified:     modified,
 		CoverModTime: kb.CoverModTime,
 		ReadLink:     previewReadLink("uuid", keep, kb.FormatList()),
 		Lookups:      !noLookups,
@@ -475,7 +482,8 @@ func mergeSourcesWith(books []*mergeBook, keep string, p *placeholder) []Uploade
 		if b.Incoming() {
 			continue // new files have no record: what they say follows
 		}
-		opf, err := opf.Load(filepath.Join(b.Dir, "metadata.opf"))
+		// metadata.db's values where Calibre hasn't rewritten the OPF yet.
+		opf, err := loadEditorOPF(b.UUID, b.Dir)
 		if err != nil {
 			log.Printf("merge: %s: %v", b.UUID, err)
 			continue
@@ -643,6 +651,14 @@ func mergeInto(books []*mergeBook, req *mergeRequest, by, coverFile string) (*me
 	}
 	if keep == nil {
 		return nil, errors.New("the book to keep must be one of the books merged")
+	}
+	// The kept book's metadata is written over last: not if it was
+	// changed elsewhere since the editor was opened (foreign_writes.go),
+	// checked before anything is moved. opened follows the cover this
+	// writes, for the metadata's own check at the end.
+	opened := req.Modified
+	if err := checkOpened(keep.UUID, opened); err != nil {
+		return nil, err
 	}
 	if err := os.MkdirAll(keep.Dir, 0o755); err != nil {
 		return nil, err
@@ -862,7 +878,9 @@ func mergeInto(books []*mergeBook, req *mergeRequest, by, coverFile string) (*me
 			if err := removeThumbs(keep.UUID, oldStamp); err != nil {
 				log.Printf("merge: couldn't remove %s's old thumbnail: %v", keep.UUID, err)
 			}
-			coverChanged(keep.UUID)
+			if prev, now := coverChanged(keep.UUID); opened != "" && prev == opened {
+				opened = now
+			}
 		}
 	}
 
@@ -885,7 +903,7 @@ func mergeInto(books []*mergeBook, req *mergeRequest, by, coverFile string) (*me
 		}
 	}
 	meta := metadataFromRequest(req.ApplyMetadataRequest)
-	if _, err := updateBookInCalibreDB(calibreDB, baseDir, keep.UUID, &meta); err != nil {
+	if _, _, err := updateBookIfUnchanged(calibreDB, baseDir, keep.UUID, &meta, opened); err != nil {
 		errs = append(errs, fmt.Errorf("metadata: %w", err))
 	}
 	note.Title = meta.Title
@@ -1052,6 +1070,10 @@ func mergeApplyHandler(w http.ResponseWriter, r *http.Request) {
 		done = timeStage(r, "editlog")
 		logMerge(u, "merge", res, before, coverDone)
 		done()
+	}
+	if res == nil && errors.Is(err, errChangedElsewhere) {
+		writeRefusedSave(w, err)
+		return
 	}
 	if res == nil {
 		status := http.StatusInternalServerError

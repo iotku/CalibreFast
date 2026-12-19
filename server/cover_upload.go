@@ -53,10 +53,11 @@ func uploadCoverHandler(w http.ResponseWriter, r *http.Request) {
 	if err := removeThumbs(uuid, coverStamp); err != nil {
 		log.Printf("upload-cover: failed to remove thumbnail cache for %s: %v", uuid, err)
 	}
-	coverChanged(uuid)
+	prev, now := coverChanged(uuid)
 
-	w.Header().Set("Content-Type", "application/json")
-	fmt.Fprintf(w, `{"success":true,"uuid":%q,"hasBackup":%t}`, uuid, hasBackup)
+	// previous and modified: the book's last_modified before and after,
+	// for the editor's own (foreign_writes.go).
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "uuid": uuid, "hasBackup": hasBackup, "previous": prev, "modified": now})
 }
 
 const (
@@ -259,8 +260,7 @@ func revertCoverHandler(w http.ResponseWriter, r *http.Request) {
 	if err := removeThumbs(uuid, bookStamp); err != nil {
 		log.Printf("revert-cover: failed to remove thumbnail cache for %s: %v", uuid, err)
 	}
-	coverChanged(uuid)
+	prev, now := coverChanged(uuid)
 
-	w.Header().Set("Content-Type", "application/json")
-	fmt.Fprintf(w, `{"success":true,"reverted":true,"hasBackup":true}`)
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "reverted": true, "hasBackup": true, "previous": prev, "modified": now})
 }

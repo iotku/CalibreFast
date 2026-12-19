@@ -79,7 +79,7 @@ func TestShelfCountsOnlyBooksInLibrary(t *testing.T) {
 
 	// Merged: the kept book stays on the shelf, once.
 	if _, err := mergeBooks(&mergeRequest{
-		ApplyMetadataRequest: ApplyMetadataRequest{Title: "Alpha", Creators: "Ann"},
+		ApplyMetadataRequest: ApplyMetadataRequest{Title: "Alpha", Creators: "Ann", Modified: bookToken(t, a.uuid)},
 		Keep:                 a.uuid,
 		UUIDs:                []string{a.uuid, b.uuid},
 	}, "admin"); err != nil {

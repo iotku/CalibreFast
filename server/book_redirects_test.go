@@ -13,7 +13,7 @@ func TestMergedBooksRedirect(t *testing.T) {
 	c := addOPFTestBook(t, db, "Alpha c", []string{"Ann"}, nil, nil)
 	merge := func(keep string, ids ...string) *mergeResult {
 		t.Helper()
-		res, err := mergeBooks(&mergeRequest{ApplyMetadataRequest: ApplyMetadataRequest{Title: "Alpha", Creators: "Ann"}, Keep: keep, UUIDs: append([]string{keep}, ids...)}, "admin")
+		res, err := mergeBooks(&mergeRequest{ApplyMetadataRequest: ApplyMetadataRequest{Title: "Alpha", Creators: "Ann", Modified: bookToken(t, keep)}, Keep: keep, UUIDs: append([]string{keep}, ids...)}, "admin")
 		if err != nil {
 			t.Fatal(err)
 		}

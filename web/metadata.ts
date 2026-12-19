@@ -871,6 +871,8 @@ export interface ApplyResult {
   next?: string;
   /** Merged, but something went wrong on the way (Go: mergeApplyHandler). */
   warning?: string;
+  /** A library book's last_modified as this save left it: what the editor saves against next (Go: foreign_writes.go). */
+  modified?: string;
 }
 
 /**
@@ -898,6 +900,12 @@ export class PlaceholdersError extends Error {
   }
 }
 
+/**
+ * The book was changed elsewhere (Calibre, another window) since the editor
+ * was opened or last saved, and nothing was saved (Go: errChangedElsewhere, 409).
+ */
+export class ChangedElsewhereError extends Error {}
+
 export async function applyValues(
   book: BookTarget,
   values: FormValues,
@@ -906,18 +914,34 @@ export async function applyValues(
   const res = await fetch(book.apply, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ ...values, ...book.extra?.(), ...(override && { override: true }), ...(placeholders && { placeholders }) }),
+    body: JSON.stringify({
+      ...values,
+      ...book.extra?.(),
+      ...(book.modified && { modified: book.modified }),
+      ...(override && { override: true }),
+      ...(placeholders && { placeholders }),
+    }),
   });
   if (!res.ok) {
     const text = await res.text();
     if (res.status === 409 && res.headers.get("content-type")?.includes("json")) {
-      const body = JSON.parse(text) as { error?: string; duplicate?: DuplicateCheck; placeholders?: PlaceholderChoice[] };
+      const body = JSON.parse(text) as {
+        error?: string;
+        duplicate?: DuplicateCheck;
+        placeholders?: PlaceholderChoice[];
+        changed_elsewhere?: boolean;
+      };
+      if (body.changed_elsewhere) throw new ChangedElsewhereError(body.error ?? "This book was changed elsewhere since you opened it.");
       if (body.duplicate) throw new DuplicateError(body.error ?? "Possibly already in the library", body.duplicate);
       if (body.placeholders?.length) throw new PlaceholdersError(body.error ?? "It matches several placeholders", body.placeholders);
     }
     throw new Error(text || `HTTP ${res.status}`);
   }
-  return (await res.json()) as ApplyResult;
+  const result = (await res.json()) as ApplyResult;
+  // Its own save moved last_modified: the next one (a page kept, or brought
+  // back with the back button) is checked against that, not the first.
+  if (book.modified && result.modified) book.modified = result.modified;
+  return result;
 }
 
 /** Plain text of a description's HTML, cut short. */
@@ -1685,6 +1709,20 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
         }
         if (err instanceof PlaceholdersError && statusEl) {
           showPlaceholders(err, override);
+          return;
+        }
+        if (err instanceof ChangedElsewhereError && statusEl) {
+          // Nothing was saved, and the form is left as it is: the book as
+          // it is now opens beside it, to compare before reloading.
+          statusEl.className = "edit-status error";
+          statusEl.textContent = `✕ ${err.message} `;
+          const link = document.createElement("a");
+          link.className = "status-link";
+          link.href = `/book/get/${encodeURIComponent(book.id)}`;
+          link.target = "_blank";
+          link.rel = "noopener";
+          link.textContent = "See the book as it is now";
+          statusEl.append(link);
           return;
         }
         console.error("Apply metadata failed:", err);

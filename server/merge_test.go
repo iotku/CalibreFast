@@ -64,7 +64,7 @@ func TestMergeBooks(t *testing.T) {
 	}
 
 	req := &mergeRequest{
-		ApplyMetadataRequest: ApplyMetadataRequest{Title: "Alpha", Creators: "Ann", Subjects: "a-tag, b-tag", Date: "2001-01-01"},
+		ApplyMetadataRequest: ApplyMetadataRequest{Title: "Alpha", Creators: "Ann", Subjects: "a-tag, b-tag", Date: "2001-01-01", Modified: bookToken(t, a.uuid)},
 		Keep:                 a.uuid,
 		UUIDs:                []string{a.uuid, b.uuid},
 		Formats:              map[string]string{"epub": b.uuid}, // B's EPUB over A's
@@ -265,7 +265,7 @@ func TestMergeFolderOnlyFiles(t *testing.T) {
 		formatCache.Delete(x.uuid)
 	}
 	req := &mergeRequest{
-		ApplyMetadataRequest: ApplyMetadataRequest{Title: "Alpha", Creators: "Ann"},
+		ApplyMetadataRequest: ApplyMetadataRequest{Title: "Alpha", Creators: "Ann", Modified: bookToken(t, a.uuid)},
 		Keep:                 a.uuid,
 		UUIDs:                []string{a.uuid, b.uuid},
 		Formats:              map[string]string{"epub": b.uuid},
@@ -304,7 +304,7 @@ func TestMergeTimesItsSteps(t *testing.T) {
 	}
 	libraryCatalog.Store(c)
 	t.Cleanup(func() { logErr(catalogFlush(), "test catalog"); libraryCatalog.Store(nil) })
-	req := &mergeRequest{ApplyMetadataRequest: ApplyMetadataRequest{Title: "Alpha", Creators: "Ann"}, Keep: a.uuid, UUIDs: []string{a.uuid, b.uuid}}
+	req := &mergeRequest{ApplyMetadataRequest: ApplyMetadataRequest{Title: "Alpha", Creators: "Ann", Modified: bookToken(t, a.uuid)}, Keep: a.uuid, UUIDs: []string{a.uuid, b.uuid}}
 	req.timing = &stageTimes{}
 	if _, err := mergeBooks(req, "admin"); err != nil {
 		t.Fatal(err)
