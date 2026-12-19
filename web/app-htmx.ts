@@ -33,6 +33,7 @@ import { setupBookClickHandlers, loadBook, HASH_PREFIX, hashUuid } from "./modal
 import { agrees, applyChange, cachedMarks, cardBook, coverAction, fetchMarks, markCard, saveMarks, type BookChange, type BookState, type Marks } from "./reading.js";
 import { startBookSync, syncBooks } from "./book-sync.js";
 import { markSelected, setupSelection } from "./select-books.js";
+import type { BookToDelete } from "./delete-books.js";
 import { setupPageDragScroll } from "./drag-scroll.js";
 import "./offline-marks.js"; // the "on this device" badge on cards
 import "./search-links.js"; // the search page's author, series and tag links
@@ -355,7 +356,7 @@ window.addEventListener("DOMContentLoaded", () => {
             booksEl,
         );
     }
-    setupSelection(booksEl);
+    setupSelection(booksEl, { range: booksInRange });
     onFilterApply(reloadForFilter, {
         beforePush: () => {
             clearTimeout(historyTimer);
@@ -707,6 +708,32 @@ function loadPageData(page: number): Promise<Book[] | null> {
         loading.set(page, entry);
     }
     return entry.promise;
+}
+
+/**
+ * The library books at places [from, to] (a Shift+click's range in
+ * select-books.ts): from the pages we have, fetching the others a few at a
+ * time. Series and placeholder entries are left out; a page that fails to
+ * load leaves its books out.
+ */
+async function booksInRange(from: number, to: number): Promise<BookToDelete[]> {
+    to = Math.min(to, total - 1);
+    const pages: number[] = [];
+    for (let p = pageOf(from); p <= pageOf(to); p++) pages.push(p);
+    // Scrolling meanwhile can abort a fetch it doesn't want (fetchAround): ask again.
+    for (let attempt = 0; attempt < 3; attempt++) {
+        const missing = pages.filter((p) => !pageCache.has(p));
+        if (!missing.length) break;
+        for (let k = 0; k < missing.length; k += MAX_PAGE_FETCHES)
+            await Promise.all(missing.slice(k, k + MAX_PAGE_FETCHES).map(loadPageData));
+    }
+    const out: BookToDelete[] = [];
+    for (let i = from; i <= to; i++) {
+        const b = pageCache.get(pageOf(i))?.[i % pageSize];
+        if (!b || b.series_card || b.placeholder) continue;
+        out.push({ uuid: b.uuid, title: b.title, authors: b.authors });
+    }
+    return out;
 }
 
 /** Pages holding rows [r0, r1), nearest `from` first. */

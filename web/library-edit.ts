@@ -24,6 +24,7 @@ import { deleteBooks } from "./delete-books.js";
 import { previewUrl } from "./formats.js";
 import { languageChipLabel, languageKey, loadLanguageCodes } from "./languages.js";
 import type { BulkEdit, BulkFailureKept, BulkJob, BulkResult, FormatRepair, NotDuplicateSet, TableBook } from "./types.js";
+import { startEditQueue } from "./edit-queue.js";
 import {
     CUSTOM_COLUMNS, customDef, customEditText, customFieldEdit, customInputAttrs, customItems, customKey, customNum, customText, customValue,
     describeCustom, mountBulkCustom,
@@ -415,6 +416,7 @@ const splitBtn = byId("lt-split", HTMLButtonElement);
 const bar = byId("lt-bar");
 const selectedEl = byId("lt-selected");
 const mergeBtn = byId("lt-merge", HTMLAnchorElement);
+const oneByOneBtn = byId("lt-one-by-one", HTMLButtonElement);
 
 const undoBtn = byId("lt-undo", HTMLButtonElement);
 /** What the status line's Undo does: the last tag change, until something else is said. */
@@ -1277,6 +1279,7 @@ function selectionChanged(): void {
         splitBtn.title = "Split the selected books' tags on a separator you choose (Undo puts them back)";
         splitBtn.disabled = !books.some((b) => b.tags.length > 0);
     }
+    oneByOneBtn.textContent = k > 1 ? `Edit ${k} one by one` : "Edit one by one";
     mergeBtn.title = k > MERGE_MAX ? `At most ${MERGE_MAX} books at a time` : "Make the selected books one book, with every format";
     const shownSelected = shown.reduce((t, r) => t + (selected.has(r.b.uuid) ? 1 : 0), 0);
     allBox.checked = shown.length > 0 && shownSelected === shown.length;
@@ -2834,6 +2837,13 @@ tagLenInput.addEventListener("input", () => {
     scheduleRefresh();
 });
 // Filtering by tags with ";": Split on ; at once. Otherwise: ask for the separator.
+// The metadata editor for each selected book in turn, in the table's order (edit-queue.ts).
+oneByOneBtn.addEventListener("click", () => {
+    if (QUEUE) return;
+    const picked = sortedRows().filter((r) => selected.has(r.b.uuid)).map((r) => r.b);
+    if (!startEditQueue(picked.map((b) => b.uuid), picked.map((b) => b.title))) say("Can't keep the list of books in this browser (storage is off).", "error");
+});
+
 splitBtn.addEventListener("click", () => {
     if (tagCheck === "semicolon") void splitTags(SPLIT_SEP);
     else openSplitDialog();

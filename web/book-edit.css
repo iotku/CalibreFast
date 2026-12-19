@@ -1390,6 +1390,37 @@ input[type="date"].meta-input::-webkit-calendar-picker-indicator:hover {
     margin-bottom: var(--space-16);
 }
 
+/* Editing books one by one from the bulk editor (edit-queue.ts) */
+.edit-queue {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8) var(--space-16);
+    margin-bottom: var(--space-16);
+    padding: var(--space-8) var(--space-16);
+    border-radius: var(--radius-lg);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    font-size: var(--font-size-xs);
+}
+
+.edit-queue-count {
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.edit-queue-saved {
+    color: var(--success-text);
+}
+
+.edit-queue-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8);
+    margin-left: auto;
+}
+
 /* ── Possible duplicates (duplicates.go) ── */
 .duplicate-note {
     margin-bottom: var(--space-16);
