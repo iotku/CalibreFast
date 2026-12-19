@@ -162,3 +162,27 @@ test("the reader's contents work from the keyboard, and a new chapter is announc
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => label.innerText()).not.toBe(before);
 });
+
+test("the list view is one tab stop: a listbox the arrows move through, and back to it after the popup", async ({ page, context, baseURL }) => {
+    await context.addCookies([{ name: "cf-view", value: "list", url: baseURL! }]);
+    await page.goto("/books");
+    const list = page.getByRole("listbox", { name: "Books" });
+    await expect(list.getByRole("option").first()).toBeVisible();
+
+    // A tab stop of its own; the arrows choose a row, which it points screen readers at.
+    await list.focus();
+    await page.keyboard.press("ArrowDown");
+    const current = page.locator('#books [role="option"][aria-selected="true"]');
+    await expect(current).toHaveCount(1);
+    const id = await current.getAttribute("id");
+    await expect(list).toHaveAttribute("aria-activedescendant", id!);
+
+    // Enter opens the popup; Escape brings the keyboard back to the list.
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#book-modal.open #modal-body .book-user-controls")).toBeVisible();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(list).toBeFocused();
+    await context.clearCookies({ name: "cf-view" });
+});
