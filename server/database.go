@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -365,11 +366,22 @@ func updateBookTx(tx *sql.Tx, bookID int64, bookUUID string, meta *OPFMetadata, 
 		meta.Title = "Unknown"
 		tSort = "Unknown"
 	}
+	// The sorts as stored: Calibre lets them be set by hand (a title sort
+	// like "Hobbit, The", a book's own author sort), so they're recomputed
+	// only when the title or the authors change, never by a save that
+	// changed something else.
+	var oldTitle, oldSort, oldAuthorSort sql.NullString
+	if err = tx.QueryRow(`SELECT title, sort, author_sort FROM books WHERE id = ?`, bookID).Scan(&oldTitle, &oldSort, &oldAuthorSort); err != nil {
+		return up, fmt.Errorf("fetch current sorts: %w", err)
+	}
+	if oldTitle.String == meta.Title && oldSort.Valid && oldSort.String != "" {
+		tSort = oldSort.String
+	}
 
 	// Authors first: books.author_sort is built from the linked authors, in
 	// the order they're linked, so the two always agree.
 	var oldAuthorIDs []int64
-	rows, err := tx.Query(`SELECT author FROM books_authors_link WHERE book = ?`, bookID)
+	rows, err := tx.Query(`SELECT author FROM books_authors_link WHERE book = ? ORDER BY id`, bookID)
 	if err != nil {
 		return up, fmt.Errorf("fetch current authors: %w", err)
 	}
@@ -391,6 +403,9 @@ func updateBookTx(tx *sql.Tx, bookID int64, bookUUID string, meta *OPFMetadata, 
 	}
 	if authorSort == "" {
 		authorSort = "Unknown"
+	}
+	if slices.Equal(oldAuthorIDs, newAuthorIDs) && oldAuthorSort.Valid && oldAuthorSort.String != "" {
+		authorSort = oldAuthorSort.String
 	}
 
 	pubDate := meta.Date
