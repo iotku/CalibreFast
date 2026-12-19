@@ -52,6 +52,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/opf"
 	"github.com/iotku/CalibreFast/pkg/textkey"
 )
@@ -144,7 +145,7 @@ func allPlaceholders() []*placeholder {
 	}
 	rows, err := appDB.Query(`SELECT uuid, meta, cover, source, created_at, updated_at FROM placeholders WHERE deleted_at IS NULL`)
 	if err != nil {
-		slog.Error("placeholders", "err", err)
+		slog.Error("placeholders", "err", logsafe.Text(err))
 		return nil
 	}
 	defer rows.Close()
@@ -153,17 +154,17 @@ func allPlaceholders() []*placeholder {
 		var p placeholder
 		var meta string
 		if err := rows.Scan(&p.UUID, &meta, &p.Cover, &p.Source, &p.CreatedAt, &p.UpdatedAt); err != nil {
-			slog.Error("placeholders", "err", err)
+			slog.Error("placeholders", "err", logsafe.Text(err))
 			continue
 		}
 		if err := json.Unmarshal([]byte(meta), &p.Meta); err != nil {
-			slog.Error("placeholder", "uuid", p.UUID, "err", err)
+			slog.Error("placeholder", "uuid", logsafe.Text(p.UUID), "err", logsafe.Text(err))
 			continue
 		}
 		ps = append(ps, &p)
 	}
 	if err := rows.Err(); err != nil {
-		slog.Error("placeholders", "err", err)
+		slog.Error("placeholders", "err", logsafe.Text(err))
 		return nil
 	}
 	slices.SortFunc(ps, func(a, b *placeholder) int { return cmp.Compare(titleSort(a.Meta.Title), titleSort(b.Meta.Title)) })
@@ -332,7 +333,7 @@ func removeUnusedPlaceholderCover(name string) {
 		return
 	}
 	if err := os.Remove(filepath.Join(dataDir, placeholderCoversDir, name)); err != nil && !os.IsNotExist(err) {
-		slog.Error("placeholder cover", "name", name, "err", err)
+		slog.Error("placeholder cover", "name", logsafe.Text(name), "err", logsafe.Text(err))
 	}
 }
 
@@ -533,7 +534,7 @@ func resolvePlaceholders(ms []placeholderMatch, bookUUID string, by *User) {
 	}
 	for _, m := range ms {
 		if err := replacePlaceholderLogged(m.P, bookUUID, m.Why, by); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			slog.Error("placeholder", "uuid", m.P.UUID, "err", err)
+			slog.Error("placeholder", "uuid", logsafe.Text(m.P.UUID), "err", logsafe.Text(err))
 		}
 	}
 }
@@ -812,7 +813,7 @@ func removedPlaceholders(limit int) []removedPlaceholder {
 	rows, err := appDB.Query(`SELECT uuid, meta, deleted_at, replaced_by, replaced_why, replaced_user
 		FROM placeholders WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT ?`, limit)
 	if err != nil {
-		slog.Error("removed placeholders", "err", err)
+		slog.Error("removed placeholders", "err", logsafe.Text(err))
 		return nil
 	}
 	defer rows.Close()
@@ -822,7 +823,7 @@ func removedPlaceholders(limit int) []removedPlaceholder {
 		var meta string
 		var at int64
 		if err := rows.Scan(&r.UUID, &meta, &at, &r.BookUUID, &r.Why, &r.By); err != nil {
-			slog.Error("removed placeholders", "err", err)
+			slog.Error("removed placeholders", "err", logsafe.Text(err))
 			continue
 		}
 		var m OPFMetadata
@@ -861,7 +862,7 @@ func placeholderRestoreHandler(w http.ResponseWriter, r *http.Request) {
 		err = putPlaceholder(id, snap)
 	}
 	if err != nil {
-		slog.ErrorContext(r.Context(), "placeholder restore", "err", err)
+		slog.ErrorContext(r.Context(), "placeholder restore", "err", logsafe.Text(err))
 		http.Error(w, "could not restore it", http.StatusInternalServerError)
 		return
 	}
@@ -1010,7 +1011,7 @@ func missingPageHandler(w http.ResponseWriter, r *http.Request) {
 		done = timeStage(r, "users")
 		var err error
 		if d.Users, err = userPlaceholderGroups(); err != nil {
-			slog.ErrorContext(r.Context(), "users' placeholders", "err", err)
+			slog.ErrorContext(r.Context(), "users' placeholders", "err", logsafe.Text(err))
 		}
 		d.ShowUsers = true
 		done()
@@ -1103,7 +1104,7 @@ func placeholderCreateHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	p := &placeholder{Meta: m}
 	if err := savePlaceholder(p, currentUser(r)); err != nil {
-		slog.ErrorContext(r.Context(), "placeholder", "err", err)
+		slog.ErrorContext(r.Context(), "placeholder", "err", logsafe.Text(err))
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}
@@ -1150,7 +1151,7 @@ func placeholderUpdateHandler(w http.ResponseWriter, r *http.Request) {
 	hcChanged := !sameSyncIDs(p.Meta, m, hcPlaceholders)
 	p.Meta = m
 	if err := savePlaceholder(p, nil); err != nil {
-		slog.ErrorContext(r.Context(), "placeholder", "err", err)
+		slog.ErrorContext(r.Context(), "placeholder", "err", logsafe.Text(err))
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}
@@ -1168,7 +1169,7 @@ func placeholderDeleteHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no such placeholder", http.StatusNotFound)
 		return
 	} else if err != nil {
-		slog.ErrorContext(r.Context(), "placeholder", "err", err)
+		slog.ErrorContext(r.Context(), "placeholder", "err", logsafe.Text(err))
 		http.Error(w, "could not delete", http.StatusInternalServerError)
 		return
 	}
@@ -1204,13 +1205,13 @@ func placeholderCoverHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if p.Cover, err = saveHashedImage(placeholderCoversDir, img); err != nil {
-			slog.ErrorContext(r.Context(), "placeholder cover", "err", err)
+			slog.ErrorContext(r.Context(), "placeholder cover", "err", logsafe.Text(err))
 			http.Error(w, "could not save the picture", http.StatusInternalServerError)
 			return
 		}
 	}
 	if err := savePlaceholder(p, nil); err != nil {
-		slog.ErrorContext(r.Context(), "placeholder", "err", err)
+		slog.ErrorContext(r.Context(), "placeholder", "err", logsafe.Text(err))
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}
@@ -1322,7 +1323,7 @@ func finishPlaceholderFilesUpload(w http.ResponseWriter, p *placeholder, files [
 	}
 	it, err := imports.stageForPlaceholder(paths, p)
 	if err != nil {
-		slog.Error("placeholder files", "err", err)
+		slog.Error("placeholder files", "err", logsafe.Text(err))
 		http.Error(w, "couldn't queue the files: "+err.Error(), http.StatusInternalServerError)
 		return
 	}

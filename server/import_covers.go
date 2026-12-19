@@ -19,6 +19,7 @@ import (
 
 	"github.com/iotku/CalibreFast/pkg/epubzip"
 	"github.com/iotku/CalibreFast/pkg/imageutil"
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 const (
@@ -55,14 +56,14 @@ func extractImportCover(dir string, files []importFile) bool {
 				data, err = coverJPEG(data)
 			}
 			if err != nil {
-				slog.Error("imports: no cover from", "name", f.Name, "err", err)
+				slog.Error("imports: no cover from", "name", logsafe.Text(f.Name), "err", logsafe.Text(err))
 				continue
 			}
 			if err := writeNewCover(dir, data); err != nil {
 				if errors.Is(err, os.ErrExist) {
 					return true // chosen meanwhile, on the review page
 				}
-				slog.Error("imports: couldn't save the cover", "name", f.Name, "err", err)
+				slog.Error("imports: couldn't save the cover", "name", logsafe.Text(f.Name), "err", logsafe.Text(err))
 				continue
 			}
 			return true

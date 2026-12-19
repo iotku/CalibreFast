@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/opf"
 )
 
@@ -50,7 +51,7 @@ func importAcceptHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if uuid != "" {
 		scheduleAcceptRefresh(uuid)
-		slog.InfoContext(r.Context(), "imports: mass-imported", "title", it.Merged.Title, "username", currentUser(r).Username)
+		slog.InfoContext(r.Context(), "imports: mass-imported", "title", logsafe.Text(it.Merged.Title), "username", logsafe.Text(currentUser(r).Username))
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"uuid": uuid, "reason": reason})
 }
@@ -137,7 +138,7 @@ func acceptImportTimed(it *pendingImport, by *User, t *acceptTiming) (uuid, reas
 		return "", fmt.Sprintf("it matches %d placeholders: review it to say which it replaces", len(many.Matches))
 	}
 	if err != nil {
-		slog.Error("imports: mass import", "title", it.Merged.Title, "err", err)
+		slog.Error("imports: mass import", "title", logsafe.Text(it.Merged.Title), "err", logsafe.Text(err))
 		return "", "couldn't add it: " + strings.TrimSpace(err.Error())
 	}
 	start = time.Now()

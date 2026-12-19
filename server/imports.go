@@ -35,6 +35,7 @@ import (
 	"github.com/fsnotify/fsnotify"
 	"github.com/google/uuid"
 	"github.com/iotku/CalibreFast/pkg/isbn"
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/opf"
 )
 
@@ -150,7 +151,7 @@ func openInbox(dir string) (*importInbox, error) {
 		it, err := loadPendingImport(filepath.Join(dir, e.Name()), e.Name())
 		if err != nil {
 			// Never deleted automatically: it may hold someone's only copy.
-			slog.Error("imports: skipping", "dir", filepath.Join(dir, e.Name()), "err", err)
+			slog.Error("imports: skipping", "dir", logsafe.Text(filepath.Join(dir, e.Name())), "err", logsafe.Text(err))
 			continue
 		}
 		b.items[it.ID] = it
@@ -270,7 +271,7 @@ func (b *importInbox) stageFiles(paths []string, from, into string, coverNow boo
 		clean := true
 		for _, m := range moved {
 			if bErr := moveFile(m.to, m.from); bErr != nil {
-				slog.Error("imports: couldn't move a file back", "path", m.to, "to", m.from, "err", bErr)
+				slog.Error("imports: couldn't move a file back", "path", logsafe.Text(m.to), "to", logsafe.Text(m.from), "err", logsafe.Text(bErr))
 				clean = false
 			}
 		}
@@ -335,12 +336,12 @@ func (b *importInbox) stageForPlaceholder(paths []string, p *placeholder) (*pend
 	it.Placeholder = p.UUID
 	it.Merged.OPFMetadata = withPlaceholder(it.Merged.OPFMetadata, p)
 	if err := writeItemJSON(dir, it); err != nil {
-		slog.Error("imports", "item", it.ID, "err", err)
+		slog.Error("imports", "item", logsafe.Text(it.ID), "err", logsafe.Text(err))
 	}
 	cover := filepath.Join(dir, "cover.jpg")
 	if _, err := os.Stat(cover); err != nil && strings.HasSuffix(p.Cover, ".jpg") {
 		if err := copyFile(filepath.Join(dataDir, placeholderCoversDir, p.Cover), cover); err != nil {
-			slog.Error("imports: the placeholder's cover", "item", it.ID, "err", err)
+			slog.Error("imports: the placeholder's cover", "item", logsafe.Text(it.ID), "err", logsafe.Text(err))
 		}
 	}
 	return it, nil
@@ -487,7 +488,7 @@ func (b *importInbox) approveTimed(id string, meta OPFMetadata, override bool, p
 		for _, f := range it.Files {
 			size += f.Size
 		}
-		slog.Info("imports: added", "title", meta.Title, "took", took.Round(time.Millisecond), "duplicate_check", dupTime.Round(time.Millisecond), "journal", timing.Journal.Round(time.Millisecond), "files", timing.Files.Round(time.Millisecond), "mb", float64(size)/1e6, "database", timing.Database.Round(time.Millisecond), "metadata", timing.Meta.Round(time.Millisecond), "finish", timing.Finish.Round(time.Millisecond))
+		slog.Info("imports: added", "title", logsafe.Text(meta.Title), "took", took.Round(time.Millisecond), "duplicate_check", dupTime.Round(time.Millisecond), "journal", timing.Journal.Round(time.Millisecond), "files", timing.Files.Round(time.Millisecond), "mb", float64(size)/1e6, "database", timing.Database.Round(time.Millisecond), "metadata", timing.Meta.Round(time.Millisecond), "finish", timing.Finish.Round(time.Millisecond))
 	}
 	// What each file said stays on offer in the editor, as after an upload,
 	// and what its placeholder said.
@@ -691,7 +692,7 @@ func (w *folderWatcher) stageAll(jobs []stageJob) (errs []error) {
 				it, err := w.inbox.stage(jobs[i].paths, jobs[i].from, "")
 				errs[i] = err
 				if err == nil {
-					slog.Info("watch folder: book is waiting for review", "title", it.Merged.Title, "files", len(it.Files), "item", it.ID)
+					slog.Info("watch folder: book is waiting for review", "title", logsafe.Text(it.Merged.Title), "files", len(it.Files), "item", logsafe.Text(it.ID))
 				}
 				w.mu.Lock()
 				w.staging--
@@ -711,7 +712,7 @@ func (w *folderWatcher) stageAll(jobs []stageJob) (errs []error) {
 // few seconds). Called with w.mu held.
 func (w *folderWatcher) note(problem string) {
 	if problem != "" && problem != w.lastErr {
-		slog.Info("watch folder: problem", "problem", problem)
+		slog.Info("watch folder: problem", "problem", logsafe.Text(problem))
 	}
 	w.lastErr = problem
 }
@@ -769,7 +770,7 @@ func (w *folderWatcher) run() {
 		return
 	}
 	watched[w.dir] = true
-	slog.Info("watch folder: watching", "dir", w.dir)
+	slog.Info("watch folder: watching", "dir", logsafe.Text(w.dir))
 
 	timer := time.NewTimer(0)
 	pending := true // a scan is due when the timer fires
@@ -794,7 +795,7 @@ func (w *folderWatcher) run() {
 				return
 			}
 			// Typically events were dropped (too many at once): look.
-			slog.Error("watch folder", "err", err)
+			slog.Error("watch folder", "err", logsafe.Text(err))
 			schedule(watchDebounce)
 		case <-timer.C:
 			pending = false
@@ -821,9 +822,9 @@ func (w *folderWatcher) run() {
 // the admin asked for it (nil).
 func (w *folderWatcher) poll(why error) {
 	if why == nil {
-		slog.Info("watch folder: -watch-dir-force-polling: checking", "dir", w.dir, "watch_poll_interval", watchPollInterval)
+		slog.Info("watch folder: -watch-dir-force-polling: checking", "dir", logsafe.Text(w.dir), "watch_poll_interval", watchPollInterval)
 	} else {
-		slog.Warn("watch folder: the system can't report changes to", "dir", w.dir, "why", why, "watch_poll_interval", watchPollInterval)
+		slog.Warn("watch folder: the system can't report changes to", "dir", logsafe.Text(w.dir), "why", logsafe.Text(why), "watch_poll_interval", watchPollInterval)
 	}
 	w.mu.Lock()
 	w.polling = true
@@ -882,7 +883,7 @@ func checkQueueRenames(dir string) {
 	defer os.Remove(src)
 	dst := filepath.Join(baseDir, filepath.Base(src))
 	if err := os.Rename(src, dst); err != nil {
-		slog.Error("import queue: the queue and the library can't rename files between them: every book added from the queue is copied instead, which is slower. Put the queue (-import-dir) on the library's filesystem (the same ZFS dataset, say) to make adding fast.", "dir", dir, "err", err)
+		slog.Error("import queue: the queue and the library can't rename files between them: every book added from the queue is copied instead, which is slower. Put the queue (-import-dir) on the library's filesystem (the same ZFS dataset, say) to make adding fast.", "dir", logsafe.Text(dir), "err", logsafe.Text(err))
 		return
 	}
 	os.Remove(dst)
@@ -936,27 +937,27 @@ func startImports() {
 	var err error
 	dir := importQueueDir()
 	if err := checkImportDir(dir); err != nil {
-		fatal("import-dir", "dir", dir, "err", err)
+		fatal("import-dir", "dir", logsafe.Text(dir), "err", logsafe.Text(err))
 	}
 	if imports, err = openInbox(dir); err != nil {
-		fatal("import queue", "err", err)
+		fatal("import queue", "err", logsafe.Text(err))
 	}
 	// Before anything reads the waiting books: edits not yet in their
 	// item.json (imports_edit_queue.go).
 	if err := imports.replayImportEdits(); err != nil {
-		fatal("import queue: edits saved in the app database", "err", err)
+		fatal("import queue: edits saved in the app database", "err", logsafe.Text(err))
 	}
 	imports.startItemWriter()
 	if allowWrites {
 		checkQueueRenames(dir)
 	}
 	if importDir != "" {
-		slog.Info("import queue", "dir", dir)
+		slog.Info("import queue", "dir", logsafe.Text(dir))
 		// Books left in the old folder aren't moved (a copy across drives,
 		// perhaps a long one): they'd only be out of sight.
 		if old := filepath.Join(dataDir, "imports"); realPath(old) != realPath(dir) {
 			if n := waitingIn(old); n > 0 {
-				slog.Info("import queue: books still wait in the old folder, which -import-dir replaces: move their folders into the new one (with the server stopped) to review them", "books", n, "old", old, "dir", dir)
+				slog.Info("import queue: books still wait in the old folder, which -import-dir replaces: move their folders into the new one (with the server stopped) to review them", "books", n, "old", logsafe.Text(old), "dir", logsafe.Text(dir))
 			}
 		}
 	}
@@ -980,11 +981,11 @@ func startImports() {
 		return
 	}
 	if err := checkWatchDir(watchDir); err != nil {
-		fatal("watch-dir", "watch_dir", watchDir, "err", err)
+		fatal("watch-dir", "watch_dir", logsafe.Text(watchDir), "err", logsafe.Text(err))
 	}
 	watcher = newFolderWatcher(watchDir, imports)
 	watcher.settle, watcher.forcePoll = watchSettle, watchForcePolling
-	slog.Info("watch-dir: books put in", "watch_dir", watchDir)
+	slog.Info("watch-dir: books put in", "watch_dir", logsafe.Text(watchDir))
 	go watcher.run()
 }
 
@@ -1223,7 +1224,7 @@ func importApplyHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		slog.ErrorContext(r.Context(), "imports: add to library", "err", err)
+		slog.ErrorContext(r.Context(), "imports: add to library", "err", logsafe.Text(err))
 		http.Error(w, "Couldn't add the book to the library: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -1243,7 +1244,7 @@ func importDiscardHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Couldn't discard the book: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	slog.InfoContext(r.Context(), "imports: discarded", "title", it.Merged.Title, "username", currentUser(r).Username)
+	slog.InfoContext(r.Context(), "imports: discarded", "title", logsafe.Text(it.Merged.Title), "username", logsafe.Text(currentUser(r).Username))
 	logEdit(currentUser(r), "discard import", logKindImport, it.ID, it.Merged.Title, nil, nil)
 	writeJSON(w, http.StatusOK, map[string]any{"success": true})
 }

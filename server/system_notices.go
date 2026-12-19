@@ -24,6 +24,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 const (
@@ -206,7 +208,7 @@ func systemNoticeCreateHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}
-	slog.InfoContext(r.Context(), "admin posted a system notice", "admin", admin, "id", n.ID, "until", time.UnixMilli(n.ExpiresAt).Format(time.RFC3339))
+	slog.InfoContext(r.Context(), "admin posted a system notice", "admin", logsafe.Text(admin), "id", n.ID, "until", logsafe.Text(time.UnixMilli(n.ExpiresAt).Format(time.RFC3339)))
 	writeJSON(w, http.StatusCreated, n)
 }
 
@@ -227,6 +229,6 @@ func systemNoticeDeleteHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no such notice", http.StatusNotFound)
 		return
 	}
-	slog.InfoContext(r.Context(), "admin ended a system notice", "admin", currentUser(r).Username, "id", id)
+	slog.InfoContext(r.Context(), "admin ended a system notice", "admin", logsafe.Text(currentUser(r).Username), "id", id)
 	w.WriteHeader(http.StatusNoContent)
 }

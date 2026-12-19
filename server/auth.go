@@ -23,6 +23,7 @@ import (
 	"unicode"
 
 	"github.com/iotku/CalibreFast/internal/hardcoversync"
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -816,7 +817,7 @@ func loginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := startSession(w, r, u.ID); err != nil {
-		slog.ErrorContext(r.Context(), "start session", "err", err)
+		slog.ErrorContext(r.Context(), "start session", "err", logsafe.Text(err))
 		http.Error(w, "could not sign in", http.StatusInternalServerError)
 		return
 	}
@@ -1048,7 +1049,7 @@ func adminUsersPage(w http.ResponseWriter, r *http.Request) {
 	// What each user's account imports stored (admin_import_allowance.go).
 	imported := map[int64]string{}
 	if used, err := importAllowanceUsed(); err != nil {
-		slog.ErrorContext(r.Context(), "admin users: import allowance", "err", err)
+		slog.ErrorContext(r.Context(), "admin users: import allowance", "err", logsafe.Text(err))
 	} else {
 		for id, n := range used {
 			imported[id] = humanSize(n)
@@ -1091,7 +1092,7 @@ func adminCreateUser(w http.ResponseWriter, r *http.Request) {
 		_, _ = appDB.Exec(`UPDATE users SET is_editor = 1 WHERE id = ?`, u.ID)
 		u.IsEditor = true
 	}
-	slog.InfoContext(r.Context(), "admin created user", "admin", currentUser(r).Username, "user", u.Username, "is_admin", u.IsAdmin, "is_editor", u.IsEditor)
+	slog.InfoContext(r.Context(), "admin created user", "admin", logsafe.Text(currentUser(r).Username), "user", logsafe.Text(u.Username), "is_admin", u.IsAdmin, "is_editor", u.IsEditor)
 	writeJSON(w, http.StatusCreated, u)
 }
 
@@ -1144,7 +1145,7 @@ func adminUpdateUser(w http.ResponseWriter, r *http.Request) {
 		}
 		_, _ = appDB.Exec(`DELETE FROM sessions WHERE user_id = ?`, id)
 	}
-	slog.InfoContext(r.Context(), "admin updated user", "admin", currentUser(r).Username, "user", target.Username)
+	slog.InfoContext(r.Context(), "admin updated user", "admin", logsafe.Text(currentUser(r).Username), "user", logsafe.Text(target.Username))
 	u, _ := getUserByID(id)
 	writeJSON(w, http.StatusOK, u)
 }
@@ -1167,7 +1168,7 @@ func adminDeleteUser(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	slog.InfoContext(r.Context(), "admin deleted user", "admin", currentUser(r).Username, "user", target.Username)
+	slog.InfoContext(r.Context(), "admin deleted user", "admin", logsafe.Text(currentUser(r).Username), "user", logsafe.Text(target.Username))
 	w.WriteHeader(http.StatusNoContent)
 }
 

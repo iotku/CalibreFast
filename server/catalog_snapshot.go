@@ -30,6 +30,8 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 // catalogSnapshotVersion changes whenever catalogBook or the snapshot's
@@ -105,13 +107,13 @@ func loadCatalogSnapshot(key libraryKey) (*catalog, bool) {
 	data, err := os.ReadFile(catalogSnapshotPath())
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
-			slog.Error("catalog snapshot", "err", err)
+			slog.Error("catalog snapshot", "err", logsafe.Text(err))
 		}
 		return nil, false
 	}
 	var s catalogSnapshot
 	if err := gob.NewDecoder(bytes.NewReader(data)).Decode(&s); err != nil {
-		slog.Error("catalog snapshot: unreadable, reading the library", "err", err)
+		slog.Error("catalog snapshot: unreadable, reading the library", "err", logsafe.Text(err))
 		return nil, false
 	}
 	if s.Version != catalogSnapshotVersion || s.Key != key {

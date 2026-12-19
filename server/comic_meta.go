@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/opf"
 	"github.com/iotku/CalibreFast/pkg/xml11"
 	"github.com/nwaples/rardecode/v2"
@@ -343,12 +344,12 @@ func comicUploadCover(files []stagedBookFile) string {
 			data, err = coverJPEG(data)
 		}
 		if err != nil {
-			slog.Error("upload: no cover from", "name", f.Name, "err", err)
+			slog.Error("upload: no cover from", "name", logsafe.Text(f.Name), "err", logsafe.Text(err))
 			continue
 		}
 		tmp, err := os.CreateTemp("", "calibrefast-cover-*.jpg")
 		if err != nil {
-			slog.Error("upload: cover", "err", err)
+			slog.Error("upload: cover", "err", logsafe.Text(err))
 			return ""
 		}
 		_, err = tmp.Write(data)
@@ -357,7 +358,7 @@ func comicUploadCover(files []stagedBookFile) string {
 		}
 		if err != nil {
 			os.Remove(tmp.Name())
-			slog.Error("upload: cover", "err", err)
+			slog.Error("upload: cover", "err", logsafe.Text(err))
 			return ""
 		}
 		return tmp.Name()

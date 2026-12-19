@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 // Groups let several raw category values (e.g. languages "en", "eng", "en-US")
@@ -54,7 +56,7 @@ func loadGroups(path string) *groupStore {
 	if err != nil {
 		s.readOnly = fmt.Errorf("%w: could not load %s (%v); fix or move the file and restart", errGroupsReadOnly, path, err)
 		s.data = map[string][]Group{}
-		slog.Info("groups: read-only", "read_only", s.readOnly)
+		slog.Info("groups: read-only", "read_only", logsafe.Text(s.readOnly))
 	}
 	return s
 }

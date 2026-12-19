@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/iotku/CalibreFast/pkg/hardcover"
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 var (
@@ -61,7 +62,7 @@ func hcFillPlaceholderCoversSoon() {
 func hcPlaceholderImages() map[int64]string {
 	links, err := hcLinks.AllLinks()
 	if err != nil {
-		slog.Error("hardcover placeholder covers", "err", err)
+		slog.Error("hardcover placeholder covers", "err", logsafe.Text(err))
 		return nil
 	}
 	images := map[int64]string{}
@@ -125,7 +126,7 @@ func hcFillPlaceholderCovers(ctx context.Context) {
 		got, err := c.BookImages(qctx, chunk)
 		cancel()
 		if err != nil {
-			slog.ErrorContext(ctx, "hardcover placeholder covers", "err", err)
+			slog.ErrorContext(ctx, "hardcover placeholder covers", "err", logsafe.Text(err))
 			break
 		}
 		maps.Copy(images, got)
@@ -137,7 +138,7 @@ func hcFillPlaceholderCovers(ctx context.Context) {
 		}
 		name, err := hcSaveCover(ctx, c, u)
 		if err != nil {
-			slog.ErrorContext(ctx, "hardcover placeholder: cover", "title", p.Meta.Title, "err", err)
+			slog.ErrorContext(ctx, "hardcover placeholder: cover", "title", logsafe.Text(p.Meta.Title), "err", logsafe.Text(err))
 			continue
 		}
 		setFetchedPlaceholderCover(p, name)
@@ -171,7 +172,7 @@ func setFetchedPlaceholderCover(p *placeholder, name string) {
 	if err == nil {
 		n, _ = res.RowsAffected()
 	} else {
-		slog.Error("hardcover placeholder: cover", "title", p.Meta.Title, "err", err)
+		slog.Error("hardcover placeholder: cover", "title", logsafe.Text(p.Meta.Title), "err", logsafe.Text(err))
 	}
 	if n == 0 {
 		removeUnusedPlaceholderCover(name)
@@ -190,7 +191,7 @@ func dropFetchedPlaceholderCover(id string) {
 		return
 	}
 	if _, err := appDB.Exec(`UPDATE placeholders SET cover = '', cover_fetched = 0 WHERE uuid = ?`, id); err != nil {
-		slog.Error("placeholder cover", "name", name, "err", err)
+		slog.Error("placeholder cover", "name", logsafe.Text(name), "err", logsafe.Text(err))
 		return
 	}
 	var n int
@@ -198,6 +199,6 @@ func dropFetchedPlaceholderCover(id string) {
 		return
 	}
 	if err := os.Remove(filepath.Join(dataDir, placeholderCoversDir, name)); err != nil && !os.IsNotExist(err) {
-		slog.Error("placeholder cover", "name", name, "err", err)
+		slog.Error("placeholder cover", "name", logsafe.Text(name), "err", logsafe.Text(err))
 	}
 }

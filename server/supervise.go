@@ -26,6 +26,8 @@ import (
 	"strconv"
 	"syscall"
 	"time"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 // The variables the supervisor sets for its child. Not CF_ ones: those are
@@ -79,25 +81,25 @@ const (
 func runSupervisor(addr string) int {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		slog.Error("supervisor", "err", err)
+		slog.Error("supervisor", "err", logsafe.Text(err))
 		return 1
 	}
 	tl, ok := ln.(*net.TCPListener)
 	if !ok {
-		slog.Info("supervisor: not a TCP socket", "addr", addr)
+		slog.Info("supervisor: not a TCP socket", "addr", logsafe.Text(addr))
 		return 1
 	}
 	sock, err := tl.File() // a copy the child inherits; ln stays open here
 	if err != nil {
-		slog.Error("supervisor", "err", err)
+		slog.Error("supervisor", "err", logsafe.Text(err))
 		return 1
 	}
 	exe, err := os.Executable()
 	if err != nil {
-		slog.Error("supervisor", "err", err)
+		slog.Error("supervisor", "err", logsafe.Text(err))
 		return 1
 	}
-	slog.Info("supervisor: listening on", "addr", addr)
+	slog.Info("supervisor: listening on", "addr", logsafe.Text(addr))
 
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
@@ -110,7 +112,7 @@ func runSupervisor(addr string) int {
 		cmd.Env = append(os.Environ(), supervisedEnv+"=1", listenFDEnv+"=3")
 		started := time.Now()
 		if err := cmd.Start(); err != nil {
-			slog.Error("supervisor: starting the server", "err", err)
+			slog.Error("supervisor: starting the server", "err", logsafe.Text(err))
 			return 1
 		}
 		done := make(chan error, 1)
@@ -123,7 +125,7 @@ func runSupervisor(addr string) int {
 			select {
 			case sig := <-signals:
 				stopping = true
-				slog.Info("supervisor: signal, stopping the server", "signal", sig)
+				slog.Info("supervisor: signal, stopping the server", "signal", logsafe.Text(sig))
 				_ = cmd.Process.Signal(sig)
 			case waitErr = <-done:
 				break wait
@@ -145,17 +147,17 @@ func runSupervisor(addr string) int {
 			}
 			failures++
 			if failures >= supervisorMaxFailures {
-				slog.Error("supervisor: the server failed too many times in a row; giving up", "failures", failures, "err", waitErr)
+				slog.Error("supervisor: the server failed too many times in a row; giving up", "failures", failures, "err", logsafe.Text(waitErr))
 				return code
 			}
 			delay = backoff
 			backoff = min(backoff*2, supervisorMaxBackoff)
-			slog.Error("supervisor: the server failed; starting it again", "err", waitErr, "in", delay)
+			slog.Error("supervisor: the server failed; starting it again", "err", logsafe.Text(waitErr), "in", delay)
 		}
 		select {
 		case <-time.After(delay):
 		case sig := <-signals:
-			slog.Info("supervisor: signal while the server was down; exiting", "signal", sig)
+			slog.Info("supervisor: signal while the server was down; exiting", "signal", logsafe.Text(sig))
 			return 0
 		}
 	}

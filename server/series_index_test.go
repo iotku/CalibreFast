@@ -106,7 +106,7 @@ func TestSeriesIndexNotANumber(t *testing.T) {
 			t.Errorf("%s: logged %v, want %v:\n%s", v.title, logged, v.bad, logs)
 		}
 	}
-	for _, s := range []string{"isn't a number; read as 1", `series_index=two`, `series_index=NULL`, `series_index="x\ny"`, `title="Evil\nTitle"`, "query="} {
+	for _, s := range []string{"isn't a number; read as 1", `series_index=two`, `series_index=NULL`, `series_index=x\ny`, `title=Evil\nTitle`, "query="} {
 		if !strings.Contains(logs.String(), s) {
 			t.Errorf("log lacks %s:\n%s", s, logs)
 		}

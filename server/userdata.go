@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 // ---------------------------------------------------------------------------
@@ -514,7 +516,7 @@ func setFavoriteHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	applied, err := setFavorite(u.ID, uuid, req.Favorite, changeTime(req.AgeMS))
 	if err != nil {
-		slog.ErrorContext(r.Context(), "set favorite", "err", err)
+		slog.ErrorContext(r.Context(), "set favorite", "err", logsafe.Text(err))
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}
@@ -678,7 +680,7 @@ func setStatusHandler(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		slog.ErrorContext(r.Context(), "set status", "err", err)
+		slog.ErrorContext(r.Context(), "set status", "err", logsafe.Text(err))
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}

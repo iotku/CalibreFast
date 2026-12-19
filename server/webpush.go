@@ -41,6 +41,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 var noWebPush bool // -no-web-push
@@ -286,7 +288,7 @@ func pushUser(userID int64) {
 		case err != nil:
 			// Not the endpoint (which may hold the device's id at the
 			// service): only the error's kind.
-			slog.Error("web push: user", "user", userID, "err", err)
+			slog.Error("web push: user", "user", userID, "err", logsafe.Text(err))
 			_, err = appDB.Exec(`UPDATE push_subscriptions SET failures = failures + 1 WHERE id = ?`, t.id)
 			logErr(err, "web push: count failure")
 			_, err = appDB.Exec(`DELETE FROM push_subscriptions WHERE id = ? AND failures >= ?`, t.id, pushMaxFailures)

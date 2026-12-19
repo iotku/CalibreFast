@@ -57,6 +57,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/opf"
 )
 
@@ -328,7 +329,7 @@ func runBulkQueue() {
 	q := &bulkQueue
 	defer func() {
 		if p := recover(); p != nil {
-			slog.Info("bulk edit queue: STOPPED until the server restarts (the queued changes are kept)", "panic", p, "stack", string(debug.Stack()))
+			slog.Info("bulk edit queue: STOPPED until the server restarts (the queued changes are kept)", "panic", logsafe.Text(p), "stack", logsafe.Text(string(debug.Stack())))
 			q.mu.Lock()
 			q.worker, q.stopping = false, true
 			q.changed.Broadcast()
@@ -430,7 +431,7 @@ func runQueuedEdit(job *queuedEdit) (bulkResult, bool) {
 			// this one only couldn't be written.
 			next = base
 			res.Failed = append(res.Failed, bulkFailure{u, err.Error()})
-			slog.Error("bulk edit: not made", "user", u, "err", err)
+			slog.Error("bulk edit: not made", "user", logsafe.Text(u), "err", logsafe.Text(err))
 		}
 		recordOutcome(job, i, outcome, next, err)
 	}
@@ -441,7 +442,7 @@ func runQueuedEdit(job *queuedEdit) (bulkResult, bool) {
 		if job.by != nil {
 			who = job.by.Username
 		}
-		slog.Info("bulk edit: done", "user", who, "changed", res.Changed, "unchanged", res.Unchanged, "failed", len(res.Failed))
+		slog.Info("bulk edit: done", "user", logsafe.Text(who), "changed", res.Changed, "unchanged", res.Unchanged, "failed", len(res.Failed))
 	}
 	return res, true
 }
@@ -501,7 +502,7 @@ func recordOutcome(job *queuedEdit, i int, outcome, next string, failure error) 
 			// against the same base, and fails if it was made (its
 			// last_modified moved). A later change to it has no base, and
 			// fails rather than writes unchecked.
-			slog.Error("bulk edit queue: saving", "user", u, "err", err)
+			slog.Error("bulk edit queue: saving", "user", logsafe.Text(u), "err", logsafe.Text(err))
 		}
 	}
 	job.outcome[i] = outcome
@@ -556,7 +557,7 @@ func finishQueuedEdit(job *queuedEdit, res bulkResult) {
 func loadBulkQueue() {
 	jobs, err := readBulkQueue()
 	if err != nil {
-		slog.Error("bulk edit queue: NOT making the changes left from the last run", "err", err)
+		slog.Error("bulk edit queue: NOT making the changes left from the last run", "err", logsafe.Text(err))
 		return
 	}
 	if len(jobs) == 0 {
@@ -577,7 +578,7 @@ func loadBulkQueue() {
 		}
 		books, err := tableBooks(calibreDB, left)
 		if err != nil {
-			slog.Error("bulk edit queue: reading rows", "err", err)
+			slog.Error("bulk edit queue: reading rows", "err", logsafe.Text(err))
 		}
 		for _, b := range books {
 			p := q.rows[b.UUID]

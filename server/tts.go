@@ -33,6 +33,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 const (
@@ -232,7 +234,7 @@ func loadTTSConfig() ttsConfig {
 				}
 			}
 			if err := rows.Err(); err != nil {
-				slog.Error("read aloud: reading the settings", "err", err)
+				slog.Error("read aloud: reading the settings", "err", logsafe.Text(err))
 			}
 			_ = rows.Close()
 		}
@@ -422,7 +424,7 @@ func ttsSettingsPutHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		sealed, err := sealSecret(settingTTSKey, key)
 		if err != nil {
-			slog.ErrorContext(r.Context(), "read aloud: sealing the engine's key", "err", err)
+			slog.ErrorContext(r.Context(), "read aloud: sealing the engine's key", "err", logsafe.Text(err))
 			http.Error(w, "could not save the key", http.StatusInternalServerError)
 			return
 		}
@@ -660,7 +662,7 @@ func ttsSpeakHandler(w http.ResponseWriter, r *http.Request) {
 	defer res.Body.Close()
 	ct, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
 	if res.StatusCode != http.StatusOK || (!strings.HasPrefix(ct, "audio/") && ct != "application/octet-stream") {
-		slog.InfoContext(r.Context(), "read aloud: the engine answered with an error", "status_code", res.StatusCode, "content_type", ct) // not its message: it may quote the text
+		slog.InfoContext(r.Context(), "read aloud: the engine answered with an error", "status_code", res.StatusCode, "content_type", logsafe.Text(ct)) // not its message: it may quote the text
 		http.Error(w, "the voice failed", http.StatusBadGateway)
 		return
 	}

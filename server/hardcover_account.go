@@ -24,6 +24,7 @@ import (
 
 	"github.com/iotku/CalibreFast/internal/hardcoversync"
 	"github.com/iotku/CalibreFast/pkg/hardcover"
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 // hcStatus is GET /api/me/hardcover: the section's state, for the page to
@@ -79,7 +80,7 @@ func hardcoverAccountHandler(w http.ResponseWriter, r *http.Request) {
 	switch action {
 	case "link":
 		if _, err := hcSync.StartLink(u.ID); err != nil {
-			slog.ErrorContext(r.Context(), "hardcover link", "err", err)
+			slog.ErrorContext(r.Context(), "hardcover link", "err", logsafe.Text(err))
 			back("Couldn't start linking Hardcover: " + err.Error())
 			return
 		}
@@ -90,11 +91,11 @@ func hardcoverAccountHandler(w http.ResponseWriter, r *http.Request) {
 	case "unlink":
 		revoke, err := hcSync.Unlink(u.ID)
 		if err != nil {
-			slog.ErrorContext(r.Context(), "hardcover unlink", "err", err)
+			slog.ErrorContext(r.Context(), "hardcover unlink", "err", logsafe.Text(err))
 			http.Error(w, "could not unlink Hardcover", http.StatusInternalServerError)
 			return
 		}
-		slog.InfoContext(r.Context(), "user unlinked Hardcover", "user", u.Username)
+		slog.InfoContext(r.Context(), "user unlinked Hardcover", "user", logsafe.Text(u.Username))
 		switch revoke {
 		case hardcoversync.RevokeFailed:
 			back("Unlinked, and your Hardcover sign-in is deleted here. Hardcover couldn't be told to end it, though: to be sure, remove CalibreFast under Authorized Apps in Hardcover's settings.")
@@ -108,7 +109,7 @@ func hardcoverAccountHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		s := hardcoversync.Share{All: r.FormValue("books") == "all", Progress: r.FormValue("progress") == "on", Dates: r.FormValue("dates") == "on"}
 		if err := hcSync.SaveShare(u.ID, s); err != nil {
-			slog.ErrorContext(r.Context(), "hardcover settings", "err", err)
+			slog.ErrorContext(r.Context(), "hardcover settings", "err", logsafe.Text(err))
 			http.Error(w, "could not save", http.StatusInternalServerError)
 			return
 		}
@@ -124,7 +125,7 @@ func hardcoverAccountHandler(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, hardcoversync.ErrFollowScope):
 			back("To bring in the authors you follow, link Hardcover again: it will ask to let CalibreFast see who you follow.")
 		case err != nil:
-			slog.ErrorContext(r.Context(), "hardcover follows", "err", err)
+			slog.ErrorContext(r.Context(), "hardcover follows", "err", logsafe.Text(err))
 			back("Couldn't get the authors you follow from Hardcover: " + err.Error())
 		case res.Total == 0:
 			back("You don't follow any authors on Hardcover yet.")
@@ -146,14 +147,14 @@ func hardcoverAccountHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := hcSync.SaveFollowPrefs(u.ID, r.FormValue("share_follows") == "on", r.FormValue("unfollow_default") == "on"); err != nil {
-			slog.ErrorContext(r.Context(), "hardcover follows settings", "err", err)
+			slog.ErrorContext(r.Context(), "hardcover follows settings", "err", logsafe.Text(err))
 			http.Error(w, "could not save", http.StatusInternalServerError)
 			return
 		}
 		back("Saved.")
 	case "follow-retry":
 		if err := hcSync.RetryFollow(u.ID, r.FormValue("name")); err != nil {
-			slog.ErrorContext(r.Context(), "hardcover follow retry", "err", err)
+			slog.ErrorContext(r.Context(), "hardcover follow retry", "err", logsafe.Text(err))
 			http.Error(w, "could not save", http.StatusInternalServerError)
 			return
 		}
@@ -175,7 +176,7 @@ func hardcoverAccountHandler(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, hardcoversync.ErrNoFollow):
 			back("That author isn't in your followed authors any more: import them again.")
 		case err != nil:
-			slog.ErrorContext(r.Context(), "hardcover follow choice", "err", err)
+			slog.ErrorContext(r.Context(), "hardcover follow choice", "err", logsafe.Text(err))
 			http.Error(w, "could not save", http.StatusInternalServerError)
 		default:
 			back("Saved.")
@@ -187,7 +188,7 @@ func hardcoverAccountHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		n, err := hcSync.Backfill(u.ID)
 		if err != nil {
-			slog.ErrorContext(r.Context(), "hardcover backfill", "err", err)
+			slog.ErrorContext(r.Context(), "hardcover backfill", "err", logsafe.Text(err))
 			http.Error(w, "could not queue the books", http.StatusInternalServerError)
 			return
 		}
@@ -218,7 +219,7 @@ func hardcoverShareHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := hcSync.SetBookShared(u.ID, uuid, *req.Share); err != nil {
-		slog.ErrorContext(r.Context(), "hardcover share", "err", err)
+		slog.ErrorContext(r.Context(), "hardcover share", "err", logsafe.Text(err))
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}
@@ -323,7 +324,7 @@ func hardcoverBookSearchHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func hcSearchFailed(w http.ResponseWriter, err error) {
-	slog.Error("hardcover search", "err", err)
+	slog.Error("hardcover search", "err", logsafe.Text(err))
 	var wait *hardcover.WaitError
 	if errors.As(err, &wait) {
 		http.Error(w, "Hardcover is busy; try again in a minute.", http.StatusServiceUnavailable)
@@ -356,7 +357,7 @@ func hardcoverBookMatchHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodDelete {
 		if err := hcSync.ClearUserMatch(u.ID, uuid); err != nil {
-			slog.ErrorContext(r.Context(), "hardcover match", "err", err)
+			slog.ErrorContext(r.Context(), "hardcover match", "err", logsafe.Text(err))
 			http.Error(w, "could not save", http.StatusInternalServerError)
 			return
 		}
@@ -375,7 +376,7 @@ func hardcoverBookMatchHandler(w http.ResponseWriter, r *http.Request) {
 	// the one with the library book's ISBN, when that's of this book.
 	isbns, _, _, err := hcBookKeys(uuid)
 	if err != nil {
-		slog.ErrorContext(r.Context(), "hardcover match", "err", err)
+		slog.ErrorContext(r.Context(), "hardcover match", "err", logsafe.Text(err))
 		http.Error(w, "could not read the book", http.StatusInternalServerError)
 		return
 	}
@@ -397,12 +398,12 @@ func hardcoverBookMatchHandler(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Someone chose its Hardcover book a moment ago; an editor can change it.", http.StatusConflict)
 			return
 		} else if err != nil {
-			slog.ErrorContext(r.Context(), "hardcover match", "err", err)
+			slog.ErrorContext(r.Context(), "hardcover match", "err", logsafe.Text(err))
 			http.Error(w, "could not save", http.StatusInternalServerError)
 			return
 		}
 	} else if err := hcSync.SetUserMatch(u.ID, uuid, ed); err != nil {
-		slog.ErrorContext(r.Context(), "hardcover match", "err", err)
+		slog.ErrorContext(r.Context(), "hardcover match", "err", logsafe.Text(err))
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}

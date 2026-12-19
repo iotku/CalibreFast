@@ -35,6 +35,7 @@ import (
 	"time"
 
 	"github.com/fsnotify/fsnotify"
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 var (
@@ -81,11 +82,11 @@ func runLibraryWatch(stop <-chan struct{}) {
 	}
 	if err != nil {
 		if libraryPollInterval <= 0 {
-			slog.Warn("library watch: can't watch; changes made by Calibre are read at the next start (or set -watch-library-poll)", "db", db, "err", err)
+			slog.Warn("library watch: can't watch; changes made by Calibre are read at the next start (or set -watch-library-poll)", "db", logsafe.Text(db), "err", logsafe.Text(err))
 			setLibraryWatchState("Not watching: the system can't report changes to metadata.db; changes made by Calibre are read at the next start (or set -watch-library-poll)", true)
 			return
 		}
-		slog.Warn("library watch: can't watch; checking on a timer instead", "db", db, "err", err, "every", libraryPollInterval)
+		slog.Warn("library watch: can't watch; checking on a timer instead", "db", logsafe.Text(db), "err", logsafe.Text(err), "every", libraryPollInterval)
 		setLibraryWatchState("Checking metadata.db every "+libraryPollInterval.String()+" (the system can't report changes to it)", false)
 	} else {
 		defer fsw.Close()
@@ -93,7 +94,7 @@ func runLibraryWatch(stop <-chan struct{}) {
 			logErr(fsw.Add(db+"-wal"), "library watch: metadata.db-wal")
 		}
 		events, errs = fsw.Events, fsw.Errors
-		slog.Info("library watch: following changes other programs make", "db", db)
+		slog.Info("library watch: following changes other programs make", "db", logsafe.Text(db))
 		if libraryPollInterval > 0 {
 			setLibraryWatchState("Watching metadata.db, and checking it every "+libraryPollInterval.String(), false)
 		} else {
@@ -150,7 +151,7 @@ func runLibraryWatch(stop <-chan struct{}) {
 				errs = nil
 				continue
 			}
-			slog.Error("library watch", "err", err) // typically events dropped: look
+			slog.Error("library watch", "err", logsafe.Text(err)) // typically events dropped: look
 			schedule()
 		case <-tick:
 			checkLibraryChanged()
@@ -173,7 +174,7 @@ func checkLibraryChanged() {
 	if !stale {
 		v, err := libraryDataVersion()
 		if err != nil {
-			slog.Error("library watch: can't check metadata.db", "err", err)
+			slog.Error("library watch: can't check metadata.db", "err", logsafe.Text(err))
 			return
 		}
 		if v == baseline {

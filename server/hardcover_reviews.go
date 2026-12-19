@@ -28,6 +28,7 @@ import (
 
 	"github.com/iotku/CalibreFast/internal/hardcoverseries"
 	"github.com/iotku/CalibreFast/pkg/isbn"
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/textkey"
 )
 
@@ -214,7 +215,7 @@ func hcReviewsLocked() bool {
 	if r.links == nil {
 		all, err := hcLinks.AllLinks()
 		if err != nil {
-			slog.Error("hardcover", "err", err)
+			slog.Error("hardcover", "err", logsafe.Text(err))
 			return false
 		}
 		r.links, r.dirty, r.relink = make(map[string]*hcReviewEntry, len(all)), nil, nil
@@ -241,7 +242,7 @@ func hcReviewsLocked() bool {
 		l, err := hcLinks.LinkFor(name)
 		switch {
 		case err != nil:
-			slog.Error("hardcover", "err", err)
+			slog.Error("hardcover", "err", logsafe.Text(err))
 			continue // stays to read again
 		case l == nil:
 			delete(r.links, name)
@@ -288,7 +289,7 @@ func hcReviewsLocked() bool {
 		}
 		var err error
 		if e.with, e.without, err = hcLinks.Reviews(e.info, e.link, phs); err != nil {
-			slog.Error("hardcover", "err", err)
+			slog.Error("hardcover", "err", logsafe.Text(err))
 			e.failed = true
 		}
 	}

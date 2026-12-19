@@ -32,6 +32,7 @@ import (
 
 	"github.com/iotku/CalibreFast/pkg/bookdiff"
 	"github.com/iotku/CalibreFast/pkg/epubzip"
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/pdfmeta"
 	pdfapi "github.com/pdfcpu/pdfcpu/pkg/api"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu"
@@ -253,7 +254,7 @@ func compareCoverHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := epubzip.CoverData(p, 32<<20)
 	if err != nil {
-		slog.ErrorContext(r.Context(), "compare: cover", "uuid", b.UUID, "err", err)
+		slog.ErrorContext(r.Context(), "compare: cover", "uuid", logsafe.Text(b.UUID), "err", logsafe.Text(err))
 		http.NotFound(w, r)
 		return
 	}
@@ -316,7 +317,7 @@ func mergeVerdicts(books []*mergeBook, v *mergeFormatView) {
 		case "epub":
 			d, err := bookdiff.EPUB(ref.Files["epub"], other.Files["epub"], bookdiff.QuickTextOptions)
 			if err != nil {
-				slog.Error("merge: comparing", "uuid", ref.UUID, "with", other.UUID, "err", err)
+				slog.Error("merge: comparing", "uuid", logsafe.Text(ref.UUID), "with", logsafe.Text(other.UUID), "err", logsafe.Text(err))
 				continue
 			}
 			c.Verdict = d.Verdict(label(ref), label(other))
@@ -414,7 +415,7 @@ func pdfInfo(p string) (*pdfcpu.PDFInfo, error) {
 	}
 	info, err := pdfapi.PDFInfo(context.Background(), f, filepath.Base(p), nil, false, pdfcpuConfig())
 	if err != nil {
-		slog.Error("merge: reading", "file", filepath.Base(p), "err", err)
+		slog.Error("merge: reading", "file", logsafe.Text(filepath.Base(p)), "err", logsafe.Text(err))
 	}
 	return info, err
 }

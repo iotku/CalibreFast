@@ -41,6 +41,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 var (
@@ -343,7 +345,7 @@ func makeBackupLocked(kind string, now time.Time, force bool) (string, error) {
 	if info != nil {
 		size = info.Size()
 	}
-	slog.Info("backup: made", "name", name, "size", humanSize(size), "elapsed", time.Since(start).Round(time.Millisecond))
+	slog.Info("backup: made", "name", logsafe.Text(name), "size", logsafe.Text(humanSize(size)), "elapsed", time.Since(start).Round(time.Millisecond))
 	return name, nil
 }
 
@@ -401,7 +403,7 @@ func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
 func pruneBackups(kind string) {
 	list, err := listBackups()
 	if err != nil {
-		slog.Error("backup: prune", "err", err)
+		slog.Error("backup: prune", "err", logsafe.Text(err))
 		return
 	}
 	n := 0
@@ -418,7 +420,7 @@ func pruneBackups(kind string) {
 		}
 		if good && !keptGood {
 			keptGood = true
-			slog.Info("backup: keeping the newest that passed its check", "name", b.Name)
+			slog.Info("backup: keeping the newest that passed its check", "name", logsafe.Text(b.Name))
 			continue
 		}
 		logErr(os.Remove(filepath.Join(backupRoot(), b.Name)), "backup: remove "+b.Name)
@@ -449,7 +451,7 @@ func pruneBackups(kind string) {
 func backupsDue(now time.Time) {
 	list, err := listBackups()
 	if err != nil {
-		slog.Error("backup", "err", err)
+		slog.Error("backup", "err", logsafe.Text(err))
 		return
 	}
 	for _, kind := range []string{backupApp, backupLibrary} {
@@ -460,7 +462,7 @@ func backupsDue(now time.Time) {
 			continue
 		}
 		if _, err := makeBackup(kind, now, false); err != nil {
-			slog.Error("backup", "kind", kind, "err", err)
+			slog.Error("backup", "kind", logsafe.Text(kind), "err", logsafe.Text(err))
 		}
 	}
 }
@@ -527,10 +529,10 @@ func backupNowHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	backupMu.Unlock()
-	slog.InfoContext(r.Context(), "admin asked for a backup", "admin", currentUser(r).Username, "kind", kind)
+	slog.InfoContext(r.Context(), "admin asked for a backup", "admin", logsafe.Text(currentUser(r).Username), "kind", logsafe.Text(kind))
 	go func() {
 		if _, err := makeBackup(kind, time.Now(), true); err != nil {
-			slog.ErrorContext(r.Context(), "backup", "kind", kind, "err", err)
+			slog.ErrorContext(r.Context(), "backup", "kind", logsafe.Text(kind), "err", logsafe.Text(err))
 		}
 	}()
 	writeJSON(w, http.StatusAccepted, map[string]bool{"started": true})

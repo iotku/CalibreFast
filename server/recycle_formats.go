@@ -25,6 +25,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 const recycleFormatsDir = "formats"
@@ -209,7 +211,7 @@ func recycleFormatFile(uuid, format, by string, replacing bool) (*recycleBatch, 
 	if _, err := calibreDB.Exec(`DELETE FROM data WHERE book = ? AND lower(format) = ?`, id, format); err != nil {
 		if moved != "" {
 			if mErr := moveFile(moved, matches[0]); mErr != nil {
-				slog.Error("recycling bin: COULDN'T PUT A FILE BACK", "path", matches[0], "err", mErr, "now_at", moved)
+				slog.Error("recycling bin: COULDN'T PUT A FILE BACK", "path", logsafe.Text(matches[0]), "err", logsafe.Text(mErr), "now_at", logsafe.Text(moved))
 				return nil, fmt.Errorf("couldn't remove the %s from metadata.db: %w", f.Format, err)
 			}
 		}
@@ -221,14 +223,14 @@ func recycleFormatFile(uuid, format, by string, replacing bool) (*recycleBatch, 
 		f.Stored = f.Format + ".missing"
 	}
 	if err := batch.takeFormatRows(&f, formatReaderTables); err != nil {
-		slog.Error("recycling bin: format is removed, but readers' rows in it couldn't be taken", "title", f.Title, "format", f.Format, "err", err)
+		slog.Error("recycling bin: format is removed, but readers' rows in it couldn't be taken", "title", logsafe.Text(f.Title), "format", logsafe.Text(f.Format), "err", logsafe.Text(err))
 	}
 	batch.Formats = append(batch.Formats, f)
 	if err := batch.save(); err != nil {
-		slog.Error("recycling bin: couldn't save batch", "batch", batch.ID, "err", err)
+		slog.Error("recycling bin: couldn't save batch", "batch", logsafe.Text(batch.ID), "err", logsafe.Text(err))
 	}
 	formatsChanged(uuid)
-	slog.Info("recycling bin: moved a format", "by", by, "title", f.Title, "format", f.Format, "uuid", uuid, "batch", batch.ID)
+	slog.Info("recycling bin: moved a format", "by", logsafe.Text(by), "title", logsafe.Text(f.Title), "format", logsafe.Text(f.Format), "uuid", logsafe.Text(uuid), "batch", logsafe.Text(batch.ID))
 	return batch, nil
 }
 
@@ -280,14 +282,14 @@ func (b *recycleBatch) restoreFormat(f *recycledFormat) error {
 	stem := strings.TrimSuffix(name, filepath.Ext(name))
 	if _, err := calibreDB.Exec(`INSERT INTO data (book, format, uncompressed_size, name) VALUES (?, ?, ?, ?)`, id, f.Format, f.Size, stem); err != nil {
 		if mErr := moveFile(dest, b.formatPath(f)); mErr != nil {
-			slog.Error("recycling bin: couldn't move a file back to its batch", "path", dest, "batch", b.ID, "err", mErr)
+			slog.Error("recycling bin: couldn't move a file back to its batch", "path", logsafe.Text(dest), "batch", logsafe.Text(b.ID), "err", logsafe.Text(mErr))
 		}
 		return fmt.Errorf("couldn't add it back to metadata.db: %w", err)
 	}
 	if n, err := restoreReaderRows(b.formatPath(f)+".reader-data.json", f.UUID, format); err != nil {
-		slog.Error("recycling bin: format is back, but its readers' data couldn't be checked", "title", f.Title, "format", f.Format, "err", err)
+		slog.Error("recycling bin: format is back, but its readers' data couldn't be checked", "title", logsafe.Text(f.Title), "format", logsafe.Text(f.Format), "err", logsafe.Text(err))
 	} else if n > 0 {
-		slog.Info("recycling bin: added back to the batch", "path", n, "title", f.Title, "format", f.Format)
+		slog.Info("recycling bin: added back to the batch", "path", n, "title", logsafe.Text(f.Title), "format", logsafe.Text(f.Format))
 	}
 	formatsChanged(f.UUID)
 	return nil
@@ -310,7 +312,7 @@ func recycleFormatHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "last": true})
 		return
 	case err != nil:
-		slog.ErrorContext(r.Context(), "recycling bin", "err", err)
+		slog.ErrorContext(r.Context(), "recycling bin", "err", logsafe.Text(err))
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

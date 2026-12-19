@@ -33,6 +33,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 // shutdownTimeout is how long requests in progress (a download, an
@@ -138,14 +140,14 @@ func serve(addr string, h http.Handler) {
 	ln, from, err := passedListener()
 	switch {
 	case err != nil:
-		fatal("passed listening socket", "err", err)
+		fatal("passed listening socket", "err", logsafe.Text(err))
 	case ln != nil:
-		slog.Info("listening", "addr", ln.Addr().String(), "socket_from", from)
+		slog.Info("listening", "addr", logsafe.Text(ln.Addr().String()), "socket_from", logsafe.Text(from))
 	default:
 		if ln, err = net.Listen("tcp", addr); err != nil {
-			fatal("can't listen", "addr", addr, "err", err) // couldn't listen (port in use, …)
+			fatal("can't listen", "addr", logsafe.Text(addr), "err", logsafe.Text(err)) // couldn't listen (port in use, …)
 		}
-		slog.Info("listening", "addr", addr)
+		slog.Info("listening", "addr", logsafe.Text(addr))
 	}
 
 	prunerCtx, stopPruner := context.WithCancel(context.Background())
@@ -157,26 +159,26 @@ func serve(addr string, h http.Handler) {
 	var why string
 	select {
 	case err := <-served:
-		fatal("server", "err", err)
+		fatal("server", "err", logsafe.Text(err))
 	case sig := <-signals:
 		why = "signal " + sig.String()
 	case why = <-stopRequests:
 	}
 	signal.Stop(signals) // a second Ctrl-C kills it the usual way
 
-	slog.Info("stopping: finishing requests in progress", "why", why)
+	slog.Info("stopping: finishing requests in progress", "why", logsafe.Text(why))
 	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 	if err := srv.Shutdown(ctx); err != nil {
-		slog.Error("requests still running at the shutdown timeout, closing them", "timeout", shutdownTimeout, "err", err)
+		slog.Error("requests still running at the shutdown timeout, closing them", "timeout", shutdownTimeout, "err", logsafe.Text(err))
 		_ = srv.Close()
 	}
 	if err := <-served; err != nil && !errors.Is(err, http.ErrServerClosed) {
-		slog.Error("server", "err", err)
+		slog.Error("server", "err", logsafe.Text(err))
 	}
 	// Cut-off connections' handlers may still be saving something.
 	if left := waitForHandlers(time.Now().Add(handlerGrace)); len(left) > 0 {
-		slog.Error("handlers still running after the grace period, closing the databases under them (their next query fails)", "grace", handlerGrace, "running", strings.Join(left, ", "))
+		slog.Error("handlers still running after the grace period, closing the databases under them (their next query fails)", "grace", handlerGrace, "running", logsafe.Text(strings.Join(left, ", ")))
 	}
 	stopPruner()
 	<-prunerDone
@@ -348,7 +350,7 @@ func serverLive(w http.ResponseWriter, r *http.Request) {
 // route is behind requireAdminUser, so editors, users and visitors get a 404.
 func serverStopHandler(w http.ResponseWriter, r *http.Request) {
 	u := currentUser(r)
-	slog.InfoContext(r.Context(), "admin asked the server to stop", "admin", u.Username)
+	slog.InfoContext(r.Context(), "admin asked the server to stop", "admin", logsafe.Text(u.Username))
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusAccepted)
 	_ = json.NewEncoder(w).Encode(map[string]bool{"stopping": true, "restarts": restartManager() != ""})

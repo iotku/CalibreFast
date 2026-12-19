@@ -31,6 +31,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/mobi"
 )
 
@@ -120,7 +121,7 @@ func serveConvertedEPUB(w http.ResponseWriter, r *http.Request, ref, format, src
 		http.Error(w, "this book is DRM-protected and can't be read here", http.StatusUnprocessableEntity)
 		return
 	case err != nil:
-		slog.ErrorContext(r.Context(), "converting to EPUB", "book", ref, "format", format, "err", err)
+		slog.ErrorContext(r.Context(), "converting to EPUB", "book", logsafe.Text(ref), "format", logsafe.Text(format), "err", logsafe.Text(err))
 		http.Error(w, "this book's file couldn't be converted for reading", http.StatusUnprocessableEntity)
 		return
 	}

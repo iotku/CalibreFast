@@ -32,6 +32,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/nwaples/rardecode/v2"
 )
 
@@ -150,7 +151,7 @@ func serveComicZip(w http.ResponseWriter, r *http.Request, ref, format, src stri
 		http.Error(w, "this comic is password-protected and can't be read here", http.StatusUnprocessableEntity)
 		return
 	case err != nil:
-		slog.ErrorContext(r.Context(), "comic", "book", ref, "format", format, "err", err) // names from inside the archive
+		slog.ErrorContext(r.Context(), "comic", "book", logsafe.Text(ref), "format", logsafe.Text(format), "err", logsafe.Text(err)) // names from inside the archive
 		http.Error(w, "this comic's file couldn't be opened for reading", http.StatusUnprocessableEntity)
 		return
 	}

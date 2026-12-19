@@ -36,6 +36,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 // Identity is an external sign-in (GitHub, Google) linked to a user.
@@ -133,15 +135,15 @@ func configureOAuth() {
 			return
 		}
 		if id == "" || secret == "" {
-			slog.Info("oauth: needs both CF_<NAME>_CLIENT_ID and _CLIENT_SECRET; disabled", "provider", name, "name", strings.ToUpper(name))
+			slog.Info("oauth: needs both CF_<NAME>_CLIENT_ID and _CLIENT_SECRET; disabled", "provider", logsafe.Text(name), "name", logsafe.Text(strings.ToUpper(name)))
 			return
 		}
 		if publicURL == "" {
-			slog.Info("oauth: needs -public-url (for the callback URL); disabled", "provider", name)
+			slog.Info("oauth: needs -public-url (for the callback URL); disabled", "provider", logsafe.Text(name))
 			return
 		}
 		oauthProviders[name] = mk(id, secret)
-		slog.Info("oauth: sign-in enabled", "provider", name, "callback_url", callbackURL(name))
+		slog.Info("oauth: sign-in enabled", "provider", logsafe.Text(name), "callback_url", logsafe.Text(callbackURL(name)))
 	}
 	add("github", githubProvider)
 	add("google", googleProvider)
@@ -303,13 +305,13 @@ func oauthCallback(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	token, err := exchangeCode(ctx, p, code, pa.Verifier)
 	if err != nil {
-		slog.ErrorContext(r.Context(), "oauth: token exchange", "provider", p.Name, "err", err)
+		slog.ErrorContext(r.Context(), "oauth: token exchange", "provider", logsafe.Text(p.Name), "err", logsafe.Text(err))
 		fail("Sign-in failed. Please try again.")
 		return
 	}
 	ou, err := p.fetchUser(ctx, p, token)
 	if err != nil || ou.Subject == "" {
-		slog.ErrorContext(r.Context(), "oauth: fetch user", "provider", p.Name, "err", err)
+		slog.ErrorContext(r.Context(), "oauth: fetch user", "provider", logsafe.Text(p.Name), "err", logsafe.Text(err))
 		fail("Couldn't read your account from " + p.Name + ".")
 		return
 	}
@@ -415,13 +417,13 @@ func resolveOAuthUser(provider string, ou *oauthUser, linkUserID int64, invite s
 	}
 	if invite != "" {
 		markLinkUsedBy(invite, u.ID)
-		slog.Info("invite link used: created user", "user", u.Username, "provider", provider, "make_admin", makeAdmin)
+		slog.Info("invite link used: created user", "user", logsafe.Text(u.Username), "provider", logsafe.Text(provider), "make_admin", makeAdmin)
 	}
 	if _, err := appDB.Exec(`INSERT INTO identities (provider, subject, user_id, email, login, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
 		provider, ou.Subject, u.ID, ou.Email, ou.Login, nowUnix()); err != nil {
 		return 0, "", err
 	}
-	slog.Info("oauth: created user", "user", u.Username, "provider", provider)
+	slog.Info("oauth: created user", "user", logsafe.Text(u.Username), "provider", logsafe.Text(provider))
 	return u.ID, msgNewAccount, nil
 }
 
@@ -475,13 +477,13 @@ func oauthUnlink(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := appDB.Exec(`DELETE FROM identities WHERE user_id = ? AND provider = ?`, u.ID, provider)
 	if err != nil {
-		slog.ErrorContext(r.Context(), "oauth unlink", "err", err)
+		slog.ErrorContext(r.Context(), "oauth unlink", "err", logsafe.Text(err))
 		http.Redirect(w, r, "/account?error="+url.QueryEscape("Couldn't unlink. Try again."), http.StatusSeeOther)
 		return
 	}
 	msg := "Unlinked " + provider + "."
 	if n, _ := res.RowsAffected(); n > 0 && lastWay {
-		slog.InfoContext(r.Context(), "user unlinked their last sign-in: only an admin's sign-in link gets them back in", "user", u.Username, "provider", provider)
+		slog.InfoContext(r.Context(), "user unlinked their last sign-in: only an admin's sign-in link gets them back in", "user", logsafe.Text(u.Username), "provider", logsafe.Text(provider))
 		msg += " You're signed in until you sign out or this session ends. After that you can only get back in with a sign-in link from an admin."
 	}
 	http.Redirect(w, r, "/account?notice="+url.QueryEscape(msg), http.StatusSeeOther)

@@ -19,6 +19,7 @@ import (
 	"github.com/iotku/CalibreFast/internal/hardcoversync"
 	"github.com/iotku/CalibreFast/pkg/hardcover"
 	"github.com/iotku/CalibreFast/pkg/isbn"
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 // hcPlaceholderBookID: the Hardcover book id placeholder p is known by, 0
@@ -78,7 +79,7 @@ func hcClaimPlaceholder(id string, ed hardcover.Edition, userID int64) {
 	}
 	by, _ := getUserByID(userID)
 	if err := hcSetPlaceholderBook(id, ed, by, true, userID); err != nil && !errors.Is(err, errPlaceholderSyncSet) {
-		slog.Error("hardcover placeholder", "id", id, "err", err)
+		slog.Error("hardcover placeholder", "id", logsafe.Text(id), "err", logsafe.Text(err))
 	}
 }
 
@@ -117,7 +118,7 @@ func (hardcoverPlaceholders) ParseField(ctx context.Context, field string) ([]op
 		defer cancel()
 		found, ok, err := hcClient.FindEdition(ctx, nil, id, slug)
 		if err != nil {
-			slog.ErrorContext(ctx, "hardcover placeholder", "err", err)
+			slog.ErrorContext(ctx, "hardcover placeholder", "err", logsafe.Text(err))
 			return nil, fmt.Errorf("couldn't ask Hardcover about that book; try again later")
 		}
 		if !ok {

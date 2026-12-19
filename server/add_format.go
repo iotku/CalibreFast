@@ -37,6 +37,7 @@ import (
 	"strings"
 
 	"github.com/iotku/CalibreFast/pkg/isbn"
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/opf"
 )
 
@@ -216,7 +217,7 @@ func finishAddFormatUpload(w http.ResponseWriter, r *http.Request, keep *mergeBo
 		http.Error(w, "couldn't keep the files for review: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	slog.InfoContext(r.Context(), "add format: files uploaded, waiting for review", "user", currentUser(r).Username, "files", len(it.Files), "title", keep.Title, "uuid", keep.UUID, "add_format_path", addFormatPath(it))
+	slog.InfoContext(r.Context(), "add format: files uploaded, waiting for review", "user", logsafe.Text(currentUser(r).Username), "files", len(it.Files), "title", logsafe.Text(keep.Title), "uuid", logsafe.Text(keep.UUID), "add_format_path", logsafe.Text(addFormatPath(it)))
 	writeJSON(w, http.StatusOK, map[string]any{"id": it.ID, "url": addFormatPath(it), "same": same})
 }
 
@@ -255,7 +256,7 @@ func addFormatPage(w http.ResponseWriter, r *http.Request) {
 	}
 	modified, err := libraryBookModified(keep.UUID) // as for the merge page
 	if err != nil {
-		slog.ErrorContext(r.Context(), "add format: last_modified", "uuid", keep.UUID, "err", err)
+		slog.ErrorContext(r.Context(), "add format: last_modified", "uuid", logsafe.Text(keep.UUID), "err", logsafe.Text(err))
 	}
 	data := EditBookPageData{
 		UUID:         keep.UUID,
@@ -340,7 +341,7 @@ func addFormatApplyHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	imports.dropPending(it.ID)
 	if rmErr := os.RemoveAll(imports.itemDir(it.ID)); rmErr != nil {
-		slog.ErrorContext(r.Context(), "add format: couldn't remove", "item_dir", imports.itemDir(it.ID), "err", rmErr)
+		slog.ErrorContext(r.Context(), "add format: couldn't remove", "item_dir", logsafe.Text(imports.itemDir(it.ID)), "err", logsafe.Text(rmErr))
 	}
 	out := map[string]any{"uuid": res.UUID, "title": res.Title, "batch": res.Batch, "success": err == nil}
 	if err != nil {

@@ -36,6 +36,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/opf"
 	"github.com/mattn/go-sqlite3"
 	_ "github.com/mattn/go-sqlite3"
@@ -67,7 +68,7 @@ var (
 func csrfProtect(h http.Handler) http.Handler {
 	p := http.NewCrossOriginProtection()
 	p.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		slog.InfoContext(r.Context(), "blocked cross-origin", "method", r.Method, "path", loggedPath(r.URL.Path), "origin", r.Header.Get("Origin"), "sec_fetch_site", r.Header.Get("Sec-Fetch-Site"))
+		slog.InfoContext(r.Context(), "blocked cross-origin", "method", logsafe.Text(r.Method), "path", loggedPath(r.URL.Path), "origin", logsafe.Text(r.Header.Get("Origin")), "sec_fetch_site", logsafe.Text(r.Header.Get("Sec-Fetch-Site")))
 		http.Error(w, "cross-origin request refused", http.StatusForbidden)
 	}))
 	return p.Handler(h)
@@ -159,7 +160,7 @@ func initCalibreDB() {
 	// server on a library is safe: metadata.db can't be changed.
 	calibreDB, err = sql.Open("sqlite3_calibre", calibreDSN(filepath.Join(baseDir, "metadata.db"), !allowWrites))
 	if err != nil {
-		fatal("failed to open search db", "err", err)
+		fatal("failed to open search db", "err", logsafe.Text(err))
 	}
 	if !allowWrites {
 		slog.Info("read-only mode: metadata.db is opened read-only")
@@ -404,7 +405,7 @@ func main() {
 	healthcheck := flag.Bool("healthcheck", false, "ask the server running on -port whether it answers, and exit 0 if it does, 1 if not (for Docker's HEALTHCHECK)")
 	flag.Parse()
 	if err := applyOptions(flag.CommandLine, *configPath); err != nil {
-		fatal("config", "err", err)
+		fatal("config", "err", logsafe.Text(err))
 	}
 	setupLogging(os.Stderr, logAsJSON)
 	setMemoryLimit()
@@ -428,7 +429,7 @@ func main() {
 	if *restoreBackupArg != "" {
 		// Before anything opens the app database: it's what may be replaced.
 		if err := runRestoreBackup(*restoreBackupArg, os.Stdout); err != nil {
-			fatal("restore-backup", "err", err)
+			fatal("restore-backup", "err", logsafe.Text(err))
 		}
 		return
 	}
@@ -436,10 +437,10 @@ func main() {
 	if *emptyRecycle != "" {
 		age, err := parseAge(*emptyRecycle)
 		if err != nil {
-			fatal("-empty-recycle-bin", "err", err)
+			fatal("-empty-recycle-bin", "err", logsafe.Text(err))
 		}
 		if err := emptyRecycleBin(age, os.Stdout); err != nil {
-			fatal("-empty-recycle-bin", "err", err)
+			fatal("-empty-recycle-bin", "err", logsafe.Text(err))
 		}
 		return
 	}
@@ -451,31 +452,31 @@ func main() {
 			fatal("missing -basedir")
 		}
 		if _, err := os.Stat(filepath.Join(baseDir, "metadata.db")); err != nil {
-			fatal("metadata.db not found in -basedir", "basedir", baseDir)
+			fatal("metadata.db not found in -basedir", "basedir", logsafe.Text(baseDir))
 		}
 		initCalibreDB()
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		err := buildThumbnails(ctx, os.Stdout)
 		stop()
 		if err != nil {
-			fatal("build-thumbnails", "err", err)
+			fatal("build-thumbnails", "err", logsafe.Text(err))
 		}
 		return
 	}
 
 	if err := useAssetsDir(); err != nil {
-		fatal("-assets-dir", "err", err)
+		fatal("-assets-dir", "err", logsafe.Text(err))
 	}
 
 	var err error
 	if appDB, err = openAppDB(dataDir); err != nil {
-		fatal("app database", "err", err)
+		fatal("app database", "err", logsafe.Text(err))
 	}
 	removeImportSpools()
 	removeUploadSpools()
 	if *createUserName != "" {
 		if err := runCreateUser(*createUserName, *createAdmin); err != nil {
-			fatal("-create-user", "err", err)
+			fatal("-create-user", "err", logsafe.Text(err))
 		}
 		return
 	}
@@ -486,10 +487,10 @@ func main() {
 		slog.Info("robots-allowed has no effect without -public-read: search engines are still kept out")
 	}
 	if trustedProxies, err = parseTrustedProxies(*trustedProxiesFlag); err != nil {
-		fatal("-trusted-proxies", "err", err)
+		fatal("-trusted-proxies", "err", logsafe.Text(err))
 	}
 	if len(trustedProxies) > 0 {
-		slog.Info("-trusted-proxies: visitors' addresses come from X-Forwarded-For on requests from these", "proxies", *trustedProxiesFlag)
+		slog.Info("-trusted-proxies: visitors' addresses come from X-Forwarded-For on requests from these", "proxies", logsafe.Text(*trustedProxiesFlag))
 	}
 	pruneSessions()
 	configureOAuth()
@@ -521,7 +522,7 @@ func main() {
 	dbPath := filepath.Join(baseDir, "metadata.db")
 
 	if _, err := os.Stat(dbPath); err != nil {
-		fatal("metadata.db not found", "path", dbPath)
+		fatal("metadata.db not found", "path", logsafe.Text(dbPath))
 	}
 	initCalibreDB()
 	if allowWrites {
@@ -532,12 +533,12 @@ func main() {
 	// Before the catalog is read: what it's read from is the state that
 	// counts as unchanged (catalog_snapshot.go).
 	if err := trackLibraryChanges(); err != nil {
-		slog.Error("catalog snapshot: can't follow changes to metadata.db, so none will be saved", "err", err)
+		slog.Error("catalog snapshot: can't follow changes to metadata.db, so none will be saved", "err", logsafe.Text(err))
 	}
 	generatePages()
 	if allowWrites {
 		if err := checkVirtualTables(context.Background(), calibreDB, "main"); err != nil {
-			slog.Warn("removing and restoring books won't work", "err", err)
+			slog.Warn("removing and restoring books won't work", "err", logsafe.Text(err))
 		}
 	}
 	groups = loadGroups(filepath.Join(baseDir, groupsFileName))
@@ -839,7 +840,7 @@ func bookEditPage(w http.ResponseWriter, r *http.Request) {
 	// caught when saving (foreign_writes.go).
 	modified, err := libraryBookModified(uuid)
 	if err != nil {
-		slog.ErrorContext(r.Context(), "edit: last_modified", "uuid", uuid, "err", err)
+		slog.ErrorContext(r.Context(), "edit: last_modified", "uuid", logsafe.Text(uuid), "err", logsafe.Text(err))
 	}
 
 	// metadata.db's values where Calibre hasn't rewritten the OPF yet.
@@ -878,12 +879,12 @@ func bookEditPage(w http.ResponseWriter, r *http.Request) {
 		Hardcover:    hardcoverEnabled(),
 	}
 	if m, err := bookEditMetadata(uuid); err != nil {
-		slog.ErrorContext(r.Context(), "edit: custom columns", "uuid", uuid, "err", err)
+		slog.ErrorContext(r.Context(), "edit: custom columns", "uuid", logsafe.Text(uuid), "err", logsafe.Text(err))
 	} else {
 		EditBookPageData.CustomColumns = bookCustomEditFields(m)
 	}
 	if dup, err := libraryBookDuplicates(calibreDB, baseDir, uuid); err != nil {
-		slog.ErrorContext(r.Context(), "edit: duplicate check", "uuid", uuid, "err", err)
+		slog.ErrorContext(r.Context(), "edit: duplicate check", "uuid", logsafe.Text(uuid), "err", logsafe.Text(err))
 	} else {
 		EditBookPageData.Duplicates = dup
 	}
@@ -899,7 +900,7 @@ func bookEditPage(w http.ResponseWriter, r *http.Request) {
 
 func logErr(err error, why string) {
 	if err != nil {
-		slog.Error(why, "err", err)
+		slog.Error(why, "err", logsafe.Text(err))
 	}
 }
 
@@ -938,7 +939,7 @@ func GetOptionsForBook(w http.ResponseWriter, r *http.Request) {
 	// metadata.db's values where Calibre hasn't rewritten the OPF yet.
 	opfDoc, err := loadEditorOPF(uuid, filepath.Join(baseDir, path))
 	if err != nil {
-		slog.ErrorContext(r.Context(), "metadata", "uuid", uuid, "err", err)
+		slog.ErrorContext(r.Context(), "metadata", "uuid", logsafe.Text(uuid), "err", logsafe.Text(err))
 	} else {
 		opfDoc.Metadata.Date = normalizeDateOnly(opfDoc.Metadata.Date)
 		// The series as metadata.db has it (what "next in series" goes by),
@@ -1206,7 +1207,7 @@ func applyMetadataHandler(w http.ResponseWriter, r *http.Request) {
 	// A save that doesn't say which version of the book it was made from
 	// can't be checked against changes made since: refused, never guessed.
 	if req.Modified == "" {
-		slog.InfoContext(r.Context(), "apply metadata: no last_modified token; not saved", "uuid", uuid)
+		slog.InfoContext(r.Context(), "apply metadata: no last_modified token; not saved", "uuid", logsafe.Text(uuid))
 		writeRefusedSave(w, errNoToken)
 		return
 	}
@@ -1235,7 +1236,7 @@ func applyMetadataHandler(w http.ResponseWriter, r *http.Request) {
 	done()
 	bulkMu.Unlock()
 	if errors.Is(err, errChangedElsewhere) {
-		slog.InfoContext(r.Context(), "apply metadata: changed elsewhere since the editor was opened; not saved", "uuid", uuid)
+		slog.InfoContext(r.Context(), "apply metadata: changed elsewhere since the editor was opened; not saved", "uuid", logsafe.Text(uuid))
 		writeChangedElsewhere(w)
 		return
 	}
@@ -1244,7 +1245,7 @@ func applyMetadataHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		slog.ErrorContext(r.Context(), "apply metadata", "err", err)
+		slog.ErrorContext(r.Context(), "apply metadata", "err", logsafe.Text(err))
 		http.Error(w, "Failed to update metadata: "+err.Error(), http.StatusInternalServerError)
 		return
 	}

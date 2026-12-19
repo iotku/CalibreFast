@@ -19,6 +19,8 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 func libraryRepairsPage(w http.ResponseWriter, r *http.Request) {
@@ -56,7 +58,7 @@ func libraryRepairsCheck(w http.ResponseWriter, r *http.Request) {
 	}
 	bulkMu.Unlock()
 	if err != nil {
-		slog.ErrorContext(r.Context(), "checking the library", "err", err)
+		slog.ErrorContext(r.Context(), "checking the library", "err", logsafe.Text(err))
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -86,12 +88,12 @@ func repairFormatNamesHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		slog.ErrorContext(r.Context(), "repairing format file names", "err", err)
+		slog.ErrorContext(r.Context(), "repairing format file names", "err", logsafe.Text(err))
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	if n > 0 {
-		slog.InfoContext(r.Context(), "repair format names: pointed formats at their files", "user", currentUser(r).Username, "formats", n)
+		slog.InfoContext(r.Context(), "repair format names: pointed formats at their files", "user", logsafe.Text(currentUser(r).Username), "formats", n)
 		refreshAllCaches()
 	}
 	w.Header().Set("Content-Type", "application/json")

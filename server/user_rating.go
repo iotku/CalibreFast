@@ -12,6 +12,8 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 var errBadRating = errors.New("rating must be a whole number from 0 (none) to 10 (five stars)")
@@ -78,7 +80,7 @@ func setRatingHandler(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		slog.ErrorContext(r.Context(), "set rating", "err", err)
+		slog.ErrorContext(r.Context(), "set rating", "err", logsafe.Text(err))
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}

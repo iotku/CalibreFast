@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/iotku/CalibreFast/pkg/kosync"
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 // bookFile is one format of a book in the library.
@@ -99,7 +100,7 @@ func noteDownload(uuid, format string) {
 		return
 	}
 	if _, err := bookDigest(uuid, strings.ToLower(format)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		slog.Error("kosync: hash", "uuid", uuid, "format", format, "err", err)
+		slog.Error("kosync: hash", "uuid", logsafe.Text(uuid), "format", logsafe.Text(format), "err", logsafe.Text(err))
 	}
 }
 
@@ -132,7 +133,7 @@ func (n *nameIndex) lookup(id string) (bookFile, bool) {
 			defer n.rebuilding.Store(false)
 			ids, err := buildNameIndex()
 			if err != nil {
-				slog.Error("kosync: file name index", "err", err)
+				slog.Error("kosync: file name index", "err", logsafe.Text(err))
 				return
 			}
 			n.mu.Lock()
@@ -149,7 +150,7 @@ func (n *nameIndex) lookup(id string) (bookFile, bool) {
 func (n *nameIndex) rebuild() {
 	ids, err := buildNameIndex()
 	if err != nil {
-		slog.Error("kosync: file name index", "err", err)
+		slog.Error("kosync: file name index", "err", logsafe.Text(err))
 		return
 	}
 	n.ids, n.built = ids, time.Now()

@@ -19,6 +19,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 // misnamedFormat is a data row whose file is at another name.
@@ -111,7 +113,7 @@ func repairFormatNames(db *sql.DB, libDir string) (int, error) {
 	}
 	for _, m := range bad {
 		formatCache.Delete(m.uuid)
-		slog.Info("metadata.db: format file name repaired", "book", m.book, "format", m.format, "to", m.to, "from", m.from)
+		slog.Info("metadata.db: format file name repaired", "book", logsafe.Text(m.book), "format", logsafe.Text(m.format), "to", logsafe.Text(m.to), "from", logsafe.Text(m.from))
 	}
 	return len(bad), nil
 }
@@ -264,7 +266,7 @@ func addUnlistedFormats(db *sql.DB, libDir string, uuids []string) (unlistedRepa
 		if len(b.add) > 0 {
 			formatCache.Delete(b.uuid)
 			res.UUIDs = append(res.UUIDs, b.uuid)
-			slog.Info("metadata.db: added format rows for files in its folder", "path", b.path, "added", len(b.add))
+			slog.Info("metadata.db: added format rows for files in its folder", "path", logsafe.Text(b.path), "added", len(b.add))
 		}
 	}
 	return res, nil

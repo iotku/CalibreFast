@@ -22,6 +22,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 // updateTimeout bounds a build (the first one fetches modules and tools).
@@ -70,7 +72,7 @@ func updateSnapshot() updateStatus {
 }
 
 func updateLine(line string) {
-	slog.Info("update: output", "line", line)
+	slog.Info("update: output", "line", logsafe.Text(line))
 	serverUpdate.Lock()
 	defer serverUpdate.Unlock()
 	st := &serverUpdate.st
@@ -118,7 +120,7 @@ func serverUpdateStart(w http.ResponseWriter, r *http.Request) {
 	serverUpdate.st = updateStatus{Running: true, By: u.Username}
 	serverUpdate.Unlock()
 
-	slog.InfoContext(r.Context(), "admin started an update", "admin", u.Username)
+	slog.InfoContext(r.Context(), "admin started an update", "admin", logsafe.Text(u.Username))
 	go runUpdate(u.Username)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusAccepted)

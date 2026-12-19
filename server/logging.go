@@ -27,6 +27,8 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 // logAsJSON is -log-json: one JSON object per line instead of key=value text.
@@ -101,7 +103,7 @@ type requestIDHandler struct{ slog.Handler }
 
 func (h requestIDHandler) Handle(ctx context.Context, rec slog.Record) error {
 	if id := requestID(ctx); id != "" {
-		rec.AddAttrs(slog.String("request_id", id))
+		rec.AddAttrs(slog.String("request_id", logsafe.Text(id)))
 	}
 	return h.Handler.Handle(ctx, rec)
 }

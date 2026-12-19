@@ -23,6 +23,7 @@ import (
 
 	"github.com/iotku/CalibreFast/internal/hardcoverauthors"
 	"github.com/iotku/CalibreFast/internal/hardcoverseries"
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/textkey"
 )
 
@@ -52,7 +53,7 @@ func newHCAuthors() *hardcoverauthors.Service {
 				return
 			}
 			if err := os.Remove(filepath.Join(dataDir, hcAuthorImagesDir, name)); err != nil && !os.IsNotExist(err) {
-				slog.Error("author image", "name", name, "err", err)
+				slog.Error("author image", "name", logsafe.Text(name), "err", logsafe.Text(err))
 			}
 		},
 	})
@@ -250,14 +251,14 @@ func authorProfileHandler(refresh bool) http.HandlerFunc {
 		}
 		if refresh {
 			if err := hcAuthors.Forget(data.Name); err != nil {
-				slog.ErrorContext(r.Context(), "hardcover author", "err", err)
+				slog.ErrorContext(r.Context(), "hardcover author", "err", logsafe.Text(err))
 				http.Error(w, "couldn't forget the lookup", http.StatusInternalServerError)
 				return
 			}
 		}
 		id, err := hcRequestAuthor(data.Name, currentUser(r))
 		if err != nil {
-			slog.ErrorContext(r.Context(), "hardcover author", "err", err)
+			slog.ErrorContext(r.Context(), "hardcover author", "err", logsafe.Text(err))
 			http.Error(w, "couldn't queue the lookup", http.StatusInternalServerError)
 			return
 		}

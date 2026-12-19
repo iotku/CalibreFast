@@ -50,6 +50,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 const (
@@ -94,7 +96,7 @@ func logInvite(ex execer, action string, from, to inviteActor, shelfID int64, sh
 	now := time.Now()
 	if _, err := ex.Exec(`INSERT INTO shelf_invite_log (at, action, from_id, from_name, to_id, to_name, shelf_id, shelf_name, detail)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, now.Unix(), action, from.ID, from.Name, to.ID, to.Name, shelfID, shelfName, detail); err != nil {
-		slog.Error("shelf invite log", "err", err)
+		slog.Error("shelf invite log", "err", logsafe.Text(err))
 	}
 	_, _ = ex.Exec(`DELETE FROM shelf_invite_log WHERE at < ?`, now.Add(-shelfInviteLogKeep).Unix())
 }
@@ -150,12 +152,12 @@ func dropInvite(ex execer, v shelfInvite) error {
 func revokeShelfInvites(s *Shelf, by *User, why string) {
 	invites, err := scanInvites(appDB.Query(`SELECT `+inviteCols+inviteFrom+`WHERE i.shelf_id = ?`, s.ID))
 	if err != nil {
-		slog.Error("shelf invites", "err", err)
+		slog.Error("shelf invites", "err", logsafe.Text(err))
 		return
 	}
 	for _, v := range invites {
 		if err := dropInvite(appDB, v); err != nil {
-			slog.Error("shelf invites", "err", err)
+			slog.Error("shelf invites", "err", logsafe.Text(err))
 			continue
 		}
 		logInvite(appDB, inviteRevoked, inviteActor{v.FromID, v.From}, inviteActor{v.ToID, v.To}, s.ID, s.Name, why)

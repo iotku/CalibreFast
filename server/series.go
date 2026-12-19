@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/opf"
 )
 
@@ -98,7 +99,7 @@ func (f *seriesIndexFallbacks) note(id int64, title string, s seriesIndex) {
 	if f.n <= seriesIndexLogMax {
 		// The title is the book's (hostile): as an attribute it's quoted
 		// when it needs to be, so it stays on its line.
-		slog.Info("series_index isn't a number; read as 1", "where", f.where, "book", id, "title", title, "series_index", seriesIndexRaw(s.Raw))
+		slog.Info("series_index isn't a number; read as 1", "where", logsafe.Text(f.where), "book", id, "title", logsafe.Text(title), "series_index", logsafe.Text(seriesIndexRaw(s.Raw)))
 	}
 }
 
@@ -108,9 +109,9 @@ func (f *seriesIndexFallbacks) done() {
 		return
 	}
 	if more := f.n - seriesIndexLogMax; more > 0 {
-		slog.Info("more books with a series_index that isn't a number, read as 1", "where", f.where, "books", more)
+		slog.Info("more books with a series_index that isn't a number, read as 1", "where", logsafe.Text(f.where), "books", more)
 	}
-	slog.Info("to list every book with a series_index that isn't a number (fix them in Calibre): sqlite3 metadata.db with this query", "where", f.where, "query", seriesIndexFindSQL)
+	slog.Info("to list every book with a series_index that isn't a number (fix them in Calibre): sqlite3 metadata.db with this query", "where", logsafe.Text(f.where), "query", seriesIndexFindSQL)
 }
 
 // seriesIndexRaw is a stored series_index for the log (an attribute, which

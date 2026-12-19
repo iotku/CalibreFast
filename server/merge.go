@@ -45,6 +45,7 @@ import (
 
 	"github.com/iotku/CalibreFast/pkg/bookdiff"
 	"github.com/iotku/CalibreFast/pkg/filehash"
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/opf"
 )
 
@@ -272,7 +273,7 @@ func fileHash(p string) string {
 	}
 	h, err := filehash.SHA256(p, st)
 	if err != nil {
-		slog.Error("merge: hashing", "path", p, "err", err)
+		slog.Error("merge: hashing", "path", logsafe.Text(p), "err", logsafe.Text(err))
 		return ""
 	}
 	return h
@@ -432,7 +433,7 @@ func mergePage(w http.ResponseWriter, r *http.Request) {
 	// the kept book after this is caught when merging (foreign_writes.go).
 	modified, err := libraryBookModified(keep)
 	if err != nil {
-		slog.ErrorContext(r.Context(), "merge: last_modified", "keep", keep, "err", err)
+		slog.ErrorContext(r.Context(), "merge: last_modified", "keep", logsafe.Text(keep), "err", logsafe.Text(err))
 	}
 	data := EditBookPageData{
 		UUID:         keep,
@@ -484,7 +485,7 @@ func mergeSourcesWith(books []*mergeBook, keep string, p *placeholder) []Uploade
 		// metadata.db's values where Calibre hasn't rewritten the OPF yet.
 		opf, err := loadEditorOPF(b.UUID, b.Dir)
 		if err != nil {
-			slog.Error("merge", "uuid", b.UUID, "err", err)
+			slog.Error("merge", "uuid", logsafe.Text(b.UUID), "err", logsafe.Text(err))
 			continue
 		}
 		label := b.Letter
@@ -875,7 +876,7 @@ func mergeInto(books []*mergeBook, req *mergeRequest, by, coverFile string) (*me
 				errs = append(errs, err)
 			}
 			if err := removeThumbs(keep.UUID, oldStamp); err != nil {
-				slog.Error("merge: couldn't remove", "uuid", keep.UUID, "err", err)
+				slog.Error("merge: couldn't remove", "uuid", logsafe.Text(keep.UUID), "err", logsafe.Text(err))
 			}
 			if prev, now := coverChanged(keep.UUID); opened != "" && prev == opened {
 				opened = now
@@ -926,13 +927,13 @@ func mergeInto(books []*mergeBook, req *mergeRequest, by, coverFile string) (*me
 	refreshAllCaches() // the category lists: in the background
 	mark("pages")
 	if len(recycled) > 0 {
-		slog.Info("merge: merged books", "by", by, "merged", len(recycled), "title", meta.Title, "uuid", keep.UUID, "batch", res.Batch, "marks_not_carried", dropped)
+		slog.Info("merge: merged books", "by", logsafe.Text(by), "merged", len(recycled), "title", logsafe.Text(meta.Title), "uuid", logsafe.Text(keep.UUID), "batch", logsafe.Text(res.Batch), "marks_not_carried", dropped)
 	} else if len(note.AddedFiles) > 0 {
-		slog.Info("merge: added files; replaced files are in the batch", "by", by, "added_files", strings.Join(note.AddedFiles, ", "), "title", meta.Title, "uuid", keep.UUID, "batch", res.Batch)
+		slog.Info("merge: added files; replaced files are in the batch", "by", logsafe.Text(by), "added_files", logsafe.Text(strings.Join(note.AddedFiles, ", ")), "title", logsafe.Text(meta.Title), "uuid", logsafe.Text(keep.UUID), "batch", logsafe.Text(res.Batch))
 	}
 
 	if err := errors.Join(errs...); err != nil {
-		slog.Error("merge", "uuid", keep.UUID, "err", err)
+		slog.Error("merge", "uuid", logsafe.Text(keep.UUID), "err", logsafe.Text(err))
 		return res, fmt.Errorf("merged, but: %w", err)
 	}
 	return res, nil

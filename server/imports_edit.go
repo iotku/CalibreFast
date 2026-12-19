@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/opf"
 )
 
@@ -183,7 +184,7 @@ func (b *importInbox) editOne(id string, edit *bulkEdit) (*pendingImport, bool, 
 		m.SyncRatingMeta() // and the rating, the same way
 	}
 	if err := b.saveEdit(next); err != nil {
-		slog.Error("imports: editing", "id", id, "err", err)
+		slog.Error("imports: editing", "id", logsafe.Text(id), "err", logsafe.Text(err))
 		return nil, false, err
 	}
 	b.items[id] = next
@@ -224,7 +225,7 @@ func importBulkHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	changed, res := imports.editMerged(uniqueStrings(req.UUIDs), &req.Edit)
 	if len(changed) > 0 {
-		slog.InfoContext(r.Context(), "imports: edited waiting books", "username", currentUser(r).Username, "changed", res.Changed, "unchanged", res.Unchanged, "failed", len(res.Failed))
+		slog.InfoContext(r.Context(), "imports: edited waiting books", "username", logsafe.Text(currentUser(r).Username), "changed", res.Changed, "unchanged", res.Unchanged, "failed", len(res.Failed))
 		ids := map[string]bool{}
 		for _, it := range changed {
 			ids[it.ID] = true
