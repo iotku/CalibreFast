@@ -169,7 +169,7 @@ func currentCatalog() *catalog  // never nil after startup
   - With a snapshot from before, serve from that snapshot while the build runs.
   - Without one, the server waits for the build, as it does today.
 
-**External changes** (Calibre desktop or `calibre-server` writing the same `metadata.db` while CalibreFast runs): not planned. A restart picks them up, since the snapshot key no longer matches and the library is read again; an outside commit while running also ends snapshot saving for that run. The docs (`docs/SECURITY.md`) say to restart after editing elsewhere. Polling `PRAGMA data_version` and diffing `books` (the dropped phase 10) would have served a workflow the docs already advise against.
+**External changes** (Calibre desktop or `calibre-server` writing the same `metadata.db` while CalibreFast runs): followed since December 2026 (`server/library_watch.go`, ARCHITECTURE.md "Following other writers"), for libraries served read-only by CalibreFast and managed in Calibre. A write reported by the system (fsnotify on `metadata.db` alone, no polling by default) leads to a `PRAGMA data_version` check, and a moved version to a full read of the catalog, diffed against the old one for the hooks.
 
 **First users** (phase 1, no visible change):
 - `booksByUUIDs` (server/userdata.go:31) answers from the catalog: every `/me/*` list, shelves, and later `/api/me/home`. A miss falls back to the SQL it uses today (and counts in `libraryIO`, so tests show if it happens).
@@ -371,7 +371,7 @@ The Discover "Continue reading" row switches from the device's guest list to `/a
 | Upload, edit, bulk edit, merge, import, repairs, covers | `catalogChanged(uuids)`: indexed re-read of those books only (section 1) | page1 as today; the tag files holding them rewritten, `pagesVersion` bumped; shuffle files untouched until restart |
 | Remove / restore | `catalogRemoved` / `catalogChanged`: tombstone and back | `removeFromPages` / `restoreToPages` also handle shuffle and tag files |
 | Group change | re-map tags to groups in memory (no library read) | rewrite tag files |
-| External change | picked up at the next restart (snapshot key differs) | every page checked |
+| External change | full re-read a few seconds after the write (`reloadLibrary`); Shuffle keeps its order | every page checked |
 | Any of the above | snapshot rewritten to `-cachedir` (debounced) | — |
 | Discover tag settings | recompute the eligible set (no rebuild) | rewrite tag files |
 | Featured shelf change | — | rewrite `featured.json`, bump `featuredVersion` |

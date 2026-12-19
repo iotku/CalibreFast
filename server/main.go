@@ -390,6 +390,8 @@ func main() {
 	flag.StringVar(&publicURL, "public-url", "", "external base URL, e.g. https://books.example.com (needed for GitHub/Google sign-in)")
 	flag.StringVar(&watchDir, "watch-dir", "", "folder to watch for new books; they wait in the import queue for an admin to review (needs -allow-writes)")
 	flag.BoolVar(&watchForcePolling, "watch-dir-force-polling", false, "check -watch-dir every 30 seconds instead of relying on the system to report changes (for network and container mounts where it doesn't)")
+	flag.BoolVar(&watchLibrary, "watch-library", watchLibrary, "follow changes other programs (Calibre desktop, calibre-server) make to metadata.db while running: the system reports writes to it, so nothing runs while it's idle")
+	flag.DurationVar(&libraryPollInterval, "watch-library-poll", 0, "also check metadata.db for changes by other programs this often (e.g. 1m), for network mounts (NFS, SMB) where writes from another machine aren't reported; 0: never")
 	flag.StringVar(&importDir, "import-dir", "", "where books wait in the import queue (default <datadir>/imports); on the library's drive, adding one moves its files instead of copying them")
 	flag.IntVar(&importWorkers, "import-workers", importWorkers, "how many books from -watch-dir to take into the import queue at once (at most the number of CPU threads)")
 	flag.StringVar(&recycleDir, "recycle-bin", "", "where books removed from the library are kept until emptied on the server (default <datadir>/recycle-bin)")
@@ -543,6 +545,7 @@ func main() {
 	if allowWrites {
 		loadBulkQueue() // bulk editor changes not yet made when it stopped
 	}
+	startLibraryWatch() // changes Calibre makes to metadata.db (library_watch.go)
 	startImports()
 	if allowWrites {
 		startHardcover() // requests to Hardcover left from the last run (hardcover.go)
