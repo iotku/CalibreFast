@@ -38,7 +38,7 @@ import (
 //
 // 3: author names with a comma, which metadata.db keeps as "|", are read
 // with the comma (authorNameSQL); a snapshot from before kept the "|".
-const catalogSnapshotVersion = 8 // 6: ratings (rating.go); 7: identifiers, sizes (the bulk editor); 8: custom columns
+const catalogSnapshotVersion = 9 // 6: ratings (rating.go); 7: identifiers, sizes (the bulk editor); 8: custom columns; 9: series and publisher sorts (category lists)
 
 type libraryKey struct {
 	Library     string // -basedir, absolute
@@ -62,6 +62,8 @@ type catalogSnapshot struct {
 	PublisherNames map[int32]string
 	LangCodes      map[int32]string
 	AuthorSorts    map[int32]string
+	SeriesSorts    map[int32]string
+	PublisherSorts map[int32]string
 	CustomCols     []customColumn
 }
 
@@ -126,6 +128,8 @@ func loadCatalogSnapshot(key libraryKey) (*catalog, bool) {
 		publisherNames: nonNil(s.PublisherNames),
 		langCodes:      nonNil(s.LangCodes),
 		authorSorts:    nonNil(s.AuthorSorts),
+		seriesSorts:    nonNil(s.SeriesSorts),
+		publisherSorts: nonNil(s.PublisherSorts),
 		customCols:     s.CustomCols,
 	}
 	for i := range c.books {
@@ -153,6 +157,7 @@ func writeCatalogSnapshot(c *catalog, key libraryKey) error {
 		Version: catalogSnapshotVersion, Key: key, Books: c.books,
 		TagNames: c.tagNames, AuthorNames: c.authorNames, SeriesNames: c.seriesNames,
 		PublisherNames: c.publisherNames, LangCodes: c.langCodes, AuthorSorts: c.authorSorts,
+		SeriesSorts: c.seriesSorts, PublisherSorts: c.publisherSorts,
 		CustomCols: c.customCols,
 	})
 	if err != nil {

@@ -341,9 +341,9 @@ func refreshAggregateCache(c *category) {
 
 // refreshCachesForEdit brings the caches up to date after one book's
 // metadata changed from before to after (nil: unknown, all of them). Each
-// category's list is a query over the whole library, so only those whose
-// names on the book changed are rebuilt, in the background (the editor
-// answers first; the lists follow a moment later).
+// category's list goes over the whole library, so only those whose names
+// on the book changed are rebuilt, in the background (the editor answers
+// first; the lists follow a moment later).
 func refreshCachesForEdit(before, after *bookSnap) {
 	var cs []*category
 	for _, c := range categories {
@@ -374,7 +374,7 @@ func categoryChanged(key string, before, after *bookSnap) bool {
 }
 
 // categoryRefresh rebuilds categories' lists in the background, one at a
-// time over calibreDB's connection, each once however many edits asked.
+// time, each once however many edits asked.
 var categoryRefresh struct {
 	sync.Mutex
 	pending map[*category]bool
@@ -431,6 +431,11 @@ func refreshCategoriesSoon(cs []*category) {
 				return
 			}
 			categoryRefresh.Unlock()
+			// The changes that asked, in the catalog first: the lists are
+			// counted from it (catalogForCategories).
+			if calibreDB != nil {
+				logErr(catalogFlush(), "category lists: couldn't apply the catalog's changes")
+			}
 			for _, c := range categories { // in their usual order
 				if todo[c] && calibreDB != nil {
 					refreshAggregateCache(c)
@@ -505,8 +510,23 @@ func countBooks(c *category, values []string) int {
 	return n
 }
 
-// queryRawItems lists every value in the category with its book count.
+// queryRawItems lists every value in the category with its book count,
+// most books first, then by id (as SQLite returns the query's ties). From
+// the catalog when it's current (categoryItems, category_catalog.go): a
+// quarter second of queries for the five on a large library, over
+// metadata.db's one connection, which saves and filtered pages waited for.
 func queryRawItems(c *category) []AggregateItem {
+	if cat := catalogForCategories(); cat != nil {
+		if items, ok := cat.categoryItems(c); ok {
+			return items
+		}
+	}
+	return queryRawItemsSQL(c)
+}
+
+// queryRawItemsSQL is queryRawItems from metadata.db: before the catalog
+// is built, or while changes to it are waiting.
+func queryRawItemsSQL(c *category) []AggregateItem {
 	sortExpr := "''"
 	if c.SortCol != "" {
 		sortExpr = "COALESCE(t." + c.SortCol + ", '')"
@@ -516,7 +536,7 @@ func queryRawItems(c *category) []AggregateItem {
 		FROM %s t
 		JOIN %s x ON x.%s = t.id
 		GROUP BY t.id
-		ORDER BY count DESC`,
+		ORDER BY count DESC, t.id`,
 		c.NameSQL, sortExpr, c.Table, c.LinkTable, c.LinkCol)
 
 	rows, err := calibreDB.Query(query)
