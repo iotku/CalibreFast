@@ -42,7 +42,7 @@ Run it before and after a change that could slow any of these, at the library si
 | WritePages/from scratch, unchanged | `writePagesFromCatalog`: every Latest and Shuffle page; again with nothing changed (compared, not stored) |
 | RefreshPagesFor | one book edited in `metadata.db`, then `catalogChanged` + `refreshPagesFor`: the catalog's copy and re-read, patching its pages |
 | EditorSave | the editor's Apply (`applyMetadataHandler`) for one book, to the answer: edit-log snapshots, the write, `metadata.opf`, catalog, pages. The category lists and tag rows follow in the background, untimed |
-| CategoryList/… | `refreshAggregateCache` for each category (the Authors, Tags… lists), after an edit that changes its names |
+| CategoryList/… | `refreshAggregateCache` for each category (the Authors, Tags… lists), after an edit that changes its names: counted from the catalog, checked first against the SQL's lists; `sql/all` is the five through `metadata.db` (`queryRawItemsSQL`) |
 | Recommend/index+rank, rank | `rankRecs` for a user with ~40 marks: the first `/api/me/home` after a catalog change (index built), and later ones |
 | DuplicateCheck/build index, rebuild index, metadata.db, catalog index | `currentDupIndex` with no index before (a start); `buildDupIndex` after one book's title was edited (the last index's main titles taken for the rest); `findDuplicates` (uploads: a `LIKE` over every title); `libraryDuplicates` (approving from the queue) once the index is built |
 | Thumbnails/sem=N | 32 requests at a time to `coverThumbHandler` for 192 covers with no thumbnail yet, `imageSem` sized N |
@@ -85,7 +85,19 @@ What this answers:
 
 - **`imageSem`: leave it at `GOMAXPROCS`.** Thumbnail throughput grows with slots up to the core count (21/s with one, 73/s with four, 116/s with ten) and stays flat above it (104–112/s at 16 and 32, within the noise). A thumbnail is ~45 ms of CPU (decode, scale, encode a 1200×1800 cover), and the read is a small part of it, so faster storage doesn't make more slots pay: the cores are the limit. On a hard disk more slots would only mean more seeking between covers at once. Not measured: a cold hard disk (to try it, put `CF_BENCH_DIR` on that disk and run `sudo purge` before `BENCH=LibThumbnails`).
 - **Loading the database into memory** is what the catalog does, and it's what a large library needs: 1.2 s to read 100k books from `metadata.db` (warm page cache; much more from a sleeping disk), 87 ms from the snapshot, and the whole startup page step from the snapshot is 0.3 s. Page loads read nothing from the library.
-- **Authors and tags are cached now** (the category lists, `aggregate.go`). Rebuilding all five after an edit that changes every kind of name is 0.25 s at 100k books, two thirds of it the tag list's query. It runs after the editor answers, but over `metadata.db`'s one connection: a save or a filtered page in that quarter second waits for it. Counting from the catalog instead of SQL (as `countWith` already does for the catalog's facets) would take this off the connection.
+- **Authors and tags are cached now** (the category lists, `aggregate.go`). Rebuilding all five after an edit that changes every kind of name was 0.25 s at 100k books, two thirds of it the tag list's query, over `metadata.db`'s one connection: a save or a filtered page in that quarter second waited for it. They're counted from the catalog now (see below).
 - **Edits are cheap at 100k books:** the editor answers in ~12 ms, and patching the pages (`refreshPagesFor`) is ~13 ms, mostly copying the catalog.
 - **The duplicate index was the slow part of an approve after a change:** 0.2 s at 100k books to rebuild `dupIndex`, nearly all of it `splitTitle`'s regular expressions on every title, paid by the first approve (or `/api/imports` recheck) after any catalog change. A check after that is 0.3 ms, against 16 ms through `metadata.db`. Fixed since (rows marked "since", same machine, measured the same day): `splitTitle` scans by hand (1.5 µs → 0.12 µs a title, 6 allocations → 1; `BenchmarkSplitTitle`), with the expressions kept in `title_match_test.go` and checked against it on every rune, 200k random titles and a fuzz target; the slot lists share one array; and an index built after a change takes each book's main title from the last one when its title is the same. A first build is 20 ms at 100k books, one after an edit 5.6 ms, most of it filling the map.
+- **Category lists from the catalog** (2026-12-18, later): `categoryItems` (`server/category_catalog.go`) counts the five lists from the catalog's books instead of a `GROUP BY` over each link table, with the same names, sort keys, counts and order (ties by id, as SQLite returned them; the SQL now says `ORDER BY count DESC, t.id`). The catalog gained `seriesSorts` and `publisherSorts` (snapshot version 9, so the first start after the upgrade reads `metadata.db` once). The rebuild no longer touches `metadata.db`'s connection, except to apply the catalog's own queued changes first. Same machine, master and this change run back to back (load average 10–15, two rounds each; `sql/all` is the old queries alone, without the JSON and display work):
+
+  | CategoryList | before, 10k | after, 10k | before, 100k | after, 100k |
+  |---|---:|---:|---:|---:|
+  | authors | 6.1 ms | 2.9 ms | 48–54 ms | 11–13 ms |
+  | publishers | 2.2 ms | 0.1 ms | 13–17 ms | 1.7 ms |
+  | tags | 9.1 ms | 1.8 ms | 160–174 ms | 8–13 ms |
+  | languages | 1.2 ms | 0.1 ms | 7–11 ms | 1.1–1.3 ms |
+  | series | 1.3 ms | 0.6 ms | 13–14 ms | 3.4 ms |
+  | all | 17 ms | 2.4 ms | 227–268 ms | 26–30 ms |
+
+  At 100k a third of what's left is JSON (`json.Marshal` of 27k authors) and the display items. `StartupCold/read catalog` with the two sort columns: 1.03 s against 1.00 s, within the noise.
 - **Recommendations** are 42 ms for the first `/api/me/home` after a catalog change (the index) and 1.5 ms after.

@@ -25,6 +25,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -281,10 +282,22 @@ func BenchmarkLibEditorSave(b *testing.B) {
 	}
 }
 
-// Rebuilding a category's list (the Authors, Tags… pages): one query over
-// the whole library each, run after an edit that changed its names.
+// Rebuilding a category's list (the Authors, Tags… pages), run after an
+// edit that changed its names: counted from the catalog (categoryItems),
+// checked first against metadata.db's lists; and, for comparison, all five
+// through metadata.db as before (sql/all).
 func BenchmarkLibCategoryList(b *testing.B) {
-	setupBenchLib(b, false)
+	l := setupBenchLib(b, false)
+	cat := l.catalog(b)
+	for _, c := range categories {
+		got, ok := cat.categoryItems(c)
+		if want := queryRawItemsSQL(c); !ok || !reflect.DeepEqual(got, want) {
+			b.Fatalf("%s: the catalog's list (%d) isn't metadata.db's (%d)", c.Plural, len(got), len(want))
+		}
+	}
+	if catalogForCategories() == nil {
+		b.Fatal("the catalog isn't used")
+	}
 	for _, c := range categories {
 		b.Run(c.Plural, func(b *testing.B) {
 			for b.Loop() {
@@ -296,6 +309,13 @@ func BenchmarkLibCategoryList(b *testing.B) {
 		for b.Loop() {
 			for _, c := range categories {
 				refreshAggregateCache(c)
+			}
+		}
+	})
+	b.Run("sql/all", func(b *testing.B) {
+		for b.Loop() {
+			for _, c := range categories {
+				queryRawItemsSQL(c)
 			}
 		}
 	})
