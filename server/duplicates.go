@@ -457,7 +457,11 @@ func importDuplicatesHandler(w http.ResponseWriter, r *http.Request) {
 // read to build it.
 type dupIndex struct {
 	cat     *catalog
-	byTitle map[string][]int32 // main title (splitTitle) -> slots in cat.books
+	byTitle map[string][]int32 // main title (splitTitle) -> slots in cat.books, in order
+	// keys: each slot's main title (removed books' too), which the next
+	// catalog's index takes for every slot whose title is the same: a
+	// catalog change keeps the slots (catalog.go) and touches few titles.
+	keys []string
 }
 
 var dupIndexCache struct {
@@ -477,15 +481,37 @@ func currentDupIndex() *dupIndex {
 	if idx := dupIndexCache.idx; idx != nil && idx.cat == cat {
 		return idx
 	}
-	idx := &dupIndex{cat: cat, byTitle: make(map[string][]int32, len(cat.books))}
+	idx := buildDupIndex(cat, dupIndexCache.idx)
+	dupIndexCache.idx = idx
+	return idx
+}
+
+// buildDupIndex is cat's index, taking the main titles of books whose
+// title hasn't changed since prev (nil for none) from it.
+func buildDupIndex(cat *catalog, prev *dupIndex) *dupIndex {
+	idx := &dupIndex{cat: cat, byTitle: make(map[string][]int32, len(cat.books)), keys: make([]string, len(cat.books))}
+	// Most titles are one book's: their one-slot lists share one array
+	// instead of one allocation each (append copies a list that grows).
+	slots := make([]int32, len(cat.books))
 	for i := range cat.books {
-		if b := &cat.books[i]; !b.Removed && b.UUID != "" {
-			if k := splitTitle(b.Title).main; k != "" {
-				idx.byTitle[k] = append(idx.byTitle[k], int32(i))
-			}
+		b := &cat.books[i]
+		var k string
+		if prev != nil && i < len(prev.keys) && prev.cat.books[i].Title == b.Title {
+			k = prev.keys[i]
+		} else {
+			k = titleMain(b.Title)
+		}
+		idx.keys[i] = k
+		if k == "" || b.Removed || b.UUID == "" {
+			continue
+		}
+		if list, ok := idx.byTitle[k]; ok {
+			idx.byTitle[k] = append(list, int32(i))
+		} else {
+			slots[i] = int32(i)
+			idx.byTitle[k] = slots[i : i+1 : i+1]
 		}
 	}
-	dupIndexCache.idx = idx
 	return idx
 }
 
