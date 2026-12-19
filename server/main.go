@@ -1036,7 +1036,7 @@ type ApplyMetadataRequest struct {
 	// Modified: the book's last_modified when the editor was opened
 	// (EditBookPageData.Modified), or as the editor's own last change left
 	// it, so a save never goes over a change made elsewhere since (Calibre,
-	// another window: foreign_writes.go); "" isn't checked.
+	// another window: foreign_writes.go); "" is refused (errNoToken).
 	Modified string `json:"modified,omitempty"`
 }
 
@@ -1197,6 +1197,14 @@ func applyMetadataHandler(w http.ResponseWriter, r *http.Request) {
 	var req ApplyMetadataRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&req); err != nil {
 		http.Error(w, "Invalid JSON payload: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	// A save that doesn't say which version of the book it was made from
+	// can't be checked against changes made since: refused, never guessed.
+	if req.Modified == "" {
+		log.Printf("apply metadata %s: no last_modified token; not saved", logsafe.Text(uuid))
+		writeRefusedSave(w, errNoToken)
 		return
 	}
 

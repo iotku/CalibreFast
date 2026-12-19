@@ -141,7 +141,7 @@ func TestUploadThenSetISBN_UUIDIDStaysOnBookUUID(t *testing.T) {
 	mux.HandleFunc("POST /metadata/{uuid}/apply", applyMetadataHandler)
 	apply := func(ids []map[string]string) {
 		t.Helper()
-		payload, _ := json.Marshal(map[string]any{"title": "Uploaded", "creators": "Some Author", "identifiers": ids})
+		payload, _ := json.Marshal(map[string]any{"title": "Uploaded", "creators": "Some Author", "identifiers": ids, "modified": bookToken(t, res.UUID)})
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/metadata/"+res.UUID+"/apply", bytes.NewReader(payload)))
 		if rec.Code != http.StatusOK {

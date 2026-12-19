@@ -61,6 +61,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/http"
 	"path/filepath"
 	"strings"
 
@@ -71,13 +72,32 @@ import (
 // errChangedElsewhereMsg is what the editor shows for errChangedElsewhere.
 const errChangedElsewhereMsg = "This book was changed elsewhere (in Calibre, or in another window) since you opened it, so your changes weren't saved. Your edits are still in the form."
 
+// errNoToken: a save of a library book that didn't say which version of the
+// book it was made from (an editor page from before this check, or one whose
+// last_modified couldn't be read). It can't be checked, so it's refused
+// rather than risk writing over a change unseen. It is an
+// errChangedElsewhere, so every caller refuses it the same way.
+var errNoToken = fmt.Errorf("%w (the editor didn't say which version it opened)", errChangedElsewhere)
+
+const errNoTokenMsg = "This editor page is out of date, so your changes weren't saved. Copy anything you need from the form, then reload the page."
+
+// writeRefusedSave answers a save refused by errChangedElsewhere or
+// errNoToken.
+func writeRefusedSave(w http.ResponseWriter, err error) {
+	if errors.Is(err, errNoToken) {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": errNoTokenMsg, "changed_elsewhere": true})
+		return
+	}
+	writeChangedElsewhere(w)
+}
+
 // checkOpened returns errChangedElsewhere if the book's last_modified isn't
-// opened, the one its editor was opened with ("": not checked). A first
+// opened, the one its editor was opened with, and errNoToken without one. A first
 // check, before work that writes more than the metadata (a merge's files);
 // the metadata's own write checks again in its transaction.
 func checkOpened(uuid, opened string) error {
 	if opened == "" {
-		return nil
+		return errNoToken
 	}
 	cur, err := libraryBookModified(uuid)
 	if err != nil {

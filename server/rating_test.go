@@ -51,7 +51,7 @@ func TestRatingEditAndUndo(t *testing.T) {
 	}
 	apply := func(body string) {
 		t.Helper()
-		do("POST", "/metadata/"+a.uuid+"/apply", body)
+		do("POST", "/metadata/"+a.uuid+"/apply", withToken(t, a.uuid, body))
 		if err := catalogFlush(); err != nil {
 			t.Fatal(err)
 		}

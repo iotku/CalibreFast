@@ -520,7 +520,7 @@ func TestApplyMetadataHandler_HTTP(t *testing.T) {
 		"description": "A comprehensive guide to HTTP testing."
 	}`
 
-	resp, err := http.Post(server.URL+"/metadata/"+bookUUID+"/apply", "application/json", strings.NewReader(payload))
+	resp, err := http.Post(server.URL+"/metadata/"+bookUUID+"/apply", "application/json", strings.NewReader(withToken(t, bookUUID, payload)))
 	if err != nil {
 		t.Fatalf("POST request failed: %v", err)
 	}
@@ -694,7 +694,7 @@ func TestApplyMetadataHandler_PreservesIdentifiers(t *testing.T) {
 			{"scheme": "", "value": ""}
 		]
 	}`
-	resp, err := http.Post(server.URL+"/metadata/"+bookUUID+"/apply", "application/json", strings.NewReader(payload))
+	resp, err := http.Post(server.URL+"/metadata/"+bookUUID+"/apply", "application/json", strings.NewReader(withToken(t, bookUUID, payload)))
 	if err != nil {
 		t.Fatalf("POST failed: %v", err)
 	}
@@ -768,7 +768,7 @@ func TestApplyMetadataHandler_KeepsUnparseableDate(t *testing.T) {
 
 	post := func(date string) {
 		resp, err := http.Post(server.URL+"/metadata/"+bookUUID+"/apply", "application/json",
-			strings.NewReader(`{"title":"Dates","creators":"A","date":"`+date+`"}`))
+			strings.NewReader(withToken(t, bookUUID, `{"title":"Dates","creators":"A","date":"`+date+`"}`)))
 		if err != nil {
 			t.Fatalf("POST failed: %v", err)
 		}
@@ -836,7 +836,7 @@ func TestApplyMetadataHandler_DedupesTags(t *testing.T) {
 	server := httptest.NewServer(mux)
 	defer server.Close()
 	payload := `{"title": "Tags", "creators": "A", "subjects": "Programming, Go, programming, GO, Fiction"}`
-	resp, err := http.Post(server.URL+"/metadata/"+bookUUID+"/apply", "application/json", strings.NewReader(payload))
+	resp, err := http.Post(server.URL+"/metadata/"+bookUUID+"/apply", "application/json", strings.NewReader(withToken(t, bookUUID, payload)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -901,7 +901,7 @@ func TestApplyMetadataHandler_MultipleLanguages(t *testing.T) {
 	defer server.Close()
 
 	post := func(body string) {
-		resp, err := http.Post(server.URL+"/metadata/"+bookUUID+"/apply", "application/json", strings.NewReader(body))
+		resp, err := http.Post(server.URL+"/metadata/"+bookUUID+"/apply", "application/json", strings.NewReader(withToken(t, bookUUID, body)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1021,7 +1021,7 @@ func TestApplyMetadataRefreshesOnlyChangedCategories(t *testing.T) {
 	apply := func(body string) {
 		t.Helper()
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", "/metadata/"+bookUUID+"/apply", strings.NewReader(body))
+		req := httptest.NewRequest("POST", "/metadata/"+bookUUID+"/apply", strings.NewReader(withToken(t, bookUUID, body)))
 		req.SetPathValue("uuid", bookUUID)
 		applyMetadataHandler(rec, req)
 		if rec.Code != http.StatusOK {

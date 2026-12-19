@@ -269,8 +269,8 @@ func TestEditorChangesReverted(t *testing.T) {
 	since := time.Now().Unix()
 
 	// The editor's changes.
-	do(editor, "POST", "/metadata/"+a.uuid+"/apply", `{"title":"Alpha Vandalized","creators":"Ann","subjects":"spam"}`)
-	do(editor, "POST", "/metadata/"+a.uuid+"/apply", `{"title":"Alpha Vandalized Twice","creators":"Nobody"}`)
+	do(editor, "POST", "/metadata/"+a.uuid+"/apply", withToken(t, a.uuid, `{"title":"Alpha Vandalized","creators":"Ann","subjects":"spam"}`))
+	do(editor, "POST", "/metadata/"+a.uuid+"/apply", withToken(t, a.uuid, `{"title":"Alpha Vandalized Twice","creators":"Nobody"}`))
 	do(editor, "POST", "/api/library/bulk", `{"uuids":["`+b.uuid+`"],"edit":{"add_tags":["spam"]}}`)
 	waitBulkEdits() // queued (bulk_queue.go): written before the next change, as the log expects
 	do(editor, "POST", "/upload-cover/"+a.uuid, testCoverDataURL(t))
@@ -384,9 +384,9 @@ func TestRevertLeavesLaterChangesAlone(t *testing.T) {
 		}
 		return rec
 	}
-	post(editor, "/metadata/"+a.uuid+"/apply", `{"title":"Alpha by Editor","creators":"Ann"}`)
-	post(admin, "/metadata/"+a.uuid+"/apply", `{"title":"Alpha Fixed by Admin","creators":"Ann"}`)
-	post(editor, "/metadata/"+b.uuid+"/apply", `{"title":"Beta by Editor","creators":"Bob"}`)
+	post(editor, "/metadata/"+a.uuid+"/apply", withToken(t, a.uuid, `{"title":"Alpha by Editor","creators":"Ann"}`))
+	post(admin, "/metadata/"+a.uuid+"/apply", withToken(t, a.uuid, `{"title":"Alpha Fixed by Admin","creators":"Ann"}`))
+	post(editor, "/metadata/"+b.uuid+"/apply", withToken(t, b.uuid, `{"title":"Beta by Editor","creators":"Bob"}`))
 
 	var res struct{ Results []revertResult }
 	_ = json.Unmarshal(post(admin, "/api/admin/activity/revert", `{"user_id":`+itoa(editor.ID)+`,"since":1}`).Body.Bytes(), &res)
@@ -477,7 +477,7 @@ func TestMergeReverted(t *testing.T) {
 		return rec
 	}
 	post(editor, "/merge/apply", mergeRequest{
-		ApplyMetadataRequest: ApplyMetadataRequest{Title: "Merged", Creators: "Ann", Subjects: "a-tag, b-tag"},
+		ApplyMetadataRequest: ApplyMetadataRequest{Title: "Merged", Creators: "Ann", Subjects: "a-tag, b-tag", Modified: bookToken(t, a.uuid)},
 		Keep:                 a.uuid,
 		UUIDs:                []string{a.uuid, b.uuid},
 		Formats:              map[string]string{"epub": b.uuid},

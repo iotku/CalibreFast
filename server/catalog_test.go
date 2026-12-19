@@ -346,8 +346,8 @@ func TestApplyMetadataUpdatesCatalog(t *testing.T) {
 	mux.HandleFunc("POST /metadata/{uuid}/apply", applyMetadataHandler)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/metadata/"+uuid+"/apply",
-		strings.NewReader(`{"title": "After", "creators": "A", "tags": "Fresh", "publisher": "New Press",
-			"languages": "fra, eng", "identifiers": [{"scheme": "isbn", "value": "0-261-10221-4"}]}`)))
+		strings.NewReader(withToken(t, uuid, `{"title": "After", "creators": "A", "tags": "Fresh", "publisher": "New Press",
+			"languages": "fra, eng", "identifiers": [{"scheme": "isbn", "value": "0-261-10221-4"}]}`))))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("apply: %d %s", rec.Code, rec.Body)
 	}

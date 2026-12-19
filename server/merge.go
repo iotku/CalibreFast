@@ -1072,7 +1072,7 @@ func mergeApplyHandler(w http.ResponseWriter, r *http.Request) {
 		done()
 	}
 	if res == nil && errors.Is(err, errChangedElsewhere) {
-		writeChangedElsewhere(w)
+		writeRefusedSave(w, err)
 		return
 	}
 	if res == nil {

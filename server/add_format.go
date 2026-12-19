@@ -327,7 +327,7 @@ func addFormatApplyHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if res == nil && errors.Is(err, errChangedElsewhere) {
 		imports.put(it)
-		writeChangedElsewhere(w)
+		writeRefusedSave(w, err)
 		return
 	}
 	if res == nil {

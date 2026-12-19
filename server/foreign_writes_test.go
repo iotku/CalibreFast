@@ -54,6 +54,28 @@ func saveFromEditor(t *testing.T, uuid, title, modified string) (*httptest.Respo
 	return w, out
 }
 
+// bookToken is the book's last_modified now, as the editor page would hand
+// it to the browser: what a save must send back as "modified".
+func bookToken(t testing.TB, uuid string) string {
+	t.Helper()
+	m, err := libraryBookModified(uuid)
+	if err != nil || m == "" {
+		t.Fatalf("last_modified of %s: %q, %v", uuid, m, err)
+	}
+	return m
+}
+
+// withToken adds the book's current "modified" token to a JSON object body.
+func withToken(t testing.TB, uuid, body string) string {
+	t.Helper()
+	i := strings.Index(body, "{")
+	if i < 0 {
+		t.Fatalf("not a JSON object: %s", body)
+	}
+	tok, _ := json.Marshal(bookToken(t, uuid))
+	return body[:i+1] + `"modified":` + string(tok) + `,` + body[i+1:]
+}
+
 func opened(t *testing.T, uuid string) string {
 	t.Helper()
 	m, err := libraryBookModified(uuid)
@@ -198,9 +220,13 @@ func TestEditorSaveTwoWindows(t *testing.T) {
 	if w, _ := saveFromEditor(t, a.uuid, "Alpha (stale)", win1); w.Code != http.StatusConflict {
 		t.Errorf("saved against a token two saves old: %d", w.Code)
 	}
-	// A save without a token (an older page) isn't checked, as before.
-	if w, _ := saveFromEditor(t, a.uuid, "Alpha (no token)", ""); w.Code != http.StatusOK {
+	// A save without a token is refused too, and writes nothing.
+	titleBefore, opfBefore := bookTitleIn(t, db, a.uuid), readFile(t, opfPath)
+	if w, out := saveFromEditor(t, a.uuid, "Alpha (no token)", ""); w.Code != http.StatusConflict || out["changed_elsewhere"] != true {
 		t.Errorf("save without a token: %d %s", w.Code, w.Body)
+	}
+	if bookTitleIn(t, db, a.uuid) != titleBefore || readFile(t, opfPath) != opfBefore {
+		t.Error("a save without a token wrote something")
 	}
 }
 
@@ -383,5 +409,58 @@ func BenchmarkOPFStaleCheck(b *testing.B) {
 		if _, stale, err := opfStaleBookID(uuid); err != nil || stale {
 			b.Fatal(stale, err)
 		}
+	}
+}
+
+// A merge without the kept book's token is refused before any file moves.
+func TestMergeWithoutTokenRefused(t *testing.T) {
+	db := setupRecycleLibrary(t)
+	a := addOPFTestBook(t, db, "Alpha", []string{"Ann"}, nil, nil)
+	b := addOPFTestBook(t, db, "Beta", []string{"Bob"}, nil, nil)
+	aEPUB := filepath.Join(baseDir, a.path, "Alpha.epub")
+	bEPUB := filepath.Join(baseDir, b.path, "Beta.epub")
+	aBefore, bBefore := readFile(t, aEPUB), readFile(t, bEPUB)
+
+	_, err := mergeBooks(&mergeRequest{
+		ApplyMetadataRequest: ApplyMetadataRequest{Title: "Merged", Creators: "Ann"},
+		Keep:                 a.uuid,
+		UUIDs:                []string{a.uuid, b.uuid},
+		Formats:              map[string]string{"epub": b.uuid},
+	}, "admin")
+	if !errors.Is(err, errNoToken) {
+		t.Fatalf("merge without a token: %v", err)
+	}
+	if n := count(t, db, `SELECT COUNT(*) FROM books`); n != 2 {
+		t.Errorf("%d books left, want 2", n)
+	}
+	if readFile(t, aEPUB) != aBefore || readFile(t, bEPUB) != bBefore {
+		t.Error("a file moved")
+	}
+	if got := bookTitleIn(t, db, a.uuid); got != "Alpha" {
+		t.Errorf("title %q", got)
+	}
+}
+
+// A save without the book's token is refused: 409, changed_elsewhere, and
+// neither metadata.db nor metadata.opf is written.
+func TestApplyMetadataWithoutTokenRefused(t *testing.T) {
+	db := setupRecycleLibrary(t)
+	a := addOPFTestBook(t, db, "Alpha", []string{"Ann"}, nil, nil)
+	opfPath := filepath.Join(baseDir, a.path, "metadata.opf")
+	opfBefore := readFile(t, opfPath)
+	tokBefore := bookToken(t, a.uuid)
+
+	w, out := saveFromEditor(t, a.uuid, "Alpha (no token)", "")
+	if w.Code != http.StatusConflict || out["changed_elsewhere"] != true {
+		t.Fatalf("tokenless save: %d %s", w.Code, w.Body)
+	}
+	if got := bookTitleIn(t, db, a.uuid); got != "Alpha" {
+		t.Errorf("title %q", got)
+	}
+	if readFile(t, opfPath) != opfBefore {
+		t.Error("metadata.opf was written")
+	}
+	if bookToken(t, a.uuid) != tokBefore {
+		t.Error("last_modified moved")
 	}
 }
