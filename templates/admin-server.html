@@ -21,6 +21,11 @@
         <h1>Server</h1>
         {{ template "server-facts" . }}
     </section>
+    {{/* How it's doing (health.go): from what's in memory; live. */}}
+    <section class="auth-card" id="health">
+        <h2>Health</h2>
+        {{ template "server-health" . }}
+    </section>
     <section class="auth-card">
         <h2>API budgets</h2>
         {{ template "server-budgets" . }}
@@ -122,7 +127,7 @@
 </html>
 {{/* The live parts, each in its own card on the page; all of them in
      /admin/server/live (server-live-all), where only [data-live][id] counts. */}}
-{{ define "server-live" }}{{ template "server-facts" . }}{{ template "server-budgets" . }}{{ template "server-storage" . }}{{ template "server-folders" . }}{{ template "server-tts-usage" . }}{{ end }}
+{{ define "server-live" }}{{ template "server-facts" . }}{{ template "server-health" . }}{{ template "server-budgets" . }}{{ template "server-storage" . }}{{ template "server-folders" . }}{{ template "server-tts-usage" . }}{{ end }}
 
 {{ define "server-facts" }}
         <dl class="sync-facts" id="server-facts" data-live>
@@ -130,6 +135,31 @@
             <dt>Running since</dt><dd>{{ .Started }} ({{ .Uptime }})</dd>
             <dt>Started by</dt><dd>{{ if eq .Manager "systemd" }}systemd{{ else if eq .Manager "supervisor" }}its supervisor (<code>-supervise</code>, as in the Docker image){{ else }}hand, or a service manager other than systemd{{ end }}</dd>
         </dl>
+{{ end }}
+
+{{/* The Health card (health.go). Its rows keep their place while values
+     change, so a refresh doesn't move anything. */}}
+{{ define "server-health" }}
+        {{- with .Health }}
+        <dl class="sync-facts server-health" id="server-health" data-live>
+            <dt>Catalog</dt>
+            <dd>{{ count .CatalogBooks "book" "books" }}{{ if .CatalogAgo }} · read {{ .CatalogAgo }} in {{ .CatalogTook }}, {{ if eq .CatalogHow "snapshot" }}from the snapshot{{ else }}{{ .CatalogHow }}{{ end }}{{ else }} · <span class="auth-muted">not read yet</span>{{ end }}</dd>
+            <dt>Cover thumbnails</dt>
+            <dd>{{ if .ThumbTimed }}made in {{ .ThumbP50 }} typically, {{ .ThumbP95 }} for the slowest 5% (of the last {{ .ThumbTimed }}){{ else }}<span class="auth-muted">none made since the start</span>{{ end }} · {{ if .ThumbBacklog }}{{ .ThumbBacklog }} of {{ .ThumbBacklogMax }} waiting to be made while it's quiet{{ else }}none waiting{{ end }}</dd>
+            {{- with .Backup }}
+            <dt>Last backup</dt>
+            <dd>{{ if .Running }}Backing up {{ .Running }} data… · {{ end }}{{ if .Name }}{{ .Label }}, {{ .When }} · <span class="backup-check backup-check--{{ .Info.CheckClass }}">{{ template "backup-check" .Info }}</span>{{ else }}<span class="auth-muted">none yet</span>{{ end }}{{ with .LastErr }}<strong class="server-health-warn">{{ . }}</strong>{{ end }}</dd>
+            {{- end }}
+            <dt>Library watch</dt>
+            <dd>{{ if .WatchWarn }}<strong class="server-health-warn">{{ .Watch }}</strong>{{ else }}{{ .Watch }}{{ end }}</dd>
+            <dt>Memory</dt>
+            <dd>{{ if .MemLimit }}{{ .MemInUse }} of the {{ .MemLimit }} limit (GOMEMLIMIT)
+                <div class="prefs-bar" role="img" aria-label="{{ .MemAria }}"><span class="prefs-seg seg-reading" style="width: {{ printf "%.2f" .MemPercent }}%"></span></div>
+                {{- else }}{{ .MemInUse }} · <span class="auth-muted">no limit set (GOMEMLIMIT)</span>{{ end }}</dd>
+            <dt>Goroutines</dt>
+            <dd>{{ .Goroutines }}</dd>
+        </dl>
+        {{- end }}
 {{ end }}
 
 {{ define "server-budgets" }}

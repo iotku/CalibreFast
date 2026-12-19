@@ -559,6 +559,7 @@ func registerNotificationRoutes() {
 func registerServerRoutes() {
 	http.HandleFunc("GET /admin/server", requireAdminUser(serverPage))
 	http.HandleFunc("GET /admin/server/live", requireAdminUser(serverLive))
+	http.HandleFunc("GET /api/admin/health", requireAdminUser(healthHandler)) // health.go
 	http.HandleFunc("POST /api/admin/server/stop", requireAdminUser(serverStopHandler))
 	http.HandleFunc("POST /api/admin/server/update", requireAdminUser(serverUpdateStart)) // server_update.go
 	http.HandleFunc("GET /api/admin/server/update", requireAdminUser(serverUpdateStatus))

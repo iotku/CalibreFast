@@ -291,8 +291,9 @@ type serverPageData struct {
 	Budgets   []apiBudget
 	TTSUsage  ttsUsageView
 	Backups   backupView
-	RefreshMS int64  // how often the page asks for serverLive
-	NoUpdate  string // why Update isn't offered (server_update.go), or ""
+	Health    healthView // health.go
+	RefreshMS int64      // how often the page asks for serverLive
+	NoUpdate  string     // why Update isn't offered (server_update.go), or ""
 }
 
 // serverData is what the Server page shows. Cheap enough to build every
@@ -306,6 +307,7 @@ func serverData() serverPageData {
 	if info != nil {
 		goVersion = info.GoVersion
 	}
+	backups := backupData()
 	return serverPageData{
 		Title:     SiteTitle,
 		Revision:  buildRevision(),
@@ -317,7 +319,8 @@ func serverData() serverPageData {
 		Folders:   serverFolderSizes(),
 		Budgets:   apiBudgets(now),
 		TTSUsage:  ttsUsage.snapshot(loadTTSConfig()),
-		Backups:   backupData(),
+		Backups:   backups,
+		Health:    healthData(now, backups),
 		RefreshMS: serverRefresh.Milliseconds(),
 		NoUpdate:  updateAvailable(),
 	}

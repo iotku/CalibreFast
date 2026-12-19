@@ -214,6 +214,7 @@ func loadThumb(uuid string, size thumbSize, abort func() error) (data []byte, ca
 	if err := abort(); err != nil {
 		return nil, false, err
 	}
+	made := time.Now()
 	orig, err := libraryReadFile(origPath)
 	if err != nil {
 		return nil, false, err
@@ -221,6 +222,7 @@ func loadThumb(uuid string, size thumbSize, abort func() error) (data []byte, ca
 	if data, err = imageutil.Thumb(orig, size.width(), thumbQuality, abort); err != nil {
 		return nil, false, err
 	}
+	noteThumbMade(time.Since(made)) // health.go
 
 	// The thumbnail takes the cover's modification time: it's stale once the
 	// cover is newer.

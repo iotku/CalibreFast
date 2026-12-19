@@ -110,6 +110,17 @@
     overflow-wrap: anywhere;
 }
 
+/* The Health card (health.go): the memory bar under its line; what needs
+   an admin in bold and the danger color, not by color alone. */
+.server-health .prefs-bar {
+    margin-top: var(--space-6);
+}
+
+.server-health-warn {
+    display: block;
+    color: var(--danger-text);
+}
+
 /* How big the backups and the Recycling Bin are (folder_sizes.go). */
 .server-folders {
     margin-top: var(--space-12);

@@ -284,6 +284,7 @@ func loadOrBuildCatalog() (*catalog, error) {
 	if keyOK {
 		if c, ok := loadCatalogSnapshot(key); ok {
 			slog.Info("catalog: read from the snapshot (metadata.db unchanged)", "books", len(c.books), "elapsed", time.Since(start).Round(time.Millisecond))
+			noteCatalogRead(catalogFromSnapshot, start) // health.go
 			return c, nil
 		}
 	}
@@ -297,6 +298,7 @@ func loadOrBuildCatalog() (*catalog, error) {
 	if err != nil {
 		return nil, err
 	}
+	noteCatalogRead(catalogFullRead, start) // health.go
 	if keyOK {
 		logErr(writeCatalogSnapshot(c, key), "catalog snapshot")
 	}

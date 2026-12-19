@@ -138,6 +138,7 @@ To run it as a service that updates itself (systemd: pull, rebuild, restart), se
 | `-trusted-proxies` | Addresses or CIDR ranges of your reverse proxies, comma-separated (e.g. `127.0.0.1`). For requests from them, the visitor's address comes from `X-Forwarded-For`, so the limits on sign-in attempts count each visitor, not the proxy. Name only your own proxies: anyone else could fake the header. |
 | `-trusted-types-report-only` | Report Trusted Types violations instead of refusing them (docs/SECURITY.md). Only as a stopgap if something in the browser breaks. |
 | `-server-timing` | Send a `Server-Timing` header with every response: the server's own time (and the session lookup's), shown in the browser's developer tools next to the network's. Off by default; for looking into speed, e.g. through a tunnel. Requests over 500 ms are logged either way. |
+| `-log-json` | Write the log as one JSON object per line instead of `key=value` text, for a log collector. Either way each line logged while answering a request carries its `request_id`, also sent as the `X-Request-Id` header ([DEPLOY.md](docs/DEPLOY.md#the-log)). |
 | `-no-lookups` | Never look books up online: hides the metadata editor's ISBN lookup. Lookups are on by default but only happen when an admin clicks **Look up**. |
 | `-no-google-books` | Never offer Google Books in the metadata editor, even with `CF_GOOGLE_BOOKS_KEY`. Open Library still works. |
 | `-no-hardcover` | Never ask Hardcover (series on Missing books, and **Try Hardcover** in the metadata editor), even with `CF_HARDCOVER_TOKEN`. |

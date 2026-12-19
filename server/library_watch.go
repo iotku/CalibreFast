@@ -62,6 +62,7 @@ func startLibraryWatch() {
 	if !tracking {
 		// trackLibraryChanges failed at startup and logged why.
 		slog.Warn("library watch: off, since changes to metadata.db can't be told apart from CalibreFast's own")
+		setLibraryWatchState("Off: changes to metadata.db can't be told apart from CalibreFast's own (see the log at startup)", true)
 		return
 	}
 	go runLibraryWatch(make(chan struct{}))
@@ -81,9 +82,11 @@ func runLibraryWatch(stop <-chan struct{}) {
 	if err != nil {
 		if libraryPollInterval <= 0 {
 			slog.Warn("library watch: can't watch; changes made by Calibre are read at the next start (or set -watch-library-poll)", "db", db, "err", err)
+			setLibraryWatchState("Not watching: the system can't report changes to metadata.db; changes made by Calibre are read at the next start (or set -watch-library-poll)", true)
 			return
 		}
-		slog.Error("library watch: can't watch; checking on a timer instead", "db", db, "err", err, "every", libraryPollInterval)
+		slog.Warn("library watch: can't watch; checking on a timer instead", "db", db, "err", err, "every", libraryPollInterval)
+		setLibraryWatchState("Checking metadata.db every "+libraryPollInterval.String()+" (the system can't report changes to it)", false)
 	} else {
 		defer fsw.Close()
 		if _, err := os.Stat(db + "-wal"); err == nil {
@@ -91,6 +94,11 @@ func runLibraryWatch(stop <-chan struct{}) {
 		}
 		events, errs = fsw.Events, fsw.Errors
 		slog.Info("library watch: following changes other programs make", "db", db)
+		if libraryPollInterval > 0 {
+			setLibraryWatchState("Watching metadata.db, and checking it every "+libraryPollInterval.String(), false)
+		} else {
+			setLibraryWatchState("Watching metadata.db for changes by other programs", false)
+		}
 	}
 
 	var tick <-chan time.Time
@@ -121,13 +129,19 @@ func runLibraryWatch(stop <-chan struct{}) {
 		case ev, ok := <-events:
 			if !ok {
 				events = nil
-				slog.Info("library watch: the watcher stopped")
+				slog.Warn("library watch: the watcher stopped")
+				if libraryPollInterval > 0 {
+					setLibraryWatchState("Checking metadata.db every "+libraryPollInterval.String()+" (the system stopped reporting changes)", true)
+				} else {
+					setLibraryWatchState("Stopped: the system stopped reporting changes to metadata.db; changes made by Calibre are read at the next start", true)
+				}
 				continue
 			}
 			if ev.Name == db && ev.Has(fsnotify.Remove|fsnotify.Rename) {
 				// Calibre's "Restore database" and some sync tools put a new
 				// file in its place: calibreDB keeps the old one open.
-				slog.Info("library watch: metadata.db was replaced or removed; restart CalibreFast to serve the library as it is now")
+				slog.Warn("library watch: metadata.db was replaced or removed; restart CalibreFast to serve the library as it is now")
+				setLibraryWatchState("metadata.db was replaced or removed: restart CalibreFast to serve the library as it is now", true)
 				continue
 			}
 			schedule()
@@ -203,6 +217,7 @@ func reloadLibrary() error {
 		return err
 	}
 	libraryReloads.Add(1)
+	noteCatalogRead(catalogReread, start) // health.go
 	old := libraryCatalog.Load()
 	changed, removed := diffCatalogs(old, next)
 	if old != nil {
