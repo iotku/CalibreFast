@@ -634,6 +634,10 @@ func TestNormalizeDate(t *testing.T) {
 			input:    "2009-11-24T25:61:00Z",
 			expected: "2009-11-24 00:00:00+00:00",
 		},
+		{ // seen in a real library: hour 24 with minutes, no seconds
+			input:    "2012-07-18T24:44-06:00",
+			expected: "2012-07-18 00:00:00+00:00",
+		},
 		{
 			input:    "sometime in spring",
 			expected: "0101-01-01 00:00:00+00:00",
