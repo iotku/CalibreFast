@@ -322,3 +322,87 @@ func TestRestoreLibraryBackup(t *testing.T) {
 		t.Errorf("mode %v, want Calibre's 0644", mode(t, live))
 	}
 }
+
+// damagedIndexDB makes an SQLite file at path whose index is missing a
+// row, as a metadata.db's authors index was after two writers met on a
+// network share: quick_check reports it, the table reads fine.
+func damagedIndexDB(t *testing.T, path string) {
+	t.Helper()
+	db, err := sql.Open("sqlite3", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	for _, q := range []string{
+		`CREATE TABLE authors (id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE)`,
+		`CREATE UNIQUE INDEX authors_name ON authors(name) WHERE name <> 'Ashton| Hugh'`,
+		`INSERT INTO authors(name) VALUES ('Ashton| Hugh'), ('B'), ('C')`,
+		`PRAGMA writable_schema = ON`,
+		`UPDATE sqlite_master SET sql = 'CREATE UNIQUE INDEX authors_name ON authors(name)' WHERE name = 'authors_name'`,
+		`PRAGMA writable_schema = OFF`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+}
+
+// A damaged library backup says whether the live metadata.db is damaged
+// too, since every backup copies its fault until it is repaired.
+func TestBackupCheckNamesLiveDamage(t *testing.T) {
+	setupTestAppDB(t)
+	dir := useTestBackups(t)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	origDB := calibreDB
+	t.Cleanup(func() { calibreDB = origDB })
+	live := func(path string) {
+		db, err := sql.Open("sqlite3", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { db.Close() })
+		calibreDB = db
+	}
+
+	damaged := filepath.Join(t.TempDir(), "damaged.db")
+	damagedIndexDB(t, damaged)
+	if err := quickCheckFile(damaged); err == nil || !strings.Contains(err.Error(), "authors_name") {
+		t.Fatalf("damaged index not found: %v", err)
+	}
+
+	// The live file is damaged, so its copy is: the error says so.
+	name := "library-20260101-030000.db"
+	if err := copyForRestore(damaged, filepath.Join(dir, name), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	live(damaged)
+	c := checkAndRecordBackup(name, time.Now())
+	if c.OK || !strings.Contains(c.Error, "live metadata.db is damaged too") || !strings.Contains(c.Error, "authors_name") {
+		t.Errorf("live damage not named: %+v", c)
+	}
+
+	// The live file is fine: only the copy is damaged.
+	good := filepath.Join(t.TempDir(), "good.db")
+	gdb, err := sql.Open("sqlite3", good)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gdb.Exec(`CREATE TABLE authors (id INTEGER PRIMARY KEY, name TEXT)`); err != nil {
+		t.Fatal(err)
+	}
+	gdb.Close()
+	live(good)
+	c = checkAndRecordBackup(name, time.Now())
+	if c.OK || !strings.Contains(c.Error, "only this copy is damaged") || !strings.Contains(c.Error, "authors_name") {
+		t.Errorf("copy-only damage not named: %+v", c)
+	}
+
+	// Without a live connection (-restore-backup), the copy's error alone.
+	calibreDB = nil
+	if c = checkAndRecordBackup(name, time.Now()); c.OK || strings.Contains(c.Error, "live") {
+		t.Errorf("checked a live database that isn't open: %+v", c)
+	}
+}
