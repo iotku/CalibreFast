@@ -12,8 +12,9 @@ that isn't in the form Calibre writes ("2012-07-18 06:00:00+00:00": UTC, a
 space before the time): date-only "2012-07-18", "2012-07-18T00:00:00Z",
 offsets, PDF dates. The moment stays the same; a date with no time is
 midnight UTC, as Calibre reads it, and a year or month alone is its first
-day. Text that isn't a date is listed and left alone (Calibre shows no date
-for it).
+day. The text "None" or "null" (a missing value some tool wrote out) becomes
+Calibre's no date. Other text that isn't a date is listed and left alone
+(Calibre shows no date for it).
 
 Usage (close Calibre and stop CalibreFast first; a backup is made):
     python3 -I tools/fix-calibre-dates.py "/path/to/Library/metadata.db"         # report only
@@ -111,6 +112,8 @@ def standardized(val):
     s = val.strip()
     if s == "":
         return None
+    if s.lower() in ("none", "null"):  # a missing value written out as text
+        return (NO_DATE,)
     if CALIBRE_FORM.match(s):
         try:
             datetime.datetime.strptime(s[:19], "%Y-%m-%d %H:%M:%S")
