@@ -77,7 +77,7 @@ Each book's `authors` is its authors' names in Calibre's order, `A & B` (`bookAu
 - **Pre-computed at startup and refreshed after uploads, edits and group changes:**
   - the overview lists (with groups collapsed and distinct book counts)
   - each filtered view's page count, cached in memory
-- **Categories.** Authors, publishers, tags, languages and series are described in one table (`categories` in `server/aggregate.go`), so all five share the same pages and endpoints. Languages differ only in their column names (`lang_code`), and authors in reading their names through `authorNameSQLt` (`|` is a comma); a series lists its books in series order (`bookOrder`).
+- **Categories.** Authors, publishers, tags, languages and series are described in one table (`categories` in `server/aggregate.go`), so all five share the same pages and endpoints. Languages differ only in their column names (`lang_code`), and authors in reading their names through `authorNameSQLt` (`|` is a comma); a series lists its books in series order (`bookOrder`). Each list (every value with its book count, most first) is counted from the catalog (`categoryItems`, `server/category_catalog.go`), not `metadata.db`: the catalog holds each book's ids and every name and sort key (`authorSorts`, `seriesSorts`, `publisherSorts`). The background rebuild applies the catalog's queued changes first; while some are still queued, or before the catalog is built, the list comes from the SQL as before (`queryRawItemsSQL`), and `TestCategoryItemsMatchSQL` holds the two to the same items in the same order.
 
 ## Frontend
 

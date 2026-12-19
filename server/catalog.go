@@ -61,7 +61,11 @@ type catalog struct {
 	publisherNames map[int32]string
 	langCodes      map[int32]string // languages.lang_code ("eng")
 	authorSorts    map[int32]string // authors.sort ("Tolkien, J. R. R."), for sorting (catalog_sort.go)
-	customCols     []customColumn   // the library's custom columns (custom_columns.go)
+	// seriesSorts, publisherSorts: series.sort and publishers.sort, as the
+	// category lists order them A–Z (categoryItems).
+	seriesSorts    map[int32]string
+	publisherSorts map[int32]string
+	customCols     []customColumn // the library's custom columns (custom_columns.go)
 	// shuffle: every slot of books in a random order, made at each start
 	// (Shuffle, docs/notes/Discover.md section 2). Books added while running
 	// go at the end, so the shuffle page files before them don't change.
@@ -79,6 +83,8 @@ func newCatalog() *catalog {
 		publisherNames: map[int32]string{},
 		langCodes:      map[int32]string{},
 		authorSorts:    map[int32]string{},
+		seriesSorts:    map[int32]string{},
+		publisherSorts: map[int32]string{},
 	}
 }
 
@@ -287,11 +293,12 @@ func loadCatalogBooksWhere(db queryer, cond string, args []any, names *catalog) 
 	if err != nil {
 		return nil, err
 	}
-	err = scanLinks(db, `SELECT l.book, s.id, s.name FROM books_series_link l JOIN series s ON s.id = l.series`+where, args,
-		func(book int64, id int32, name string) {
+	err = scanSortedLinks(db, `SELECT l.book, s.id, s.name, COALESCE(s.sort, '') FROM books_series_link l JOIN series s ON s.id = l.series`+where, args,
+		func(book int64, id int32, name, sort string) {
 			if i, ok := at[book]; ok {
 				books[i].Series = id
 				names.seriesNames[id] = name
+				names.seriesSorts[id] = sort
 			}
 		})
 	if err != nil {
@@ -306,11 +313,12 @@ func loadCatalogBooksWhere(db queryer, cond string, args []any, names *catalog) 
 	if err != nil {
 		return nil, err
 	}
-	err = scanLinks(db, `SELECT l.book, p.id, p.name FROM books_publishers_link l JOIN publishers p ON p.id = l.publisher`+where, args,
-		func(book int64, id int32, name string) {
+	err = scanSortedLinks(db, `SELECT l.book, p.id, p.name, COALESCE(p.sort, '') FROM books_publishers_link l JOIN publishers p ON p.id = l.publisher`+where, args,
+		func(book int64, id int32, name, sort string) {
 			if i, ok := at[book]; ok {
 				books[i].Publisher = id
 				names.publisherNames[id] = name
+				names.publisherSorts[id] = sort
 			}
 		})
 	if err != nil {
@@ -397,6 +405,25 @@ func scanLinks(db queryer, q string, args []any, add func(book int64, id int32, 
 			return err
 		}
 		add(book, id, name)
+	}
+	return rows.Err()
+}
+
+// scanSortedLinks is scanLinks for rows with a sort column after the name.
+func scanSortedLinks(db queryer, q string, args []any, add func(book int64, id int32, name, sort string)) error {
+	rows, err := db.Query(q, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var book int64
+		var id int32
+		var name, sort string
+		if err := rows.Scan(&book, &id, &name, &sort); err != nil {
+			return err
+		}
+		add(book, id, name, sort)
 	}
 	return rows.Err()
 }
@@ -637,6 +664,8 @@ func applyCatalogChanges(db queryer, old *catalog, reread, removed []string, t *
 			publisherNames: old.publisherNames,
 			langCodes:      old.langCodes,
 			authorSorts:    old.authorSorts,
+			seriesSorts:    old.seriesSorts,
+			publisherSorts: old.publisherSorts,
 			shuffle:        old.shuffle,
 			customCols:     old.customCols,
 		}
@@ -730,5 +759,7 @@ func applyCatalogChanges(db queryer, old *catalog, reread, removed []string, t *
 	merge(&c.publisherNames, names.publisherNames)
 	merge(&c.langCodes, names.langCodes)
 	merge(&c.authorSorts, names.authorSorts)
+	merge(&c.seriesSorts, names.seriesSorts)
+	merge(&c.publisherSorts, names.publisherSorts)
 	return c, nil
 }
