@@ -435,6 +435,7 @@ func coverChanged(uuid string) (prev, now string) {
 	}(); err != nil {
 		slog.Error("cover: failed to update metadata.db", "uuid", logsafe.Text(uuid), "err", logsafe.Text(err))
 	}
+	reportedCoverChanged(uuid)
 	catalogChanged(uuid)
 	// The page files carry the cover's stamp: the grid, Discover and
 	// Shuffle ask for the new cover, not the one browsers cached.

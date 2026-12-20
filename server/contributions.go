@@ -143,13 +143,26 @@ func contributionsMerged(ex execer, keep string, others []string) error {
 // reportedFilesChanged marks the open reports about uuid as made before its
 // files changed (a file added or replaced: add_format.go and merge.go, both
 // through mergeInto; a file restored from the Recycling Bin), so the
-// staff can see whether the new copy fixed them.
+// staff can see whether the new copy fixed them. Cover reports wait for
+// reportedCoverChanged.
 func reportedFilesChanged(uuid string) {
+	markReportsChanged(uuid, `reason <> 'cover'`, "files changed")
+}
+
+// reportedCoverChanged marks the open cover reports about uuid when it gets
+// a new cover (or loses it): coverChanged, which every cover write calls.
+func reportedCoverChanged(uuid string) {
+	markReportsChanged(uuid, `reason = 'cover'`, "cover changed")
+}
+
+// markReportsChanged: files_changed_at on uuid's open reports that match
+// which (a fixed condition, never data).
+func markReportsChanged(uuid, which, what string) {
 	if appDB == nil {
 		return
 	}
-	if _, err := appDB.Exec(`UPDATE book_reports SET files_changed_at = ? WHERE book_uuid = ? AND status IN ('open', 'wanted')`, nowUnix(), uuid); err != nil {
-		slog.Error("reports: files changed", "uuid", logsafe.Text(uuid), "err", logsafe.Text(err))
+	if _, err := appDB.Exec(`UPDATE book_reports SET files_changed_at = ? WHERE book_uuid = ? AND status IN ('open', 'wanted') AND `+which, nowUnix(), uuid); err != nil {
+		slog.Error("reports: "+what, "uuid", logsafe.Text(uuid), "err", logsafe.Text(err))
 	}
 }
 

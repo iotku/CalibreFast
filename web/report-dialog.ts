@@ -20,6 +20,7 @@ const REASONS: [key: string, label: string][] = [
     ["pages", "Missing or out-of-order pages"],
     ["formatting", "Broken formatting"],
     ["wrong", "Wrong book in the file"],
+    ["cover", "Wrong or poor cover"],
     ["broken", "Won't open, or has DRM"],
     ["other", "Something else"],
 ];
@@ -57,9 +58,19 @@ function openDialog(uuid: string, title: string, formats: string[], draft: Draft
     const formatRow = el("label", { className: "report-field" }, "In which file", format);
     if (formats.length < 2) formatRow.hidden = true;
 
-    const note = el("textarea", { name: "note", rows: 3, maxLength: 2000, placeholder: "Which pages, what you saw… (optional)" });
+    const note = el("textarea", { name: "note", rows: 3, maxLength: 2000 });
     note.value = draft?.note ?? "";
     const noteRow = el("label", { className: "report-field" }, "Note for the editors", note);
+
+    // A cover isn't in one file: the file question is off for that reason
+    // (off, not hidden, so the dialog doesn't change size), and the note's
+    // hint asks about the cover.
+    const fitReason = (): void => {
+        const cover = form.querySelector<HTMLInputElement>('input[name="reason"]:checked')?.value === "cover";
+        format.disabled = cover;
+        note.placeholder = cover ? "What's wrong with it, or where a better one is (optional)" : "Which pages, what you saw… (optional)";
+    };
+    reasons.addEventListener("change", fitReason);
 
     const errorLine = el("p", { className: "auth-error", role: "alert" }, error);
     errorLine.hidden = !error;
@@ -69,12 +80,13 @@ function openDialog(uuid: string, title: string, formats: string[], draft: Draft
     cancel.addEventListener("click", () => d.close());
 
     form.append(heading, sub, reasons, formatRow, noteRow, errorLine, el("div", { className: "dialog-actions" }, cancel, send));
+    fitReason();
     d.append(form);
     form.addEventListener("submit", (e) => {
         e.preventDefault();
         const checked = form.querySelector<HTMLInputElement>('input[name="reason"]:checked');
         if (!checked) return;
-        const sent: Draft = { reason: checked.value, format: format.value, note: note.value };
+        const sent: Draft = { reason: checked.value, format: checked.value === "cover" ? "" : format.value, note: note.value };
         d.close();
         announce("Reported. Thank you.");
         api("POST", `/api/books/${encodeURIComponent(uuid)}/reports`, sent).catch((err: unknown) => {
