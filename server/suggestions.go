@@ -427,7 +427,7 @@ func querySuggestions(where string, args ...any) ([]bookSuggestion, error) {
 		}
 		s.Base, s.Proposed = &suggestionFields{}, &suggestionFields{}
 		if json.Unmarshal([]byte(base), s.Base) != nil || json.Unmarshal([]byte(proposed), s.Proposed) != nil {
-			slog.Error("suggestions: unreadable", "id", s.ID)
+			slog.Error("suggestions: unreadable", "id", logsafe.Text(s.ID))
 			continue
 		}
 		s.Book = bookForContribution(uuid)
@@ -698,7 +698,7 @@ func settleSuggestion(id int64, uuid string, editor *User) string {
 	}
 	cur, err := currentSuggestionFields(uuid)
 	if err != nil {
-		slog.Error("suggestions: settle", "id", id, "err", logsafe.Text(err))
+		slog.Error("suggestions: settle", "id", logsafe.Text(id), "err", logsafe.Text(err))
 		return ""
 	}
 	total, taken := 0, 0
@@ -723,7 +723,7 @@ func settleSuggestion(id int64, uuid string, editor *User) string {
 	res, err := appDB.Exec(`UPDATE book_suggestions SET status = ?, reviewer_id = ?, reviewed_at = ? WHERE id = ? AND status = 'open'`,
 		status, editor.ID, nowUnix(), id)
 	if err != nil {
-		slog.Error("suggestions: settle", "id", id, "err", logsafe.Text(err))
+		slog.Error("suggestions: settle", "id", logsafe.Text(id), "err", logsafe.Text(err))
 		return ""
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
