@@ -14,6 +14,8 @@ export interface BookTarget {
     adding?: boolean;
     /** A reader suggesting changes (Go: suggestions.go): applying sends a suggestion, nothing is saved. */
     suggest?: boolean;
+    /** A source the form starts from, when there is one, instead of "current" (its pills are clicked). */
+    startFrom?: string;
     /** More to send with the form's values when applying (a merge's choices). */
     extra?: () => Record<string, unknown>;
     /** GET: the metadata sources ("current", then each file's). */
@@ -82,6 +84,7 @@ export function suggestBook(uuid: string, note: () => string): BookTarget {
     return {
         ...libraryBook(uuid),
         suggest: true,
+        startFrom: "Your suggestion", // the reader's open suggestion (suggestSourcesHandler)
         metadata: `/api/books/${id}/suggest/sources`,
         apply: `/api/books/${id}/suggestions/form`,
         extra: () => ({ note: note() }),
