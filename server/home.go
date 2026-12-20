@@ -51,9 +51,12 @@ type homeAnswer struct {
 	// A reader link for each book of Up next (on_deck, then wanted), its
 	// first readable format; missing when no reader opens it.
 	Start map[string]string `json:"start"`
-	// The series of each book of Up next that's in one (uuid -> name).
-	Series      map[string]string `json:"series"`
-	Paused      []Book            `json:"paused"`
+	// The series of each book of Up next (and Reading) that's in one (uuid -> name).
+	Series map[string]string `json:"series"`
+	// In-memory catalog metadata for the hero book (tags, publisher).
+	HeroTags      []string `json:"hero_tags,omitempty"`
+	HeroPublisher string   `json:"hero_publisher,omitempty"`
+	Paused        []Book   `json:"paused"`
 	PausedCount int               `json:"paused_count"`
 	// "Because you read X" rows, none of Recommended's books.
 	Because []becauseRow `json:"because"`
@@ -164,6 +167,13 @@ func homeHandler(w http.ResponseWriter, r *http.Request) {
 	ans.Wanted = slices.DeleteFunc(ans.Wanted, notHere)
 	ans.WantedCount = len(ans.Wanted)
 	c := currentCatalog()
+	for _, b := range ans.Reading {
+		if slot, ok := c.byUUID[b.UUID]; ok && c.books[slot].Series != 0 {
+			if name := c.seriesNames[c.books[slot].Series]; name != "" {
+				ans.Series[b.UUID] = name
+			}
+		}
+	}
 	for i, b := range append(slices.Clone(ans.OnDeck), ans.Wanted...) {
 		if i < upNextMax {
 			if url := resumeURL(b.UUID, ""); url != "" {
@@ -173,6 +183,30 @@ func homeHandler(w http.ResponseWriter, r *http.Request) {
 		if slot, ok := c.byUUID[b.UUID]; ok && c.books[slot].Series != 0 {
 			if name := c.seriesNames[c.books[slot].Series]; name != "" {
 				ans.Series[b.UUID] = name
+			}
+		}
+	}
+	heroUUID := ""
+	if len(ans.Reading) > 0 {
+		heroUUID = ans.Reading[0].UUID
+	} else if len(ans.OnDeck) > 0 {
+		heroUUID = ans.OnDeck[0].UUID
+	} else if len(ans.Wanted) > 0 {
+		heroUUID = ans.Wanted[0].UUID
+	}
+	if heroUUID != "" {
+		if slot, ok := c.byUUID[heroUUID]; ok {
+			cb := c.books[slot]
+			if cb.Publisher != 0 {
+				ans.HeroPublisher = c.publisherNames[cb.Publisher]
+			}
+			for _, tid := range cb.TagIDs {
+				if name := c.tagNames[tid]; name != "" {
+					ans.HeroTags = append(ans.HeroTags, name)
+					if len(ans.HeroTags) >= 5 {
+						break
+					}
+				}
 			}
 		}
 	}

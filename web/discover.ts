@@ -950,8 +950,11 @@ interface HomeAnswer {
     progress?: Record<string, HomeProgress>;
     /** A reader link for each book of Up next. */
     start?: Record<string, string>;
-    /** The series of each book of Up next that's in one. */
+    /** The series of each book of Up next (and Reading) that's in one. */
     series?: Record<string, string>;
+    /** In-memory catalog metadata for the hero book. */
+    hero_tags?: string[];
+    hero_publisher?: string;
     paused?: Book[];
     paused_count?: number;
     because?: BecauseRow[];
@@ -1044,6 +1047,9 @@ function showHome(h: HomeAnswer): void {
             progress,
             resume: (uuid) => marks.resume.get(uuid),
             queue: upNext(h),
+            series: h.series,
+            heroTags: h.hero_tags,
+            heroPublisher: h.hero_publisher,
             guest: false,
         },
         (row, books) => fillRow(row, books),
