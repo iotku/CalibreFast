@@ -6,6 +6,7 @@
 // button only works once "delete" is typed. Afterwards the same dialog
 // offers Undo, which restores the batch straight away.
 
+import { openDialog } from "./dialog.js";
 import { api, el, errorMessage } from "./dom.js";
 import type { RecycleBatch, RestoreResponse } from "./types.js";
 
@@ -50,7 +51,6 @@ export function deleteBooks(books: BookToDelete[], { note = "" }: { note?: strin
         const n = books.length;
         const what = n === 1 ? `“${books[0]!.title}”` : plural(n, "book");
 
-        const title = el("h2", { id: "delete-title" }, `Remove ${what} from the library?`);
         const list = el(
             "ul",
             { className: "delete-list" },
@@ -68,12 +68,8 @@ export function deleteBooks(books: BookToDelete[], { note = "" }: { note?: strin
         input.setAttribute("autocapitalize", "off");
         const label = el("label", { className: "delete-confirm" }, `Type `, el("code", {}, CONFIRM_WORD), ` to confirm`, input);
         const status = el("p", { className: "auth-error", role: "alert", hidden: true });
-        const cancel = el("button", { type: "button", className: "btn-action" }, "Cancel");
-        const go = el("button", { type: "submit", className: "btn-action btn-danger", disabled: true }, n === 1 ? "Remove book" : `Remove ${n} books`);
-        const actions = el("div", { className: "dialog-actions" }, cancel, go);
-        const form = el("form", { method: "dialog" }, title, list, warning, label, status, actions);
-        const dialog = el("dialog", { className: "dialog dialog--danger" }, form);
-        dialog.setAttribute("aria-labelledby", "delete-title");
+        const cancel = el("button", { type: "button", className: "btn-standard" }, "Cancel");
+        const go = el("button", { type: "submit", className: "btn-standard btn-danger", disabled: true }, n === 1 ? "Remove book" : `Remove ${n} books`);
 
         const fail = (err: unknown): void => {
             status.hidden = false;
@@ -82,22 +78,40 @@ export function deleteBooks(books: BookToDelete[], { note = "" }: { note?: strin
         input.addEventListener("input", () => {
             go.disabled = input.value.trim().toLowerCase() !== CONFIRM_WORD;
         });
-        cancel.addEventListener("click", () => dialog.close());
-        dialog.addEventListener("close", () => {
-            dialog.remove();
-            resolve(changed);
+
+        const { dialog, titleEl, actionsEl } = openDialog({
+            title: `Remove ${what} from the library?`,
+            body: [list, warning, label, status],
+            actions: [cancel, go],
+            danger: true,
+            initialFocus: cancel, // Enter cancels until the word is typed
+            onClose: () => resolve(changed),
+            onSubmit: async (e) => {
+                e.preventDefault();
+                if (go.disabled) return;
+                go.disabled = cancel.disabled = input.disabled = true;
+                status.hidden = true;
+                try {
+                    done(await api<RecycleBatch>("POST", "/api/library/delete", { uuids: books.map((b) => b.uuid) }));
+                } catch (err) {
+                    fail(err);
+                    cancel.disabled = input.disabled = false;
+                    go.disabled = input.value.trim().toLowerCase() !== CONFIRM_WORD;
+                }
+            },
         });
+        cancel.addEventListener("click", () => dialog.close());
 
         // After removing: say so, and offer to put them straight back.
         const done = (batch: RecycleBatch): void => {
             changed = removedHere = true;
-            title.textContent = `Moved ${n === 1 ? what : plural(n, "book")} to the Recycling Bin`;
+            titleEl.textContent = `Moved ${n === 1 ? what : plural(n, "book")} to the Recycling Bin`;
             const binLink = el("a", { href: "/recycle-bin" }, "Recycling Bin");
             warning.replaceChildren(el("p", {}, "Removed by mistake? Undo puts everything back now, or restore from the ", binLink, " later."));
             label.remove();
-            const undo = el("button", { type: "button", className: "btn-action" }, "Undo");
-            const ok = el("button", { type: "button", className: "btn-action btn-action-read" }, "Done");
-            actions.replaceChildren(undo, ok);
+            const undo = el("button", { type: "button", className: "btn-standard" }, "Undo");
+            const ok = el("button", { type: "button", className: "btn-standard btn-primary" }, "Done");
+            actionsEl.replaceChildren(undo, ok);
             ok.addEventListener("click", () => dialog.close());
             undo.addEventListener("click", async () => {
                 undo.disabled = ok.disabled = true;
@@ -107,9 +121,9 @@ export function deleteBooks(books: BookToDelete[], { note = "" }: { note?: strin
                     const failed = res.results.filter((r) => r.error);
                     if (failed.length) throw new Error(failed.map((r) => `${r.title}: ${r.error}`).join("\n"));
                     changed = false;
-                    title.textContent = n === 1 ? `Restored ${what}` : `Restored ${plural(n, "book")}`;
+                    titleEl.textContent = n === 1 ? `Restored ${what}` : `Restored ${plural(n, "book")}`;
                     warning.replaceChildren(el("p", {}, "Everything is back in the library."));
-                    actions.replaceChildren(ok);
+                    actionsEl.replaceChildren(ok);
                 } catch (err) {
                     fail(err); // some or all are still in the bin: the library changed
                 }
@@ -118,23 +132,5 @@ export function deleteBooks(books: BookToDelete[], { note = "" }: { note?: strin
             });
             ok.focus();
         };
-
-        form.addEventListener("submit", async (e) => {
-            e.preventDefault();
-            if (go.disabled) return;
-            go.disabled = cancel.disabled = input.disabled = true;
-            status.hidden = true;
-            try {
-                done(await api<RecycleBatch>("POST", "/api/library/delete", { uuids: books.map((b) => b.uuid) }));
-            } catch (err) {
-                fail(err);
-                cancel.disabled = input.disabled = false;
-                go.disabled = input.value.trim().toLowerCase() !== CONFIRM_WORD;
-            }
-        });
-
-        document.body.append(dialog);
-        dialog.showModal();
-        cancel.focus(); // Enter cancels until the word is typed
     });
 }

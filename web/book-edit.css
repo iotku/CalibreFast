@@ -1848,24 +1848,17 @@ input[type="date"].meta-input::-webkit-calendar-picker-indicator:hover {
 }
 
 .dup-table {
-    width: 100%;
-    border-collapse: collapse;
     table-layout: fixed;
-    font-size: var(--font-size-md);
 }
 
 .dup-table th,
 .dup-table td {
-    padding: var(--space-6) var(--space-8);
-    text-align: left;
-    vertical-align: top;
     border-bottom: 1px solid var(--border-light);
     overflow-wrap: anywhere;
 }
 
 .dup-table thead th {
     font-size: var(--font-size-2xs);
-    color: var(--text-muted);
 }
 
 .dup-table thead th a {

@@ -73,15 +73,8 @@
     align-items: center;
 }
 
-.server-backup-list {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: var(--font-size-md);
-}
-
 .server-backup-list th,
 .server-backup-list td {
-    text-align: left;
     padding: var(--space-4) var(--space-8) var(--space-4) 0;
     border-bottom: 1px solid var(--bg-secondary);
 }

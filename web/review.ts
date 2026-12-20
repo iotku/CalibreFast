@@ -9,30 +9,22 @@
  * deletes other people's requests, so it asks first (.dialog--danger).
  */
 
-import { api, byId, el, errorMessage, safeUrl } from "./dom.js";
-import { announce } from "./announce.js";
+import { api, el, errorMessage, safeUrl } from "./dom.js";
+import { showAnchoredNote } from "./anchored-note.js";
 import { parseUploadChunkBytes, uploadFiles } from "./chunked-upload.js";
 import { FIELDS, STATUS_WORDS, askReply, day, fieldText, type ContributionBook, type Report, type Suggestion } from "./contributions.js";
 import type { Book } from "./types.js";
 
 const main = document.querySelector<HTMLElement>(".review-page")!;
 const writable = main.dataset["writable"] === "true";
-const status = byId("review-status");
 
-/** Says text in the status line, with an optional Undo. */
+/** Says text in a floating notice, with an optional Undo. */
 function say(text: string, isError = false, undo?: () => void): void {
-    status.hidden = false;
-    status.classList.toggle("auth-error", isError);
-    status.replaceChildren(text);
-    if (undo) {
-        const btn = el("button", { type: "button", className: "btn-link" }, "Undo");
-        btn.addEventListener("click", () => {
-            status.hidden = true;
-            undo();
-        });
-        status.append(" ", btn);
-    }
-    announce(text);
+    showAnchoredNote(text, {
+        tone: isError ? "error" : "notice",
+        replace: true,
+        ...(undo ? { action: { label: "Undo", onClick: undo } } : {}),
+    });
 }
 
 function body(list: string): HTMLUListElement {

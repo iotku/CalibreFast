@@ -12,8 +12,9 @@
  * the book's metadata (hostile).
  */
 
-import { api, closeOnBackdropClick, el, errorMessage } from "./dom.js";
+import { api, el, errorMessage } from "./dom.js";
 import { dismissNote, showAnchoredNote } from "./anchored-note.js";
+import { openDialog as mountDialog } from "./dialog.js";
 import { lastKnownUser } from "./local-keys.js";
 
 /** What a report may say (reportReasons in server/reports.go), in order. */
@@ -37,10 +38,6 @@ let dialog: HTMLDialogElement | null = null;
 
 function openDialog(uuid: string, title: string, formats: string[], draft: Draft | null, error: string, back: HTMLElement): void {
     dialog?.remove();
-    const d = el("dialog", { className: "dialog report-dialog" });
-    d.setAttribute("aria-labelledby", "report-dialog-title");
-    const form = el("form", { method: "dialog" });
-    const heading = el("h2", { id: "report-dialog-title" }, "Report a problem");
     const sub = el("p", { className: "auth-muted report-dialog-book" }, title);
 
     const reasons = el("fieldset", { className: "report-reasons" }, el("legend", {}, "What's wrong?"));
@@ -68,45 +65,53 @@ function openDialog(uuid: string, title: string, formats: string[], draft: Draft
     // (off, not hidden, so the dialog doesn't change size), and the note's
     // hint asks about the cover.
     const fitReason = (): void => {
-        const cover = form.querySelector<HTMLInputElement>('input[name="reason"]:checked')?.value === "cover";
+        const cover = reasons.querySelector<HTMLInputElement>('input[name="reason"]:checked')?.value === "cover";
         format.disabled = cover;
         note.placeholder = cover ? "What's wrong with it, or where a better one is (optional)" : "Which pages, what you saw… (optional)";
     };
     reasons.addEventListener("change", fitReason);
+    fitReason();
 
     const errorLine = el("p", { className: "auth-error", role: "alert" }, error);
     errorLine.hidden = !error;
 
     const cancel = el("button", { type: "button", className: "btn-standard" }, "Cancel");
     const send = el("button", { type: "submit", className: "btn-standard btn-primary" }, "Send report");
-    cancel.addEventListener("click", () => d.close());
 
-    form.append(heading, sub, reasons, formatRow, noteRow, errorLine, el("div", { className: "dialog-actions" }, cancel, send));
-    fitReason();
-    d.append(form);
-    form.addEventListener("submit", (e) => {
-        e.preventDefault();
-        const checked = form.querySelector<HTMLInputElement>('input[name="reason"]:checked');
-        if (!checked) return;
-        const sent: Draft = { reason: checked.value, format: checked.value === "cover" ? "" : format.value, note: note.value };
-        d.close();
-        showAnchoredNote("Report sent. Thank you: an editor will look at it. Your requests and reports, in your menu, shows what they decide.", { anchor: back });
-        api("POST", `/api/books/${encodeURIComponent(uuid)}/reports`, sent).catch((err: unknown) => {
-            // Put it back, with what was entered and why.
-            dismissNote();
-            openDialog(uuid, title, formats, sent, `Not sent: ${errorMessage(err)}`, back);
-        });
+    const initialFocus =
+        reasons.querySelector<HTMLInputElement>('input[name="reason"]:checked') ??
+        reasons.querySelector<HTMLInputElement>('input[name="reason"]') ??
+        undefined;
+
+    const { dialog: d } = mountDialog({
+        title: "Report a problem",
+        body: [sub, reasons, formatRow, noteRow, errorLine],
+        actions: [cancel, send],
+        className: "report-dialog",
+        initialFocus,
+        returnFocus: back,
+        onSubmit: (e, dlg) => {
+            e.preventDefault();
+            const checked = reasons.querySelector<HTMLInputElement>('input[name="reason"]:checked');
+            if (!checked) return;
+            const sent: Draft = { reason: checked.value, format: checked.value === "cover" ? "" : format.value, note: note.value };
+            dlg.close();
+            showAnchoredNote(
+                "Report sent. Thank you: an editor will look at it. Your requests and reports, in your menu, shows what they decide.",
+                { anchor: back, tone: "notice" },
+            );
+            api("POST", `/api/books/${encodeURIComponent(uuid)}/reports`, sent).catch((err: unknown) => {
+                // Put it back, with what was entered and why.
+                dismissNote();
+                openDialog(uuid, title, formats, sent, `Not sent: ${errorMessage(err)}`, back);
+            });
+        },
+        onClose: () => {
+            if (dialog === d) dialog = null;
+        },
     });
-    d.addEventListener("close", () => {
-        d.remove();
-        if (dialog === d) dialog = null;
-        if (back.isConnected) back.focus();
-    });
-    closeOnBackdropClick(d);
-    document.body.append(d);
+    cancel.addEventListener("click", () => d.close());
     dialog = d;
-    d.showModal();
-    (form.querySelector<HTMLInputElement>('input[name="reason"]:checked') ?? form.querySelector<HTMLInputElement>('input[name="reason"]'))?.focus();
 }
 
 document.addEventListener("click", (e) => {

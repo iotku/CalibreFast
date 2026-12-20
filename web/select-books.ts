@@ -11,6 +11,7 @@
 // choice survives scrolling: cards are marked again as they're re-rendered
 // (markSelected, from app-htmx.ts).
 
+import { showAnchoredNote } from "./anchored-note.js";
 import { el, errorMessage, modalOpen } from "./dom.js";
 import { deleteBooks, type BookToDelete } from "./delete-books.js";
 import { addToShelf } from "./shelf-picker.js";
@@ -236,8 +237,11 @@ export function setupSelection(grid: HTMLElement, { editing = true, watch = fals
                     await removeFromShelf(shelfBooks, picked.map((b) => b.uuid));
                     location.reload();
                 } catch (err) {
-                    alert(`Not removed: ${errorMessage(err)}`);
-                    location.reload(); // some may have gone: show the shelf as it is
+                    showAnchoredNote(`Not removed: ${errorMessage(err)}`, {
+                        tone: "error",
+                        action: { label: "Reload", onClick: () => location.reload() },
+                    });
+                    btn.disabled = false;
                 }
             });
         }
@@ -251,7 +255,7 @@ export function setupSelection(grid: HTMLElement, { editing = true, watch = fals
             const said = await addToShelf(chosenBooks().map((b) => b.uuid));
             if (!said) return;
             setSelecting(grid, false);
-            flash(said); // the bar's gone with the selection: say it where it was
+            showAnchoredNote(said, { tone: "notice", ms: 4000, replace: true }); // the bar's gone with the selection: say it where it was
 
         });
         addEditorActions(actions);
@@ -323,7 +327,7 @@ export function setupSelection(grid: HTMLElement, { editing = true, watch = fals
                 const hi = Math.max(from.index, to);
                 if (hi - lo + 1 > RANGE_MAX) {
                     update();
-                    flash(`At most ${RANGE_MAX} books in one Shift+click`);
+                    showAnchoredNote(`At most ${RANGE_MAX} books in one Shift+click`, { tone: "notice", ms: 4000, replace: true });
                     return;
                 }
                 if (countEl) countEl.textContent = "Selecting…";
@@ -437,11 +441,4 @@ export function setupSelection(grid: HTMLElement, { editing = true, watch = fals
     };
     start();
     document.addEventListener("cf:me", start); // nav.ts, once /api/me answers
-}
-
-/** A short-lived note at the bottom of the page. */
-function flash(text: string): void {
-    const note = el("div", { className: "select-flash", role: "status" }, text);
-    document.body.append(note);
-    setTimeout(() => note.remove(), 4000);
 }

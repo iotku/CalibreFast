@@ -5,7 +5,8 @@
 .agg-chip,
 .lt-chip,
 .group-chip,
-.compare-chip {
+.compare-chip,
+.auth-badge {
     display: inline-flex;
     align-items: center;
     background: var(--bg-surface);

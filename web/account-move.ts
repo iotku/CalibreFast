@@ -22,6 +22,7 @@
  * ever set as text (el(), textContent).
  */
 
+import { confirmCheckDialog } from "./dialog.js";
 import { api, el, errorMessage, maybeId } from "./dom.js";
 import { setVendorScriptSrc } from "./trusted.js";
 import { JSZIP_URL } from "./vendor.js";
@@ -448,35 +449,22 @@ function bookItem(b: BookOut): HTMLLIElement {
 /* ------------------------------------------------------------------ */
 
 /** Asks, with one checkbox, before importing: the data is added to this account. */
-function confirmImport(): Promise<boolean> {
-    return new Promise((resolve) => {
-        const n = parts.filter((p) => p.state === "ready" || (p.state === "error" && p.report)).length;
-        const title = el("h2", { id: "move-confirm-title" }, "Import this data into your account?");
-        const note = el(
-            "p",
-            {},
+async function confirmImport(): Promise<boolean> {
+    const n = parts.filter((p) => p.state === "ready" || (p.state === "error" && p.report)).length;
+    const res = await confirmCheckDialog({
+        title: "Import this data into your account?",
+        body:
             `${n} part${n === 1 ? "" : "s"} of account data will be added to your account on this server: your reading, favorites, bookshelves and preferences. ` +
-                "It uses part of your import allowance, and nothing is removed from your account. Check that this is the file you meant to choose.",
-        );
-        const box = el("input", { type: "checkbox" });
-        const label = el("label", { className: "move-choice" }, box, "I understand this adds this data to my account here");
-        const cancel = el("button", { type: "button", className: "btn-standard" }, "Cancel");
-        const go = el("button", { type: "submit", className: "btn-standard btn-primary", disabled: true }, "Import");
-        box.addEventListener("change", () => (go.disabled = !box.checked));
-        const form = el("form", { method: "dialog" }, title, note, label, el("div", { className: "dialog-actions" }, cancel, go));
-        const dialog = el("dialog", { className: "dialog" }, form);
-        dialog.setAttribute("aria-labelledby", "move-confirm-title");
-        let yes = false;
-        cancel.addEventListener("click", () => dialog.close());
-        form.addEventListener("submit", () => (yes = box.checked));
-        dialog.addEventListener("close", () => {
-            dialog.remove();
-            resolve(yes);
-        });
-        document.body.append(dialog);
-        dialog.showModal();
-        cancel.focus(); // the safe answer is the default one
+            "It uses part of your import allowance, and nothing is removed from your account. Check that this is the file you meant to choose.",
+        confirmLabel: "Import",
+        danger: false,
+        checkbox: {
+            label: "I understand this adds this data to my account here",
+            required: true,
+            className: "move-choice",
+        },
     });
+    return res.confirmed;
 }
 
 /** The choices for the books in one part (only where the match isn't certain). */

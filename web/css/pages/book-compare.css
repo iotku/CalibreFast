@@ -134,22 +134,7 @@
 }
 
 .bc-table {
-    width: 100%;
-    border-collapse: collapse;
     font-size: var(--font-size-sm);
-}
-
-.bc-table th,
-.bc-table td {
-    padding: var(--space-6) var(--space-8);
-    border-bottom: 1px solid var(--border-subtle);
-    text-align: left;
-    vertical-align: top;
-}
-
-.bc-table thead th {
-    color: var(--text-muted);
-    font-weight: 500;
 }
 
 .bc-value {

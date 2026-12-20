@@ -54,6 +54,27 @@ a.btn-primary:hover {
     cursor: default;
 }
 
+/* Destructive actions (delete, revoke, discard). */
+.btn-danger,
+a.btn-danger {
+    color: var(--danger-text);
+    background: var(--danger-soft);
+    border-color: var(--danger-line);
+}
+
+.btn-danger:hover:not(:disabled),
+a.btn-danger:hover {
+    background: var(--danger-strong);
+    border-color: var(--danger);
+    color: var(--text-strong);
+}
+
+.dialog--danger .btn-danger {
+    background: var(--danger-strong);
+    border-color: var(--danger);
+    color: var(--text-strong);
+}
+
 /* A button that reads as a link, inside a line of text. */
 .btn-link,
 .btn-link:hover {
@@ -77,4 +98,5 @@ button:disabled,
 .btn-back {
     height: var(--touch-target);
     padding: var(--input-padding);
+    border-radius: var(--radius-sm);
 }

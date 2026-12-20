@@ -19,6 +19,7 @@
  * Then on to next.
  */
 
+import { confirmDialog } from "./dialog.js";
 import { byId, el } from "./dom.js";
 import type { Book } from "./types.js";
 import { coverUrl } from "./utils.js";
@@ -244,9 +245,15 @@ applyBtn.addEventListener("click", async () => {
     }
 });
 
-discardBtn.addEventListener("click", () => {
+discardBtn.addEventListener("click", async () => {
     const n = previews.length;
-    if (!confirm(`Remove this device's reading for ${plural(n, "book", "books")}? Your account isn't changed, and this can't be undone.`)) return;
+    const ok = await confirmDialog({
+        title: "Discard this device's reading?",
+        body: `Remove this device's reading for ${plural(n, "book", "books")}? Your account isn't changed, and this can't be undone.`,
+        confirmLabel: "Discard",
+        danger: true,
+    });
+    if (!ok) return;
     forgetGuestBooks(previews.map((p) => p.uuid));
     previews = [];
     listEl.replaceChildren();

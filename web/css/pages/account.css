@@ -41,8 +41,6 @@
     font-size: var(--font-size-2xs);
     padding: var(--space-2) var(--space-8);
     vertical-align: middle;
-    border: 1px solid var(--border-medium);
-    border-radius: var(--radius-round);
     color: var(--text-muted);
 }
 
@@ -268,16 +266,9 @@
 .repair-list li { margin: var(--space-4) 0; }
 .repair-list a { color: var(--text-primary); }
 
-.admin-users {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: var(--font-size-md);
-}
-
 .admin-users th,
 .admin-users td {
     padding: var(--space-8);
-    text-align: left;
     border-bottom: 1px solid var(--border-medium);
 }
 

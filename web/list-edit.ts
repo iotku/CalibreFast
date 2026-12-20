@@ -13,6 +13,7 @@
  * (PUT /api/me/favorites/order, aggregate_favorites.go). data-books: how
  * many books there are (the books' own grid only with two or more).
  */
+import { showAnchoredNote } from "./anchored-note.js";
 import { api, byId, el, errorMessage, icon, lineIcon } from "./dom.js";
 import { showEditing } from "./editing-tag.js";
 import type { Book } from "./types.js";
@@ -270,7 +271,7 @@ async function start(): Promise<void> {
         setPressed(true);
         window.scrollTo(0, 0);
     } catch (err) {
-        alert(errorMessage(err));
+        showAnchoredNote(errorMessage(err), { anchor: btn });
     } finally {
         btn.disabled = false;
     }

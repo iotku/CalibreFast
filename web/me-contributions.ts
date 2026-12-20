@@ -6,8 +6,9 @@
  * Undo can't bring back, so it asks first.
  */
 
-import { api, byId, el, errorMessage } from "./dom.js";
-import { announce } from "./announce.js";
+import { api, el, errorMessage } from "./dom.js";
+import { showAnchoredNote } from "./anchored-note.js";
+import { confirmDialog } from "./dialog.js";
 import { FIELDS, STATUS_WORDS, day, fieldText, type BookRequest, type Report, type Suggestion } from "./contributions.js";
 
 interface Mine {
@@ -16,25 +17,16 @@ interface Mine {
     requests: BookRequest[];
 }
 
-const status = byId("mine-status");
-
 function list(kind: string): HTMLUListElement {
     return document.querySelector<HTMLUListElement>(`[data-mine="${kind}"]`)!;
 }
 
 function say(text: string, isError = false, undo?: () => void): void {
-    status.hidden = false;
-    status.classList.toggle("auth-error", isError);
-    status.replaceChildren(text);
-    if (undo) {
-        const btn = el("button", { type: "button", className: "btn-link" }, "Undo");
-        btn.addEventListener("click", () => {
-            status.hidden = true;
-            undo();
-        });
-        status.append(" ", btn);
-    }
-    announce(text);
+    showAnchoredNote(text, {
+        tone: isError ? "error" : "notice",
+        replace: true,
+        ...(undo ? { action: { label: "Undo", onClick: undo } } : {}),
+    });
 }
 
 function decided(status: string, reviewer: string | undefined, at: number, reply: string): HTMLElement {
@@ -100,7 +92,13 @@ function requestItem(r: BookRequest): HTMLLIElement {
     if (r.note) li.append(el("p", { className: "review-note" }, r.note));
     const withdraw = el("button", { type: "button", className: "btn-standard" }, "Withdraw…");
     withdraw.addEventListener("click", async () => {
-        if (!confirm(`Withdraw your request for “${r.title}”? It's taken out of your Saved books too.`)) return;
+        const ok = await confirmDialog({
+            title: `Withdraw request for “${r.title}”?`,
+            body: "It's taken out of your Saved books too.",
+            confirmLabel: "Withdraw",
+            danger: true,
+        });
+        if (!ok) return;
         withdraw.disabled = true;
         try {
             await api("DELETE", `/api/me/user-placeholders/${encodeURIComponent(r.uuid)}`);

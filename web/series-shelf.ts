@@ -7,6 +7,7 @@
  * an element with data-series, the series as browsed. Handled by delegation,
  * so popups that arrive later work too.
  */
+import { showAnchoredNote } from "./anchored-note.js";
 import { api, errorMessage, modalOpen } from "./dom.js";
 
 const seriesUrl = (shelf: string, series: string): string =>
@@ -62,7 +63,7 @@ document.addEventListener("change", async (e) => {
         await api(box.checked ? "PUT" : "DELETE", seriesUrl(box.dataset["seriesShelf"] ?? "", series));
     } catch (err) {
         box.checked = !box.checked;
-        alert(errorMessage(err));
+        showAnchoredNote(errorMessage(err), { anchor: box });
     } finally {
         box.disabled = false;
     }

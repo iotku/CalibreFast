@@ -1,5 +1,6 @@
 // Admin user management (calls /api/admin/users) and one-time links
 // (/api/admin/links).
+import { confirmDialog } from "./dialog.js";
 import { api, byId, el, errorMessage, statusLine, withPageScheme } from "./dom.js";
 
 const say = statusLine("admin-status");
@@ -47,16 +48,29 @@ async function rowAction(e: Event): Promise<void> {
                 say(`Password reset for ${name}.`);
                 break;
             }
-            case "delete":
-                if (!confirm(`Delete ${name}? Their favorites, progress, bookmarks and shelves are deleted too. This can't be undone.`)) return;
+            case "delete": {
+                const ok = await confirmDialog({
+                    title: `Delete ${name}?`,
+                    body: "Their favorites, progress, bookmarks and shelves are deleted too. This can't be undone.",
+                    confirmLabel: "Delete user",
+                    danger: true,
+                });
+                if (!ok) return;
                 await api("DELETE", `/api/admin/users/${id}`);
                 row.remove();
                 say(`Deleted ${name}.`);
                 break;
+            }
             case "import-reset": {
                 const cell = btn.closest("td");
                 const used = cell?.querySelector("span")?.textContent ?? "";
-                if (!confirm(`Reset ${name}'s import allowance? The ${used} their imports stored so far stop counting, so they can import that much again.`)) return;
+                const ok = await confirmDialog({
+                    title: `Reset ${name}'s import allowance?`,
+                    body: `The ${used} their imports stored so far stop counting, so they can import that much again.`,
+                    confirmLabel: "Reset allowance",
+                    danger: true,
+                });
+                if (!ok) return;
                 await api("POST", `/api/admin/users/${id}/import-allowance/reset`);
                 cell?.replaceChildren(el("span", { className: "auth-muted" }, "—"));
                 say(`Reset ${name}'s import allowance.`);
