@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    {{ robotsMeta }}
+    {{ appHead }}
+    <title>Suggest an edit — {{ .Book.Title }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="{{ asset "style.css" }}">
+    <link rel="stylesheet" href="{{ asset "suggest.css" }}">
+</head>
+<body class="auth-body">
+{{ $tb := topbar "Title" "Suggest an edit" }}
+{{ template "topbar-start" $tb }}
+{{ template "topbar-end" $tb }}
+<!-- Suggesting better metadata for a book (suggestions.go; web/book-suggest.ts).
+     data-current: the book's values now; data-pending: the user's open
+     suggestion for it, which this replaces. Both JSON, escaped by html/template. -->
+<main class="auth-main review-page">
+    <section class="auth-card">
+        <h1>Suggest an edit</h1>
+        <p class="auth-muted"><a href="/book/get/{{ .Book.UUID }}" class="meta-link">{{ .Book.Title }}</a>{{ with .Book.Authors }} by {{ . }}{{ end }}</p>
+        <p class="auth-muted">Change what's wrong or missing; an editor reviews it before anything changes. Only the fields you change are sent.</p>
+        <p id="suggest-pending" class="auth-notice" hidden>You suggested changes to this book already: they're filled in below. Sending again replaces them.</p>
+        <form id="suggest-form" class="suggest-form" novalidate data-uuid="{{ .Book.UUID }}" data-current="{{ .Current }}" data-pending="{{ .Pending }}">
+            <label class="suggest-field">Title <input type="text" name="title" maxlength="500" autocomplete="off"></label>
+            <label class="suggest-field">Authors <span class="auth-muted">(separate several with &amp;)</span>
+                <input type="text" name="authors" maxlength="2000" autocomplete="off"></label>
+            <div class="suggest-pair">
+                <label class="suggest-field">Series <input type="text" name="series" maxlength="200" autocomplete="off"></label>
+                <label class="suggest-field suggest-number">Number <input type="text" name="series_index" maxlength="12" inputmode="decimal" autocomplete="off"></label>
+            </div>
+            <div class="suggest-pair">
+                <label class="suggest-field">Publisher <input type="text" name="publisher" maxlength="200" autocomplete="off"></label>
+                <label class="suggest-field suggest-date">Published <input type="text" name="pubdate" maxlength="10" placeholder="YYYY-MM-DD" autocomplete="off"></label>
+            </div>
+            <div class="suggest-pair">
+                <label class="suggest-field">Languages <span class="auth-muted">(codes: eng, fra)</span> <input type="text" name="languages" maxlength="100" autocomplete="off"></label>
+                <label class="suggest-field">ISBN <input type="text" name="isbn" maxlength="20" inputmode="numeric" autocomplete="off"></label>
+            </div>
+            <!-- A div, not a label: the chip editor (book-suggest.ts) puts buttons in it. -->
+            <div class="suggest-field" role="group" aria-labelledby="suggest-tags-label"><span id="suggest-tags-label">Tags</span>
+                <input type="text" name="tags" maxlength="5000" autocomplete="off"></div>
+            <label class="suggest-field">Description
+                <textarea name="description" rows="8" maxlength="10000"></textarea></label>
+            <label class="suggest-field">Note for the editors <span class="auth-muted">(optional: where you found this)</span>
+                <textarea name="note" rows="2" maxlength="2000"></textarea></label>
+            <p id="suggest-error" class="auth-error" role="alert" hidden></p>
+            <div class="dialog-actions">
+                <a class="btn-standard" href="/book/get/{{ .Book.UUID }}">Cancel</a>
+                <button type="submit" class="btn-standard btn-primary" disabled>Send suggestion</button>
+            </div>
+        </form>
+    </section>
+</main>
+<script type="module" src="{{ asset "book-suggest.js" }}"></script>
+</body>
+</html>

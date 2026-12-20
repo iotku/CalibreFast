@@ -1,0 +1,331 @@
+/* What readers send the staff (contributions.go): the staff's /review
+   (review.html, web/review.ts), a reader's /me/contributions, the
+   suggestion and request forms (book-suggest.html, request-new.html), the
+   popup's "Report a problem" dialog (web/report-dialog.ts, a .dialog) and
+   its row in the popup (book.html, book-improve). Entries are .card, facts
+   .pill, lists reuse user-unmatched.css's .unmatched-* pieces. */
+
+.review-page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-12);
+}
+
+.review-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+}
+
+.review-tabs .pill {
+    text-decoration: none;
+}
+
+.review-count {
+    color: var(--text-muted);
+}
+
+.review-section {
+    scroll-margin-top: var(--space-40);
+}
+
+.review-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+}
+
+.review-head h2 {
+    margin: 0;
+}
+
+.review-list {
+    list-style: none;
+    margin: var(--space-12) 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+}
+
+.review-item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+    padding: var(--space-12) var(--space-16);
+    transition: opacity var(--transition-fast);
+}
+
+.review-item.is-leaving,
+.review-report.is-leaving {
+    opacity: var(--opacity-disabled);
+}
+
+.review-report {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding-top: var(--space-8);
+    border-top: 1px solid var(--border-subtle);
+    transition: opacity var(--transition-fast);
+}
+
+.review-note {
+    margin: 0;
+    color: var(--text-secondary);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.review-flag {
+    margin-left: var(--space-6);
+    color: var(--warning);
+}
+
+.review-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8);
+}
+
+.review-reply {
+    flex: 1 1 14rem;
+    min-width: 0;
+}
+
+.review-diff-wrap {
+    overflow-x: auto;
+}
+
+.review-diff {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--font-size-md);
+}
+
+.review-diff th,
+.review-diff td {
+    padding: var(--space-4) var(--space-8);
+    border-top: 1px solid var(--border-subtle);
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+
+.review-diff thead th {
+    border-top: 0;
+    color: var(--text-muted);
+    font-weight: 500;
+}
+
+.review-diff tbody th {
+    color: var(--text-muted);
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.review-was {
+    color: var(--text-muted);
+}
+
+.review-new {
+    background: var(--accent-faint);
+}
+
+.review-requesters,
+.review-changes {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    overflow-wrap: anywhere;
+}
+
+.review-empty {
+    padding: var(--space-8) 0;
+}
+
+/* The forms: suggesting an edit, asking for a book. */
+.suggest-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-12);
+    margin-top: var(--space-12);
+}
+
+.suggest-field,
+.report-field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+    font-size: var(--font-size-md);
+    color: var(--text-secondary);
+}
+
+/* Notes and descriptions are prose: the page's font, not the browser's monospace. */
+.suggest-field textarea,
+.report-field textarea {
+    font: inherit;
+}
+
+.suggest-field[hidden],
+.report-field[hidden] {
+    display: none;
+}
+
+.suggest-pair {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-12);
+}
+
+/* Side by side: each field grows from 12rem (wraps below that). */
+.suggest-pair > .suggest-field {
+    flex: 1 1 12rem;
+}
+
+.suggest-pair > .suggest-number,
+.suggest-pair > .suggest-date {
+    flex: 0 1 9rem;
+}
+
+.request-matches {
+    padding: var(--space-8) var(--space-12);
+    border: 1px solid var(--border-medium);
+    border-radius: var(--radius-lg);
+    background: var(--bg-secondary);
+}
+
+.request-matches p {
+    margin: 0;
+}
+
+/* The popup's dialog. */
+.report-dialog form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-12);
+}
+
+.report-dialog h2 {
+    margin-bottom: 0;
+}
+
+.report-dialog-book {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.report-reasons {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.report-reasons legend {
+    margin-bottom: var(--space-4);
+    font-size: var(--font-size-md);
+    color: var(--text-secondary);
+}
+
+.report-reason {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    min-height: var(--touch-target);
+}
+
+/* In the popup: under the details. */
+.book-improve {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4) var(--space-16);
+    margin: var(--space-12) 0 0;
+    font-size: var(--font-size-md);
+}
+
+.book-admin-reports {
+    margin: 0 0 var(--space-8);
+    font-size: var(--font-size-md);
+}
+
+/* The metadata editor opened for a suggestion (book-edit.html, web/edit-suggestion.ts). */
+.edit-suggestion {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    padding: var(--space-12) var(--space-16);
+    margin-bottom: var(--space-12);
+}
+
+.edit-suggestion p {
+    margin: 0;
+}
+
+.edit-suggestion-note {
+    white-space: pre-wrap;
+    color: var(--text-muted);
+}
+
+.edit-suggestion-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-12);
+}
+
+.edit-suggestion-status:empty {
+    display: none;
+}
+
+.edit-suggestion-status.error {
+    color: var(--danger-text);
+}
+
+/* A request's note on its own "Not in this library" page (user-missing.html). */
+.placeholder-note {
+    white-space: pre-wrap;
+}
+
+/* What a decision did, with Undo (review.ts, me-contributions.ts): floats in
+   the bottom corner, as the shared toast does (anchored-note.css), so the
+   lists never move to make room for it. */
+.review-toast {
+    position: fixed;
+    right: max(var(--space-16), env(safe-area-inset-right, 0px));
+    bottom: max(var(--space-16), env(safe-area-inset-bottom, 0px));
+    z-index: var(--z-float);
+    max-width: 28rem;
+    margin: 0;
+    /* The notice's tint over a solid surface: readable over the lists. */
+    background: linear-gradient(var(--success-soft), var(--success-soft)), var(--bg-elevated);
+    box-shadow: var(--shadow-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .review-item,
+    .review-report {
+        transition: none;
+    }
+}
+
+@media (max-width: 640px) {
+    .review-toast {
+        left: max(var(--space-8), env(safe-area-inset-left, 0px));
+        right: max(var(--space-8), env(safe-area-inset-right, 0px));
+        max-width: none;
+    }
+
+    .review-diff tbody th {
+        white-space: normal;
+    }
+}

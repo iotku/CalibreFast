@@ -893,6 +893,9 @@ func mergeInto(books []*mergeBook, req *mergeRequest, by, coverFile string) (*me
 		errs = append(errs, fmt.Errorf("readers' data: %w", err))
 	}
 	noteMerged(keep.UUID, otherUUIDs) // their old links lead here
+	if len(copies) > 0 {
+		reportedFilesChanged(keep.UUID) // a new copy may fix what was reported (reports.go)
+	}
 
 	mark("readers")
 

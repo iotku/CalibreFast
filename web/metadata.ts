@@ -874,6 +874,8 @@ export interface ApplyResult {
   warning?: string;
   /** A library book's last_modified as this save left it: what the editor saves against next (Go: foreign_writes.go). */
   modified?: string;
+  /** What became of the reader's suggestion the editor was opened for: "accepted", "partial", or "" (Go: settleSuggestion). */
+  suggestion?: string;
 }
 
 /**

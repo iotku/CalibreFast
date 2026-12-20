@@ -87,6 +87,9 @@ type BookPageData struct {
 	CustomFields, CustomNotes []customField
 
 	Writable bool // server started with -allow-writes (shows the Edit button)
+	// OpenReports: readers' reports about the book waiting or wanting a
+	// better copy (reports.go), for editors only (Writable).
+	OpenReports int
 
 	// The book in a reader's preview mode (nothing saved; web/reader-preview.ts),
 	// beside the title: "" without a format a reader opens.
@@ -289,7 +292,12 @@ func bookHandler(w http.ResponseWriter, r *http.Request) {
 	pane := !standalone && r.URL.Query().Get("view") == "pane"
 	// The thumbnail size the grid uses on this screen (thumb2xCookie).
 	thumb2x := wantsThumb2x(r)
-	etag := fmt.Sprintf(`"%x-%x-%t-%x-%t-%x-%t-%t"`, opfStat.ModTime().UnixNano(), groups.currentVersion(), canEditLibrary(r), serverStarted, standalone, coverTime, pane, thumb2x)
+	// Editors see how many reports wait on it: one indexed count.
+	reports := 0
+	if canEditLibrary(r) {
+		reports = openReportCount(uuid)
+	}
+	etag := fmt.Sprintf(`"%x-%x-%t-%x-%t-%x-%t-%t-%d"`, opfStat.ModTime().UnixNano(), groups.currentVersion(), canEditLibrary(r), serverStarted, standalone, coverTime, pane, thumb2x, reports)
 	w.Header().Set("ETag", etag)
 	w.Header().Set("Vary", "HX-Request")
 	// Revalidated every time (a cheap 304), so a cover or metadata change
@@ -331,13 +339,14 @@ func bookHandler(w http.ResponseWriter, r *http.Request) {
 		Standalone: standalone,
 		Pane:       pane,
 
-		Title:     opfDoc.Metadata.Title,
-		Authors:   opfDoc.Metadata.Creators,
-		Publisher: opfDoc.Metadata.Publisher,
-		Date:      formattedDate,
-		Languages: bookLanguages(opfDoc.Metadata.Languages),
-		Writable:  canEditLibrary(r),
-		Tags:      opfDoc.Metadata.Subjects,
+		Title:       opfDoc.Metadata.Title,
+		Authors:     opfDoc.Metadata.Creators,
+		Publisher:   opfDoc.Metadata.Publisher,
+		Date:        formattedDate,
+		Languages:   bookLanguages(opfDoc.Metadata.Languages),
+		Writable:    canEditLibrary(r),
+		OpenReports: reports,
+		Tags:        opfDoc.Metadata.Subjects,
 
 		Description: template.HTML(
 			sanitizeDescription(

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    {{ robotsMeta }}
+    {{ appHead }}
+    <title>Readers' reports — {{ .Title }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="{{ asset "style.css" }}">
+</head>
+<body class="auth-body">
+{{ $tb := topbar "Active" "review" "Title" "Readers' reports" }}
+{{ template "topbar-start" $tb }}
+{{ template "topbar-end" $tb }}
+<!-- What readers sent the staff (contributions.go): web/review.ts fills each list. -->
+<main class="auth-main auth-wide review-page" data-writable="{{ .Writable }}" data-upload-chunk-bytes="{{ uploadChunkBytes }}">
+    <nav class="review-tabs" aria-label="Kinds">
+        <a class="pill" href="#suggestions">Suggested edits <span class="review-count" data-count="suggestions"></span></a>
+        <a class="pill" href="#reports">Problem reports <span class="review-count" data-count="reports"></span></a>
+        <a class="pill" href="#requests">Book requests <span class="review-count" data-count="requests"></span></a>
+    </nav>
+    <p id="review-status" class="auth-notice review-toast" role="status" hidden></p>
+
+    <section class="auth-card review-section" id="suggestions">
+        <div class="review-head">
+            <h2>Suggested edits</h2>
+            <select class="review-filter" data-list="suggestions" aria-label="Which suggestions">
+                <option value="open">Waiting</option>
+                <option value="closed">Decided</option>
+            </select>
+        </div>
+        <p class="auth-muted">Better metadata readers proposed. <strong>Review</strong> opens the editor with the suggestion as a source: pick what to take and save, as with any edit.{{ if not .Writable }} The server is read-only, so suggestions can only be declined.{{ end }}</p>
+        <ul class="review-list" data-list-body="suggestions"></ul>
+    </section>
+
+    <section class="auth-card review-section" id="reports">
+        <div class="review-head">
+            <h2>Problem reports</h2>
+            <select class="review-filter" data-list="reports" aria-label="Which reports">
+                <option value="open">Waiting</option>
+                <option value="wanted">Better copy wanted</option>
+                <option value="closed">Decided</option>
+            </select>
+        </div>
+        <p class="auth-muted">Poor copies readers found. Mark one resolved once the book's files are fixed, or keep it on <strong>Better copy wanted</strong> until a better copy turns up.</p>
+        <ul class="review-list" data-list-body="reports"></ul>
+    </section>
+
+    <section class="auth-card review-section" id="requests">
+        <div class="review-head"><h2>Book requests</h2></div>
+        <p class="auth-muted">Books readers asked for that the library doesn't have. Each request is private to its reader until it's filled: find it in the library if it's here under another entry, add the book's files (reviewed in the import queue; adding it fills the requests), or decline it. Listing it as coming makes a placeholder everyone sees.</p>
+        <ul class="review-list" data-list-body="requests"></ul>
+    </section>
+</main>
+<script type="module" src="{{ asset "review.js" }}"></script>
+</body>
+</html>

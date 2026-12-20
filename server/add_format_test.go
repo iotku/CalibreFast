@@ -217,6 +217,11 @@ func TestAddFormat(t *testing.T) {
 		t.Fatalf("sources %d: %+v", rec.Code, sources)
 	}
 
+	// A reader's open report about the old copy (reports.go).
+	if _, err := appDB.Exec(`INSERT INTO book_reports (user_id, book_uuid, format, reason, note, created_at) VALUES (?, ?, 'epub', 'scan', '', 1)`, admin.ID, a.uuid); err != nil {
+		t.Fatal(err)
+	}
+
 	// Added: the PDF, and the new EPUB over the old one (the default).
 	rec = do("POST", up.URL+"/apply", withToken(t, a.uuid, `{"title":"Alpha","creators":"Ann"}`))
 	if rec.Code != http.StatusOK {
@@ -239,6 +244,9 @@ func TestAddFormat(t *testing.T) {
 	}
 	if imports.get(up.ID) != nil {
 		t.Error("still waiting in the queue")
+	}
+	if n := count(t, appDB, `SELECT COUNT(*) FROM book_reports WHERE book_uuid = ? AND files_changed_at > 0`, a.uuid); n != 1 {
+		t.Error("the report isn't marked files changed")
 	}
 	batch, err := loadRecycleBatch(out.Batch)
 	if err != nil {

@@ -30,6 +30,7 @@ import "./series-shelf.js"; // a series on shelves: the series popup's and the s
 import "./offline-control.js"; // "On this device" and keeping the book (book.html)
 import "./read-link.js"; // the cover opens the format last read (book.html)
 import "./placeholder-save.js"; // Save in a placeholder's popup (placeholder.html)
+import "./report-dialog.js"; // "Report a problem" (book.html)
 import { ICONS, applyChange, cachedMarks, changeWaits, saveMarks, statusOf, type BookChange, type BookState } from "./reading.js";
 import { lastKnownUser } from "./local-keys.js";
 import { MARK_REFUSED, STATUS_OPTIONS, noteMark, refusalReason, statusName, pendingMark, refusalMessage, type MarkRefusal } from "./pending-marks.js";

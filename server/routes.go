@@ -6,7 +6,9 @@ package main
 //
 // Guards: requireUser (signed in), requireReader (book contents: signed
 // in unless -public-read), requireEditor (editors and admins; their
-// changes can be undone) and requireAdminUser in auth.go; requireWrites
+// changes can be undone) and requireAdminUser in auth.go; requireReviewer
+// (editors and admins, without -allow-writes: what readers sent) in
+// contributions.go; requireWrites
 // (admins, with -allow-writes) in main.go; requireLookups (lookup.go) and
 // requireHardcover (hardcover.go) turn a route off with lookups or
 // Hardcover. Admin-only guards answer anyone else like an unknown path.
@@ -44,6 +46,7 @@ func registerRoutes() {
 	registerBulkEditRoutes()
 	registerLibraryRepairRoutes()
 	registerNotDuplicateRoutes()
+	registerContributionRoutes() // readers' reports, suggestions and requests (contributions.go)
 
 	// Hardcover (users' own accounts: registerHardcoverSyncRoutes, with kosync's)
 	registerHardcoverRoutes()
@@ -280,6 +283,33 @@ func registerLibraryRepairRoutes() {
 	http.HandleFunc("GET /admin/repairs", requireWrites(libraryRepairsPage))
 	http.HandleFunc("GET /api/admin/repairs", requireWrites(libraryRepairsCheck))
 	http.HandleFunc("POST /api/admin/repairs/format-names", requireWrites(afterBulkEdits(repairFormatNamesHandler)))
+}
+
+// registerContributionRoutes: what readers send the staff (contributions.go,
+// reports.go, suggestions.go, requests.go). Any signed-in user sends and
+// withdraws their own; editors and admins review them (requireReviewer:
+// only the app database changes). A suggestion is taken through the
+// metadata editor's own save (requireEditor, above).
+func registerContributionRoutes() {
+	http.HandleFunc("GET /me/contributions", requireUser(myContributionsPage))
+	http.HandleFunc("GET /api/me/contributions", requireUser(myContributionsHandler))
+	http.HandleFunc("POST /api/me/contributions/{kind}/{id}/{action}", requireUser(myContributionActionHandler))
+	http.HandleFunc("POST /api/books/{uuid}/reports", requireUser(reportCreateHandler))
+	http.HandleFunc("GET /book/suggest/{uuid}", requireUser(suggestPage))
+	http.HandleFunc("POST /api/books/{uuid}/suggestions", requireUser(suggestionCreateHandler))
+	http.HandleFunc("GET /me/requests/new", requireUser(requestNewPage))
+	http.HandleFunc("POST /api/me/requests", requireUser(requestCreateHandler))
+
+	http.HandleFunc("GET /review", requireReviewer(reviewPage))
+	http.HandleFunc("GET /api/review/reports", requireReviewer(reviewReportsHandler))
+	http.HandleFunc("POST /api/review/reports/{id}", requireReviewer(reviewReportHandler))
+	http.HandleFunc("GET /api/review/suggestions", requireReviewer(reviewSuggestionsHandler))
+	http.HandleFunc("POST /api/review/suggestions/{id}", requireReviewer(reviewSuggestionHandler))
+	http.HandleFunc("GET /api/review/requests", requireReviewer(reviewRequestsHandler))
+	http.HandleFunc("POST /api/review/requests/fill", requireReviewer(reviewRequestFillHandler))
+	http.HandleFunc("POST /api/review/requests/promote", requireReviewer(reviewRequestPromoteHandler))
+	http.HandleFunc("POST /api/review/requests/{key}/files", requireEditor(reviewRequestFilesHandler)) // into the import queue: needs -allow-writes
+	http.HandleFunc("POST /api/review/requests/decline", requireReviewer(reviewRequestDeclineHandler))
 }
 
 func registerNotDuplicateRoutes() {

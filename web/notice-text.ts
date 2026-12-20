@@ -5,7 +5,7 @@
 
 export interface Notice {
     id: number;
-    /** placeholder_added, favorite_author, favorite_series, favorite_tag, hardcover_relink, shelf_invite, shelf_promoted, shelf_helper_added, user_placeholder_filled, user_placeholder_listed or backup_failed (notifications.go). */
+    /** placeholder_added, favorite_author, favorite_series, favorite_tag, hardcover_relink, shelf_invite, shelf_promoted, shelf_helper_added, user_placeholder_filled, user_placeholder_listed, backup_failed, suggestion_reviewed, report_reviewed, request_filled, request_listed or request_declined (notifications.go, contributions.go). */
     kind: string;
     title: string;
     on_deck: boolean;
@@ -36,6 +36,16 @@ export function noticeText(n: Notice): [headline: string, note: string] {
             return ["Your book is in the library:", `${n.title}${n.authors ? ` by ${n.authors}` : ""}`];
         case "user_placeholder_listed": // title, authors: the global placeholder it is now; not in the library yet
             return ["Your book is listed as missing from the library:", `${n.title}${n.authors ? ` by ${n.authors}` : ""}`];
+        case "suggestion_reviewed": // title, authors: the book; subject: accepted, partly accepted or declined
+            return [`Your suggestion was ${subject}:`, `${n.title}${n.authors ? ` by ${n.authors}` : ""}`];
+        case "report_reviewed": // title, authors: the book; subject: resolved or dismissed
+            return [`Your report was ${subject}:`, `${n.title}${n.authors ? ` by ${n.authors}` : ""}`];
+        case "request_filled": // title, authors: the library book asked for
+            return ["The book you asked for is in the library:", `${n.title}${n.authors ? ` by ${n.authors}` : ""}`];
+        case "request_listed": // title, authors: the placeholder listing it as coming
+            return ["The book you asked for is listed as coming:", `${n.title}${n.authors ? ` by ${n.authors}` : ""}`];
+        case "request_declined": // title, authors: the book asked for; subject: the staff's reply
+            return [`Your request for ${n.title} was declined`, subject];
         case "backup_failed": // title: the backup; subject: the error (admins only)
             return [`A backup failed its check: ${n.title}`, subject];
         case "hardcover_relink":

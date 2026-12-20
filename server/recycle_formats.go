@@ -292,6 +292,7 @@ func (b *recycleBatch) restoreFormat(f *recycledFormat) error {
 		slog.Info("recycling bin: added back to the batch", "path", n, "title", logsafe.Text(f.Title), "format", logsafe.Text(f.Format))
 	}
 	formatsChanged(f.UUID)
+	reportedFilesChanged(f.UUID) // a file back may fix what was reported (reports.go)
 	return nil
 }
 

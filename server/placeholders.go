@@ -1230,6 +1230,14 @@ func placeholderFilesHandler(w http.ResponseWriter, r *http.Request) {
 	if p == nil {
 		return
 	}
+	receiveBookFiles(w, r, func(files []stagedBookFile) { finishPlaceholderFilesUpload(w, p, files) })
+}
+
+// receiveBookFiles reads a book's files from r, as a multipart upload
+// ("files") or a finished chunked upload session (JSON {uploadId}), and
+// hands them to finish while they're on disk; they're removed after. One
+// file per format, book formats only, checked again by stagedBookPaths.
+func receiveBookFiles(w http.ResponseWriter, r *http.Request, finish func([]stagedBookFile)) {
 	if imports == nil {
 		http.Error(w, "the import queue isn't available", http.StatusServiceUnavailable)
 		return
@@ -1248,7 +1256,7 @@ func placeholderFilesHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer cleanup()
-		finishPlaceholderFilesUpload(w, p, staged)
+		finish(staged)
 		return
 	}
 
@@ -1298,28 +1306,13 @@ func placeholderFilesHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		staged = append(staged, stagedBookFile{Name: name, Ext: format, Size: fh.Size, Path: dst})
 	}
-	finishPlaceholderFilesUpload(w, p, staged)
+	finish(staged)
 }
 
 func finishPlaceholderFilesUpload(w http.ResponseWriter, p *placeholder, files []stagedBookFile) {
-	if len(files) == 0 {
-		http.Error(w, "no files", http.StatusBadRequest)
+	paths, ok := stagedBookPaths(w, files)
+	if !ok {
 		return
-	}
-	seen := map[string]bool{}
-	paths := make([]string, 0, len(files))
-	for _, f := range files {
-		format := strings.ToLower(f.Ext)
-		if !hasBookExt("." + format) {
-			http.Error(w, fmt.Sprintf("%s isn't a book file this library takes (%s)", f.Name, bookExtList), http.StatusBadRequest)
-			return
-		}
-		if seen[format] {
-			http.Error(w, fmt.Sprintf("more than one %s: a book has one file per format", strings.ToUpper(format)), http.StatusBadRequest)
-			return
-		}
-		seen[format] = true
-		paths = append(paths, f.Path)
 	}
 	it, err := imports.stageForPlaceholder(paths, p)
 	if err != nil {
@@ -1328,6 +1321,31 @@ func finishPlaceholderFilesUpload(w http.ResponseWriter, p *placeholder, files [
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"url": "/import/" + it.ID})
+}
+
+// stagedBookPaths: the files' paths, once each is checked to be a book
+// format and the only one of its format; else it answers why and says no.
+func stagedBookPaths(w http.ResponseWriter, files []stagedBookFile) ([]string, bool) {
+	if len(files) == 0 {
+		http.Error(w, "no files", http.StatusBadRequest)
+		return nil, false
+	}
+	seen := map[string]bool{}
+	paths := make([]string, 0, len(files))
+	for _, f := range files {
+		format := strings.ToLower(f.Ext)
+		if !hasBookExt("." + format) {
+			http.Error(w, fmt.Sprintf("%s isn't a book file this library takes (%s)", f.Name, bookExtList), http.StatusBadRequest)
+			return nil, false
+		}
+		if seen[format] {
+			http.Error(w, fmt.Sprintf("more than one %s: a book has one file per format", strings.ToUpper(format)), http.StatusBadRequest)
+			return nil, false
+		}
+		seen[format] = true
+		paths = append(paths, f.Path)
+	}
+	return paths, true
 }
 
 // withPlaceholder: the metadata of a book from the import queue, with what

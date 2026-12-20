@@ -102,6 +102,9 @@ type pendingImport struct {
 	// Placeholder: the placeholder book these files are for
 	// (placeholders.go), deleted once the book is added.
 	Placeholder string `json:"placeholder,omitempty"`
+	// Requests: the readers' book requests these files are for (requests.go),
+	// filled with the book once it's added, whatever it's called by then.
+	Requests []requestRef `json:"requests,omitempty"`
 	// Merged is the starting metadata (mergeMeta of Sources), shown as the
 	// editor's "current"; Sources is what each file says, by format.
 	Merged  UploadedBookMeta    `json:"merged"`
@@ -347,6 +350,29 @@ func (b *importInbox) stageForPlaceholder(paths []string, p *placeholder) (*pend
 	return it, nil
 }
 
+// stageForRequests queues files for a group of readers' requests: what
+// they asked for is the starting metadata, and adding the book fills them
+// (fillRequestRefs). Nothing is listed for everyone meanwhile.
+func (b *importInbox) stageForRequests(paths []string, g *userPHGroup) (*pendingImport, error) {
+	it, err := b.stageFiles(paths, "", "", true)
+	if err != nil {
+		return nil, err
+	}
+	dir := b.itemDir(it.ID)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, m := range g.Members {
+		it.Requests = append(it.Requests, requestRef{UserID: m.UserID, UUID: m.UUID})
+	}
+	if m, err := cleanPlaceholderMeta(userPHPlaceholderMeta(g)); err == nil {
+		it.Merged.OPFMetadata = withPlaceholder(it.Merged.OPFMetadata, &placeholder{Meta: m})
+	}
+	if err := writeItemJSON(dir, it); err != nil {
+		slog.Error("imports", "item", logsafe.Text(it.ID), "err", logsafe.Text(err))
+	}
+	return it, nil
+}
+
 // waitingIn counts the waiting books' folders in dir (a queue folder not in
 // use), without loading them.
 func waitingIn(dir string) int {
@@ -498,6 +524,9 @@ func (b *importInbox) approveTimed(id string, meta OPFMetadata, override bool, p
 	}
 	bookMetadataCache.Store(bookUUID, sources)
 	b.dropPending(id) // it's in the library: its quick edits went in with it
+	if len(it.Requests) > 0 {
+		fillRequestRefs(it.Requests, bookUUID, meta.Title, strings.Join(meta.Creators, " & "), by)
+	}
 	return bookUUID, nil
 }
 

@@ -607,15 +607,26 @@ func resolveUserPlaceholdersFor(books []userPHLibBook) {
 	gone := map[*userBookPlaceholder]bool{} // filled or dropped for an earlier book
 	var libISBNs map[string]int             // ISBN-13 -> how many library books have it; read once, when needed
 	for _, b := range books {
-		event := int64(0)
-		notify := func(p *userBookPlaceholder) {
-			gone[p] = true
-			if event == 0 {
-				var err error
-				if event, err = userPlaceholderFilledEvent(b.uuid, b.title, strings.Join(b.authors, " & ")); err != nil {
+		// The notification, made once per book and kind: a request's
+		// (requests.go) says the book asked for is here.
+		events := map[string]int64{}
+		eventFor := func(p *userBookPlaceholder) int64 {
+			kind := notifyUserPlaceholderFilled
+			if p.Origin == requestOrigin {
+				kind = notifyRequestFilled
+			}
+			if events[kind] == 0 {
+				ev, err := addEvent(appDB, notificationEvent{Kind: kind, BookUUID: b.uuid, Title: b.title, Authors: strings.Join(b.authors, " & ")})
+				if err != nil {
 					slog.Error("user placeholders: its notification", "uuid", logsafe.Text(b.uuid), "err", logsafe.Text(err))
 				}
+				events[kind] = ev
 			}
+			return events[kind]
+		}
+		notify := func(p *userBookPlaceholder) {
+			gone[p] = true
+			event := eventFor(p)
 			if err := fillUserPlaceholderNotify(p.UserID, p.UUID, b.uuid, false, event); err != nil && !errors.Is(err, sql.ErrNoRows) {
 				slog.Error("user placeholder /", "user_id", p.UserID, "uuid", logsafe.Text(p.UUID), "err", logsafe.Text(err))
 			}
@@ -632,10 +643,7 @@ func resolveUserPlaceholdersFor(books []userPHLibBook) {
 				continue
 			}
 			userPlaceholdersChanged()
-			if event == 0 {
-				event, _ = userPlaceholderFilledEvent(b.uuid, b.title, strings.Join(b.authors, " & "))
-			}
-			if event != 0 {
+			if event := eventFor(p); event != 0 {
 				logErr(deliver(appDB, uid, event, false), "user placeholder: notification")
 			}
 		}
@@ -764,6 +772,10 @@ type userPlaceholderView struct {
 	Percent   int      `json:"percent,omitempty"` // furthest read, 0–100
 	Notes     int      `json:"notes,omitempty"`   // highlights and notes
 	Href      string   `json:"href"`
+	// Request: one the user asked the library for (requests.go), with
+	// their note to the staff; not an account import's book.
+	Request bool   `json:"request,omitempty"`
+	Note    string `json:"note,omitempty"`
 }
 
 // statusLabel: a reading status as the lists name it ("wanted" is Saved).
@@ -798,6 +810,10 @@ func userPlaceholderViewOf(p *userBookPlaceholder) userPlaceholderView {
 		ISBNs: p.Meta.ISBNs, Publisher: p.Meta.Publisher, PubDate: p.Meta.PubDate, Origin: p.Origin, Href: p.href(),
 	}
 	v.Status, _ = readStatus(p.UserID, p.UUID)
+	if p.Origin == requestOrigin {
+		v.Request, v.Origin = true, ""
+		_ = appDB.QueryRow(`SELECT note FROM user_placeholder_requests WHERE user_id = ? AND uuid = ?`, p.UserID, p.UUID).Scan(&v.Note)
+	}
 	var pct float64
 	_ = appDB.QueryRow(`SELECT COALESCE(MAX(percent), 0) FROM reading_progress WHERE user_id = ? AND book_uuid = ?`, p.UserID, p.UUID).Scan(&pct)
 	v.Percent = int(math.Round(min(max(pct, 0), 1) * 100))
