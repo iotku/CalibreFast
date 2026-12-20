@@ -408,8 +408,34 @@ const placeMarks = (): void => {
 };
 /** Told after each relayout: read aloud keeps the sentence being read on screen. */
 const relayoutListeners: (() => void)[] = [];
-const relayout = (): void => {
+/**
+ * Where the reader was when a layout setting started changing: the start of
+ * the page then on screen. Text reflows under a fixed scroll offset, so
+ * without going back to it a size change lands on unrelated text, and each
+ * further step drifts further. Going back shows the page holding that word,
+ * which seldom starts with it: the next change starts again from the same
+ * word, not from the new page's start (that would creep back a little each
+ * step), for as long as the reader stays on the page it led to.
+ */
+let layoutAnchor: string | null = null;
+let keptAnchor: { cfi: string; page: string | null } | null = null;
+const anchorLayout = (): void => {
+    layoutAnchor ??= keptAnchor && keptAnchor.page === currentCfi ? keptAnchor.cfi : currentCfi;
+};
+const relayout = async (): Promise<void> => {
     rendition.resize();
+    const anchor = layoutAnchor;
+    layoutAnchor = null;
+    // Before the listeners: read aloud then follows its sentence from here.
+    if (anchor) {
+        try {
+            await rendition.display(anchor);
+            await rendition.reportLocation();
+            keptAnchor = { cfi: anchor, page: currentCfi };
+        } catch (e) {
+            console.error(e);
+        }
+    }
     placeMarks();
     for (const cb of relayoutListeners) cb();
 };
@@ -444,15 +470,16 @@ onSettingsChange((s, changed) => {
     }
     const layout: (keyof ReaderSettings)[] = ["font", "fontSize", "lineHeight", "margin", "align", "hyphens"];
     if (!changed.some((k) => layout.includes(k))) return;
+    anchorLayout();
     restyle();
     clearTimeout(relayoutTimer);
-    relayoutTimer = setTimeout(relayout, 150);
+    relayoutTimer = setTimeout(() => void relayout(), 150);
 });
 // The page's box moves with the bars' measured heights, which epub.js
 // (watching only the window) wouldn't notice.
 new ResizeObserver(() => {
     clearTimeout(relayoutTimer);
-    relayoutTimer = setTimeout(relayout, 150);
+    relayoutTimer = setTimeout(() => void relayout(), 150);
 }).observe(container);
 
 // ---- position: resume (local or synced), save as the reader moves ----------
