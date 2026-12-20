@@ -251,8 +251,10 @@ func currentSuggestionFields(uuid string) (*suggestionFields, error) {
 }
 
 var (
-	pubDateRe  = regexp.MustCompile(`^\d{4}(-\d{2}(-\d{2})?)?$`)
-	langCodeRe = regexp.MustCompile(`^[a-z]{2,3}$`)
+	pubDateRe = regexp.MustCompile(`^\d{4}(-\d{2}(-\d{2})?)?$`)
+	// A language code ("eng", "en") or tag ("en-US", "zh-Hant-TW"), as
+	// Calibre keeps them from EPUBs and the editor saves them.
+	langCodeRe = regexp.MustCompile(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,3}$`)
 )
 
 // errSuggestion: what's wrong with a suggestion, in words for its author.
@@ -323,6 +325,11 @@ func cleanSuggestion(in suggestionFields, cur *suggestionFields, descHTML bool) 
 			if s = isbn.Normalize(s); s == "" {
 				return nil, errSuggestion("That ISBN isn't valid: check its digits.")
 			}
+		} else if cur.ISBN != nil && *cur.ISBN != "" {
+			// A reader can correct an ISBN, not remove it: an empty box is
+			// more often a slip (or a form that didn't show it) than a book
+			// that truly has none.
+			return nil, errSuggestion("An ISBN can't be removed: enter the right one, or leave the book's as it is.")
 		}
 		out.ISBN = &s
 	}
