@@ -279,8 +279,22 @@
             <div class="edit-status success added-note">✓ Added “{{ .Import.AddedTitle }}” to the library. This is the next book to review. <a class="status-link" href="/book/get/{{ .Import.AddedUUID }}">View the added book</a></div>
             {{ end }}
 
+            {{ with .Suggestion }}
+            <!-- A reader's suggestion (from /review): its fields are offered as a
+                 source beside each one; saving settles it (web/edit-suggestion.ts). -->
+            <section class="card edit-suggestion" id="edit-suggestion" data-id="{{ .ID }}">
+                <p class="edit-suggestion-head"><strong>Suggested by {{ if .User }}{{ .User }}{{ else }}a reader{{ end }}</strong>: pick its values with the “Suggestion” buttons beside each field, then Save.</p>
+                {{ with .Note }}<p class="edit-suggestion-note">{{ . }}</p>{{ end }}
+                <div class="edit-suggestion-actions">
+                    <button type="button" class="btn-standard" data-decline-suggestion>Decline…</button>
+                    <a class="btn-link" href="/review#suggestions">Back to reviews</a>
+                </div>
+                <p class="edit-suggestion-status" role="status"></p>
+            </section>
+            {{ end }}
+
             <!-- Metadata Edit Form -->
-            <form id="metadata-form" data-uuid="{{.UUID}}"{{ with .Modified }} data-modified="{{ . }}"{{ end }}{{ if .Import }} data-import="{{ .Import.ID }}"{{ end }}{{ with .PlaceholderCover }} data-placeholder-cover="{{ . }}"{{ end }}{{ if .Merge }}{{ if .Merge.Incoming }} data-incoming="{{ .Merge.Incoming }}"{{ if .Merge.FromQueue }} data-from-queue{{ end }}{{ else }} data-merge="{{ .Merge.IDs }}"{{ with .Merge.Placeholder }} data-placeholder="{{ .UUID }}"{{ end }}{{ end }}{{ end }}>
+            <form id="metadata-form" data-uuid="{{.UUID}}"{{ with .Suggestion }} data-suggestion="{{ .ID }}"{{ end }}{{ with .Modified }} data-modified="{{ . }}"{{ end }}{{ if .Import }} data-import="{{ .Import.ID }}"{{ end }}{{ with .PlaceholderCover }} data-placeholder-cover="{{ . }}"{{ end }}{{ if .Merge }}{{ if .Merge.Incoming }} data-incoming="{{ .Merge.Incoming }}"{{ if .Merge.FromQueue }} data-from-queue{{ end }}{{ else }} data-merge="{{ .Merge.IDs }}"{{ with .Merge.Placeholder }} data-placeholder="{{ .UUID }}"{{ end }}{{ end }}{{ end }}>
                 <div class="form-grid">
                     <!-- Title, swap button, Author(s): one grid cell so the spacing
                          around the swap button can be set exactly. -->
@@ -538,6 +552,7 @@ import { mountMetadataEditor } from {{ asset "metadata.js" }};
             import { mountEditorPreview } from {{ asset "editor-preview.js" }};
             import { addFiles, libraryBook, mergeBooks, pendingImport } from {{ asset "book-target.js" }};
             import { mountDuplicateNote } from {{ asset "edit-duplicates.js" }};
+            import { mountEditSuggestion } from {{ asset "edit-suggestion.js" }};
 
             const form = document.getElementById("metadata-form");
             // Possible duplicates of a library book: merge the ones ticked
@@ -566,6 +581,8 @@ import { mountMetadataEditor } from {{ asset "metadata.js" }};
                   : libraryBook(form.dataset.uuid, new URLSearchParams(location.search).get("import"));
             // Saved against: a change made elsewhere since isn't written over.
             if (form.dataset.modified && !form.dataset.import) book.modified = form.dataset.modified;
+            // Opened for a reader's suggestion: its source, and saving settles it.
+            mountEditSuggestion(book, form);
             if (mergePanel) {
                 // No cover of the kept book's: the first book's that has one.
                 if (!mergePanel.querySelector('[name="merge-cover"]:checked')) {

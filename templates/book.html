@@ -53,6 +53,7 @@
                     {{ template "book-description" . }}
                 </section>{{ end }}
                 {{ template "book-details" . }}
+                {{ template "book-improve" . }}
             </div>
         </div>
         </div>
@@ -304,12 +305,26 @@
             {{ end }}
 {{ end }}
 
+{{/* Readers' way to help (contributions.go): report a poor copy (a
+     dialog, web/report-dialog.ts, from user.ts) or suggest better
+     metadata (its own page). Editors edit instead. Part of the page as
+     sent, so nothing moves in after it; signed out, user.ts sends them to
+     sign in. */}}
+{{ define "book-improve" }}
+                <p class="book-improve">
+                    <button type="button" class="btn-link" data-report-book="{{ .UUID }}"
+                        data-title="{{ .Title }}" data-formats="{{ range $i, $f := .Formats }}{{ if $i }} {{ end }}{{ $f }}{{ end }}">Report a problem</button>
+                    {{ if not .Writable }}<a class="btn-link" href="/book/suggest/{{ .UUID }}">Suggest an edit</a>{{ end }}
+                </p>
+{{ end }}
+
 {{ define "book-admin" }}
         {{ if .Writable }}
         <!-- Admin controls: left column under the shelves on wide screens,
              last on narrow ones. Closed until asked for. -->
         <details class="book-admin">
             <summary>Admin</summary>
+            {{ with .OpenReports }}<p class="book-admin-reports"><a href="/review#reports" class="meta-link">{{ . }} open {{ if eq . 1 }}report{{ else }}reports{{ end }} from readers</a></p>{{ end }}
             <div class="book-admin-actions">
                 <a class="btn-action btn-action-edit" href="/book/edit/{{ .UUID }}" title="Edit metadata">
                     <svg class="action-icon" viewBox="0 0 24 24" width="16" height="16" fill="none"

@@ -16,7 +16,12 @@
 /* Facts as small pills: account moves (account-move.css), the user's books
    not in the library (user-unmatched.css) and admins' view of them
    (missing-users.css), and the edition after a book's title, on the reading desk
-   (desk.css) and the book page and popup (book-detail.css). */
+   (desk.css) and the book page and popup (book-detail.css), and a
+   contribution's status on /review and /me/contributions (review.css). */
+.review-actions .pill,
+.review-tabs .pill,
+.review-diff .pill,
+.request-matches .pill,
 .move-pills .pill,
 .spread-title .pill,
 .book-edition,

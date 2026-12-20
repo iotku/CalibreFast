@@ -491,7 +491,8 @@ body.book-standalone .book-page {
         gap: var(--space-20) var(--space-40);
     }
 
-    .book-info-body > :is(.book-tags-block, .book-shelves-block) {
+    /* "Report a problem · Suggest an edit" (review.css) on a line of its own under both. */
+    .book-info-body > :is(.book-tags-block, .book-shelves-block, .book-improve) {
         flex: 0 0 100%;
     }
 

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    {{ robotsMeta }}
+    {{ appHead }}
+    <title>Request a book — {{ .Title }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="{{ asset "style.css" }}">
+</head>
+<body class="auth-body">
+{{ $tb := topbar "Active" "request-new" "Title" "Request a book" }}
+{{ template "topbar-start" $tb }}
+{{ template "topbar-end" $tb }}
+<!-- Asking for a book the library doesn't have (requests.go; web/request-new.ts). -->
+<main class="auth-main review-page">
+    <section class="auth-card">
+        <h1>Request a book</h1>
+        <p class="auth-muted">Ask for a book the library doesn't have. Only you and the editors see the request. It goes in your Saved books, and you're told when the book arrives.</p>
+        <form id="request-form" class="suggest-form" novalidate>
+            <label class="suggest-field">Title
+                <input type="text" name="title" required maxlength="500" autocomplete="off" value="{{ .Query }}">
+            </label>
+            <label class="suggest-field">Authors <span class="auth-muted">(separate several with &amp;)</span>
+                <input type="text" name="authors" maxlength="1000" autocomplete="off">
+            </label>
+            <div class="suggest-pair">
+                <label class="suggest-field">Series
+                    <input type="text" name="series" maxlength="200" autocomplete="off">
+                </label>
+                <label class="suggest-field suggest-number">Number
+                    <input type="text" name="series_index" maxlength="12" inputmode="decimal" autocomplete="off">
+                </label>
+            </div>
+            <label class="suggest-field">ISBN <span class="auth-muted">(if you know it)</span>
+                <input type="text" name="isbn" maxlength="20" inputmode="numeric" autocomplete="off">
+            </label>
+            <label class="suggest-field">Note for the editors <span class="auth-muted">(optional: edition, translation…)</span>
+                <textarea name="note" rows="3" maxlength="2000"></textarea>
+            </label>
+            <p id="request-error" class="auth-error" role="alert" hidden></p>
+            <div class="dialog-actions">
+                <a class="btn-standard" href="/me/contributions">Cancel</a>
+                <button type="submit" class="btn-standard btn-primary">Send request</button>
+            </div>
+            <!-- Books here that look like it, as it's typed (request-new.ts):
+                 under everything, so no field moves when it appears. -->
+            <div id="request-matches" class="request-matches" aria-live="polite" hidden></div>
+        </form>
+    </section>
+</main>
+<script type="module" src="{{ asset "request-new.js" }}"></script>
+</body>
+</html>

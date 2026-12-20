@@ -395,6 +395,8 @@ function init(bar: HTMLElement): void {
         imports?: number | null;
         /** Unseen notifications (notifications.go). */
         notifications?: number;
+        /** Readers' reports, suggestions and requests waiting (contributions.go); null unless an editor. */
+        reviews?: number | null;
         /** Hardcover sync; absent for users who never linked. */
         hardcover?: HardcoverIndicator | null;
         /** No lasting way to sign in (meHandler's sign_in_at_risk). */
@@ -984,10 +986,13 @@ function init(bar: HTMLElement): void {
                 mark(el("a", { href: "/me/finished", textContent: "Finished" }), "finished"),
                 mark(el("a", { href: "/me/dropped", textContent: "Dropped" }), "dropped"),
                 mark(el("a", { href: "/me/stats", textContent: "Reading stats" }), "stats"),
+                mark(el("a", { href: "/me/requests/new", textContent: "Request a book" }), "request-new"),
+                mark(el("a", { href: "/me/contributions", textContent: "Your requests and reports" }), "contributions"),
             ],
             [
                 ...(st.canEdit ? [mark(el("a", { href: "/upload", textContent: "Upload books" }), "upload")] : []),
                 ...(imports !== null ? [mark(el("a", { href: "/import", textContent: imports ? `Review imports (${imports})` : "Review imports" }), "imports")] : []),
+                ...(st.reviews != null ? [mark(el("a", { href: "/review", textContent: st.reviews ? `Readers' reports (${st.reviews})` : "Readers' reports" }), "review")] : []),
                 ...(st.canEdit ? [mark(el("a", { href: "/library/edit", textContent: "Bulk edit" }), "library-edit")] : []),
                 ...(st.canEdit ? [mark(el("a", { href: "/recycle-bin", textContent: "Recycling Bin" }), "recycle-bin")] : []),
                 ...(st.canEdit ? [mark(el("a", { href: "/missing", textContent: "Missing books" }), "missing")] : []),
@@ -1083,6 +1088,7 @@ function init(bar: HTMLElement): void {
                 canEdit: !!body.can_edit_library,
                 canAdmin: !!body.can_admin_library,
                 imports: body.pending_imports ?? null,
+                reviews: body.pending_reviews ?? null,
                 notifications: body.notifications ?? 0,
                 hardcover: body.hardcover ?? null,
                 atRisk: !!body.sign_in_at_risk,

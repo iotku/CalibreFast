@@ -340,6 +340,11 @@ func addFormatApplyHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	imports.dropPending(it.ID)
+	// Files for readers' requests that turned out to be this book's.
+	if len(it.Requests) > 0 {
+		b := bookForContribution(u)
+		fillRequestRefs(it.Requests, u, b.Title, b.Authors, currentUser(r))
+	}
 	if rmErr := os.RemoveAll(imports.itemDir(it.ID)); rmErr != nil {
 		slog.ErrorContext(r.Context(), "add format: couldn't remove", "item_dir", logsafe.Text(imports.itemDir(it.ID)), "err", logsafe.Text(rmErr))
 	}

@@ -292,6 +292,10 @@ type EditBookPageData struct { // TODO I Hate this, these page structs are all o
 	// CustomColumns: the library's custom columns with the book's values
 	// (custom_columns.go); only for a book in the library.
 	CustomColumns []customEditField
+	// Suggestion: the reader's open suggestion the editor was opened for
+	// (?suggestion=<id>, from /review; suggestions.go), shown above the
+	// form; nil for none.
+	Suggestion *bookSuggestion
 }
 
 func writePage(page int, books []Book) error {
@@ -890,6 +894,11 @@ func bookEditPage(w http.ResponseWriter, r *http.Request) {
 	} else {
 		EditBookPageData.Duplicates = dup
 	}
+	if id, err := strconv.ParseInt(r.URL.Query().Get("suggestion"), 10, 64); err == nil {
+		if s, err := suggestionByID(id); err == nil && s != nil && s.Book.UUID == uuid && s.Status == "open" {
+			EditBookPageData.Suggestion = s
+		}
+	}
 
 	// Never from the cache: the page carries the book's last_modified as
 	// it is now (foreign_writes.go).
@@ -993,6 +1002,14 @@ func GetOptionsForBook(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// ?suggestion=<id>: a reader's suggestion for this book, as a source
+	// with just the fields it proposes (suggestions.go). Editors only.
+	if id, err := strconv.ParseInt(r.URL.Query().Get("suggestion"), 10, 64); err == nil && len(metas) > 0 && isEditor(currentUser(r)) {
+		if s, err := suggestionByID(id); err == nil && s != nil && s.Book.UUID == uuid {
+			metas = append(metas, suggestionSource(s))
+		}
+	}
+
 	if len(metas) == 0 {
 		http.Error(w, "No metadata found for this UUID", http.StatusNotFound)
 		return
@@ -1042,6 +1059,9 @@ type ApplyMetadataRequest struct {
 	// it, so a save never goes over a change made elsewhere since (Calibre,
 	// another window: foreign_writes.go); "" is refused (errNoToken).
 	Modified string `json:"modified,omitempty"`
+	// Suggestion: the reader's suggestion (suggestions.go) the editor was
+	// opened for; after the save it's marked as taken, wholly or in part.
+	Suggestion int64 `json:"suggestion,omitempty"`
 }
 
 // writeChangedElsewhere answers a save refused because the book was
@@ -1280,6 +1300,11 @@ func applyMetadataHandler(w http.ResponseWriter, r *http.Request) {
 	// The Authors, Tags… pages: only those the edit changed, after answering.
 	refreshCachesForEdit(before, after)
 
+	suggestion := ""
+	if req.Suggestion != 0 {
+		suggestion = settleSuggestion(req.Suggestion, uuid, currentUser(r))
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
 		"success": true,
@@ -1288,6 +1313,9 @@ func applyMetadataHandler(w http.ResponseWriter, r *http.Request) {
 		"title":   meta.Title,
 		// What the editor saves against next (foreign_writes.go).
 		"modified": modified,
+		// What became of the suggestion it was opened for: "accepted",
+		// "partial", or "" (still open).
+		"suggestion": suggestion,
 	})
 }
 

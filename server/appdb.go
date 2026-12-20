@@ -1093,6 +1093,63 @@ var migrations = []string{
 	ALTER TABLE shelves ADD COLUMN calibre_query TEXT;
 	CREATE UNIQUE INDEX shelves_calibre_name ON shelves(calibre_name) WHERE calibre_name IS NOT NULL;
 	`,
+	// 70: what readers send the staff (contributions.go). book_reports: a
+	// problem with a book's copy; the reporter may go (SET NULL), the record
+	// of a poor copy stays. book_suggestions: better metadata for a book,
+	// base the suggested fields' values when it was made, proposed only the
+	// changed ones (JSON suggestionFields). user_placeholder_requests: a
+	// book a user asked for, which is one of their user placeholders
+	// (origin 'request'), and goes with it. contribution_usage: each user's
+	// submissions per UTC day, for the daily limit.
+	`
+	CREATE TABLE book_reports (
+		id               INTEGER PRIMARY KEY,
+		user_id          INTEGER REFERENCES users(id) ON DELETE SET NULL,
+		book_uuid        TEXT    NOT NULL,
+		format           TEXT    NOT NULL DEFAULT '',
+		reason           TEXT    NOT NULL,
+		note             TEXT    NOT NULL DEFAULT '',
+		status           TEXT    NOT NULL DEFAULT 'open',
+		files_changed_at INTEGER NOT NULL DEFAULT 0,
+		reviewer_id      INTEGER REFERENCES users(id) ON DELETE SET NULL,
+		reviewed_at      INTEGER NOT NULL DEFAULT 0,
+		reply            TEXT    NOT NULL DEFAULT '',
+		created_at       INTEGER NOT NULL
+	);
+	CREATE INDEX book_reports_status ON book_reports(status, created_at);
+	CREATE INDEX book_reports_book ON book_reports(book_uuid);
+	CREATE INDEX book_reports_user ON book_reports(user_id);
+	CREATE TABLE book_suggestions (
+		id          INTEGER PRIMARY KEY,
+		user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		book_uuid   TEXT    NOT NULL,
+		base        TEXT    NOT NULL,
+		proposed    TEXT    NOT NULL,
+		note        TEXT    NOT NULL DEFAULT '',
+		status      TEXT    NOT NULL DEFAULT 'open',
+		reviewer_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+		reviewed_at INTEGER NOT NULL DEFAULT 0,
+		reply       TEXT    NOT NULL DEFAULT '',
+		created_at  INTEGER NOT NULL
+	);
+	CREATE INDEX book_suggestions_status ON book_suggestions(status, created_at);
+	CREATE INDEX book_suggestions_book ON book_suggestions(book_uuid);
+	CREATE INDEX book_suggestions_user ON book_suggestions(user_id);
+	CREATE TABLE user_placeholder_requests (
+		user_id    INTEGER NOT NULL,
+		uuid       TEXT    NOT NULL,
+		note       TEXT    NOT NULL DEFAULT '',
+		created_at INTEGER NOT NULL,
+		PRIMARY KEY (user_id, uuid),
+		FOREIGN KEY (user_id, uuid) REFERENCES user_placeholders(user_id, uuid) ON DELETE CASCADE
+	);
+	CREATE TABLE contribution_usage (
+		user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		day     INTEGER NOT NULL,
+		count   INTEGER NOT NULL,
+		PRIMARY KEY (user_id, day)
+	);
+	`,
 }
 
 // openAppDB opens (creating if needed) and migrates the app database.

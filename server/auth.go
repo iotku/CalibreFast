@@ -988,6 +988,10 @@ func meHandler(w http.ResponseWriter, r *http.Request) {
 	if n := imports.count(); canEditLibrary(r) && (n > 0 || watching()) {
 		me["pending_imports"] = n
 	}
+	// Readers' reports, suggestions and requests waiting (contributions.go).
+	if isEditor(u) {
+		me["pending_reviews"] = pendingReviews()
+	}
 	prefs, err := userPrefsFor(u)
 	if err != nil {
 		http.Error(w, "query failed", http.StatusInternalServerError)

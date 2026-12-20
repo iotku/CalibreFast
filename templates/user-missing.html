@@ -28,8 +28,13 @@
                 {{ if .P.PubDate }}<dt>Published</dt><dd>{{ pubDay .P.PubDate }}</dd>{{ end }}
                 {{ range .P.ISBNs }}<dt>ISBN</dt><dd>{{ . }}</dd>{{ end }}
                 {{ if .P.Origin }}<dt>From</dt><dd>{{ .P.Origin }}</dd>{{ end }}
+                {{ if .P.Note }}<dt>Your note</dt><dd class="placeholder-note">{{ .P.Note }}</dd>{{ end }}
             </dl>
+            {{ if .P.Request }}
+            <p class="auth-muted">You asked the library for this book. Only you and the library's editors see the request. When it arrives you're told, and it's Saved for you; if it's already here under another entry, pick it below. <a href="/me/contributions" class="meta-link">Your requests</a></p>
+            {{ else }}
             <p class="auth-muted">You brought this book from another server, and this library doesn't have it. Only you see it. Your reading is kept, and moves to the library's copy when it arrives, or when you pick it below.</p>
+            {{ end }}
             <div class="book-user-actions" data-uuid="{{ .P.UUID }}">
                 <div class="throbber" role="status" aria-label="Loading"><span class="throbber-dot"></span><span class="throbber-dot"></span><span class="throbber-dot"></span></div>
             </div>
@@ -59,7 +64,7 @@
             {{ if .P.Authors }}<div class="book-authors">by {{ .P.Authors }}</div>{{ end }}
         </div>
         <div class="book-page-info">
-            <p class="meta-row auth-muted">You brought this book from another server; this library doesn't have it.</p>
+            <p class="meta-row auth-muted">{{ if .P.Request }}You asked the library for this book; it doesn't have it yet.{{ else }}You brought this book from another server; this library doesn't have it.{{ end }}</p>
             {{ if .P.Series }}<div class="meta-row">Book {{ or .P.Number "1" }} in {{ .P.Series }}</div>{{ end }}
             {{ range .P.ISBNs }}<div class="meta-row">ISBN {{ . }}</div>{{ end }}
             <div class="meta-row"><a href="{{ .P.Href }}" class="meta-link">Find it in the library, or delete it</a></div>

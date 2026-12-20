@@ -92,6 +92,17 @@ const (
 	// (backup_verify.go); admins only. Title the backup's name, Subject
 	// the error.
 	notifyBackupCheckFailed = "backup_failed"
+	// Notifications to the reader who sent one (contributions.go). Title
+	// and Authors: the book's (a request's: the book asked for); Subject:
+	// what became of it, in words ("accepted", "declined"…).
+	notifySuggestionReviewed = "suggestion_reviewed"
+	notifyReportReviewed     = "report_reviewed"
+	notifyRequestDeclined    = "request_declined" // Subject: the staff's reply
+	// A request filled (requests.go): BookUUID, Title, Authors the library
+	// book it is (request_filled), or the global placeholder listing it as
+	// coming (request_listed).
+	notifyRequestFilled = "request_filled"
+	notifyRequestListed = "request_listed"
 	// notificationsMax: the most kept per user, active and dismissed
 	// together; the oldest dismissed go first.
 	notificationsMax = 200
@@ -297,6 +308,8 @@ func queryNotifications(tail string, userID int64) ([]notification, error) {
 			n.Href = "/shelves#invites"
 		case n.Kind == notifyBackupCheckFailed:
 			n.Href = "/admin/server#backups"
+		case n.Kind == notifySuggestionReviewed || n.Kind == notifyReportReviewed || n.Kind == notifyRequestDeclined:
+			n.Href = "/me/contributions" // contributions.go
 		case n.ShelfID != 0:
 			n.Href = "/shelf/" + itoa(n.ShelfID)
 		case n.Count > 1 && n.Kind == notifyFavoriteAuthor:
@@ -307,7 +320,7 @@ func queryNotifications(tail string, userID int64) ([]notification, error) {
 			n.Href = categoryByKey("tag").href(n.Subject)
 		case n.BookUUID != "":
 			n.Href = "/book/get/" + url.PathEscape(n.BookUUID)
-			if n.Kind == notifyUserPlaceholderListed || n.Kind == notifyUserPlaceholderFilled {
+			if n.Kind == notifyUserPlaceholderListed || n.Kind == notifyUserPlaceholderFilled || n.Kind == notifyRequestFilled || n.Kind == notifyRequestListed {
 				if p := placeholderByUUID(n.BookUUID); p != nil { // not in the library (yet)
 					n.Href = p.href()
 				}

@@ -30,7 +30,7 @@
     </div>
 {{ end }}
     <p class="search-hint">Words match title, author, series, tag, publisher or ISBN. Narrow with <code>author:</code> <code>title:</code> <code>series:</code> <code>tag:</code> <code>publisher:</code> <code>lang:</code> <code>format:</code> <code>isbn:</code> <code>rating:4</code> (4 stars or more; <code>rating:0</code> unrated), keep words together with <code>"quotes"</code>, leave out with <code>-word</code>.</p>
-{{ if .Query }}<p class="search-save"><button type="button" class="btn-link search-save-shelf" data-q="{{ .Query }}" hidden>Save this search as a shelf…</button></p>{{ end }}
+{{ if .Query }}<p class="search-save"><button type="button" class="btn-link search-save-shelf" data-q="{{ .Query }}" hidden>Save this search as a shelf…</button> <a class="btn-link search-request" href="/me/requests/new?q={{ .Query }}">Can't find it? Request it</a></p>{{ end }}
 </div>
 {{ template "book-view" .BookView }}
 <div id="book-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Book">

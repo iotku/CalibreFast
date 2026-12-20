@@ -96,6 +96,12 @@ func discardIdentical(it *pendingImport, title string, authors []string, by *Use
 			return identicalDiscarded{}, err
 		}
 		logEdit(by, "discard import", logKindImport, it.ID, it.Merged.Title, nil, nil)
+		// Files uploaded for readers' requests that the library already
+		// has, in one book: that book fills them (requests.go).
+		if len(it.Requests) > 0 && len(holders) == 1 {
+			b := bookForContribution(holders[0])
+			fillRequestRefs(it.Requests, holders[0], b.Title, b.Authors, by)
+		}
 		return identicalDiscarded{Files: len(it.Files)}, nil
 	}
 	into := ""

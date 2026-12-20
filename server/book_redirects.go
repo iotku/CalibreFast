@@ -46,6 +46,11 @@ func noteMerged(keep string, others []string) {
 		slog.Error("redirects", "err", logsafe.Text(err))
 		return
 	}
+	// Readers' reports and suggestions follow the kept book (contributions.go).
+	if err := contributionsMerged(tx, keep, others); err != nil {
+		slog.Error("redirects: contributions", "err", logsafe.Text(err))
+		return
+	}
 	logErr(tx.Commit(), "redirects: save")
 }
 

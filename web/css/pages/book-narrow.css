@@ -89,6 +89,7 @@
     .book-hardcover > .book-hardcover-status { order: 44; }
     .book-info-body > .book-details { order: 50; }
     .book-info-body > .book-about { order: 51; }
+    .book-info-body > .book-improve { order: 52; } /* Report a problem · Suggest an edit (review.css) */
     .book-page > .book-admin { order: 70; }
 
     /* ...but the top rows: Favorite and the reading status (or the

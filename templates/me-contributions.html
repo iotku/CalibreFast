@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    {{ robotsMeta }}
+    {{ appHead }}
+    <title>Your requests and reports — {{ .Title }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="{{ asset "style.css" }}">
+</head>
+<body class="auth-body">
+{{ $tb := topbar "Active" "contributions" "Title" "Your requests and reports" }}
+{{ template "topbar-start" $tb }}
+{{ template "topbar-end" $tb }}
+<!-- What this user sent the staff (contributions.go), filled by web/me-contributions.ts. -->
+<main class="auth-main auth-wide review-page">
+    <p id="mine-status" class="auth-notice review-toast" role="status" hidden></p>
+    <section class="auth-card review-section">
+        <div class="review-head">
+            <h2>Book requests</h2>
+            <a class="btn-standard btn-primary" href="/me/requests/new">Request a book</a>
+        </div>
+        <p class="auth-muted">Books you asked the library for. Only you and the editors see them. Each is in your Saved books, and you're told when it arrives.</p>
+        <ul class="review-list" data-mine="requests"></ul>
+    </section>
+    <section class="auth-card review-section">
+        <h2>Suggested edits</h2>
+        <p class="auth-muted">To suggest better details for a book, open it and choose <strong>Suggest an edit</strong>.</p>
+        <ul class="review-list" data-mine="suggestions"></ul>
+    </section>
+    <section class="auth-card review-section">
+        <h2>Problem reports</h2>
+        <p class="auth-muted">To report a poor copy, open the book and choose <strong>Report a problem</strong>.</p>
+        <ul class="review-list" data-mine="reports"></ul>
+    </section>
+</main>
+<script type="module" src="{{ asset "me-contributions.js" }}"></script>
+</body>
+</html>

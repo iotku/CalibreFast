@@ -142,6 +142,8 @@ var userBookTables = []userBookTable{
 // user's reading data about a book, and why (TestUserBookTablesComplete).
 var notUserBookTables = map[string]string{
 	"book_digests":         "a cache of library files' KOReader digests, for everyone",
+	"book_reports":         "a reader's report to the staff about the library's copy: server-local, follows merges (contributions.go)",
+	"book_suggestions":     "a reader's suggested metadata for the staff: server-local, follows merges (contributions.go)",
 	"not_duplicate_books":  "an editor's decision about library books",
 	"notification_events":  "an event shared by its recipients; user_notifications is per user",
 	"hardcover_books":      "a cache of Hardcover's books, for everyone",
