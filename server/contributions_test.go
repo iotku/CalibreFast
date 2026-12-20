@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -580,5 +581,109 @@ func TestRequestFilesFillOnAdd(t *testing.T) {
 	}
 	if k := noticeKinds(t, u.ID); len(k) != 2 {
 		t.Errorf("notices: %v", k)
+	}
+}
+
+// The suggest page is the metadata editor in its suggest mode: its sources
+// are the book's values and the reader's open suggestion, and its form is
+// sent as the editor sends it (HTML description, "A & B" authors).
+func TestSuggestFromEditor(t *testing.T) {
+	u, b := setupLibraryAndUser(t, 1)
+	writeOPFs(t, b...)
+	useCatalog(t)
+	mux := contributionMux()
+	mux.HandleFunc("GET /book/suggest/{uuid}", requireUser(suggestPage))
+	mux.HandleFunc("GET /api/books/{uuid}/suggest/sources", requireUser(suggestSourcesHandler))
+	mux.HandleFunc("POST /api/books/{uuid}/suggestions/form", requireUser(suggestionFormHandler))
+
+	page := call(t, mux, u, "GET", "/book/suggest/"+b[0], "")
+	if page.Code != http.StatusOK {
+		t.Fatalf("page: %d %s", page.Code, page.Body)
+	}
+	for _, want := range []string{`id="metadata-form"`, "Send suggestion", `name="note"`, "suggestBook"} {
+		if !strings.Contains(page.Body.String(), want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	for _, unwanted := range []string{`id="cover-dialog"`, `id="edit-cover-btn"`, `id="btn-find-isbns"`, `id="edit-rating-stars"`} {
+		if strings.Contains(page.Body.String(), unwanted) {
+			t.Errorf("page has %q", unwanted)
+		}
+	}
+	if rec := call(t, mux, u, "GET", "/book/suggest/no-such-book", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("missing book: %d", rec.Code)
+	}
+
+	sources := func() []UploadedBookMeta {
+		t.Helper()
+		var ms []UploadedBookMeta
+		rec := call(t, mux, u, "GET", "/api/books/"+b[0]+"/suggest/sources", "")
+		if err := json.Unmarshal(rec.Body.Bytes(), &ms); err != nil {
+			t.Fatalf("sources: %v %s", err, rec.Body)
+		}
+		return ms
+	}
+	if ms := sources(); len(ms) != 1 || ms[0].Format != "current" || ms[0].Title != "Book 0" {
+		t.Fatalf("sources before: %+v", ms)
+	}
+
+	form := func(fields string) (int, string) {
+		rec := call(t, mux, u, "POST", "/api/books/"+b[0]+"/suggestions/form", fields)
+		return rec.Code, rec.Body.String()
+	}
+	cur, err := currentSuggestionFields(b[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	same := `"title":"Book 0","creators":` + jsonString(strings.Join(*cur.Authors, " & ")) + `,"description":` + jsonString(*cur.Description) +
+		`,"languages":` + jsonString(strings.Join(*cur.Languages, ", ")) + `,"subjects":` + jsonString(strings.Join(*cur.Tags, ", ")) +
+		`,"publisher":` + jsonString(*cur.Publisher) + `,"date":` + jsonString(*cur.PubDate) + `,"series":` + jsonString(*cur.Series) +
+		`,"series_index":"1","rating":"8","identifiers":[]`
+	if code, out := form(`{` + same + `}`); code != http.StatusBadRequest {
+		t.Errorf("the book's own values: %d %s", code, out)
+	}
+	desc := `<p>Better <b>words</b></p><script>alert(1)</script><img src=x onerror=alert(2)>`
+	body := strings.Replace(`{`+same+`,"note":"typo"}`, `"title":"Book 0"`, `"title":"Better Title"`, 1)
+	body = strings.Replace(body, `"description":`+jsonString(*cur.Description), `"description":`+jsonString(desc), 1)
+	body = strings.Replace(body, `"identifiers":[]`, `"identifiers":[{"scheme":"isbn","value":"0-306-40615-2"},{"scheme":"goodreads","value":"1"}]`, 1)
+	if code, out := form(body); code >= 300 {
+		t.Fatalf("suggest: %d %s", code, out)
+	}
+	ss, err := querySuggestions(`s.book_uuid = ? AND s.status = 'open'`, b[0])
+	if err != nil || len(ss) != 1 {
+		t.Fatalf("open: %v %+v", err, ss)
+	}
+	p := ss[0].Proposed
+	if p.Title == nil || *p.Title != "Better Title" || p.ISBN == nil || *p.ISBN != "9780306406157" || p.Authors != nil || p.Tags != nil || p.SeriesIndex != nil {
+		t.Errorf("proposed: %+v", p)
+	}
+	if p.Description == nil || !strings.Contains(*p.Description, "<b>words</b>") || strings.Contains(*p.Description, "<script") || strings.Contains(*p.Description, "onerror") {
+		t.Errorf("description: %v", p.Description)
+	}
+	if ss[0].Note != "typo" {
+		t.Errorf("note: %q", ss[0].Note)
+	}
+	if ms := sources(); len(ms) != 2 || ms[1].Format != "Your suggestion" || ms[1].Title != "Better Title" {
+		t.Errorf("sources after: %+v", ms)
+	}
+	if page := call(t, mux, u, "GET", "/book/suggest/"+b[0], ""); !strings.Contains(page.Body.String(), "You suggested changes to this book already") || !strings.Contains(page.Body.String(), ">typo</textarea>") {
+		t.Error("the page doesn't offer the open suggestion and its note")
+	}
+}
+
+// The editor joins tags with ", ": a tag of the book's that holds a comma
+// stays one tag, so it isn't read as changed.
+func TestSplitFormTags(t *testing.T) {
+	known := []string{"Holmes, Sherlock (Fictitious character) -- Fiction", "Fiction", "England -- Fiction"}
+	for in, want := range map[string][]string{
+		"Holmes, Sherlock (Fictitious character) -- Fiction, Fiction":      {"Holmes, Sherlock (Fictitious character) -- Fiction", "Fiction"},
+		"Fiction, Holmes, Sherlock (Fictitious character) -- Fiction, New": {"Fiction", "Holmes, Sherlock (Fictitious character) -- Fiction", "New"},
+		"Holmes, Watson": {"Holmes", "Watson"},
+		" a ,  b ,, a ":  {"a", "b"},
+		"":               nil,
+	} {
+		if got := splitFormTags(in, known); !slices.Equal(got, want) && !(len(got) == 0 && len(want) == 0) {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
 	}
 }

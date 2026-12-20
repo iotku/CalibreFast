@@ -36,10 +36,12 @@ import (
 )
 
 const (
-	contributionsPerDay  = 30
-	requestsOpenMax      = 100
-	contributionNoteMax  = 2000
-	contributionReplyMax = 1000
+	contributionsPerDay = 30
+	requestsOpenMax     = 100
+	contributionNoteMax = 2000
+	// suggestionDescriptionMax: a suggested description's HTML, in bytes.
+	suggestionDescriptionMax = 100 << 10
+	contributionReplyMax     = 1000
 )
 
 // errContributionLimit: the user sent contributionsPerDay today.

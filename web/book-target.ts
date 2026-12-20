@@ -12,6 +12,8 @@ export interface BookTarget {
     merge?: boolean;
     /** Adding new files to this library book (Go: add_format.go); merge is set too. */
     adding?: boolean;
+    /** A reader suggesting changes (Go: suggestions.go): applying sends a suggestion, nothing is saved. */
+    suggest?: boolean;
     /** More to send with the form's values when applying (a merge's choices). */
     extra?: () => Record<string, unknown>;
     /** GET: the metadata sources ("current", then each file's). */
@@ -65,6 +67,24 @@ export function libraryBook(uuid: string, importSource?: string | null): BookTar
         saveCover: `/upload-cover/${id}`,
         revertCover: `/revert-cover/${id}`,
         coverStatus: `/cover-status/${id}`,
+    };
+}
+
+/**
+ * A library book a reader suggests changes to (/book/suggest/<uuid>): the
+ * editor's sources are the book's values and their open suggestion, and
+ * applying sends the form, with note(), as their suggestion (Go:
+ * suggestSourcesHandler, suggestionFormHandler). The cover and the files
+ * aren't offered on that page.
+ */
+export function suggestBook(uuid: string, note: () => string): BookTarget {
+    const id = encodeURIComponent(uuid);
+    return {
+        ...libraryBook(uuid),
+        suggest: true,
+        metadata: `/api/books/${id}/suggest/sources`,
+        apply: `/api/books/${id}/suggestions/form`,
+        extra: () => ({ note: note() }),
     };
 }
 

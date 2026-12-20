@@ -1,5 +1,0 @@
-/* The "Suggest an edit" page (templates/book-suggest.html,
-   web/book-suggest.ts): the metadata editor's tag chips. Its own file so
-   only this page loads them; the rest of the page is in review.css. */
-
-@import "./css/components/chip-editor.css";

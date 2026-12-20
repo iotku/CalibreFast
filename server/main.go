@@ -296,6 +296,9 @@ type EditBookPageData struct { // TODO I Hate this, these page structs are all o
 	// (?suggestion=<id>, from /review; suggestions.go), shown above the
 	// form; nil for none.
 	Suggestion *bookSuggestion
+	// Suggest: the page is a reader's suggest page (suggestions.go:
+	// suggestPage), not the editor; nil in the editor.
+	Suggest *suggestPageData
 }
 
 func writePage(page int, books []Book) error {
@@ -829,6 +832,20 @@ func serveLibraryHTTP() {
 
 // bookEditPage serves /book/edit/{uuid}: the metadata editor for one
 // book.
+// editorDate: a dc:date as the editor's date field takes it (YYYY-MM-DD),
+// or, when it can't be read, "" and the date as it is (kept on save). A
+// missing or odd date must not block editing.
+func editorDate(raw string) (date, rawDate string) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", ""
+	}
+	if t, err := opf.ParseAnyDate(raw); err == nil {
+		return t.Format("2006-01-02"), ""
+	}
+	return "", raw
+}
+
 func bookEditPage(w http.ResponseWriter, r *http.Request) {
 	uuid := r.PathValue("uuid")
 	if uuid == "" {
@@ -856,15 +873,7 @@ func bookEditPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// A missing or odd date must not block editing.
-	var dateStr, rawDate string
-	if raw := strings.TrimSpace(existingOPF.Metadata.Date); raw != "" {
-		if parsedDate, err := opf.ParseAnyDate(raw); err == nil {
-			dateStr = parsedDate.Format("2006-01-02")
-		} else {
-			rawDate = raw
-		}
-	}
+	dateStr, rawDate := editorDate(existingOPF.Metadata.Date)
 
 	coverStat, cErr := os.Stat(filepath.Join(baseDir, bookPath, "cover.jpg"))
 	var coverModTime int64
@@ -929,6 +938,30 @@ func resolveBookPath(uuid string) (string, error) {
 }
 
 // GetOptionsForBook retrieves available metadata options for a book (current merged + upload cached).
+// currentMetaSource: the editor's "current" source for a library book: its
+// metadata.opf with metadata.db's values where Calibre hasn't rewritten
+// the OPF yet, and metadata.db's series and rating.
+func currentMetaSource(uuid string) (*UploadedBookMeta, error) {
+	path, err := resolveBookPath(uuid)
+	if err != nil {
+		return nil, err
+	}
+	return currentMetaSourceAt(uuid, path)
+}
+
+func currentMetaSourceAt(uuid, path string) (*UploadedBookMeta, error) {
+	opfDoc, err := loadEditorOPF(uuid, filepath.Join(baseDir, path))
+	if err != nil {
+		return nil, err
+	}
+	opfDoc.Metadata.Date = normalizeDateOnly(opfDoc.Metadata.Date)
+	// The series as metadata.db has it (what "next in series" goes by),
+	// which the OPF may not match.
+	opfDoc.Metadata.Series, opfDoc.Metadata.SeriesIndex = librarySeriesFields(uuid)
+	opfDoc.Metadata.Rating = libraryRating(uuid) // metadata.db's, as for the series
+	return &UploadedBookMeta{OPFMetadata: opfDoc.Metadata, Format: "current"}, nil
+}
+
 func GetOptionsForBook(w http.ResponseWriter, r *http.Request) {
 	uuid := r.PathValue("uuid")
 	if uuid == "" {
@@ -945,21 +978,10 @@ func GetOptionsForBook(w http.ResponseWriter, r *http.Request) {
 	var metas []*UploadedBookMeta
 
 	// Always try to include the current on-disk merged metadata.
-	// metadata.db's values where Calibre hasn't rewritten the OPF yet.
-	opfDoc, err := loadEditorOPF(uuid, filepath.Join(baseDir, path))
-	if err != nil {
+	if cur, err := currentMetaSourceAt(uuid, path); err != nil {
 		slog.ErrorContext(r.Context(), "metadata", "uuid", logsafe.Text(uuid), "err", logsafe.Text(err))
 	} else {
-		opfDoc.Metadata.Date = normalizeDateOnly(opfDoc.Metadata.Date)
-		// The series as metadata.db has it (what "next in series" goes by),
-		// which the OPF may not match.
-		opfDoc.Metadata.Series, opfDoc.Metadata.SeriesIndex = librarySeriesFields(uuid)
-		opfDoc.Metadata.Rating = libraryRating(uuid) // metadata.db's, as for the series
-		metas = append(metas, &UploadedBookMeta{
-			OPFMetadata: opfDoc.Metadata,
-			Format:      "current",
-			FileName:    "",
-		})
+		metas = append(metas, cur)
 	}
 
 	// What each of the book's files says (its EPUB's OPF, its PDF's info),
