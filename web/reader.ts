@@ -8,6 +8,7 @@ import { keepCover } from "./offline-books.js";
 import { byId, el, errorMessage, maybeId, modalOpen } from "./dom.js";
 import { openEpub } from "./epub-open.js";
 import { chapterInput } from "./chapter-input.js";
+import { markWide, setupCodeViewer, WIDE_ATTR } from "./code-viewer.js";
 import { allowEpubChapters } from "./trusted.js";
 import { canInflate, openBuffer, openRemote, type EpubSource } from "./epub-source.js";
 import { syncGuestBook } from "./guest-sync.js";
@@ -257,6 +258,11 @@ function contentCss(): string {
         "html, body { background: transparent !important; }",
         `body { color: ${c.fg}; }`,
         "img, svg, video { max-width: 100% !important; max-height: 100vh !important; object-fit: contain; break-inside: avoid; }",
+        // A code block wider than its page is clipped to it rather than
+        // running into the next page; a flagged one (markWide) fades out at
+        // the cut and opens in the code viewer when tapped.
+        "pre { max-width: 100% !important; box-sizing: border-box !important; overflow-x: clip !important; }",
+        `pre[${WIDE_ATTR}] { cursor: zoom-in; mask-image: linear-gradient(to left, transparent, #000 3em); -webkit-mask-image: linear-gradient(to left, transparent, #000 3em); }`,
         // The sentence being read aloud (reader-tts.ts).
         `::highlight(cf-tts) { background-color: color-mix(in srgb, ${c.link} 28%, transparent); }`,
     ];
@@ -305,7 +311,10 @@ function styleDocument(doc: Document): void {
 
 /** Applies the current settings to the chapters on screen. */
 function restyle(): void {
-    for (const c of rendition.getContents()) styleDocument(c.document);
+    for (const c of rendition.getContents()) {
+        styleDocument(c.document);
+        markWide(c.document);
+    }
 }
 rendition.hooks.content.register((contents) => {
     relativeFontSizes(contents.document);
@@ -871,10 +880,17 @@ container.addEventListener("wheel", onWheel, { passive: false });
  * it: see chapter-input.ts. A tap on the left or right third turns the
  * page; in the middle it shows or hides the bars.
  */
+const codeViewer = setupCodeViewer();
+// Column widths follow the window, and with them which code blocks are clipped.
+rendition.on("resized", () => {
+    for (const c of rendition.getContents()) markWide(c.document);
+});
+
 rendition.on("rendered", (section, view) => {
     const sc = container.querySelector<HTMLElement>(".epub-container");
     if (sc) snapScrollLeft(sc);
     const doc = view.document;
+    markWide(doc);
     const input = chapterInput(view);
     const on = input.target;
     // Using the chapter itself is reading too.
@@ -930,7 +946,12 @@ rendition.on("rendered", (section, view) => {
             const x = (doc.defaultView?.frameElement?.getBoundingClientRect().left ?? 0) + p.x;
             if (x < window.innerWidth * 0.3) turnSide(-1);
             else if (x > window.innerWidth * 0.7) turnSide(1);
-            else chrome.toggleBars();
+            else {
+                // The middle of a clipped code block opens it whole; the sides still turn.
+                const wide = t?.closest(`pre[${WIDE_ATTR}]`);
+                if (wide) codeViewer.open(wide.textContent ?? "");
+                else chrome.toggleBars();
+            }
         },
         true,
     );

@@ -83,6 +83,7 @@ declare namespace EpubJS {
         prev(): Promise<void>;
         on(event: "relocated", cb: (location: Location) => void): void;
         on(event: "rendered", cb: (section: Section, view: View) => void): void;
+        on(event: "resized", cb: (size: { width: number; height: number }) => void): void;
         /** The DOM range of a CFI, when its chapter is on screen. */
         getRange(cfi: string): Range | undefined;
         /** Lays the chapter out again for the container's size, at the same place. */
