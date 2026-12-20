@@ -2,16 +2,18 @@
  * Report a problem with a book's copy (server/reports.go): the book page's
  * and popup's "Report a problem" button (book.html, [data-report-book]).
  * A small dialog asks what's wrong, in which file, and for a note. Sending
- * is optimistic: the dialog closes and the report is announced at once;
- * if the server refuses, the dialog opens again with what was entered and
- * why. Signed out, the button goes to sign in first.
+ * is optimistic: the dialog closes and a note by the button says it was
+ * sent and where to follow it (anchored-note.ts, which screen readers hear
+ * too); if the server refuses, the note goes and the dialog opens again
+ * with what was entered and why. Signed out, the button goes to sign in
+ * first.
  *
  * Everything here is built with DOM APIs: the title and formats come from
  * the book's metadata (hostile).
  */
 
 import { api, closeOnBackdropClick, el, errorMessage } from "./dom.js";
-import { announce } from "./announce.js";
+import { dismissNote, showAnchoredNote } from "./anchored-note.js";
 import { lastKnownUser } from "./local-keys.js";
 
 /** What a report may say (reportReasons in server/reports.go), in order. */
@@ -88,9 +90,10 @@ function openDialog(uuid: string, title: string, formats: string[], draft: Draft
         if (!checked) return;
         const sent: Draft = { reason: checked.value, format: checked.value === "cover" ? "" : format.value, note: note.value };
         d.close();
-        announce("Reported. Thank you.");
+        showAnchoredNote("Report sent. Thank you: an editor will look at it. Your requests and reports, in your menu, shows what they decide.", { anchor: back });
         api("POST", `/api/books/${encodeURIComponent(uuid)}/reports`, sent).catch((err: unknown) => {
             // Put it back, with what was entered and why.
+            dismissNote();
             openDialog(uuid, title, formats, sent, `Not sent: ${errorMessage(err)}`, back);
         });
     });
