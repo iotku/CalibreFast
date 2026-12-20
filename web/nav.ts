@@ -61,6 +61,7 @@ const BOOK = "M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v12a
 const BOOKMARK = "M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z";
 const UPLOAD = "M12 15V4M7 9l5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4";
 const INBOX = "M3 13l3-8h12l3 8M3 13v5a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-5M3 13h5l1 2h6l1-2h5";
+const FLAG = "M4 21V4m0 0h11l-2 5 2 5H4";
 const SYNC = "M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16m0 4v-4h-4";
 const BELL = "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4";
 const CHECK = "M5 12.5l4.5 4.5L19 7.5";
@@ -943,14 +944,22 @@ function init(bar: HTMLElement): void {
             return a;
         };
 
-        // Books from the watch folder to review: in the bar while any wait.
+        const badgeShortcut = (href: string, label: string, path: string, key: string, count: number): HTMLAnchorElement => {
+            const a = shortcut(href, label, path, key);
+            a.classList.add("tb-has-badge");
+            a.append(el("span", { className: "tb-badge", textContent: count > 99 ? "99+" : String(count) }));
+            return a;
+        };
+
+        // Books from the watch folder to review, and readers' reports: in the bar while any wait.
         const imports = st.canEdit ? (st.imports ?? null) : null;
-        let importsShortcut: HTMLAnchorElement | null = null;
-        if (imports) {
-            importsShortcut = shortcut("/import", `${imports} new book${imports === 1 ? "" : "s"} to review`, INBOX, "imports");
-            importsShortcut.classList.add("tb-has-badge");
-            importsShortcut.append(el("span", { className: "tb-badge", textContent: imports > 99 ? "99+" : String(imports) }));
-        }
+        const importsShortcut = imports
+            ? badgeShortcut("/import", `${imports} new book${imports === 1 ? "" : "s"} to review`, INBOX, "imports", imports)
+            : null;
+        const reviews = st.reviews ?? null;
+        const reviewsShortcut = reviews
+            ? badgeShortcut("/review", `${reviews} reader report${reviews === 1 ? "" : "s"} to review`, FLAG, "review", reviews)
+            : null;
 
         const btn = el("button", { type: "button", className: "tb-user-btn", title: name, ariaLabel: `Account menu for ${name}` });
         btn.setAttribute("aria-haspopup", "true");
@@ -1024,6 +1033,7 @@ function init(bar: HTMLElement): void {
 
         userEl.replaceChildren(
             ...(importsShortcut ? [importsShortcut] : []),
+            ...(reviewsShortcut ? [reviewsShortcut] : []),
             ...(st.canEdit ? [shortcut("/upload", "Upload books", UPLOAD, "upload")] : []),
             shortcut("/me/saved", "Saved", BOOKMARK, "saved"),
             shortcut("/me/favorites", "Favorites", STAR, "favorites"),
