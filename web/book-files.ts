@@ -4,6 +4,7 @@
 // the book's own removal, with a warning.
 
 import { parseUploadChunkBytes, uploadFiles } from "./chunked-upload.js";
+import { openDialog } from "./dialog.js";
 import { el, errorMessage } from "./dom.js";
 import { deleteBooks } from "./delete-books.js";
 import type { RecycleBatch, RestoreResponse } from "./types.js";
@@ -29,7 +30,6 @@ function removeFormat(uuid: string, title: string, format: string, others: strin
     return new Promise((resolve) => {
         const ext = format.toUpperCase();
         let changed = false;
-        const heading = el("h2", { id: "remove-format-title" }, `Remove the ${ext} from “${title}”?`);
         const warning = el(
             "div",
             { className: "delete-warning" },
@@ -37,31 +37,55 @@ function removeFormat(uuid: string, title: string, format: string, others: strin
             el("p", {}, `It goes to the Recycling Bin, with readers' places, bookmarks and highlights in it, and can be restored from there until the server's owner empties it.`),
         );
         const status = el("p", { className: "auth-error", role: "alert", hidden: true });
-        const cancel = el("button", { type: "button", className: "btn-action" }, "Cancel");
-        const go = el("button", { type: "submit", className: "btn-action btn-danger" }, `Remove ${ext}`);
-        const actions = el("div", { className: "dialog-actions" }, cancel, go);
-        const form = el("form", { method: "dialog" }, heading, warning, status, actions);
-        const dialog = el("dialog", { className: "dialog dialog--danger" }, form);
-        dialog.setAttribute("aria-labelledby", "remove-format-title");
+        const cancel = el("button", { type: "button", className: "btn-standard" }, "Cancel");
+        const go = el("button", { type: "submit", className: "btn-standard btn-danger" }, `Remove ${ext}`);
         const fail = (msg: string): void => {
             status.hidden = false;
             status.textContent = msg;
         };
-        cancel.addEventListener("click", () => dialog.close());
-        dialog.addEventListener("close", () => {
-            dialog.remove();
-            resolve(changed);
+
+        const { dialog, titleEl, actionsEl } = openDialog({
+            title: `Remove the ${ext} from “${title}”?`,
+            body: [warning, status],
+            actions: [cancel, go],
+            danger: true,
+            initialFocus: cancel,
+            onClose: () => resolve(changed),
+            onSubmit: async (e, dlg) => {
+                e.preventDefault();
+                go.disabled = cancel.disabled = true;
+                status.hidden = true;
+                try {
+                    const res = await fetch(`/api/library/books/${encodeURIComponent(uuid)}/formats/${encodeURIComponent(format)}/remove`, {
+                        method: "POST",
+                    });
+                    if (!res.ok) {
+                        const f = await failure(res);
+                        if (f.body["last"]) {
+                            // The server sees no other file: it's the book's removal.
+                            dlg.close();
+                            return;
+                        }
+                        throw new Error(f.message);
+                    }
+                    done((await res.json()) as RecycleBatch);
+                } catch (err) {
+                    fail(errorMessage(err));
+                    go.disabled = cancel.disabled = false;
+                }
+            },
         });
+        cancel.addEventListener("click", () => dialog.close());
 
         const done = (batch: RecycleBatch): void => {
             changed = true;
-            heading.textContent = `Moved the ${ext} to the Recycling Bin`;
+            titleEl.textContent = `Moved the ${ext} to the Recycling Bin`;
             warning.replaceChildren(
                 el("p", {}, "Removed by mistake? Undo puts it back now, or restore it from the ", el("a", { href: "/recycle-bin" }, "Recycling Bin"), " later."),
             );
-            const undo = el("button", { type: "button", className: "btn-action" }, "Undo");
-            const ok = el("button", { type: "button", className: "btn-action btn-action-read" }, "Done");
-            actions.replaceChildren(undo, ok);
+            const undo = el("button", { type: "button", className: "btn-standard" }, "Undo");
+            const ok = el("button", { type: "button", className: "btn-standard btn-primary" }, "Done");
+            actionsEl.replaceChildren(undo, ok);
             ok.addEventListener("click", () => dialog.close());
             undo.addEventListener("click", async () => {
                 undo.disabled = ok.disabled = true;
@@ -76,9 +100,9 @@ function removeFormat(uuid: string, title: string, format: string, others: strin
                     const out = (await res.json()) as RestoreResponse;
                     const failed = out.results.filter((r) => r.error);
                     if (failed.length) throw new Error(failed.map((r) => r.error).join("\n"));
-                    heading.textContent = `Restored the ${ext}`;
+                    titleEl.textContent = `Restored the ${ext}`;
                     warning.replaceChildren(el("p", {}, "The book has it again."));
-                    actions.replaceChildren(ok);
+                    actionsEl.replaceChildren(ok);
                 } catch (err) {
                     fail(errorMessage(err));
                 }
@@ -87,34 +111,6 @@ function removeFormat(uuid: string, title: string, format: string, others: strin
             });
             ok.focus();
         };
-
-        form.addEventListener("submit", async (e) => {
-            e.preventDefault();
-            go.disabled = cancel.disabled = true;
-            status.hidden = true;
-            try {
-                const res = await fetch(`/api/library/books/${encodeURIComponent(uuid)}/formats/${encodeURIComponent(format)}/remove`, {
-                    method: "POST",
-                });
-                if (!res.ok) {
-                    const f = await failure(res);
-                    if (f.body["last"]) {
-                        // The server sees no other file: it's the book's removal.
-                        dialog.close();
-                        return;
-                    }
-                    throw new Error(f.message);
-                }
-                done((await res.json()) as RecycleBatch);
-            } catch (err) {
-                fail(errorMessage(err));
-                go.disabled = cancel.disabled = false;
-            }
-        });
-
-        document.body.append(dialog);
-        dialog.showModal();
-        cancel.focus();
     });
 }
 

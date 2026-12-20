@@ -8,6 +8,7 @@
  * metadata editor. Grouping never touches book metadata.
  */
 
+import { showAnchoredNote } from "./anchored-note.js";
 import { api, byId, errorMessage, maybeId } from "./dom.js";
 import type { FeaturedResponse, GroupEdit, GroupSaved, ValueSuggestion } from "./types.js";
 
@@ -36,7 +37,7 @@ featureBtn?.addEventListener("click", async () => {
         const label = btn.querySelector(".tb-label");
         if (label) label.textContent = res.featured ? "Featured" : "Feature";
     } catch (err) {
-        alert(errorMessage(err));
+        showAnchoredNote(errorMessage(err), { anchor: btn });
     } finally {
         btn.disabled = false;
     }

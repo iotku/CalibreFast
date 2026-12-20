@@ -27,18 +27,3 @@
 .shelf-page-desc + .agg-header-wrap + .grid-sort {
     margin-top: var(--space-8);
 }
-
-.select-flash {
-    position: fixed;
-    left: 50%;
-    bottom: max(16px, env(safe-area-inset-bottom));
-    transform: translateX(-50%);
-    z-index: var(--z-float);
-    max-width: calc(100vw - 32px);
-    padding: var(--space-10) var(--space-16);
-    background: var(--bg-elevated);
-    border: 1px solid var(--border-medium);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-3);
-    overflow-wrap: anywhere;
-}

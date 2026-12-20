@@ -5,7 +5,8 @@
  * value here came from a reader or a book (hostile): shown as text only.
  */
 
-import { closeOnBackdropClick, el } from "./dom.js";
+import { el } from "./dom.js";
+import { openDialog } from "./dialog.js";
 
 /** A book's suggestable fields (suggestionFields in server/suggestions.go); absent: not part of it. */
 export interface SuggestionFields {
@@ -119,36 +120,30 @@ export const STATUS_WORDS: Record<string, string> = {
 /** Asks for an optional reply; resolves with it, or null if cancelled. */
 export function askReply(title: string, lead: string, confirmLabel: string, danger: boolean): Promise<string | null> {
     return new Promise((resolve) => {
-        const d = el("dialog", { className: "dialog" + (danger ? " dialog--danger" : "") });
-        d.setAttribute("aria-labelledby", "review-reply-title");
         const reply = el("textarea", { rows: 3, maxLength: 1000, placeholder: "Optional: why, for the reader" });
-        const ok = el("button", { type: "submit", className: "btn-standard btn-primary" }, confirmLabel);
         const cancel = el("button", { type: "button", className: "btn-standard" }, "Cancel");
-        const form = el(
-            "form",
-            { method: "dialog" },
-            el("h2", { id: "review-reply-title" }, title),
-            el("p", { className: "auth-muted" }, lead),
-            el("label", { className: "report-field" }, "Reply", reply),
-            el("div", { className: "dialog-actions" }, cancel, ok),
+        const ok = el(
+            "button",
+            { type: "submit", className: `btn-standard ${danger ? "btn-danger" : "btn-primary"}` },
+            confirmLabel,
         );
         let answer: string | null = null;
-        form.addEventListener("submit", (e) => {
-            e.preventDefault();
-            answer = reply.value;
-            d.close();
+        const { dialog } = openDialog({
+            title,
+            body: [
+                el("p", { className: "auth-muted" }, lead),
+                el("label", { className: "report-field" }, "Reply", reply),
+            ],
+            actions: [cancel, ok],
+            danger,
+            initialFocus: reply,
+            onSubmit: (e, d) => {
+                e.preventDefault();
+                answer = reply.value;
+                d.close();
+            },
+            onClose: () => resolve(answer),
         });
-        cancel.addEventListener("click", () => d.close());
-        const back = document.activeElement as HTMLElement | null;
-        d.addEventListener("close", () => {
-            d.remove();
-            back?.focus();
-            resolve(answer);
-        });
-        d.append(form);
-        closeOnBackdropClick(d);
-        document.body.append(d);
-        d.showModal();
-        reply.focus();
+        cancel.addEventListener("click", () => dialog.close());
     });
 }

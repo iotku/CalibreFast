@@ -12,6 +12,7 @@
 import { deleteBook, deletePartial, listBooks, listPartials, offlinePref, setOfflinePref, type CachedBook, type PartialInfo } from "./book-cache.js";
 import { prefsSettled } from "./account-prefs.js";
 import { ACTIVITY_RECORD } from "./activity.js";
+import { confirmDialog } from "./dialog.js";
 import { api, byId, el, errorMessage } from "./dom.js";
 import { lastKnownUser, localKey } from "./local-keys.js";
 import { meRequest } from "./me.js";
@@ -490,8 +491,15 @@ track.addEventListener("change", () => {
         });
 });
 
-byId("prefs-stats-delete").addEventListener("click", () => {
-    if (!user || !confirm("Delete all your reading stats: pages and time read each day, and when you started and finished books? This can't be undone.")) return;
+byId("prefs-stats-delete").addEventListener("click", async () => {
+    if (!user) return;
+    const ok = await confirmDialog({
+        title: "Delete all reading stats?",
+        body: "Your pages and time read each day, and when you started and finished books, are deleted. This can't be undone.",
+        confirmLabel: "Delete stats",
+        danger: true,
+    });
+    if (!ok) return;
     statsStatus.textContent = "Deleting…";
     try {
         localStorage.removeItem(localKey(user, ACTIVITY_RECORD)); // not sent later

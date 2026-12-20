@@ -6,7 +6,8 @@
 //
 // Names, searches and the server's answers are shown as text only.
 
-import { api, closeOnBackdropClick, el, errorMessage } from "./dom.js";
+import { openDialog } from "./dialog.js";
+import { api, el, errorMessage } from "./dom.js";
 import { cachedMarks } from "./reading.js";
 import { queryField } from "./shelf-query.js";
 
@@ -24,7 +25,6 @@ let open = false;
 export function saveAsShelf(params: URLSearchParams): void {
     if (open) return;
     open = true;
-    const title = el("h2", { id: "save-shelf-title" }, "Save as a shelf");
     const intro = el("p", { className: "auth-muted" }, "A dynamic shelf: it holds the books this search finds, and follows the library as it changes.");
     const name = el("input", { type: "text", name: "name", maxLength: 100, required: true, autocomplete: "off" });
     const field = queryField("", () => name.value.trim(), false);
@@ -33,47 +33,36 @@ export function saveAsShelf(params: URLSearchParams): void {
     field.input.placeholder = "Writing the search…";
     const left = el("p", { className: "auth-muted save-shelf-left", hidden: true });
     const status = el("p", { className: "auth-error", role: "alert", hidden: true });
-    const cancel = el("button", { type: "button", className: "btn-action" }, "Cancel");
-    const save = el("button", { type: "submit", className: "btn-action btn-action-read", disabled: true }, "Save shelf");
-    const form = el(
-        "form",
-        { method: "dialog" },
-        title,
-        intro,
-        el("label", { className: "shelf-edit-field" }, el("span", {}, "Name"), name),
-        field.box,
-        left,
-        status,
-        el("div", { className: "dialog-actions" }, cancel, save),
-    );
-    const dialog = el("dialog", { className: "dialog save-shelf" }, form);
-    dialog.setAttribute("aria-labelledby", "save-shelf-title");
-    closeOnBackdropClick(dialog);
+    const cancel = el("button", { type: "button", className: "btn-standard" }, "Cancel");
+    const save = el("button", { type: "submit", className: "btn-standard btn-primary", disabled: true }, "Save shelf");
     const fail = (err: unknown): void => {
         status.textContent = errorMessage(err);
         status.hidden = false;
     };
 
+    const { dialog } = openDialog({
+        title: "Save as a shelf",
+        body: [intro, el("label", { className: "shelf-edit-field" }, el("span", {}, "Name"), name), field.box, left, status],
+        actions: [cancel, save],
+        className: "save-shelf",
+        initialFocus: name,
+        onSubmit: async (e) => {
+            e.preventDefault();
+            save.disabled = cancel.disabled = true;
+            status.hidden = true;
+            try {
+                const shelf = await api<{ id: number }>("POST", "/api/shelves", { name: name.value.trim(), query: field.value() });
+                location.assign(`/shelf/${encodeURIComponent(String(shelf.id))}`);
+            } catch (err) {
+                fail(err);
+                save.disabled = cancel.disabled = false;
+            }
+        },
+        onClose: () => {
+            open = false;
+        },
+    });
     cancel.addEventListener("click", () => dialog.close());
-    form.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        save.disabled = cancel.disabled = true;
-        status.hidden = true;
-        try {
-            const shelf = await api<{ id: number }>("POST", "/api/shelves", { name: name.value.trim(), query: field.value() });
-            location.assign(`/shelf/${encodeURIComponent(String(shelf.id))}`);
-        } catch (err) {
-            fail(err);
-            save.disabled = cancel.disabled = false;
-        }
-    });
-    dialog.addEventListener("close", () => {
-        dialog.remove();
-        open = false;
-    });
-    document.body.append(dialog);
-    dialog.showModal();
-    name.focus();
 
     void api<FromBrowse>("GET", `/api/shelves/from-browse?${params}`)
         .then((res) => {

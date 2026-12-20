@@ -4,6 +4,7 @@
 // featured ones (web/reorder.ts); answer invites to help with someone's
 // shelf, leave one, and unblock people (shelf_members.go).
 import { startBookSync } from "./book-sync.js";
+import { confirmDialog } from "./dialog.js";
 import { api, el, errorMessage, maybeId, statusLine } from "./dom.js";
 import { makeReorderable, type Reorderable } from "./reorder.js";
 import { editShelf } from "./shelf-edit.js";
@@ -69,7 +70,15 @@ document.addEventListener("click", async (e) => {
                 break;
             }
             case "leave":
-                if (!confirm(`Stop helping with “${name}”? Its owner can invite you again.`)) return;
+                if (
+                    !(await confirmDialog({
+                        title: `Stop helping with “${name}”?`,
+                        body: "Its owner can invite you again.",
+                        confirmLabel: "Stop helping",
+                        danger: true,
+                    }))
+                )
+                    return;
                 await api("DELETE", `/api/shelves/${encodeURIComponent(id)}/members/${encodeURIComponent(btn.dataset["user"] ?? "")}`);
                 card.remove();
                 say(`You left “${name}”.`);
@@ -167,7 +176,16 @@ document.addEventListener("click", async (e) => {
     const invite = encodeURIComponent(row.dataset["invite"] ?? "");
     const from = row.dataset["from"] ?? "";
     const action = btn.dataset["inviteAction"];
-    if (action === "block" && !confirm(`Decline, and take no more invites from ${from}? You can undo this at the bottom of this page.`)) return;
+    if (
+        action === "block" &&
+        !(await confirmDialog({
+            title: `Decline and block ${from}?`,
+            body: `Decline this invite and take no more invites from ${from}. You can undo this at the bottom of this page.`,
+            confirmLabel: "Decline and block",
+            danger: true,
+        }))
+    )
+        return;
     for (const b of row.querySelectorAll("button")) b.disabled = true;
     try {
         if (action === "accept") {

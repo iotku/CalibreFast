@@ -280,7 +280,8 @@ func TestLoginPageRevealsNothing(t *testing.T) {
 func TestAuthCSSOnlyNamesAuthPageClasses(t *testing.T) {
 	atRoot(t)
 	generic := map[string]bool{
-		"btn": true, "btn-back": true, "btn-standard": true, "btn-primary": true, "btn-link": true, "btn-action": true,
+		"btn": true, "btn-back": true, "btn-standard": true, "btn-primary": true, "btn-danger": true, "btn-link": true, "btn-action": true,
+		"dialog--danger": true,
 		"clearable": true, "clear-x": true, "input-search": true, "input-page": true,
 		"keep-gutter": true, "no-scroll": true, "meta-link": true,
 	}

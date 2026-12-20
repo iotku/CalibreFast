@@ -15,6 +15,7 @@
  * they are only ever set as text.
  */
 
+import { confirmDialog } from "./dialog.js";
 import { api, el, errorMessage, statusLine } from "./dom.js";
 import type { Book } from "./types.js";
 
@@ -112,26 +113,11 @@ function wire(entry: HTMLElement): void {
 
 /** Asks before deleting a book and the user's data about it. */
 function confirmDelete(title: string): Promise<boolean> {
-    return new Promise((resolve) => {
-        const head = el("h2", { id: "unmatched-delete-title" }, "Delete “", el("b", {}, title), "”?");
-        const note = el("p", {}, "Your status, progress, highlights, notes and reading stats for this book are deleted too. This can't be undone.");
-        const cancel = el("button", { type: "button", className: "btn-standard" }, "Cancel");
-        const go = el("button", { type: "submit", className: "btn-standard btn-danger" }, "Delete");
-        const form = el("form", { method: "dialog" }, head, note, el("div", { className: "dialog-actions" }, cancel, go));
-        const dialog = el("dialog", { className: "dialog dialog--danger" }, form);
-        dialog.setAttribute("aria-labelledby", "unmatched-delete-title");
-        let answer = false;
-        cancel.addEventListener("click", () => dialog.close());
-        form.addEventListener("submit", () => {
-            answer = true;
-        });
-        dialog.addEventListener("close", () => {
-            dialog.remove();
-            resolve(answer);
-        });
-        document.body.append(dialog);
-        dialog.showModal();
-        cancel.focus();
+    return confirmDialog({
+        title: ["Delete “", el("b", {}, title), "”?"],
+        body: "Your status, progress, highlights, notes and reading stats for this book are deleted too. This can't be undone.",
+        confirmLabel: "Delete",
+        danger: true,
     });
 }
 

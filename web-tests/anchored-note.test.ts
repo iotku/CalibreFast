@@ -64,7 +64,11 @@ class FakeElement {
         this.listeners.get(type)!.add(fn);
     }
     fire(type: string): void {
-        for (const fn of this.listeners.get(type) ?? []) fn({ type, target: this });
+        let stopped = false;
+        const ev = { type, target: this, stopPropagation: () => (stopped = true) };
+        for (let cur: FakeElement | null = this; cur && !stopped; cur = cur.parentElement) {
+            for (const fn of cur.listeners.get(type) ?? []) fn(ev);
+        }
     }
     append(...nodes: (FakeElement | string)[]): void {
         for (const n of nodes) {
@@ -263,5 +267,79 @@ describe("anchored note", () => {
         n.fire("pointerleave");
         await Bun.sleep(40);
         expect(shown()).toBeNull();
+    });
+
+    test("defaults to error tone and switches tone classes", () => {
+        note.showAnchoredNote("oops");
+        const n = shown()!;
+        expect(n.classList.contains("anchored-note--error")).toBe(true);
+        expect(n.classList.contains("anchored-note--notice")).toBe(false);
+        expect(n.classList.contains("anchored-note--info")).toBe(false);
+
+        note.showAnchoredNote("saved", { tone: "notice" });
+        expect(n.classList.contains("anchored-note--error")).toBe(false);
+        expect(n.classList.contains("anchored-note--notice")).toBe(true);
+        expect(n.classList.contains("anchored-note--info")).toBe(false);
+
+        note.showAnchoredNote("heads up", { tone: "info" });
+        expect(n.classList.contains("anchored-note--error")).toBe(false);
+        expect(n.classList.contains("anchored-note--notice")).toBe(false);
+        expect(n.classList.contains("anchored-note--info")).toBe(true);
+    });
+
+    test("replace clears previous lines instead of appending", () => {
+        note.showAnchoredNote("first");
+        note.showAnchoredNote("second", { replace: true });
+        const n = shown()!;
+        expect(n.textContent).not.toContain("first");
+        expect(n.textContent).toContain("second");
+    });
+
+    test("action renders an inline button, replaces by default, and runs onClick + dismisses", () => {
+        note.showAnchoredNote("earlier");
+        let undone = 0;
+        note.showAnchoredNote("Removed.", {
+            tone: "notice",
+            action: { label: "Undo", onClick: () => (undone += 1) },
+        });
+        const n = shown()!;
+        expect(n.textContent).not.toContain("earlier");
+        expect(n.textContent).toContain("Removed.");
+
+        const linesDiv = n.children[0]!;
+        const p = linesDiv.children[0]!;
+        const btn = p.children.find((c) => c.classList.contains("anchored-note-action"));
+        expect(btn).toBeDefined();
+        expect(btn!.tagName).toBe("button");
+        expect(btn!.type).toBe("button");
+        expect(btn!.classList.contains("btn-link")).toBe(true);
+        expect(btn!.textContent).toBe("Undo");
+
+        btn!.fire("click");
+        expect(undone).toBe(1);
+        expect(shown()).toBeNull();
+    });
+
+    test("clicking the note background dismisses without running the action", () => {
+        let undone = 0;
+        note.showAnchoredNote("Removed.", {
+            tone: "notice",
+            action: { label: "Undo", onClick: () => (undone += 1) },
+        });
+        const n = shown()!;
+        n.fire("click");
+        expect(undone).toBe(0);
+        expect(shown()).toBeNull();
+    });
+
+    test("action with replace: false keeps previous lines", () => {
+        note.showAnchoredNote("first");
+        note.showAnchoredNote("second", {
+            replace: false,
+            action: { label: "Undo", onClick: () => {} },
+        });
+        const n = shown()!;
+        expect(n.textContent).toContain("first");
+        expect(n.textContent).toContain("second");
     });
 });

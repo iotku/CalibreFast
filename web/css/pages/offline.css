@@ -275,15 +275,10 @@
 
 /* ── Removing books (web/delete-books.ts, web/select-books.ts) and the
       Recycling Bin (templates/recycle-bin.html, web/recycle-bin.ts) ── */
-.btn-action.btn-danger,
 .btn-action-remove:hover {
     background: var(--danger-strong);
     border-color: var(--danger);
     color: var(--text-strong);
-}
-
-.btn-action.btn-danger:hover:not(:disabled) {
-    background: var(--danger-strong);
 }
 
 .btn-action:disabled {

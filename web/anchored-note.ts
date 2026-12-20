@@ -23,10 +23,25 @@ const EDGE = 8;
 /** The control the note belongs to: an element, or how to find it again (a repaint may replace it). */
 export type NoteAnchor = Element | (() => Element | null);
 
+/** Visual tone of an anchored note. */
+export type NoteTone = "error" | "notice" | "info";
+
+/** Optional inline action button inside an anchored note. */
+export interface NoteAction {
+    label: string;
+    onClick: () => void;
+}
+
 export interface NoteOptions {
     anchor?: NoteAnchor | null;
     /** How long it stays; NOTE_SHOWN_MS by default. */
     ms?: number;
+    /** Visual tone: "error" (default, for refusals/failures), "notice" (success/confirmation), or "info". */
+    tone?: NoteTone;
+    /** Optional inline action button (e.g. Undo); clicking it dismisses the note and runs onClick. */
+    action?: NoteAction;
+    /** Replace existing lines instead of appending (default false; defaults to true when action is provided). */
+    replace?: boolean;
 }
 
 interface Rect {
@@ -158,7 +173,25 @@ export function showAnchoredNote(text: string, opts: NoteOptions = {}): HTMLElem
         window.addEventListener("resize", follow, { passive: true });
         document.addEventListener("keydown", onKey, true);
     }
-    lines.append(el("p", {}, text));
+    const tone: NoteTone = opts.tone ?? "error";
+    note.classList.toggle("anchored-note--error", tone === "error");
+    note.classList.toggle("anchored-note--notice", tone === "notice");
+    note.classList.toggle("anchored-note--info", tone === "info");
+
+    if (opts.replace ?? Boolean(opts.action)) lines.replaceChildren();
+
+    const line = el("p", {}, text);
+    if (opts.action) {
+        const { label, onClick } = opts.action;
+        const btn = el("button", { type: "button", className: "btn-link anchored-note-action" }, label);
+        btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            dismissNote();
+            onClick();
+        });
+        line.append(" ", btn);
+    }
+    lines.append(line);
     while (lines.children.length > MAX_LINES) lines.firstElementChild?.remove();
     place();
     startTimer();

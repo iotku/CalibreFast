@@ -14,6 +14,7 @@
 // Titles and authors here come from files and the library: hostile, so they
 // are only ever set as text.
 
+import { confirmDialog } from "./dialog.js";
 import { api, el, errorMessage, statusLine } from "./dom.js";
 import type { Book } from "./types.js";
 
@@ -97,8 +98,14 @@ function wireGroup(entry: HTMLElement): void {
     }
 
     const promote = entry.querySelector<HTMLButtonElement>(".user-ph-promote");
-    promote?.addEventListener("click", () => {
-        if (!confirm(`Make a placeholder of “${title}”? Everyone who can browse the library sees it, and these users' reading moves to it.`)) return;
+    promote?.addEventListener("click", async () => {
+        const ok = await confirmDialog({
+            title: `Make a placeholder of “${title}”?`,
+            body: "Everyone who can browse the library sees it, and these users' reading moves to it.",
+            confirmLabel: "Make placeholder",
+            danger: false,
+        });
+        if (!ok) return;
         promote.disabled = true;
         void act("promote", { key }, "a new placeholder").finally(() => {
             promote.disabled = false;

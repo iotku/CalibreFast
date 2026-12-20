@@ -5,6 +5,7 @@
 
 import { createChipInput } from "./chips.js";
 import { parseUploadChunkBytes, uploadFiles } from "./chunked-upload.js";
+import { confirmDialog } from "./dialog.js";
 import { api, byId, errorMessage, maybeId, statusLine } from "./dom.js";
 import { attachSuggest } from "./suggest.js";
 
@@ -79,8 +80,14 @@ form.addEventListener("submit", (e) => {
         });
 });
 
-maybeId("ph-delete")?.addEventListener("click", () => {
-    if (!confirm("Delete this placeholder? Nothing in the library changes.")) return;
+maybeId("ph-delete")?.addEventListener("click", async () => {
+    const ok = await confirmDialog({
+        title: "Delete this placeholder?",
+        body: "Nothing in the library changes.",
+        confirmLabel: "Delete",
+        danger: true,
+    });
+    if (!ok) return;
     api("DELETE", base)
         .then(() => go("/missing"))
         .catch((err: unknown) => say(errorMessage(err), true));

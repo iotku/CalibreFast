@@ -4,6 +4,7 @@
 // follows the folder: it's asked for again every few seconds while the page
 // is in view, and only the rows whose book changed are built again.
 
+import { confirmDialog } from "./dialog.js";
 import { api, byId, el, errorMessage, maybeId, statusLine } from "./dom.js";
 import { pendingImport } from "./book-target.js";
 import { epubPages, formatBytes, pdfPages, type CoverChoice } from "./cover-sources.js";
@@ -94,7 +95,13 @@ function row(item: ImportSummary): HTMLLIElement {
     const discard = el("button", { type: "button", className: "btn-standard import-discard" }, "Discard");
     discard.addEventListener("click", async () => {
         const names = item.files.map((f) => f.name).join(", ");
-        if (!confirm(`Discard “${item.title}”?\n\nThis deletes ${names} from the import queue. It can't be undone.`)) return;
+        const ok = await confirmDialog({
+            title: `Discard “${item.title}”?`,
+            body: `This deletes ${names} from the import queue. It can't be undone.`,
+            confirmLabel: "Discard",
+            danger: true,
+        });
+        if (!ok) return;
         discard.disabled = true;
         try {
             await api("POST", `${review}/discard`);
@@ -292,7 +299,14 @@ function endRun(): void {
 discardExisting.addEventListener("click", async () => {
     if (running) return;
     const items = (queue?.items ?? []).filter((it) => !it.into && identicalFiles(it).size > 0);
-    if (!items.length || !confirm(`${discardExisting.title}\n\nDiscard them?`)) return;
+    if (!items.length) return;
+    const ok = await confirmDialog({
+        title: "Discard existing files?",
+        body: discardExisting.title,
+        confirmLabel: "Discard files",
+        danger: true,
+    });
+    if (!ok) return;
     startRun(items.length);
     let files = 0;
     let books = 0;
@@ -324,7 +338,20 @@ acceptAll?.addEventListener("click", async () => {
     if (!items.length || running) return;
     const waiting = queue?.items.length ?? 0;
     const replacing = items.filter((it) => it.placeholders?.length).length;
-    if (!confirm(`Add ${items.length} book${items.length === 1 ? "" : "s"} to the library with the metadata their files offer, without review?${replacing ? `\n\n${replacing} of them replace${replacing === 1 ? "s" : ""} a placeholder.` : ""}${waiting > items.length ? `\n\n${waiting - items.length} other${waiting - items.length === 1 ? "" : "s"} (maybe already in the library, new files for a library book, matching several placeholders, or not checked yet) stay here for review.` : ""}`)) return;
+    const parts = ["They are added with the metadata their files offer, without review."];
+    if (replacing) parts.push(`${replacing} of them replace${replacing === 1 ? "s" : ""} a placeholder.`);
+    if (waiting > items.length) {
+        parts.push(
+            `${waiting - items.length} other${waiting - items.length === 1 ? "" : "s"} (maybe already in the library, new files for a library book, matching several placeholders, or not checked yet) stay here for review.`,
+        );
+    }
+    const ok = await confirmDialog({
+        title: `Add ${items.length} book${items.length === 1 ? "" : "s"} to the library?`,
+        body: parts.join("\n\n"),
+        confirmLabel: "Add books",
+        danger: false,
+    });
+    if (!ok) return;
     startRun(items.length);
     notAdded.clear();
     let added = 0;

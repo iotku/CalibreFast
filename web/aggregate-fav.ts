@@ -16,6 +16,8 @@
  * (fav-carousel.ts, shared with /authors' carousel). A favorite not in
  * this library is shown there without a link, with a ✕ to take it off.
  */
+import { showAnchoredNote } from "./anchored-note.js";
+import { confirmCheckDialog } from "./dialog.js";
 import { el, errorMessage, icon } from "./dom.js";
 import { setupFavRows } from "./fav-carousel.js";
 import { freshFavorites, hardcoverUnfollow, isFavorite, keptFavorites, loadFavorites, setFavorite } from "./favorites.js";
@@ -103,30 +105,17 @@ void loadFavorites()
  * Asks before taking the star off name, an author followed on Hardcover:
  * null (cancelled), or whether to unfollow them there too.
  */
-function confirmUnstar(name: string, ticked: boolean): Promise<{ unfollow: boolean } | null> {
-    return new Promise((resolve) => {
-        const box = el("input", { type: "checkbox", checked: ticked });
-        const title = el("h2", { id: "unstar-title" }, "Remove ", el("b", {}, name), " from your favorites?");
-        const label = el("label", { className: "unstar-hardcover" }, box, " Also unfollow on Hardcover");
-        const note = el("p", { className: "auth-muted" }, "You follow this author on Hardcover. Untick to keep following them there.");
-        const cancel = el("button", { type: "button", className: "btn-action" }, "Cancel");
-        const go = el("button", { type: "submit", className: "btn-action btn-action-read" }, "Remove");
-        const form = el("form", { method: "dialog" }, title, label, note, el("div", { className: "dialog-actions" }, cancel, go));
-        const dialog = el("dialog", { className: "dialog dialog--danger unstar-dialog" }, form);
-        dialog.setAttribute("aria-labelledby", "unstar-title");
-        let answer: { unfollow: boolean } | null = null;
-        cancel.addEventListener("click", () => dialog.close());
-        form.addEventListener("submit", () => {
-            answer = { unfollow: box.checked };
-        });
-        dialog.addEventListener("close", () => {
-            dialog.remove();
-            resolve(answer);
-        });
-        document.body.append(dialog);
-        dialog.showModal();
-        go.focus();
+async function confirmUnstar(name: string, ticked: boolean): Promise<{ unfollow: boolean } | null> {
+    const res = await confirmCheckDialog({
+        title: ["Remove ", el("b", {}, name), " from your favorites?"],
+        body: [el("p", { className: "auth-muted" }, "You follow this author on Hardcover. Untick to keep following them there.")],
+        confirmLabel: "Remove",
+        danger: true,
+        className: "unstar-dialog",
+        defaultFocus: "confirm",
+        checkbox: { label: " Also unfollow on Hardcover", checked: ticked, className: "unstar-hardcover" },
     });
+    return res.confirmed ? { unfollow: res.checked } : null;
 }
 
 document.addEventListener("click", async (e) => {
@@ -155,7 +144,7 @@ document.addEventListener("click", async (e) => {
     try {
         paint(await setFavorite(kind, name, on, unfollow));
     } catch (err) {
-        alert(errorMessage(err));
+        showAnchoredNote(errorMessage(err), { anchor: btn });
     } finally {
         btn.disabled = false;
     }
@@ -215,7 +204,7 @@ document.addEventListener("click", async (e) => {
         card.remove();
         if (section && !section.querySelector(".fav-agg, .book, .agg-chip")) section.remove();
     } catch (err) {
-        alert(errorMessage(err));
+        showAnchoredNote(errorMessage(err), { anchor: btn });
         btn.disabled = false;
     }
 });

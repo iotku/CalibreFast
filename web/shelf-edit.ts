@@ -8,7 +8,8 @@
 // Built with the DOM (el, textContent): a shelf's name and description are
 // whatever its owner typed, and are never parsed as HTML.
 
-import { api, closeOnBackdropClick, el, errorMessage } from "./dom.js";
+import { openDialog } from "./dialog.js";
+import { api, el, errorMessage } from "./dom.js";
 import { queryField } from "./shelf-query.js";
 
 export interface ShelfInfo {
@@ -38,7 +39,6 @@ export function editShelf(shelf: ShelfInfo): Promise<ShelfEditResult> {
     return new Promise((resolve) => {
         let result: ShelfEditResult = null;
 
-        const title = el("h2", { id: "shelf-edit-title" }, "Edit shelf");
         const name = el("input", { type: "text", name: "name", maxLength: 100, required: true, autocomplete: "off", value: shelf.name });
         const desc = el("textarea", { name: "description", maxLength: 1000, rows: 4, value: shelf.description });
         const fields: Node[] = [
@@ -82,14 +82,9 @@ export function editShelf(shelf: ShelfInfo): Promise<ShelfEditResult> {
         if (!dynamic && !shelf.global) fields.push(peopleSection(shelf));
         else if (!dynamic && shelf.managePeople) fields.push(globalPeopleSection(shelf));
         const status = el("p", { className: "auth-error", role: "alert", hidden: true });
-        const del = el("button", { type: "button", className: "btn-action btn-danger shelf-edit-delete" }, "Delete shelf…");
-        const cancel = el("button", { type: "button", className: "btn-action" }, "Cancel");
-        const save = el("button", { type: "submit", className: "btn-action btn-action-read" }, "Save");
-        const actions = el("div", { className: "dialog-actions shelf-edit-actions" }, del, el("span", { className: "shelf-edit-spacer" }), cancel, save);
-        const form = el("form", { method: "dialog" }, title, ...fields, status, actions);
-        const dialog = el("dialog", { className: "dialog" }, form);
-        dialog.setAttribute("aria-labelledby", "shelf-edit-title");
-        closeOnBackdropClick(dialog);
+        const del = el("button", { type: "button", className: "btn-standard btn-danger shelf-edit-delete" }, "Delete shelf…");
+        const cancel = el("button", { type: "button", className: "btn-standard" }, "Cancel");
+        const save = el("button", { type: "submit", className: "btn-standard btn-primary" }, "Save");
 
         const fail = (err: unknown): void => {
             status.textContent = errorMessage(err);
@@ -99,35 +94,46 @@ export function editShelf(shelf: ShelfInfo): Promise<ShelfEditResult> {
             for (const b of [del, cancel, save]) b.disabled = on;
         };
 
-        cancel.addEventListener("click", () => dialog.close());
-        form.addEventListener("submit", async (e) => {
-            e.preventDefault();
-            const next: { name: string; description: string; shared: boolean; private: boolean; query?: string } = {
-                name: name.value.trim(),
-                description: desc.value.trim(),
-                shared: !shelf.global && shared.checked,
-                private: !shelf.global && priv.checked,
-            };
-            if (query) next.query = query.value();
-            if (!next.name) {
-                fail("A shelf needs a name.");
-                return;
-            }
-            busy(true);
-            try {
-                await api(
-                    "PATCH",
-                    `/api/shelves/${encodeURIComponent(shelf.id)}`,
-                    shelf.global ? { name: next.name, description: next.description, query: next.query } : next,
-                );
-                result = { deleted: false, shelf: { ...shelf, ...next } };
-                dialog.close();
-            } catch (err) {
-                fail(err);
-            } finally {
-                busy(false);
-            }
+        const { dialog, actionsEl } = openDialog({
+            title: "Edit shelf",
+            body: [...fields, status],
+            actions: [del, el("span", { className: "shelf-edit-spacer" }), cancel, save],
+            initialFocus: name,
+            onSubmit: async (e, dlg) => {
+                e.preventDefault();
+                const next: { name: string; description: string; shared: boolean; private: boolean; query?: string } = {
+                    name: name.value.trim(),
+                    description: desc.value.trim(),
+                    shared: !shelf.global && shared.checked,
+                    private: !shelf.global && priv.checked,
+                };
+                if (query) next.query = query.value();
+                if (!next.name) {
+                    fail("A shelf needs a name.");
+                    return;
+                }
+                busy(true);
+                try {
+                    await api(
+                        "PATCH",
+                        `/api/shelves/${encodeURIComponent(shelf.id)}`,
+                        shelf.global ? { name: next.name, description: next.description, query: next.query } : next,
+                    );
+                    result = { deleted: false, shelf: { ...shelf, ...next } };
+                    dlg.close();
+                } catch (err) {
+                    fail(err);
+                } finally {
+                    busy(false);
+                }
+            },
+            onClose: () => {
+                open = false;
+                resolve(result);
+            },
         });
+        actionsEl.classList.add("shelf-edit-actions");
+        cancel.addEventListener("click", () => dialog.close());
 
         // Delete asks again in the same box: the books themselves stay.
         let confirming = false;
@@ -150,15 +156,6 @@ export function editShelf(shelf: ShelfInfo): Promise<ShelfEditResult> {
                 busy(false);
             }
         });
-
-        dialog.addEventListener("close", () => {
-            dialog.remove();
-            open = false;
-            resolve(result);
-        });
-        document.body.append(dialog);
-        dialog.showModal();
-        name.focus();
     });
 }
 

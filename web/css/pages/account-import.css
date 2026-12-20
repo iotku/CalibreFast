@@ -63,10 +63,6 @@
 .import-actions[hidden] {
     display: none;
 }
-.btn-danger {
-    color: var(--danger-text);
-}
-
 
 .group-status,
 .group-error {

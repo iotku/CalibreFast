@@ -7,6 +7,7 @@
 // Library names and searches come from metadata.db, and are shown as text
 // only.
 
+import { confirmDialog } from "./dialog.js";
 import { api, el, errorMessage, statusLine } from "./dom.js";
 
 interface CalibreVL {
@@ -79,7 +80,17 @@ async function load(): Promise<void> {
     imp.addEventListener("click", async () => {
         const vs = chosen(canImport);
         const overwrite = vs.some((v) => v.state === "here" || v.state === "both");
-        if (overwrite && !confirm("Some of these shelves were changed here. Importing replaces their searches with Calibre's. Go on?")) return;
+        if (
+            overwrite &&
+            !(await confirmDialog({
+                title: "Replace changed shelves?",
+                body: "Some of these shelves were changed here. Importing replaces their searches with Calibre's.",
+                confirmLabel: "Import",
+                danger: true,
+            }))
+        ) {
+            return;
+        }
         imp.disabled = true;
         try {
             const r = await api<ImportResponse>("POST", "/api/admin/calibre-vls/import", { names: vs.map((v) => v.name), overwrite });
@@ -109,30 +120,18 @@ async function load(): Promise<void> {
 
 /** Asks before writing to metadata.db. */
 function confirmWrite(vs: CalibreVL[]): Promise<boolean> {
-    return new Promise((resolve) => {
-        const n = vs.length;
-        const title = el("h2", { id: "calibre-vl-write-title" }, `Write ${n} ${n === 1 ? "shelf" : "shelves"} to Calibre?`);
-        const list = el("ul", { className: "calibre-vl-write-list" }, ...vs.map((v) => el("li", {}, v.name)));
-        const note = el(
-            "p",
-            { className: "auth-muted" },
-            "Each becomes a virtual library in Calibre with the shelf's search, replacing one of the same name. Calibre's other virtual libraries stay. A copy of metadata.db is saved first, under Backups on the Server page. Close Calibre first: one that's open may put its own list back.",
-        );
-        const cancel = el("button", { type: "button", className: "btn-action" }, "Cancel");
-        const go = el("button", { type: "submit", className: "btn-action btn-danger" }, "Write to Calibre");
-        const form = el("form", { method: "dialog" }, title, list, note, el("div", { className: "dialog-actions" }, cancel, go));
-        const dialog = el("dialog", { className: "dialog dialog--danger" }, form);
-        dialog.setAttribute("aria-labelledby", "calibre-vl-write-title");
-        let yes = false;
-        cancel.addEventListener("click", () => dialog.close());
-        form.addEventListener("submit", () => (yes = true));
-        dialog.addEventListener("close", () => {
-            dialog.remove();
-            resolve(yes);
-        });
-        document.body.append(dialog);
-        dialog.showModal();
-        cancel.focus(); // the safe answer is the default one
+    const n = vs.length;
+    const list = el("ul", { className: "calibre-vl-write-list" }, ...vs.map((v) => el("li", {}, v.name)));
+    const note = el(
+        "p",
+        { className: "auth-muted" },
+        "Each becomes a virtual library in Calibre with the shelf's search, replacing one of the same name. Calibre's other virtual libraries stay. A copy of metadata.db is saved first, under Backups on the Server page. Close Calibre first: one that's open may put its own list back.",
+    );
+    return confirmDialog({
+        title: `Write ${n} ${n === 1 ? "shelf" : "shelves"} to Calibre?`,
+        body: [list, note],
+        confirmLabel: "Write to Calibre",
+        danger: true,
     });
 }
 

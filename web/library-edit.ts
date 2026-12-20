@@ -15,6 +15,7 @@
 // column shows whether each looks already in the library. Merging, removing
 // and marking not duplicates are the library's only.
 
+import { confirmDialog } from "./dialog.js";
 import { api, byId, closeOnBackdropClick, el, errorMessage, icon, lineIcon, modalOpen } from "./dom.js";
 import { attachSuggest } from "./suggest.js";
 import { clearable } from "./clearable.js";
@@ -3260,7 +3261,13 @@ byId("lt-unlisted-fix").addEventListener("click", async (e) => {
     const btn = e.currentTarget as HTMLButtonElement;
     const uuids = rows.filter((r) => r.b.formats_from_folder).map((r) => r.b.uuid);
     if (!uuids.length) return;
-    if (!confirm(`Add the files of ${plural(uuids.length, "book")} to metadata.db, so Calibre lists them too?\n\nEach format gets a row naming the file that's in the book's folder. Only the database is modified.`)) return;
+    const ok = await confirmDialog({
+        title: `Add the files of ${plural(uuids.length, "book")} to metadata.db?`,
+        body: "Calibre will list them too. Each format gets a row naming the file that's in the book's folder. Only the database is modified.",
+        confirmLabel: "Add to metadata.db",
+        danger: false,
+    });
+    if (!ok) return;
     btn.disabled = true;
     try {
         const res = await api<FormatRepair>("POST", "/api/library/repair-formats", { uuids });

@@ -5,6 +5,8 @@
 // on a dynamic shelf someone else edits, Copy to my shelves (POST
 // /api/shelves/{id}/copy); a tag's page (/tag/X) and a series'
 // (/series/X): Pin to home (shelf_pins.go, series_pins.go).
+import { showAnchoredNote } from "./anchored-note.js";
+import { confirmDialog } from "./dialog.js";
 import { api, errorMessage } from "./dom.js";
 import { editShelf } from "./shelf-edit.js";
 
@@ -44,7 +46,7 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>(".shelf-page-btn"
                 const copy = await api<{ id: number }>("POST", `/api/shelves/${encodeURIComponent(id)}/copy`);
                 location.assign(`/shelf/${encodeURIComponent(String(copy.id))}`);
             } catch (err) {
-                alert(errorMessage(err));
+                showAnchoredNote(errorMessage(err), { anchor: btn });
                 btn.disabled = false;
             }
             return;
@@ -60,7 +62,7 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>(".shelf-page-btn"
             const label = btn.querySelector(".tb-label");
             if (label) label.textContent = LABELS[action]?.[on ? 1 : 0] ?? "";
         } catch (err) {
-            alert(errorMessage(err));
+            showAnchoredNote(errorMessage(err), { anchor: btn });
         } finally {
             btn.disabled = false;
         }
@@ -74,10 +76,14 @@ async function promote(btn: HTMLButtonElement, id: string): Promise<void> {
     const owner = btn.dataset["owner"] ?? "";
     const whose = own ? "You keep editing it" : `${owner} keeps editing it`;
     if (
-        !confirm(
-            `Make “${name}” a global shelf? Everyone can see it, and admins and editors can edit it. ${whose}, and its link stays the same. ` +
+        !(await confirmDialog({
+            title: `Make “${name}” a global shelf?`,
+            body:
+                `Everyone can see it, and admins and editors can edit it. ${whose}, and its link stays the same.\n\n` +
                 "The people helping with it keep helping, and are told; invites not yet answered are withdrawn. Admins can change who helps in Edit shelf.",
-        )
+            confirmLabel: "Make global",
+            danger: true,
+        }))
     )
         return;
     btn.disabled = true;
@@ -85,7 +91,7 @@ async function promote(btn: HTMLButtonElement, id: string): Promise<void> {
         await api("POST", `/api/shelves/${encodeURIComponent(id)}/promote`);
         location.reload();
     } catch (err) {
-        alert(errorMessage(err));
+        showAnchoredNote(errorMessage(err), { anchor: btn });
         btn.disabled = false;
     }
 }

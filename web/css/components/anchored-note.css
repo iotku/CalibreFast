@@ -13,11 +13,33 @@
     width: max-content;
     max-width: min(22rem, calc(100vw - 2 * var(--space-8)));
     padding: var(--space-4) var(--space-4) var(--space-4) var(--space-12);
-    border-color: var(--danger-line);
     font-size: var(--font-size-sm);
     line-height: var(--leading-normal);
     cursor: pointer;
     animation: anchored-note-in var(--duration-normal) var(--ease-out);
+}
+
+.anchored-note--error {
+    border-color: var(--danger-line);
+}
+
+.anchored-note--notice {
+    border-color: var(--success-line);
+    background: linear-gradient(var(--success-soft), var(--success-soft)), var(--bg-elevated);
+}
+
+.anchored-note--info {
+    border-color: var(--border-medium);
+}
+
+.anchored-note-action {
+    font-weight: 600;
+    margin-left: var(--space-4);
+}
+
+.anchored-note-action:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-offset);
 }
 
 .anchored-note-text {

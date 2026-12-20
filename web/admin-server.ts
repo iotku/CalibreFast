@@ -5,6 +5,7 @@
 // manager restarts it. Update (POST/GET /api/admin/server/update, Go:
 // server_update.go) builds the latest version while the server runs, shows
 // the build's output, and reloads once the new build answers.
+import { confirmDialog } from "./dialog.js";
 import { api, byId, el, errorMessage, maybeId, safeUrl, statusLine } from "./dom.js";
 import { prepare, prepareQuery, score } from "./fuzzy.js";
 import { parseServerHtml } from "./trusted.js";
@@ -93,10 +94,15 @@ async function waitForRestart(): Promise<void> {
 
 button.addEventListener("click", async () => {
     const restarts = button.dataset["restarts"] === "true";
-    const ask = restarts
-        ? "Stop the server? Requests in progress finish first; systemd should start it again."
-        : "Stop the server? Nothing will start it again: it stays down until someone starts it on the server.";
-    if (!confirm(ask)) return;
+    const ok = await confirmDialog({
+        title: "Stop the server?",
+        body: restarts
+            ? "Requests in progress finish first; systemd should start it again."
+            : "Nothing will start it again: it stays down until someone starts it on the server.",
+        confirmLabel: "Stop server",
+        danger: true,
+    });
+    if (!ok) return;
     button.disabled = true;
     stopping = true;
     clearTimeout(refreshTimer);
@@ -197,7 +203,13 @@ async function followUpdate(first: UpdateStatus): Promise<void> {
 
 if (updateButton) {
     updateButton.addEventListener("click", async () => {
-        if (!confirm("Build the latest version and restart onto it? The server keeps running while it builds.")) return;
+        const ok = await confirmDialog({
+            title: "Build and restart the server?",
+            body: "Builds the latest version and restarts onto it. The server keeps running while it builds.",
+            confirmLabel: "Build and restart",
+            danger: false,
+        });
+        if (!ok) return;
         updateButton.disabled = true;
         try {
             await followUpdate(await api<UpdateStatus>("POST", "/api/admin/server/update"));
@@ -496,33 +508,14 @@ if (ttsForm) {
     };
 
     /** Ask before removing the key: it can't be shown again, so Undo can't restore it. */
-    const confirmRemoveKey = (): Promise<boolean> =>
-        new Promise((resolve) => {
-            const title = el("h2", { id: "tts-key-remove-title" }, "Remove the saved key?");
-            const text = el(
-                "p",
-                {},
-                "The server stops sending a key to the engine. If the engine needs one, read aloud stops working until a key is saved again, and this one can't be shown or brought back: you'd need it from wherever it came from.",
-            );
-            const cancel = el("button", { type: "button", className: "btn-action" }, "Cancel");
-            const go = el("button", { type: "submit", className: "btn-action btn-danger" }, "Remove key");
-            const form = el("form", { method: "dialog" }, title, text, el("div", { className: "dialog-actions" }, cancel, go));
-            const dialog = el("dialog", { className: "dialog dialog--danger" }, form);
-            dialog.setAttribute("aria-labelledby", "tts-key-remove-title");
-            let yes = false;
-            cancel.addEventListener("click", () => dialog.close());
-            form.addEventListener("submit", () => (yes = true));
-            dialog.addEventListener("close", () => {
-                dialog.remove();
-                resolve(yes);
-            });
-            document.body.append(dialog);
-            dialog.showModal();
-            cancel.focus(); // the safe answer is the default one
-        });
-
     keyRemove.addEventListener("click", async () => {
-        if (!(await confirmRemoveKey())) return;
+        const ok = await confirmDialog({
+            title: "Remove the saved key?",
+            body: "The server stops sending a key to the engine. If the engine needs one, read aloud stops working until a key is saved again, and this one can't be shown or brought back: you'd need it from wherever it came from.",
+            confirmLabel: "Remove key",
+            danger: true,
+        });
+        if (!ok) return;
         showKey(false); // paint first
         try {
             await api("DELETE", "/api/admin/tts/key");

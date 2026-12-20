@@ -5,6 +5,8 @@
 // untrusted: it is shown as text (el, textContent), and only links the
 // server built and checked (https://hardcover.app/…) become hrefs.
 
+import { showAnchoredNote } from "./anchored-note.js";
+import { confirmDialog } from "./dialog.js";
 import { api, el, errorMessage, maybeId, statusLine } from "./dom.js";
 import type { BulkJob, HardcoverCandidate, HardcoverJob, HardcoverJobAnswer, HardcoverUsage } from "./types.js";
 
@@ -176,8 +178,14 @@ maybeId("hc-refresh", HTMLButtonElement)?.addEventListener("click", (e) => {
         });
 });
 
-maybeId("hc-unlink")?.addEventListener("click", () => {
-    if (!confirm("Unlink this series from Hardcover? Placeholders made from it stay.")) return;
+maybeId("hc-unlink")?.addEventListener("click", async () => {
+    const ok = await confirmDialog({
+        title: "Unlink this series from Hardcover?",
+        body: "Placeholders made from it stay.",
+        confirmLabel: "Unlink",
+        danger: true,
+    });
+    if (!ok) return;
     api("DELETE", `/api/hardcover/link?series=${encodeURIComponent(series)}`)
         .then(() => location.reload())
         .catch((err: unknown) => say(errorMessage(err), true));
@@ -658,7 +666,7 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("button.hc-cancel")
             .then(() => b.closest("li")?.remove())
             .catch((err: unknown) => {
                 b.disabled = false;
-                alert(errorMessage(err));
+                showAnchoredNote(errorMessage(err));
             });
     });
 }

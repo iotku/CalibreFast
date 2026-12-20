@@ -1,0 +1,42 @@
+/* Data tables: admin users and activity (account.css), server backups
+   (admin-server.css), file comparison (book-compare.css), contribution diffs
+   (review.css), and duplicate comparison (book-edit.css). One base; each
+   page keeps its own layout or density overrides. */
+.data-table,
+.admin-users,
+.server-backup-list,
+.bc-table,
+.review-diff,
+.dup-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--font-size-md);
+}
+
+.data-table th,
+.data-table td,
+.admin-users th,
+.admin-users td,
+.server-backup-list th,
+.server-backup-list td,
+.bc-table th,
+.bc-table td,
+.review-diff th,
+.review-diff td,
+.dup-table th,
+.dup-table td {
+    padding: var(--space-6) var(--space-8);
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.data-table thead th,
+.admin-users thead th,
+.server-backup-list thead th,
+.bc-table thead th,
+.review-diff thead th,
+.dup-table thead th {
+    color: var(--text-muted);
+    font-weight: 500;
+}
