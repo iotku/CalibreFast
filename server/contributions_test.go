@@ -605,6 +605,11 @@ func TestSuggestFromEditor(t *testing.T) {
 			t.Errorf("page lacks %q", want)
 		}
 	}
+	// metadata.ts fills the ISBN field only when the identifiers list is
+	// there (populateIdentifiers): hidden, not left out.
+	if !strings.Contains(page.Body.String(), `id="custom-identifiers-list" class="identifiers-container identifiers-list" hidden`) {
+		t.Error("the identifiers list isn't on the page, hidden: the ISBN would stay empty")
+	}
 	for _, unwanted := range []string{`id="cover-dialog"`, `id="edit-cover-btn"`, `id="btn-find-isbns"`, `id="edit-rating-stars"`} {
 		if strings.Contains(page.Body.String(), unwanted) {
 			t.Errorf("page has %q", unwanted)

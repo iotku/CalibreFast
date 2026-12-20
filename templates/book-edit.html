@@ -412,10 +412,10 @@
                                 </button>
                                 {{ end }}
                             </div>
-                            {{ if not .Suggest }}
-                            <!-- Dynamic Other Identifier Rows -->
-                            <div id="custom-identifiers-list" class="identifiers-container identifiers-list"></div>
-                            {{ end }}
+                            <!-- Dynamic Other Identifier Rows. Hidden when suggesting (only the
+                                 ISBN is suggested), but always there: the editor fills the ISBN
+                                 only with it (metadata.ts populateIdentifiers). -->
+                            <div id="custom-identifiers-list" class="identifiers-container identifiers-list"{{ if .Suggest }} hidden{{ end }}></div>
                         </div>
                         <div class="identifiers-bottom-row">
                             {{ if not .Suggest }}
