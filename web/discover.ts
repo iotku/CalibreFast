@@ -953,7 +953,6 @@ interface HomeAnswer {
     /** The series of each book of Up next (and Reading) that's in one. */
     series?: Record<string, string>;
     /** In-memory catalog metadata for the hero book. */
-    hero_tags?: string[];
     hero_publisher?: string;
     paused?: Book[];
     paused_count?: number;
@@ -1048,7 +1047,6 @@ function showHome(h: HomeAnswer): void {
             resume: (uuid) => marks.resume.get(uuid),
             queue: upNext(h),
             series: h.series,
-            heroTags: h.hero_tags,
             heroPublisher: h.hero_publisher,
             guest: false,
         },

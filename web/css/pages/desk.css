@@ -248,6 +248,15 @@
     color: var(--text-secondary);
     text-wrap: balance;
 }
+.spread-subtitle-link {
+    color: inherit;
+    text-decoration: none;
+}
+.spread-subtitle-link:hover,
+.spread-subtitle-link:focus-visible {
+    color: var(--text-primary);
+    text-decoration: underline;
+}
 .spread-author {
     margin: var(--space-4) 0 0;
     font-size: var(--font-size-md);
@@ -276,27 +285,10 @@
     color: var(--text-primary);
     text-decoration: underline;
 }
-.spread-meta {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-8);
-}
 .spread-pub {
     margin: 0;
     font-size: var(--font-size-xs);
     color: var(--text-muted);
-}
-.spread-tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-6);
-}
-.spread-tag {
-    text-decoration: none;
-}
-.spread-tag:hover,
-.spread-tag:focus-visible {
-    color: var(--text-primary);
 }
 /* After the title's name, at the size of the words around it, not the title's. */
 .spread-edition {
@@ -692,6 +684,7 @@
    spread keeps room for them (--also-w), so its words never run under. */
 @container spread (min-width: 900px) {
     .spread-stage:not(.has-also) .spread-book {
+        justify-content: center;
         gap: var(--space-32);
         padding: var(--space-24) var(--space-32);
     }
@@ -699,7 +692,7 @@
         width: clamp(160px, 16cqi, 240px);
     }
     .spread-stage:not(.has-also) .spread-text {
-        grid-template-columns: minmax(0, 1fr);
+        flex: 0 1 auto;
     }
     .spread-stage.has-also {
         /* Big enough to read a cover's title: fewer show, whole ones only

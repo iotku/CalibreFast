@@ -47,7 +47,6 @@ export interface Desk {
     resume: (uuid: string) => string | undefined;
     queue: QueueBook[];
     series?: Record<string, string>;
-    heroTags?: string[];
     heroPublisher?: string;
     /** A signed-out visitor: this device's reading, no Up next. */
     guest: boolean;
@@ -131,7 +130,7 @@ function spread(
     start: boolean,
     guest: boolean,
     seriesName?: string,
-    meta?: { publisher?: string; tags?: string[] },
+    publisher?: string,
 ): HTMLElement {
     const title = b.title || "Untitled";
     const parts = splitBookTitle(title);
@@ -145,7 +144,7 @@ function spread(
         el("h3", { className: "spread-title" }, popupLink(b, "spread-title-link", parts.name || title)),
     );
     if (parts.edition) head.lastElementChild!.append(" ", el("span", { className: "pill spread-edition" }, parts.edition));
-    if (parts.subtitle) head.append(el("p", { className: "spread-subtitle" }, parts.subtitle));
+    if (parts.subtitle) head.append(el("p", { className: "spread-subtitle" }, popupLink(b, "spread-subtitle-link", parts.subtitle)));
     head.append(el("p", { className: "spread-author" }, ...authorLinks(b.authors)));
     if (seriesName) {
         head.append(
@@ -157,23 +156,10 @@ function spread(
         );
     }
     const text = el("div", { className: "spread-text" }, head);
-    if (meta) {
+    if (publisher !== undefined) {
         const year = b.pubdate && b.pubdate.length >= 4 && b.pubdate.slice(0, 4) !== "0101" ? b.pubdate.slice(0, 4) : "";
-        const bits = [meta.publisher, year].filter(Boolean);
-        if (bits.length || meta.tags?.length) {
-            const detail = el("div", { className: "spread-meta" });
-            if (bits.length) detail.append(el("p", { className: "spread-pub" }, bits.join(" · ")));
-            if (meta.tags?.length) {
-                detail.append(
-                    el(
-                        "div",
-                        { className: "spread-tags" },
-                        ...meta.tags.map((t) => el("a", { className: "pill spread-tag", href: `/tag/${encodeURIComponent(t)}` }, t)),
-                    ),
-                );
-            }
-            text.append(detail);
-        }
+        const bits = [publisher, year].filter(Boolean);
+        if (bits.length) text.append(el("p", { className: "spread-pub" }, bits.join(" · ")));
     }
     // Where the reader is: the bar and when it was last read, together.
     const where = el("div", { className: "spread-where" });
@@ -236,7 +222,7 @@ export function showDesk(d: Desk, fill: (row: HTMLElement, books: Book[]) => voi
     let shown: string | null = null;
     const first = d.reading[0];
     const solo = d.reading.length <= 1;
-    const heroMeta = solo ? { publisher: d.heroPublisher, tags: d.heroTags } : undefined;
+    const heroPub = solo ? (d.heroPublisher ?? "") : undefined;
     if (first) {
         main.replaceChildren(
             spread(
@@ -246,13 +232,13 @@ export function showDesk(d: Desk, fill: (row: HTMLElement, books: Book[]) => voi
                 false,
                 d.guest,
                 d.series?.[first.uuid],
-                heroMeta,
+                heroPub,
             ),
         );
         shown = first.uuid;
     } else if (queue[0]) {
         const q = queue[0];
-        main.replaceChildren(spread(q.book, undefined, q.start, true, d.guest, q.series ?? d.series?.[q.book.uuid], heroMeta));
+        main.replaceChildren(spread(q.book, undefined, q.start, true, d.guest, q.series ?? d.series?.[q.book.uuid], heroPub));
         shown = q.book.uuid;
         queue = queue.slice(1);
         if (!q.deck) spreadSaved = q.book.uuid;
