@@ -296,7 +296,9 @@ func registerContributionRoutes() {
 	http.HandleFunc("POST /api/me/contributions/{kind}/{id}/{action}", requireUser(myContributionActionHandler))
 	http.HandleFunc("POST /api/books/{uuid}/reports", requireUser(reportCreateHandler))
 	http.HandleFunc("GET /book/suggest/{uuid}", requireUser(suggestPage))
+	http.HandleFunc("GET /api/books/{uuid}/suggest/sources", requireUser(suggestSourcesHandler))
 	http.HandleFunc("POST /api/books/{uuid}/suggestions", requireUser(suggestionCreateHandler))
+	http.HandleFunc("POST /api/books/{uuid}/suggestions/form", requireUser(suggestionFormHandler))
 	http.HandleFunc("GET /me/requests/new", requireUser(requestNewPage))
 	http.HandleFunc("POST /api/me/requests", requireUser(requestCreateHandler))
 

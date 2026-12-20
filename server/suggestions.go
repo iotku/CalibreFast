@@ -11,12 +11,15 @@ package main
 // last_modified check. After that save, settleSuggestion marks it accepted
 // (every proposed value saved), partial (some) or leaves it open (none).
 //
-// A description comes as plain text, and is stored and offered as escaped
-// paragraphs (metalookup.TextToHTML), then sanitized like any description.
+// A description comes from the editor's description field as HTML (or, by
+// the {fields} API, as plain text made into escaped paragraphs by
+// metalookup.TextToHTML), and is sanitized like any description.
 //
 // Routes:
-//   GET  /book/suggest/{uuid}                 the form (book-suggest.html, web/book-suggest.ts)
-//   POST /api/books/{uuid}/suggestions        {fields, note}: suggest (replaces the user's open one)
+//   GET  /book/suggest/{uuid}                 the metadata editor, for suggesting (book-edit.html with .Suggest)
+//   GET  /api/books/{uuid}/suggest/sources    its sources: the book's values and the user's open suggestion
+//   POST /api/books/{uuid}/suggestions/form   the editor's form and a note: suggest (replaces the user's open one)
+//   POST /api/books/{uuid}/suggestions        {fields, note}: the same, as suggestion fields
 //   GET  /api/review/suggestions?status=      open (default) or closed
 //   POST /api/review/suggestions/{id}         {status: "declined", reply}
 
@@ -26,6 +29,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -256,9 +260,10 @@ type errSuggestion string
 
 func (e errSuggestion) Error() string { return string(e) }
 
-// cleanSuggestion checks and cleans what a form sent (description as plain
-// text), returning only the fields that differ from cur.
-func cleanSuggestion(in suggestionFields, cur *suggestionFields) (*suggestionFields, error) {
+// cleanSuggestion checks and cleans what a form sent, returning only the
+// fields that differ from cur. The description is plain text, or HTML when
+// descHTML (the editor's description field); either way it's sanitized.
+func cleanSuggestion(in suggestionFields, cur *suggestionFields, descHTML bool) (*suggestionFields, error) {
 	out := &suggestionFields{}
 	text := func(p *string, max int) *string {
 		if p == nil {
@@ -323,7 +328,15 @@ func cleanSuggestion(in suggestionFields, cur *suggestionFields) (*suggestionFie
 	}
 	out.Tags = list(in.Tags, 100, 50)
 	if in.Description != nil {
-		d := sanitizeDescription(metalookup.TextToHTML(cleanMultiline(*in.Description, 10000)))
+		var d string
+		if descHTML {
+			if len(*in.Description) > suggestionDescriptionMax {
+				return nil, errSuggestion("The description is too long.")
+			}
+			d = sanitizeDescription(*in.Description)
+		} else {
+			d = sanitizeDescription(metalookup.TextToHTML(cleanMultiline(*in.Description, 10000)))
+		}
 		out.Description = &d
 	}
 
@@ -513,52 +526,86 @@ func suggestionSource(s *bookSuggestion) *UploadedBookMeta {
 // Handlers
 // ---------------------------------------------------------------------------
 
-// GET /book/suggest/{uuid}
+// suggestPageData: the suggest page is the metadata editor
+// (book-edit.html) with this set (EditBookPageData.Suggest).
+type suggestPageData struct {
+	// Pending: the user has an open suggestion for the book, offered as
+	// the "Your suggestion" source; sending replaces it. Note is its note.
+	Pending bool
+	Note    string
+}
+
+// mySuggestion: the user's open suggestion for the book, or nil.
+func mySuggestion(userID int64, uuid string) *bookSuggestion {
+	ss, err := querySuggestions(`s.user_id = ? AND s.book_uuid = ? AND s.status = 'open' ORDER BY s.id DESC LIMIT 1`, userID, uuid)
+	if err != nil || len(ss) == 0 {
+		return nil
+	}
+	return &ss[0]
+}
+
+// GET /book/suggest/{uuid}: the metadata editor, for suggesting.
 func suggestPage(w http.ResponseWriter, r *http.Request) {
 	uuid := r.PathValue("uuid")
-	book := bookForContribution(uuid)
-	if !book.InLibrary {
+	if !bookForContribution(uuid).InLibrary {
 		http.NotFound(w, r)
 		return
 	}
-	cur, err := currentSuggestionFields(uuid)
+	bookPath, err := resolveBookPath(uuid)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	doc, err := loadEditorOPF(uuid, filepath.Join(baseDir, bookPath))
 	if err != nil {
 		slog.ErrorContext(r.Context(), "suggest: current values", "uuid", logsafe.Text(uuid), "err", logsafe.Text(err))
 		http.Error(w, "Couldn't read the book's metadata.", http.StatusInternalServerError)
 		return
 	}
-	desc := descriptionText(*cur.Description)
-	current, _ := json.Marshal(struct {
-		*suggestionFields
-		Description string `json:"description"`
-	}{cur, desc})
-	// An open suggestion of theirs for this book: the form starts from it.
-	var mine *bookSuggestion
-	if ss, err := querySuggestions(`s.user_id = ? AND s.book_uuid = ? AND s.status = 'open' ORDER BY s.id DESC LIMIT 1`, currentUser(r).ID, uuid); err == nil && len(ss) > 0 {
-		mine = &ss[0]
-		if mine.Proposed.Description != nil {
-			d := descriptionText(*mine.Proposed.Description)
-			mine.Proposed.Description = &d
-		}
+	data := EditBookPageData{
+		UUID:     uuid,
+		Metadata: &doc.Metadata,
+		ReadLink: previewReadLink("uuid", uuid, extractFormats(resolveFormats(uuid, baseDir, bookPath))),
+		Suggest:  &suggestPageData{},
 	}
-	pending := []byte("null")
-	if mine != nil {
-		pending, _ = json.Marshal(map[string]any{"proposed": mine.Proposed, "note": mine.Note})
+	data.Date, data.RawDate = editorDate(doc.Metadata.Date)
+	if st, err := os.Stat(filepath.Join(baseDir, bookPath, "cover.jpg")); err == nil {
+		data.CoverModTime = st.ModTime().UnixNano()
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if mine := mySuggestion(currentUser(r).ID, uuid); mine != nil {
+		data.Suggest.Pending, data.Suggest.Note = true, mine.Note
+	}
 	w.Header().Set("Cache-Control", "no-store")
-	logErr(templates.ExecuteTemplate(w, "book-suggest.html", map[string]any{
-		"Title":   SiteTitle,
-		"Book":    book,
-		"Current": string(current), // JSON, in a data attribute: html/template escapes it
-		"Pending": string(pending),
-	}), "render book-suggest")
+	logErr(templates.ExecuteTemplate(w, "book-edit.html", data), "render suggest")
+}
+
+// GET /api/books/{uuid}/suggest/sources: the suggest page's sources, as the
+// editor's (GetOptionsForBook) but only the book's values ("current") and
+// the user's open suggestion ("Your suggestion"): no file is opened.
+func suggestSourcesHandler(w http.ResponseWriter, r *http.Request) {
+	uuid := r.PathValue("uuid")
+	if !bookForContribution(uuid).InLibrary {
+		http.NotFound(w, r)
+		return
+	}
+	cur, err := currentMetaSource(uuid)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "suggest: current values", "uuid", logsafe.Text(uuid), "err", logsafe.Text(err))
+		http.Error(w, "Couldn't read the book's metadata.", http.StatusInternalServerError)
+		return
+	}
+	metas := []*UploadedBookMeta{cur}
+	if mine := mySuggestion(currentUser(r).ID, uuid); mine != nil {
+		src := suggestionSource(mine)
+		src.Format = "Your suggestion"
+		metas = append(metas, src)
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, metas)
 }
 
 // POST /api/books/{uuid}/suggestions {fields, note}
 func suggestionCreateHandler(w http.ResponseWriter, r *http.Request) {
-	uuid := r.PathValue("uuid")
-	u := currentUser(r)
 	var req struct {
 		Fields suggestionFields `json:"fields"`
 		Note   string           `json:"note"`
@@ -567,6 +614,103 @@ func suggestionCreateHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
+	saveSuggestion(w, r, req.Fields, req.Note, false)
+}
+
+// POST /api/books/{uuid}/suggestions/form: the suggest page's editor
+// (book-edit.html with .Suggest; web/book-target.ts suggestBook) sends
+// its form as the metadata editor does (ApplyMetadataRequest), with a
+// note. What can be suggested is taken from it; the rest (the rating,
+// other identifiers, custom columns) is ignored.
+func suggestionFormHandler(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ApplyMetadataRequest
+		Note string `json:"note"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&req); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	var known []string // the book's tags now: kept whole though they hold a comma
+	if cur, err := currentSuggestionFields(r.PathValue("uuid")); err == nil {
+		known = *cur.Tags
+	}
+	saveSuggestion(w, r, suggestionFromForm(&req.ApplyMetadataRequest, known), req.Note, true)
+}
+
+// splitFormTags: the editor's tags ("a, b, c", as its chips join them) as a
+// list. A tag of known (the book's tags now) that holds a comma itself
+// ("Holmes, Sherlock -- Fiction") is kept whole, so leaving it as it is
+// isn't read as a change.
+func splitFormTags(s string, known []string) []string {
+	withComma := make([]string, 0, len(known))
+	for _, k := range known {
+		if strings.Contains(k, ",") {
+			withComma = append(withComma, strings.TrimSpace(k))
+		}
+	}
+	slices.SortFunc(withComma, func(a, b string) int { return len(b) - len(a) }) // longest first
+	var out []string
+	rest := strings.TrimSpace(s)
+	for rest != "" {
+		took := false
+		for _, k := range withComma {
+			if !strings.HasPrefix(rest, k) {
+				continue
+			}
+			if after := strings.TrimSpace(rest[len(k):]); after == "" || strings.HasPrefix(after, ",") {
+				out = append(out, k)
+				rest = strings.TrimSpace(strings.TrimPrefix(after, ","))
+				took = true
+				break
+			}
+		}
+		if !took {
+			part, after, _ := strings.Cut(rest, ",")
+			out = append(out, part)
+			rest = strings.TrimSpace(after)
+		}
+	}
+	return opf.UniqueTags(out)
+}
+
+// suggestionFromForm: the editor's form values as suggestion fields, every
+// field set (cleanSuggestion keeps only what changed); knownTags as for
+// splitFormTags.
+func suggestionFromForm(req *ApplyMetadataRequest, knownTags []string) suggestionFields {
+	authors := splitAuthors(req.Creators)
+	tags := splitFormTags(req.Subjects, knownTags)
+	isbnText := ""
+	for _, id := range req.Identifiers {
+		if strings.EqualFold(strings.TrimSpace(id.Scheme), "isbn") {
+			isbnText = id.Value
+			break
+		}
+	}
+	series, index := "", ""
+	if req.Series != nil {
+		series = *req.Series
+	}
+	if req.SeriesIndex != nil && strings.TrimSpace(series) != "" {
+		index = *req.SeriesIndex // no series, no number (currentSuggestionFields)
+	}
+	f := suggestionFields{
+		Title: &req.Title, Authors: &authors, Series: &series, SeriesIndex: &index,
+		Publisher: &req.Publisher, PubDate: &req.Date, ISBN: &isbnText,
+		Tags: &tags, Description: &req.Description,
+	}
+	if req.Languages != nil {
+		langs := opf.ParseLanguages(*req.Languages)
+		f.Languages = &langs
+	}
+	return f
+}
+
+// saveSuggestion stores fields (what the form sent) as the user's open
+// suggestion for the book in the path, replacing theirs if they had one.
+func saveSuggestion(w http.ResponseWriter, r *http.Request, fields suggestionFields, rawNote string, descHTML bool) {
+	uuid := r.PathValue("uuid")
+	u := currentUser(r)
 	if !bookForContribution(uuid).InLibrary {
 		http.Error(w, "That book isn't in the library.", http.StatusNotFound)
 		return
@@ -577,7 +721,7 @@ func suggestionCreateHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Couldn't read the book's metadata.", http.StatusInternalServerError)
 		return
 	}
-	proposed, err := cleanSuggestion(req.Fields, cur)
+	proposed, err := cleanSuggestion(fields, cur, descHTML)
 	var bad errSuggestion
 	if errors.As(err, &bad) {
 		http.Error(w, bad.Error(), http.StatusBadRequest)
@@ -586,7 +730,7 @@ func suggestionCreateHandler(w http.ResponseWriter, r *http.Request) {
 	base := cur.only(proposed)
 	baseJSON, _ := json.Marshal(base)
 	propJSON, _ := json.Marshal(proposed)
-	note := cleanUPText(req.Note, contributionNoteMax)
+	note := cleanUPText(rawNote, contributionNoteMax)
 
 	tx, err := appDB.Begin()
 	if err != nil {

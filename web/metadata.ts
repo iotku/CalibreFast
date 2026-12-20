@@ -1154,7 +1154,7 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
   // Before the fields are filled, so the stars follow the rating's value.
   if (ratingInput && ratingStars) mountStarRating(ratingStars, ratingInput);
   // Editing books one by one (edit-queue.ts): Apply saves and opens the next.
-  const inQueue = !book.pending && !book.merge ? queuePosition(book.id) : null;
+  const inQueue = !book.pending && !book.merge && !book.suggest ? queuePosition(book.id) : null;
   if (inQueue) {
     mountQueueBar(form, inQueue);
     if (saveBtn) saveBtn.textContent = inQueue.next ? "Apply & next" : "Apply & finish";
@@ -1647,7 +1647,7 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
       if (!always && !isDirty()) {
         if (statusEl) {
           statusEl.className = "edit-status pending";
-          statusEl.textContent = "Nothing to apply: no field has been changed.";
+          statusEl.textContent = book.suggest ? "Nothing to send: no field has been changed." : "Nothing to apply: no field has been changed.";
         }
         updateApply();
         return;
@@ -1658,11 +1658,13 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
       const label = saveBtn?.textContent ?? applyLabel;
       if (saveBtn) {
         saveBtn.disabled = true;
-        saveBtn.textContent = book.adding ? "Saving…" : book.merge ? "Merging…" : book.pending ? "Adding…" : "Applying Changes…";
+        saveBtn.textContent = book.suggest ? "Sending…" : book.adding ? "Saving…" : book.merge ? "Merging…" : book.pending ? "Adding…" : "Applying Changes…";
       }
       if (statusEl) {
         statusEl.className = "edit-status pending";
-        statusEl.textContent = book.adding
+        statusEl.textContent = book.suggest
+          ? "Sending your suggestion…"
+          : book.adding
           ? "Saving the files to the book…"
           : book.merge
           ? "Merging the books…"
@@ -1682,7 +1684,9 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
         added = true;
         if (statusEl) {
           statusEl.className = "edit-status success";
-          statusEl.textContent = book.adding
+          statusEl.textContent = book.suggest
+            ? "✓ Sent: an editor will look at it. Opening your contributions…"
+            : book.adding
             ? book.fromQueue ? "✓ Added. Back to the import queue…" : "✓ Added. Opening the book…"
             : book.merge
             ? "✓ Merged. Opening the book…"
@@ -1704,6 +1708,8 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
           link.href = `/book/get/${encodeURIComponent(result.uuid)}`;
           link.textContent = book.adding ? "Open the book" : "Open the merged book";
           statusEl.append(link);
+        } else if (book.suggest) {
+          location.assign("/me/contributions#suggestions");
         } else if (book.fromQueue) {
           location.assign("/import");
         } else if (inQueue) {
@@ -1741,7 +1747,9 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
         console.error("Apply metadata failed:", err);
         if (statusEl) {
           statusEl.className = "edit-status error";
-          statusEl.textContent = book.adding
+          statusEl.textContent = book.suggest
+            ? `✕ Couldn't send it: ${errorMessage(err)}`
+            : book.adding
             ? `✕ Couldn't add the files: ${errorMessage(err)}`
             : book.merge
             ? `✕ Couldn't merge the books: ${errorMessage(err)}`

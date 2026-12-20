@@ -5,12 +5,12 @@
         {{ robotsMeta }}
         {{ appHead }}
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>{{ if .Merge }}{{ if .Merge.Incoming }}Add files{{ else }}Merge books{{ end }}{{ else if .Import }}Review import{{ else }}Edit Metadata{{ end }} — CalibreFast</title>
+        <title>{{ if .Suggest }}Suggest an edit{{ else if .Merge }}{{ if .Merge.Incoming }}Add files{{ else }}Merge books{{ end }}{{ else if .Import }}Review import{{ else }}Edit Metadata{{ end }} — CalibreFast</title>
         <link rel="stylesheet" href="{{ asset "style.css" }}" />
         <link rel="stylesheet" href="{{ asset "book-edit.css" }}" />
     </head>
     <body>
-{{ $tb := topbar "Title" (or (and .Merge .Merge.Incoming "Add files") (and .Merge "Merge books") (and .Import "Review import") "Edit metadata") }}
+{{ $tb := topbar "Title" (or (and .Suggest "Suggest an edit") (and .Merge .Merge.Incoming "Add files") (and .Merge "Merge books") (and .Import "Review import") "Edit metadata") }}
 {{ template "topbar-start" $tb }}
         {{ if .ReadLink }}
         <!-- Preview mode, in a panel beside the form (web/editor-preview.ts): nothing about reading it is saved (web/reader-preview.ts) -->
@@ -31,7 +31,10 @@
         <main class="edit-container">
             <!-- Book Preview Banner -->
             <div class="book-banner">
-                {{ if .Merge }}
+                {{ if .Suggest }}
+                <!-- The cover isn't part of a suggestion -->
+                <img src="/cover-thumb/{{.UUID}}{{ if .CoverModTime }}?t={{ .CoverModTime }}{{ end }}" alt="Cover" class="book-banner-cover" id="edit-cover-img" />
+                {{ else if .Merge }}
                 <!-- The cover the merged book will have: chosen below -->
                 <img src="/cover-thumb/{{.UUID}}{{ if .CoverModTime }}?t={{ .CoverModTime }}{{ end }}" alt="Cover" class="book-banner-cover" id="edit-cover-img" />
                 {{ else }}
@@ -50,10 +53,12 @@
                     <h1 class="book-banner-title" id="edit-header-title">Loading book…</h1>
                     <p class="book-banner-author" id="edit-header-author"></p>
                     <!-- The form's rating (the hidden input in #metadata-form): stars and source pills -->
+                    {{ if not .Suggest }}
                     <div class="book-banner-rating">
                         <div id="edit-rating-stars"></div>
                         <div class="meta-source-buttons" data-field="rating" data-form="metadata-form"></div>
                     </div>
+                    {{ end }}
                     {{ if and .Merge .Merge.Incoming }}
                     <div class="book-banner-meta import-files">
                         <span>Adding to this book:</span>
@@ -72,6 +77,10 @@
                     <div class="book-banner-meta import-files">
                         <span>Not in the library yet{{ if .Import.From }} · from {{ .Import.From }}{{ end }}:</span>
                         {{ range .Import.Files }}<span class="uuid-badge">{{ .Name }}</span>{{ end }}
+                    </div>
+                    {{ else if .Suggest }}
+                    <div class="book-banner-meta">
+                        <span>Suggesting changes: an editor reviews them before anything changes.</span>
                     </div>
                     {{ else }}
                     <div class="book-banner-meta">
@@ -94,7 +103,10 @@
                             {{ else if .Import }}
                             <p>This book came from the watch folder. Check its metadata, choose its cover (click it), then <strong>Add to library</strong>. <strong>current</strong> is what its files say.</p>
                             {{ end }}
-                            {{ if not .Merge }}
+                            {{ with .Suggest }}
+                            <p>Change what's wrong or missing, then <strong>Send suggestion</strong>. Only the fields you change are sent, and an editor reviews them before anything changes. <strong>current</strong> is the book as it is now: click its pill under a field to put that field back.{{ if .Pending }} <strong>Your suggestion</strong> is what you sent before; sending again replaces it.{{ end }}</p>
+                            {{ end }}
+                            {{ if not (or .Merge .Suggest) }}
                             <p>Click the pills under each field (e.g. <strong>current</strong>, <strong>epub</strong>, <strong>pdf</strong>, or <strong>Open Library</strong> after a lookup) to use that source's value; green means it matches. Click the cover to change it. After you change a field, its <strong>edited</strong> pill restores your changes and shows what changed vs <strong>current</strong>. <strong>Compare changes</strong> at the bottom lists every changed field.</p>
                             {{ end }}
                         </div>
@@ -102,7 +114,7 @@
                 </div>
             </div>
 
-            {{ if not .Merge }}{{ if not (and .Duplicates .Duplicates.Books) }}
+            {{ if not (or .Merge .Suggest) }}{{ if not (and .Duplicates .Duplicates.Books) }}
             <!-- Filled in by edit-duplicates.ts if the title or authors are changed to another book's -->
             <section id="duplicate-note" class="duplicate-note" aria-label="Possible duplicates" aria-live="polite"{{ if .Import }} data-import="{{ .Import.ID }}"{{ else }} data-uuid="{{ .UUID }}"{{ end }} hidden></section>
             {{ end }}{{ end }}
@@ -292,6 +304,12 @@
                 <p class="edit-suggestion-status" role="status"></p>
             </section>
             {{ end }}
+            {{ with .Suggest }}{{ if .Pending }}
+            <!-- The user's open suggestion for the book: its values are the "Your suggestion" source. -->
+            <section class="card edit-suggestion">
+                <p class="edit-suggestion-head">You suggested changes to this book already: pick them with the <strong>Your suggestion</strong> pills. Sending again replaces them.</p>
+            </section>
+            {{ end }}{{ end }}
 
             <!-- Metadata Edit Form -->
             <form id="metadata-form" data-uuid="{{.UUID}}"{{ with .Suggestion }} data-suggestion="{{ .ID }}"{{ end }}{{ with .Modified }} data-modified="{{ . }}"{{ end }}{{ if .Import }} data-import="{{ .Import.ID }}"{{ end }}{{ with .PlaceholderCover }} data-placeholder-cover="{{ . }}"{{ end }}{{ if .Merge }}{{ if .Merge.Incoming }} data-incoming="{{ .Merge.Incoming }}"{{ if .Merge.FromQueue }} data-from-queue{{ end }}{{ else }} data-merge="{{ .Merge.IDs }}"{{ with .Merge.Placeholder }} data-placeholder="{{ .UUID }}"{{ end }}{{ end }}{{ end }}>
@@ -374,7 +392,7 @@
                     </fieldset>
 
                     <fieldset class="meta-field">
-                        <legend>Identifiers</legend>
+                        <legend>{{ if .Suggest }}ISBN{{ else }}Identifiers{{ end }}</legend>
                         <div class="identifiers-container">
                             <!-- Always present: ISBN Row -->
                             <div class="identifier-row isbn-row">
@@ -394,10 +412,13 @@
                                 </button>
                                 {{ end }}
                             </div>
+                            {{ if not .Suggest }}
                             <!-- Dynamic Other Identifier Rows -->
                             <div id="custom-identifiers-list" class="identifiers-container identifiers-list"></div>
+                            {{ end }}
                         </div>
                         <div class="identifiers-bottom-row">
+                            {{ if not .Suggest }}
                             <div class="identifier-actions">
                                 <button type="button" id="btn-add-identifier" class="btn-add-id">
                                     + Add Identifier
@@ -407,8 +428,10 @@
                                     Find ISBNs in files
                                 </button>
                             </div>
+                            {{ end }}
                             <div class="meta-source-buttons" data-field="identifiers"></div>
                         </div>
+                        {{ if not .Suggest }}
                         <!-- ISBNs found in the book's files (web/isbn-tools.ts) -->
                         <div id="isbn-panel" class="isbn-panel" hidden>
                             <div class="isbn-panel-head">
@@ -417,6 +440,7 @@
                             </div>
                             <ul id="isbn-candidates" class="isbn-candidates"></ul>
                         </div>
+                        {{ end }}
                     </fieldset>
 
                     <fieldset class="meta-field col-span-2">
@@ -430,6 +454,13 @@
                         <div class="meta-source-buttons" data-field="description"></div>
                     </fieldset>
                     {{ range .CustomColumns }}{{ template "custom-edit-field" . }}{{ end }}
+                    {{ with .Suggest }}
+                    <!-- Sent with the suggestion (suggestBook's extra), not a field of the book -->
+                    <fieldset class="meta-field col-span-2">
+                        <legend>Note for the editors</legend>
+                        <textarea aria-label="Note for the editors" name="note" class="meta-input" rows="2" maxlength="2000" placeholder="Optional: where you found this, or why">{{ .Note }}</textarea>
+                    </fieldset>
+                    {{ end }}
                 </div>
 
                 <div class="edit-actions">
@@ -437,7 +468,7 @@
                          button, so it's seen however far down the form is scrolled. -->
                     <div id="edit-status" class="edit-status" role="status"></div>
                     <div class="action-buttons">
-                        <button type="submit" id="btn-save" class="btn-standard btn-primary{{ if and .Import .Duplicates.SameFile }} btn-blocked{{ end }}">{{ if and .Merge .Merge.Incoming }}Add files{{ else if .Merge }}{{ if .Merge.Placeholder }}Merge with placeholder{{ else }}Merge {{ len .Merge.Books }} books{{ end }}{{ else if .Import }}Add to library{{ else }}Apply Changes{{ end }}</button>
+                        <button type="submit" id="btn-save" class="btn-standard btn-primary{{ if and .Import .Duplicates.SameFile }} btn-blocked{{ end }}">{{ if and .Merge .Merge.Incoming }}Add files{{ else if .Merge }}{{ if .Merge.Placeholder }}Merge with placeholder{{ else }}Merge {{ len .Merge.Books }} books{{ end }}{{ else if .Import }}Add to library{{ else if .Suggest }}Send suggestion{{ else }}Apply Changes{{ end }}</button>
                         <button type="button" id="btn-compare" class="btn-standard btn-secondary">
                             Compare changes
                         </button>
@@ -464,9 +495,9 @@
                 </header>
                 <div id="compare-body"></div>
                 <footer id="compare-leave-actions" class="compare-footer" hidden>
-                    <span>{{ if and .Merge .Merge.Incoming }}Add the files before leaving?{{ else if .Merge }}Merge the books before leaving?{{ else if .Import }}Add the book with these changes before leaving?{{ else }}Apply these changes before leaving?{{ end }}</span>
+                    <span>{{ if and .Merge .Merge.Incoming }}Add the files before leaving?{{ else if .Merge }}Merge the books before leaving?{{ else if .Import }}Add the book with these changes before leaving?{{ else if .Suggest }}Send these changes as a suggestion before leaving?{{ else }}Apply these changes before leaving?{{ end }}</span>
                     <form method="dialog"><button class="btn-standard btn-secondary">Keep editing</button></form>
-                    <button type="button" id="compare-apply" class="btn-standard btn-primary">{{ if and .Merge .Merge.Incoming }}Add files{{ else if .Merge }}Merge{{ else if .Import }}Add to library{{ else }}Apply changes{{ end }}</button>
+                    <button type="button" id="compare-apply" class="btn-standard btn-primary">{{ if and .Merge .Merge.Incoming }}Add files{{ else if .Merge }}Merge{{ else if .Import }}Add to library{{ else if .Suggest }}Send suggestion{{ else }}Apply changes{{ end }}</button>
                 </footer>
             </dialog>
 
@@ -492,6 +523,7 @@
             {{ end }}
 
             <!-- One lookup match vs the current metadata (web/isbn-tools.ts) -->
+            {{ if not .Suggest }}
             <dialog id="lookup-dialog" class="dialog compare-dialog" aria-labelledby="lookup-title">
                 <header class="compare-header">
                     <h2 id="lookup-title">Found online</h2>
@@ -530,6 +562,7 @@
                     </div>
                 </div>
             </dialog>
+            {{ end }}
         </main>
 
         <!-- Sanitizes the description editor's HTML (web/description.ts). -->
@@ -546,6 +579,21 @@
                 for (const d of document.querySelectorAll(".info-tip[open]:not(.merge-info)")) d.open = false;
             });
         </script>
+        {{ if .Suggest }}
+        <script type="module">
+            // Suggesting: the editor, whose save sends a suggestion (web/book-target.ts suggestBook).
+            import { mountMetadataEditor } from {{ asset "metadata.js" }};
+            import { mountEditorPreview } from {{ asset "editor-preview.js" }};
+            import { suggestBook } from {{ asset "book-target.js" }};
+
+            const form = document.getElementById("metadata-form");
+            const note = form.querySelector('[name="note"]');
+            mountMetadataEditor(suggestBook(form.dataset.uuid, () => note.value), form).catch((err) => {
+                console.error("Error mounting metadata editor:", err);
+            });
+            mountEditorPreview(); // Show Book: the reader beside the form
+        </script>
+        {{ else }}
         <script type="module">
 import { mountMetadataEditor } from {{ asset "metadata.js" }};
             import { mountCoverDialog } from {{ asset "cover-dialog.js" }};
@@ -718,6 +766,7 @@ import { mountMetadataEditor } from {{ asset "metadata.js" }};
                 document.getElementById("btn-discard").disabled = false;
             });
         </script>
+        {{ end }}
     </body>
 </html>
 

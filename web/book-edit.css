@@ -672,6 +672,7 @@ a.uuid-badge:focus-visible {
 }
 
 textarea.meta-input {
+    font-family: inherit; /* not the browser's monospace: the raw HTML view sets its own (.desc-source) */
     line-height: var(--leading-relaxed);
     min-height: 130px;
     resize: vertical;

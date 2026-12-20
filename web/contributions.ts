@@ -1,7 +1,7 @@
 /**
  * Shapes and wording shared by the pages about what readers send the staff
  * (server/contributions.go): /review (review.ts), a user's own list
- * (me-contributions.ts) and the suggestion form (book-suggest.ts). Every
+ * (me-contributions.ts). Every
  * value here came from a reader or a book (hostile): shown as text only.
  */
 
