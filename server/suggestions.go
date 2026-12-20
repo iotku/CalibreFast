@@ -594,6 +594,7 @@ func suggestSourcesHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Couldn't read the book's metadata.", http.StatusInternalServerError)
 		return
 	}
+	cur.Identifiers = isbnLabelled(cur.Identifiers)
 	metas := []*UploadedBookMeta{cur}
 	if mine := mySuggestion(currentUser(r).ID, uuid); mine != nil {
 		src := suggestionSource(mine)
@@ -674,6 +675,29 @@ func splitFormTags(s string, known []string) []string {
 	return opf.UniqueTags(out)
 }
 
+// isbnLabelled: ids with the book's ISBN labelled "isbn", the only scheme
+// the editor's ISBN box takes (metadata.ts populateIdentifiers). With none
+// labelled so, the first that isbn.FromIdentifier reads as an ISBN, as
+// currentSuggestionFields does ("urn:isbn:…", or a bare number with no
+// scheme, as EPUBs often have it), becomes one, as its 13 digits. Without
+// this the suggest page's box is empty (that identifier sits in the hidden
+// list of others), and a form sent untouched reads as removing the ISBN.
+func isbnLabelled(ids []opfIdentifier) []opfIdentifier {
+	for _, id := range ids {
+		if strings.EqualFold(strings.TrimSpace(id.Scheme), "isbn") {
+			return ids
+		}
+	}
+	for i, id := range ids {
+		if n := isbn.FromIdentifier(id.Scheme, id.Value); n != "" {
+			out := slices.Clone(ids)
+			out[i] = opfIdentifier{Scheme: "isbn", Value: n, ID: id.ID}
+			return out
+		}
+	}
+	return ids
+}
+
 // suggestionFromForm: the editor's form values as suggestion fields, every
 // field set (cleanSuggestion keeps only what changed); knownTags as for
 // splitFormTags.
@@ -681,7 +705,7 @@ func suggestionFromForm(req *ApplyMetadataRequest, knownTags []string) suggestio
 	authors := splitAuthors(req.Creators)
 	tags := splitFormTags(req.Subjects, knownTags)
 	isbnText := ""
-	for _, id := range req.Identifiers {
+	for _, id := range isbnLabelled(req.Identifiers) {
 		if strings.EqualFold(strings.TrimSpace(id.Scheme), "isbn") {
 			isbnText = id.Value
 			break

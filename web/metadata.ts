@@ -1355,7 +1355,7 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
       if (!saveBtn || saving || always) return;
       const dirty = isDirty();
       saveBtn.disabled = !dirty;
-      saveBtn.title = dirty ? "" : "Nothing to apply: no field has been changed";
+      saveBtn.title = dirty ? "" : book.suggest ? "Nothing to send: no field has been changed" : "Nothing to apply: no field has been changed";
     };
     let applyFrame = 0;
     const scheduleApply = (): void => {

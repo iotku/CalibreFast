@@ -692,3 +692,61 @@ func TestSplitFormTags(t *testing.T) {
 		}
 	}
 }
+
+// An ISBN the book has under another spelling ("urn:isbn:…", or no scheme,
+// as EPUBs often have it) goes in the suggest page's ISBN box: its sources
+// label it "isbn" (the box takes only that: metadata.ts), and a form sent
+// without changing it isn't read as removing it.
+func TestSuggestUnlabeledISBN(t *testing.T) {
+	u, b := setupLibraryAndUser(t, 1)
+	useCatalog(t)
+	var title, path string
+	if err := calibreDB.QueryRow(`SELECT title, path FROM books WHERE uuid = ?`, b[0]).Scan(&title, &path); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(baseDir, path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p := &opf.Package{Metadata: opf.Metadata{Title: title, Creators: []string{"A"},
+		Identifiers: []opf.Identifier{{Scheme: "goodreads", Value: "7"}, {Value: "urn:isbn:9780306406157"}}}}
+	if err := opf.Write(p, filepath.Join(dir, "metadata.opf"), b[0]); err != nil {
+		t.Fatal(err)
+	}
+	mux := contributionMux()
+	mux.HandleFunc("GET /api/books/{uuid}/suggest/sources", requireUser(suggestSourcesHandler))
+	mux.HandleFunc("POST /api/books/{uuid}/suggestions/form", requireUser(suggestionFormHandler))
+
+	var ms []UploadedBookMeta
+	if err := json.Unmarshal(call(t, mux, u, "GET", "/api/books/"+b[0]+"/suggest/sources", "").Body.Bytes(), &ms); err != nil || len(ms) == 0 {
+		t.Fatalf("sources: %v %+v", err, ms)
+	}
+	isbns := 0
+	for _, id := range ms[0].Identifiers {
+		if strings.EqualFold(id.Scheme, "isbn") {
+			isbns++
+			if id.Value != "9780306406157" {
+				t.Errorf("ISBN: %q", id.Value)
+			}
+		} else if strings.Contains(id.Value, "isbn") {
+			t.Errorf("the unlabeled ISBN is still there: %+v", id)
+		}
+	}
+	if isbns != 1 {
+		t.Errorf("%d ISBNs labelled isbn in %+v", isbns, ms[0].Identifiers)
+	}
+
+	// The form as the page sends it untouched, but for the title.
+	cur, err := currentSuggestionFields(b[0])
+	if err != nil || *cur.ISBN != "9780306406157" {
+		t.Fatalf("current: %v %+v", err, cur)
+	}
+	form := `{"title":"Changed","creators":"A","identifiers":[{"scheme":"isbn","value":"9780306406157"},{"scheme":"goodreads","value":"7"}],"languages":"","subjects":"","description":""}`
+	if rec := call(t, mux, u, "POST", "/api/books/"+b[0]+"/suggestions/form", form); rec.Code >= 300 {
+		t.Fatalf("suggest: %d %s", rec.Code, rec.Body)
+	}
+	ss, _ := querySuggestions(`s.book_uuid = ? AND s.status = 'open'`, b[0])
+	if len(ss) != 1 || ss[0].Proposed.ISBN != nil {
+		t.Errorf("the ISBN reads as changed: %+v", ss)
+	}
+}
