@@ -262,6 +262,42 @@
     color: var(--text-primary);
     text-decoration: underline;
 }
+.spread-series {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    color: var(--text-muted);
+}
+.spread-series-link {
+    color: inherit;
+    text-decoration: none;
+}
+.spread-series-link:hover,
+.spread-series-link:focus-visible {
+    color: var(--text-primary);
+    text-decoration: underline;
+}
+.spread-meta {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+}
+.spread-pub {
+    margin: 0;
+    font-size: var(--font-size-xs);
+    color: var(--text-muted);
+}
+.spread-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-6);
+}
+.spread-tag {
+    text-decoration: none;
+}
+.spread-tag:hover,
+.spread-tag:focus-visible {
+    color: var(--text-primary);
+}
 /* After the title's name, at the size of the words around it, not the title's. */
 .spread-edition {
     margin-left: var(--space-4);
@@ -655,13 +691,23 @@
    its right, level with its words, instead of a row under it. The
    spread keeps room for them (--also-w), so its words never run under. */
 @container spread (min-width: 900px) {
+    .spread-stage:not(.has-also) .spread-book {
+        gap: var(--space-32);
+        padding: var(--space-24) var(--space-32);
+    }
+    .spread-stage:not(.has-also) .spread-cover {
+        width: clamp(160px, 16cqi, 240px);
+    }
+    .spread-stage:not(.has-also) .spread-text {
+        grid-template-columns: minmax(0, 1fr);
+    }
     .spread-stage.has-also {
         /* Big enough to read a cover's title: fewer show, whole ones only
            (the room rounds down to a card), and the rest go under the
            spread (discover-desk.ts splitAlso). */
-        --also-card: clamp(150px, 13cqi, 210px);
+        --also-card: clamp(136px, 11.5cqi, 185px);
         --also-w: min(
-            round(down, 50cqi + var(--row-gap), var(--also-card) + var(--row-gap)) - var(--row-gap),
+            round(down, min(56cqi, 100cqi - 440px) + var(--row-gap), var(--also-card) + var(--row-gap)) - var(--row-gap),
             calc(var(--also-n, 1) * var(--also-card) + (var(--also-n, 1) - 1) * var(--row-gap))
         );
         display: grid;

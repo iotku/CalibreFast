@@ -46,6 +46,9 @@ export interface Desk {
     progress: Record<string, HomeProgress>;
     resume: (uuid: string) => string | undefined;
     queue: QueueBook[];
+    series?: Record<string, string>;
+    heroTags?: string[];
+    heroPublisher?: string;
     /** A signed-out visitor: this device's reading, no Up next. */
     guest: boolean;
 }
@@ -121,7 +124,15 @@ const PLAY = () => icon({ width: 16, height: 16 }, ["path", { d: "M8 5v14l11-7z"
  * The spread: the book large, over its own cover blurred. resume: its
  * reader link (Resume), or for a book not started, Start reading.
  */
-function spread(b: Book, p: HomeProgress | undefined, href: string | undefined, start: boolean, guest: boolean): HTMLElement {
+function spread(
+    b: Book,
+    p: HomeProgress | undefined,
+    href: string | undefined,
+    start: boolean,
+    guest: boolean,
+    seriesName?: string,
+    meta?: { publisher?: string; tags?: string[] },
+): HTMLElement {
     const title = b.title || "Untitled";
     const parts = splitBookTitle(title);
     // What the book is: its label, the title split as the book page splits
@@ -136,7 +147,34 @@ function spread(b: Book, p: HomeProgress | undefined, href: string | undefined, 
     if (parts.edition) head.lastElementChild!.append(" ", el("span", { className: "pill spread-edition" }, parts.edition));
     if (parts.subtitle) head.append(el("p", { className: "spread-subtitle" }, parts.subtitle));
     head.append(el("p", { className: "spread-author" }, ...authorLinks(b.authors)));
+    if (seriesName) {
+        head.append(
+            el(
+                "p",
+                { className: "spread-series" },
+                el("a", { className: "spread-series-link", href: `/series/${encodeURIComponent(seriesName)}` }, seriesText(seriesName, b.series_index)),
+            ),
+        );
+    }
     const text = el("div", { className: "spread-text" }, head);
+    if (meta) {
+        const year = b.pubdate && b.pubdate.length >= 4 && b.pubdate.slice(0, 4) !== "0101" ? b.pubdate.slice(0, 4) : "";
+        const bits = [meta.publisher, year].filter(Boolean);
+        if (bits.length || meta.tags?.length) {
+            const detail = el("div", { className: "spread-meta" });
+            if (bits.length) detail.append(el("p", { className: "spread-pub" }, bits.join(" · ")));
+            if (meta.tags?.length) {
+                detail.append(
+                    el(
+                        "div",
+                        { className: "spread-tags" },
+                        ...meta.tags.map((t) => el("a", { className: "pill spread-tag", href: `/tag/${encodeURIComponent(t)}` }, t)),
+                    ),
+                );
+            }
+            text.append(detail);
+        }
+    }
     // Where the reader is: the bar and when it was last read, together.
     const where = el("div", { className: "spread-where" });
     if (p) {
@@ -197,12 +235,24 @@ export function showDesk(d: Desk, fill: (row: HTMLElement, books: Book[]) => voi
     spreadSaved = null;
     let shown: string | null = null;
     const first = d.reading[0];
+    const solo = d.reading.length <= 1;
+    const heroMeta = solo ? { publisher: d.heroPublisher, tags: d.heroTags } : undefined;
     if (first) {
-        main.replaceChildren(spread(first, d.progress[first.uuid], d.resume(first.uuid), false, d.guest));
+        main.replaceChildren(
+            spread(
+                first,
+                d.progress[first.uuid],
+                d.resume(first.uuid),
+                false,
+                d.guest,
+                d.series?.[first.uuid],
+                heroMeta,
+            ),
+        );
         shown = first.uuid;
     } else if (queue[0]) {
         const q = queue[0];
-        main.replaceChildren(spread(q.book, undefined, q.start, true, d.guest));
+        main.replaceChildren(spread(q.book, undefined, q.start, true, d.guest, q.series ?? d.series?.[q.book.uuid], heroMeta));
         shown = q.book.uuid;
         queue = queue.slice(1);
         if (!q.deck) spreadSaved = q.book.uuid;
