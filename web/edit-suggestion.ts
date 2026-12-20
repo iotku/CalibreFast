@@ -29,29 +29,44 @@ export function mountEditSuggestion(book: BookTarget, form: HTMLFormElement): vo
 
     const sep = book.metadata.includes("?") ? "&" : "?";
     book.metadata = `${book.metadata}${sep}suggestion=${encodeURIComponent(id)}`;
+    if (card.dataset["source"]) book.startFrom = card.dataset["source"];
     const before = book.extra;
     // Read when saving: a declined suggestion is no longer sent.
     book.extra = () => ({ ...before?.(), ...(form.dataset["suggestion"] ? { suggestion: Number(form.dataset["suggestion"]) } : {}) });
 
+    const accept = card.querySelector<HTMLButtonElement>("[data-accept-suggestion]");
+    const decline = card.querySelector<HTMLButtonElement>("[data-decline-suggestion]");
+
+    accept?.addEventListener("click", () => {
+        form.requestSubmit();
+    });
+
     form.addEventListener("metadata-applied", (e) => {
         const outcome = (e as CustomEvent<{ suggestion?: string }>).detail.suggestion ?? "";
         say(OUTCOME[outcome] ?? "Saved. None of the suggestion's values were kept, so it stays open.");
+        if (outcome === "accepted" || outcome === "partial") {
+            delete form.dataset["suggestion"];
+            if (accept) accept.hidden = true;
+            if (decline) decline.hidden = true;
+        }
     });
 
-    const decline = card.querySelector<HTMLButtonElement>("[data-decline-suggestion]");
     decline?.addEventListener("click", async () => {
         const reply = await askReply("Decline this suggestion?", "The reader is told it was declined, with your reply if you write one.", "Decline", false);
         if (reply === null) return;
         decline.disabled = true;
+        if (accept) accept.disabled = true;
         // Optimistic: no longer settled by a save, put back if refused.
         delete form.dataset["suggestion"];
         say("Declined. The reader is told.");
         try {
             await api("POST", `/api/review/suggestions/${encodeURIComponent(id)}`, { status: "declined", reply });
             decline.hidden = true;
+            if (accept) accept.hidden = true;
         } catch (err) {
             form.dataset["suggestion"] = id;
             decline.disabled = false;
+            if (accept) accept.disabled = false;
             say(`Couldn't decline it: ${errorMessage(err)}`, true);
         }
     });

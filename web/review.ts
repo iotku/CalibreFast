@@ -91,7 +91,20 @@ function suggestionRow(s: Suggestion): HTMLLIElement {
     }
     const actions = el("div", { className: "review-actions" });
     if (writable && s.book.in_library) {
-        actions.append(el("a", { className: "btn-standard btn-primary", href: `/book/edit/${encodeURIComponent(s.book.uuid)}?suggestion=${s.id}` }, "Review in the editor"));
+        const accept = el("button", { type: "button", className: "btn-standard btn-primary" }, "Accept");
+        accept.addEventListener("click", async () => {
+            accept.disabled = true;
+            try {
+                await api("POST", `/api/review/suggestions/${s.id}/accept`);
+                li.remove();
+                say(`Accepted the suggestion for “${s.book.title}”.`);
+                void loadSuggestions();
+            } catch (err) {
+                accept.disabled = false;
+                say(`Couldn't accept it: ${errorMessage(err)}`, true);
+            }
+        });
+        actions.append(accept, el("a", { className: "btn-standard", href: `/book/edit/${encodeURIComponent(s.book.uuid)}?suggestion=${s.id}` }, "Review in the editor"));
     } else if (!s.book.in_library) {
         actions.append(el("span", { className: "auth-muted" }, "The book is no longer in the library."));
     }

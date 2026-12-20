@@ -491,6 +491,63 @@ func (s bookSuggestion) asText() bookSuggestion {
 	return s
 }
 
+// suggestionSourceName: the metadata editor source label for s.
+func (s *bookSuggestion) SourceFormat() string {
+	name := s.User
+	if name == "" {
+		name = "a reader"
+	}
+	return "Suggestion (" + name + ")"
+}
+
+// suggestionDiffRow: one changed field in a suggestion, for templates.
+type suggestionDiffRow struct {
+	Label        string
+	Now          string
+	Proposed     string
+	ChangedSince bool
+}
+
+var suggestionFieldLabels = map[string]string{
+	"title":        "Title",
+	"authors":      "Authors",
+	"series":       "Series",
+	"series_index": "Number in series",
+	"publisher":    "Publisher",
+	"pubdate":      "Published",
+	"languages":    "Languages",
+	"isbn":         "ISBN",
+	"tags":         "Tags",
+	"description":  "Description",
+}
+
+// DiffRows: s's proposed fields as a summary table (Field / Now / Suggested),
+// matching /review. Descriptions are shown as plain text.
+func (s *bookSuggestion) DiffRows() []suggestionDiffRow {
+	t := s.asText()
+	var rows []suggestionDiffRow
+	for _, name := range suggestionFieldNames {
+		proposed, ok := t.Proposed.field(name)
+		if !ok {
+			continue
+		}
+		base, _ := t.Base.field(name)
+		now := base
+		changed := false
+		if t.Now != nil {
+			now, _ = t.Now.field(name)
+			changed = now != base
+		}
+		rows = append(rows, suggestionDiffRow{
+			Label:        suggestionFieldLabels[name],
+			Now:          now,
+			Proposed:     proposed,
+			ChangedSince: changed,
+		})
+	}
+	return rows
+}
+
 // suggestionSource: s as a source for the metadata editor: only its
 // proposed fields, so pills show where it offers something new.
 func suggestionSource(s *bookSuggestion) *UploadedBookMeta {
@@ -522,11 +579,7 @@ func suggestionSource(s *bookSuggestion) *UploadedBookMeta {
 		m.Subjects = *p.Tags
 	}
 	m.Description = deref(p.Description)
-	name := s.User
-	if name == "" {
-		name = "a reader"
-	}
-	return &UploadedBookMeta{OPFMetadata: m, Format: "Suggestion (" + name + ")"}
+	return &UploadedBookMeta{OPFMetadata: m, Format: s.SourceFormat()}
 }
 
 // ---------------------------------------------------------------------------
@@ -860,6 +913,128 @@ func reviewSuggestionHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	notifyContributor(s.userID, notifySuggestionReviewed, s.Book.Title, s.Book.Authors, "declined")
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// POST /api/review/suggestions/{id}/accept
+// Applies s's proposed fields to the book through the normal write path
+// (edit log, last_modified check, cache refresh) and settles s as accepted.
+func reviewSuggestionAcceptHandler(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	s, err := suggestionByID(id)
+	if err != nil || s == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if s.Status != "open" {
+		http.Error(w, "It's already been decided, or withdrawn: reload the page.", http.StatusConflict)
+		return
+	}
+	uuid := s.Book.UUID
+	path, err := resolveBookPath(uuid)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	doc, err := loadEditorOPF(uuid, filepath.Join(baseDir, path))
+	if err != nil {
+		slog.ErrorContext(r.Context(), "suggestions: accept load", "id", logsafe.Text(id), "err", logsafe.Text(err))
+		http.Error(w, "couldn't load the book's metadata", http.StatusInternalServerError)
+		return
+	}
+	meta := doc.Metadata
+	p := s.Proposed
+	if p.Title != nil {
+		meta.Title = *p.Title
+	}
+	if p.Authors != nil {
+		meta.Creators = slices.Clone(*p.Authors)
+	}
+	if p.Series != nil || p.SeriesIndex != nil {
+		series, index := librarySeriesFields(uuid)
+		if p.Series != nil {
+			series = *p.Series
+			if series == "" {
+				index = ""
+			}
+		}
+		if p.SeriesIndex != nil {
+			index = *p.SeriesIndex
+		}
+		meta.Series, meta.SeriesIndex, meta.SeriesSet = series, index, true
+		if _, _, err := opf.CleanSeries(meta.Series, meta.SeriesIndex); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
+	if p.Publisher != nil {
+		meta.Publisher = *p.Publisher
+	}
+	if p.PubDate != nil {
+		meta.Date = *p.PubDate
+	}
+	if p.Languages != nil {
+		meta.Languages = slices.Clone(*p.Languages)
+	}
+	if p.ISBN != nil && *p.ISBN != "" {
+		replaced := false
+		for i, idf := range meta.Identifiers {
+			if isbn.FromIdentifier(idf.Scheme, idf.Value) != "" {
+				meta.Identifiers[i] = opf.Identifier{Scheme: "isbn", Value: *p.ISBN}
+				replaced = true
+				break
+			}
+		}
+		if !replaced {
+			meta.Identifiers = append(meta.Identifiers, opf.Identifier{Scheme: "isbn", Value: *p.ISBN})
+		}
+	}
+	if p.Tags != nil {
+		meta.Subjects = slices.Clone(*p.Tags)
+	}
+	if p.Description != nil {
+		meta.Description = sanitizeDescription(*p.Description)
+	}
+
+	bulkMu.Lock()
+	before := snapBook(uuid)
+	_, modified, err := updateBookIfUnchanged(calibreDB, baseDir, uuid, &meta, "")
+	bulkMu.Unlock()
+	if errors.Is(err, errChangedElsewhere) {
+		writeChangedElsewhere(w)
+		return
+	}
+	if err != nil {
+		slog.ErrorContext(r.Context(), "suggestions: accept write", "id", logsafe.Text(id), "err", logsafe.Text(err))
+		http.Error(w, "Failed to update metadata: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	after := snapBook(uuid)
+	if before != nil {
+		logBookEditSnaps(currentUser(r), "edit", uuid, before, after)
+	}
+	if val, ok := bookMetadataCache.Load(uuid); ok {
+		cached := val.([]*UploadedBookMeta)
+		var updated []*UploadedBookMeta
+		for _, m := range cached {
+			if m.Format != "current" {
+				updated = append(updated, m)
+			}
+		}
+		bookMetadataCache.Store(uuid, updated)
+	}
+	catalogChanged(uuid)
+	refreshPagesFor(uuid)
+	refreshCachesForEdit(before, after)
+
+	outcome := settleSuggestion(id, uuid, currentUser(r))
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":   outcome,
+		"modified": modified,
+	})
 }
 
 // settleSuggestion: after an editor's save of uuid from the editor opened

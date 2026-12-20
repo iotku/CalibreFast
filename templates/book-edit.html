@@ -292,12 +292,36 @@
             {{ end }}
 
             {{ with .Suggestion }}
-            <!-- A reader's suggestion (from /review): its fields are offered as a
-                 source beside each one; saving settles it (web/edit-suggestion.ts). -->
-            <section class="card edit-suggestion" id="edit-suggestion" data-id="{{ .ID }}">
-                <p class="edit-suggestion-head"><strong>Suggested by {{ if .User }}{{ .User }}{{ else }}a reader{{ end }}</strong>: pick its values with the “Suggestion” buttons beside each field, then Save.</p>
+            <!-- A reader's suggestion (from /review): its fields are applied to
+                 the form by default and offered as a source beside each one;
+                 saving settles it (web/edit-suggestion.ts). -->
+            <section class="card edit-suggestion" id="edit-suggestion" data-id="{{ .ID }}" data-source="{{ .SourceFormat }}">
+                <p class="edit-suggestion-head"><strong>Suggested by {{ if .User }}{{ .User }}{{ else }}a reader{{ end }}</strong>: the suggested values are loaded below (click <strong>current</strong> under a field to put it back), then Accept or Save.</p>
+                {{ with .DiffRows }}
+                <div class="review-diff-wrap">
+                    <table class="review-diff">
+                        <thead>
+                            <tr>
+                                <th scope="col">Field</th>
+                                <th scope="col">Now</th>
+                                <th scope="col">Suggested</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {{ range . }}
+                            <tr>
+                                <th scope="row">{{ .Label }}</th>
+                                <td class="review-was">{{ if .Now }}{{ .Now }}{{ else }}—{{ end }}{{ if .ChangedSince }} <span class="pill review-flag">changed since</span>{{ end }}</td>
+                                <td class="review-new">{{ if .Proposed }}{{ .Proposed }}{{ else }}(none){{ end }}</td>
+                            </tr>
+                            {{ end }}
+                        </tbody>
+                    </table>
+                </div>
+                {{ end }}
                 {{ with .Note }}<p class="edit-suggestion-note">{{ . }}</p>{{ end }}
                 <div class="edit-suggestion-actions">
+                    <button type="button" class="btn-standard btn-primary" data-accept-suggestion>Accept</button>
                     <button type="button" class="btn-standard" data-decline-suggestion>Decline…</button>
                     <a class="btn-link" href="/review#suggestions">Back to reviews</a>
                 </div>

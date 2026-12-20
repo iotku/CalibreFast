@@ -307,6 +307,7 @@ func registerContributionRoutes() {
 	http.HandleFunc("POST /api/review/reports/{id}", requireReviewer(reviewReportHandler))
 	http.HandleFunc("GET /api/review/suggestions", requireReviewer(reviewSuggestionsHandler))
 	http.HandleFunc("POST /api/review/suggestions/{id}", requireReviewer(reviewSuggestionHandler))
+	http.HandleFunc("POST /api/review/suggestions/{id}/accept", requireEditor(reviewSuggestionAcceptHandler))
 	http.HandleFunc("GET /api/review/requests", requireReviewer(reviewRequestsHandler))
 	http.HandleFunc("POST /api/review/requests/fill", requireReviewer(reviewRequestFillHandler))
 	http.HandleFunc("POST /api/review/requests/promote", requireReviewer(reviewRequestPromoteHandler))
