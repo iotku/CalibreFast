@@ -104,7 +104,7 @@
                             <p>This book came from the watch folder. Check its metadata, choose its cover (click it), then <strong>Add to library</strong>. <strong>current</strong> is what its files say.</p>
                             {{ end }}
                             {{ with .Suggest }}
-                            <p>Change what's wrong or missing, then <strong>Send suggestion</strong>. Only the fields you change are sent, and an editor reviews them before anything changes. <strong>current</strong> is the book as it is now: click its pill under a field to put that field back.{{ if .Pending }} <strong>Your suggestion</strong> is what you sent before; sending again replaces it.{{ end }}</p>
+                            <p>Change what's wrong or missing, then <strong>Send suggestion</strong>. Only the fields you change are sent, and an editor reviews them before anything changes. <strong>current</strong> is the book as it is now: click its pill under a field to put that field back.{{ if .Pending }} <strong>Your suggestion</strong> is what you sent before: the form starts from it, and sending again replaces it.{{ end }}</p>
                             {{ end }}
                             {{ if not (or .Merge .Suggest) }}
                             <p>Click the pills under each field (e.g. <strong>current</strong>, <strong>epub</strong>, <strong>pdf</strong>, or <strong>Open Library</strong> after a lookup) to use that source's value; green means it matches. Click the cover to change it. After you change a field, its <strong>edited</strong> pill restores your changes and shows what changed vs <strong>current</strong>. <strong>Compare changes</strong> at the bottom lists every changed field.</p>
@@ -307,7 +307,7 @@
             {{ with .Suggest }}{{ if .Pending }}
             <!-- The user's open suggestion for the book: its values are the "Your suggestion" source. -->
             <section class="card edit-suggestion">
-                <p class="edit-suggestion-head">You suggested changes to this book already: pick them with the <strong>Your suggestion</strong> pills. Sending again replaces them.</p>
+                <p class="edit-suggestion-head">You suggested changes to this book already: the form starts from them (the <strong>Your suggestion</strong> pills), and <strong>current</strong> puts the book's own value back. Sending again replaces them.</p>
             </section>
             {{ end }}{{ end }}
 

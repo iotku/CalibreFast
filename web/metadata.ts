@@ -799,6 +799,8 @@ export interface MetadataForm {
    * its cover and the rest are looked at.
    */
   acceptAll(meta: MetaSource): void;
+  /** Take every value the source called format has (its pills), applying nothing. */
+  useSource(format: string): void;
 }
 
 export function populateMetadataForm(form: HTMLFormElement, metas: MetaSource[], { applyOnAccept = true } = {}): MetadataForm {
@@ -826,6 +828,11 @@ export function populateMetadataForm(form: HTMLFormElement, metas: MetaSource[],
         if (lookupFormats(btn).includes(meta.Format)) btn.click();
       }
       if (applyOnAccept) form.requestSubmit();
+    },
+    useSource: (format) => {
+      for (const btn of form.querySelectorAll<HTMLButtonElement>(".meta-source-btn")) {
+        if (lookupFormats(btn).includes(format)) btn.click();
+      }
     },
   };
 }
@@ -1255,6 +1262,9 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
 
     const metas = await fetchMetas(book);
     const editor = populateMetadataForm(form, metas, { applyOnAccept: !book.pending });
+    // Suggesting again: the form starts from what the reader sent before
+    // (before the unsaved-changes baseline below, so that isn't a change).
+    if (book.startFrom && metas.some((m) => m.Format === book.startFrom)) editor.useSource(book.startFrom);
 
     // Find ISBNs in the book's files; look the book up online.
     mountIsbnTools({
@@ -1319,7 +1329,8 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
     // Unapplied-changes guard. "Dirty" = form differs from what was loaded or
     // last applied, or there's half-typed text in a chip box.
     // -----------------------------------------------------------------------
-    const snapshot = (): string => JSON.stringify(collectValues(form));
+    // Suggesting, the note to the editors counts too (sent with the form: book.extra).
+    const snapshot = (): string => JSON.stringify(book.suggest ? [collectValues(form), book.extra?.()] : collectValues(form));
     let baseline = snapshot();
     let saving = false;
     let added = false; // a waiting book, now in the library
