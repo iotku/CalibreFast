@@ -905,6 +905,9 @@ func bookEditPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if id, err := strconv.ParseInt(r.URL.Query().Get("suggestion"), 10, 64); err == nil {
 		if s, err := suggestionByID(id); err == nil && s != nil && s.Book.UUID == uuid && s.Status == "open" {
+			if cur, err := currentSuggestionFields(uuid); err == nil {
+				s.Now = cur.only(s.Proposed)
+			}
 			EditBookPageData.Suggestion = s
 		}
 	}

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -810,5 +811,66 @@ func TestSuggestLanguageTags(t *testing.T) {
 		if _, err := cleanSuggestion(suggestionFields{Languages: &bad}, cur, false); err == nil {
 			t.Errorf("%v passed", bad)
 		}
+	}
+}
+
+func TestSuggestionAccept(t *testing.T) {
+	u, b := setupLibraryAndUser(t, 1)
+	_, editor := staffUsers(t)
+	writeOPFs(t, b...)
+	useCatalog(t)
+	oldAllowWrites := allowWrites
+	allowWrites = true
+	t.Cleanup(func() { allowWrites = oldAllowWrites })
+
+	mux := contributionMux()
+	mux.HandleFunc("POST /api/review/suggestions/{id}/accept", requireEditor(reviewSuggestionAcceptHandler))
+
+	// Reader suggests splitting a multi-tag into individual tags.
+	rec := call(t, mux, u, "POST", "/api/books/"+b[0]+"/suggestions", `{"fields":{"tags":["Sci-Fi","Space Opera"]},"note":"split multi-tag"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create suggestion: %d %s", rec.Code, rec.Body.String())
+	}
+	ss, _ := querySuggestions("s.status = 'open'")
+	if len(ss) != 1 {
+		t.Fatalf("open suggestions = %d", len(ss))
+	}
+	s := ss[0]
+
+	// DiffRows and SourceFormat for the editor's suggestion card.
+	if got := s.SourceFormat(); !strings.HasPrefix(got, "Suggestion (") {
+		t.Errorf("SourceFormat = %q", got)
+	}
+	if rows := s.DiffRows(); len(rows) != 1 || rows[0].Label != "Tags" || rows[0].Proposed != "Sci-Fi, Space Opera" {
+		t.Errorf("DiffRows = %+v", rows)
+	}
+
+	acceptURL := fmt.Sprintf("/api/review/suggestions/%d/accept", s.ID)
+
+	// Regular user cannot accept (staff routes answer 404).
+	if rec := call(t, mux, u, "POST", acceptURL, `{}`); rec.Code != http.StatusNotFound {
+		t.Errorf("user accept: %d", rec.Code)
+	}
+
+	// Editor accepts directly from /review.
+	rec = call(t, mux, editor, "POST", acceptURL, `{}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("accept suggestion: %d %s", rec.Code, rec.Body.String())
+	}
+	cur, err := currentSuggestionFields(b[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cur.Tags == nil || len(*cur.Tags) != 2 || (*cur.Tags)[0] != "Sci-Fi" || (*cur.Tags)[1] != "Space Opera" {
+		t.Errorf("tags after accept = %v", cur.Tags)
+	}
+	got, _ := suggestionByID(s.ID)
+	if got == nil || got.Status != "accepted" {
+		t.Errorf("status after accept = %+v", got)
+	}
+
+	// Accepting again returns 409 Conflict.
+	if rec := call(t, mux, editor, "POST", acceptURL, `{}`); rec.Code != http.StatusConflict {
+		t.Errorf("second accept: %d", rec.Code)
 	}
 }

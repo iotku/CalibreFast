@@ -1262,8 +1262,10 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
 
     const metas = await fetchMetas(book);
     const editor = populateMetadataForm(form, metas, { applyOnAccept: !book.pending });
-    // Suggesting again: the form starts from what the reader sent before
-    // (before the unsaved-changes baseline below, so that isn't a change).
+    // Suggesting, the note to the editors counts too (sent with the form: book.extra).
+    const snapshot = (): string => JSON.stringify(book.suggest ? [collectValues(form), book.extra?.()] : collectValues(form));
+    let currentBaseline = snapshot();
+    // Suggesting again or reviewing a suggestion: start from its values.
     if (book.startFrom && metas.some((m) => m.Format === book.startFrom)) editor.useSource(book.startFrom);
 
     // Find ISBNs in the book's files; look the book up online.
@@ -1329,8 +1331,6 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
     // Unapplied-changes guard. "Dirty" = form differs from what was loaded or
     // last applied, or there's half-typed text in a chip box.
     // -----------------------------------------------------------------------
-    // Suggesting, the note to the editors counts too (sent with the form: book.extra).
-    const snapshot = (): string => JSON.stringify(book.suggest ? [collectValues(form), book.extra?.()] : collectValues(form));
     let baseline = snapshot();
     let saving = false;
     let added = false; // a waiting book, now in the library
@@ -1344,16 +1344,20 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
     window.addEventListener("pageshow", () => {
       handedOver = false;
     });
+    const hasPendingChips = (): boolean => chipInputs.some((c) => c.textInput.value.trim());
     const isDirty = (): boolean =>
-      !saving && !added && !handedOver &&
-      (chipInputs.some((c) => c.textInput.value.trim()) || snapshot() !== baseline);
+      !saving && !added && !handedOver && (hasPendingChips() || snapshot() !== baseline);
+    // Reviewing a suggestion pre-applies it: Apply/Accept is enabled when the
+    // form differs from the book's current values, even before manual edits.
+    const canApply = (): boolean =>
+      !saving && !added && (hasPendingChips() || snapshot() !== (!book.suggest && book.startFrom ? currentBaseline : baseline));
 
     // Apply Changes is only for changes the admin made: off until the form
     // differs from what was loaded (what the editor itself filled in or tidied
     // is part of that), and off again when the changes are undone.
     const updateApply = (): void => {
       if (!saveBtn || saving || always) return;
-      const dirty = isDirty();
+      const dirty = canApply();
       saveBtn.disabled = !dirty;
       saveBtn.title = dirty ? "" : book.suggest ? "Nothing to send: no field has been changed" : "Nothing to apply: no field has been changed";
     };
@@ -1655,7 +1659,7 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
       commitPending(); // half-typed tag/language text is never dropped
       // Every way to apply (the button, Enter, Accept all, the leave prompt)
       // comes here: nothing changed, nothing saved.
-      if (!always && !isDirty()) {
+      if (!always && !canApply()) {
         if (statusEl) {
           statusEl.className = "edit-status pending";
           statusEl.textContent = book.suggest ? "Nothing to send: no field has been changed." : "Nothing to apply: no field has been changed.";
@@ -1691,6 +1695,7 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
         saving = true;
         const result = await applyValues(book, values, { override, placeholders });
         baseline = JSON.stringify(values); // applied: nothing unsaved now
+        currentBaseline = baseline;
         markCustomSaved(values.custom);
         added = true;
         if (statusEl) {
