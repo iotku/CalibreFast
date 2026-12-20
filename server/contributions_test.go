@@ -750,3 +750,45 @@ func TestSuggestUnlabeledISBN(t *testing.T) {
 		t.Errorf("the ISBN reads as changed: %+v", ss)
 	}
 }
+
+// A reader can correct a book's ISBN but not remove it; a book without one
+// can still be sent with the box empty.
+func TestSuggestNoISBNRemoval(t *testing.T) {
+	cur := &suggestionFields{}
+	isbn13, none, title := "9780306406157", "", "Book"
+	cur.ISBN, cur.Title = &isbn13, &title
+	if _, err := cleanSuggestion(suggestionFields{ISBN: &none}, cur, false); err == nil || !strings.Contains(err.Error(), "can't be removed") {
+		t.Errorf("removing the ISBN: %v", err)
+	}
+	other := "0-306-40615-2" // the same book's ISBN-10: unchanged
+	if _, err := cleanSuggestion(suggestionFields{ISBN: &other}, cur, false); err == nil || !strings.Contains(err.Error(), "Nothing's different") {
+		t.Errorf("the same ISBN another way: %v", err)
+	}
+	fixed := "9780134190440"
+	if out, err := cleanSuggestion(suggestionFields{ISBN: &fixed}, cur, false); err != nil || out.ISBN == nil || *out.ISBN != fixed {
+		t.Errorf("a corrected ISBN: %+v %v", out, err)
+	}
+	noISBN := &suggestionFields{ISBN: &none, Title: &title}
+	newTitle := "Better"
+	if out, err := cleanSuggestion(suggestionFields{ISBN: &none, Title: &newTitle}, noISBN, false); err != nil || out.ISBN != nil {
+		t.Errorf("a book without an ISBN: %+v %v", out, err)
+	}
+}
+
+// Language tags as Calibre keeps them from EPUBs ("en-US") pass, as in the
+// editor; text that isn't a language code doesn't.
+func TestSuggestLanguageTags(t *testing.T) {
+	title := "Book"
+	cur := &suggestionFields{Title: &title, Languages: &[]string{"en-US"}}
+	for _, ok := range [][]string{{"en-US"}, {"eng"}, {"en-US", "fra"}, {"zh-Hant-TW"}} {
+		newTitle := "Better"
+		if _, err := cleanSuggestion(suggestionFields{Title: &newTitle, Languages: &ok}, cur, false); err != nil {
+			t.Errorf("%v: %v", ok, err)
+		}
+	}
+	for _, bad := range [][]string{{"English"}, {"e"}, {"en_US"}, {"<b>"}} {
+		if _, err := cleanSuggestion(suggestionFields{Languages: &bad}, cur, false); err == nil {
+			t.Errorf("%v passed", bad)
+		}
+	}
+}
