@@ -5,7 +5,9 @@ package main
 // book popup; editors and admins decide each on /review: resolved,
 // dismissed, or kept on the "better copy wanted" list (status wanted)
 // until a better copy comes. A file added to or replaced in the book marks
-// its open reports (files_changed_at), so the staff can check the new one.
+// its open reports (files_changed_at), so the staff can check the new one;
+// for a report about the cover (reason "cover", no format) a new cover
+// does, not a file.
 //
 // Routes:
 //   POST /api/books/{uuid}/reports       {reason, format, note}: report (replaces the user's open one)
@@ -30,6 +32,7 @@ var reportReasons = map[string]string{
 	"pages":      "Missing or out-of-order pages",
 	"formatting": "Broken formatting",
 	"wrong":      "Wrong book in the file",
+	"cover":      "Wrong or poor cover",
 	"broken":     "Won't open, or has DRM",
 	"other":      "Something else",
 }
@@ -53,8 +56,8 @@ type bookReport struct {
 	Reply    string           `json:"reply"`
 	User     string           `json:"user,omitempty"`
 	Reviewer string           `json:"reviewer,omitempty"`
-	// FilesChangedAt: when the book's files changed after the report (unix
-	// seconds; 0: they haven't).
+	// FilesChangedAt: when the book's files changed after the report, or
+	// for a cover report its cover (unix seconds; 0: they haven't).
 	FilesChangedAt int64 `json:"files_changed_at"`
 	CreatedAt      int64 `json:"created_at"`
 	ReviewedAt     int64 `json:"reviewed_at"`
@@ -139,6 +142,9 @@ func reportCreateHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Format = strings.ToLower(strings.TrimSpace(req.Format))
+	if req.Reason == "cover" {
+		req.Format = "" // the book's cover, not a file's
+	}
 	if req.Format != "" && !slices.Contains(book.Formats, req.Format) {
 		http.Error(w, "The book has no file in that format.", http.StatusBadRequest)
 		return

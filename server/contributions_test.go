@@ -84,7 +84,7 @@ func TestContributionGuards(t *testing.T) {
 }
 
 func TestReports(t *testing.T) {
-	u, b := setupLibraryAndUser(t, 2)
+	u, b := setupLibraryAndUser(t, 3)
 	_, editor := staffUsers(t)
 	useCatalog(t)
 	mux := contributionMux()
@@ -94,6 +94,26 @@ func TestReports(t *testing.T) {
 	}
 	if rec := call(t, mux, u, "POST", "/api/books/"+b[0]+"/reports", `{"reason":"scan","format":"exe"}`); rec.Code != http.StatusBadRequest {
 		t.Errorf("a format the book lacks: %d", rec.Code)
+	}
+
+	// A cover report has no format, and a new cover marks it, not a file.
+	if rec := call(t, mux, u, "POST", "/api/books/"+b[2]+"/reports", `{"reason":"cover","format":"exe"}`); rec.Code >= 300 {
+		t.Fatalf("cover report: %d %s", rec.Code, rec.Body)
+	}
+	covers, _ := queryReports(`r.book_uuid = ? AND r.status = 'open'`, b[2])
+	if len(covers) != 1 || covers[0].Format != "" || covers[0].Label != "Wrong or poor cover" {
+		t.Fatalf("cover report: %+v", covers)
+	}
+	reportedFilesChanged(b[2])
+	if covers, _ = queryReports(`r.id = ?`, covers[0].ID); covers[0].FilesChangedAt != 0 {
+		t.Error("a file change marked the cover report")
+	}
+	coverChanged(b[2])
+	if covers, _ = queryReports(`r.id = ?`, covers[0].ID); covers[0].FilesChangedAt == 0 {
+		t.Error("a new cover didn't mark the cover report")
+	}
+	if rec := call(t, mux, u, "POST", "/api/me/contributions/report/"+itoa(covers[0].ID)+"/withdraw", ""); rec.Code >= 300 {
+		t.Fatalf("withdraw: %d", rec.Code)
 	}
 	if rec := call(t, mux, u, "POST", "/api/books/not-a-book/reports", `{"reason":"scan"}`); rec.Code < 400 {
 		t.Errorf("no such book: %d", rec.Code)

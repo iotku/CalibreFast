@@ -153,7 +153,10 @@ async function decideReport(r: Report, to: string, reply: string, row: HTMLEleme
 function reportRow(r: Report): HTMLElement {
     const facts = el("div", { className: "unmatched-facts" }, el("span", { className: "pill" }, r.label || r.reason));
     if (r.format) facts.append(el("span", { className: "pill" }, r.format.toUpperCase()));
-    if (r.files_changed_at) facts.append(el("span", { className: "pill review-flag" }, `files changed ${day(r.files_changed_at)}`));
+    if (r.files_changed_at) {
+        const what = r.reason === "cover" ? "cover changed" : "files changed";
+        facts.append(el("span", { className: "pill review-flag" }, `${what} ${day(r.files_changed_at)}`));
+    }
     const row = el("div", { className: "review-report" }, byLine(r.user, r.created_at), facts);
     if (r.note) row.append(el("p", { className: "review-note" }, r.note));
     if (r.status === "resolved" || r.status === "dismissed") {
