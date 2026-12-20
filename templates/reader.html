@@ -75,6 +75,17 @@
 
 <main id="reader-container"></main>
 
+<!-- A code block too wide for its page, to pan and zoom (web/code-viewer.ts). -->
+<dialog id="code-viewer" class="code-viewer" aria-label="Code block">
+    <div class="code-viewer-bar">
+        <button id="code-viewer-out" class="r-btn" type="button" title="Zoom out (−)" aria-label="Zoom out"><svg class="r-icon"><use href="#i-minus"/></svg></button>
+        <output id="code-viewer-zoom" class="code-viewer-zoom">100%</output>
+        <button id="code-viewer-in" class="r-btn" type="button" title="Zoom in (+)" aria-label="Zoom in"><svg class="r-icon"><use href="#i-plus"/></svg></button>
+        <button id="code-viewer-close" class="r-btn code-viewer-close" type="button" title="Close" aria-label="Close"><svg class="r-icon"><use href="#i-close"/></svg></button>
+    </div>
+    <div id="code-viewer-scroll" class="code-viewer-scroll" tabindex="0"><pre id="code-viewer-text"></pre></div>
+</dialog>
+
 {{ template "reader-bottom" . }}
 
 <script type="module" src="{{ asset "reader.js" }}"></script>

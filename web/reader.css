@@ -884,6 +884,71 @@ body[data-preview] #tab-notes {
     font-weight: 600;
 }
 
+/* A code block too wide for its page (web/code-viewer.ts): the whole
+   screen, unwrapped, to pan and zoom. Pinches are ours (touch-action), so
+   they zoom the text, not the page. */
+.code-viewer {
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: var(--page-bg);
+    color: var(--page-fg);
+}
+
+.code-viewer[open] {
+    display: flex;
+    flex-direction: column;
+}
+
+.code-viewer::backdrop {
+    background: var(--page-bg);
+}
+
+.code-viewer-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    padding: env(safe-area-inset-top) var(--space-8) 0;
+    border-bottom: 1px solid var(--chrome-border);
+    background: var(--chrome-bg);
+    color: var(--chrome-fg);
+}
+
+.code-viewer-zoom {
+    min-width: 4em;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.code-viewer-close {
+    margin-left: auto;
+}
+
+.code-viewer-scroll {
+    --code-zoom: 1;
+    flex: 1;
+    overflow: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-x pan-y;
+    padding: var(--space-12) var(--space-16) calc(var(--space-12) + env(safe-area-inset-bottom));
+}
+
+.code-viewer-scroll:focus {
+    outline: none; /* focused on opening only so the arrow keys scroll it */
+}
+
+.code-viewer-scroll pre {
+    width: max-content;
+    margin: 0;
+    white-space: pre;
+    font-family: var(--font-mono);
+    font-size: calc(var(--font-size-sm) * var(--code-zoom));
+}
+
 /* The Notes tab: each entry carries its colour on the left. */
 .annot-item {
     align-items: flex-start;
