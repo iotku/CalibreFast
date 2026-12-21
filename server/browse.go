@@ -117,11 +117,14 @@ type browseQuery struct {
 	shelves []int64
 
 	// The scope (a category page): facet, the ids of its value or group's
-	// members, and the members' names. scope is "" for none.
-	scope        string
-	scopeIDs     map[int32]bool
-	scopeMembers map[string]bool
-	scopeGrouped bool
+	// members, and the members' names. scope is "" for none. scopeFocusIDs is
+	// set when scope_value names a specific member of a multi-member group
+	// rather than the group itself; those books lead.
+	scope         string
+	scopeIDs      map[int32]bool
+	scopeFocusIDs map[int32]bool
+	scopeMembers  map[string]bool
+	scopeGrouped  bool
 
 	// The signed-in user's data, read once per query when filtered by it.
 	user      *User
@@ -203,16 +206,24 @@ func parseBrowse(ctx context.Context, c *catalog, params url.Values, user *User)
 	if f := params.Get(scopeParam); scopeCategories[f] != "" {
 		// As the category page has it: the value, or its group's members,
 		// compared as metadata.db's names are (aggregate.go: IN (…)).
-		_, members, grouped := groups.resolve(scopeCategories[f], params.Get(scopeValueParam))
+		sv := params.Get(scopeValueParam)
+		name, members, grouped := groups.resolve(scopeCategories[f], sv)
 		bq.scope, bq.scopeGrouped = f, grouped
 		bq.scopeMembers = map[string]bool{}
 		for _, m := range members {
 			bq.scopeMembers[m] = true
 		}
+		focus := groupFocusMember(name, members, grouped, sv)
 		bq.scopeIDs = map[int32]bool{}
-		for id, name := range c.facetNames(f) {
-			if bq.scopeMembers[name] {
+		for id, n := range c.facetNames(f) {
+			if bq.scopeMembers[n] {
 				bq.scopeIDs[id] = true
+				if focus != "" && strings.EqualFold(n, focus) {
+					if bq.scopeFocusIDs == nil {
+						bq.scopeFocusIDs = map[int32]bool{}
+					}
+					bq.scopeFocusIDs[id] = true
+				}
 			}
 		}
 	}
@@ -471,12 +482,9 @@ func anyIn(ids []int32, set map[int32]bool) bool {
 	return false
 }
 
-// inScope: whether book b is in the query's scope (any book without one).
-func (bq *browseQuery) inScope(b *catalogBook) bool {
-	set := bq.scopeIDs
-	switch bq.scope {
-	case "":
-		return true
+// bookInFacetSet reports whether book b has any id in set for facet.
+func bookInFacetSet(b *catalogBook, facet string, set map[int32]bool) bool {
+	switch facet {
 	case facetAuthor:
 		return anyIn(b.AuthorIDs, set)
 	case facetTag:
@@ -489,6 +497,14 @@ func (bq *browseQuery) inScope(b *catalogBook) bool {
 		return anyIn(b.LangIDs, set)
 	}
 	return false
+}
+
+// inScope: whether book b is in the query's scope (any book without one).
+func (bq *browseQuery) inScope(b *catalogBook) bool {
+	if bq.scope == "" {
+		return true
+	}
+	return bookInFacetSet(b, bq.scope, bq.scopeIDs)
 }
 
 // fails: the facets (bits, by index in browseFacets) book i doesn't match;
@@ -567,6 +583,19 @@ func (bq *browseQuery) order(ctx context.Context, key string) ([]int32, error) {
 		base = latestOrder(bq.cat, key) // reversed itself (orderKey)
 	}
 	out := make([]int32, 0, len(base)/4)
+	if len(bq.scopeFocusIDs) > 0 {
+		var rest []int32
+		for _, s := range base {
+			if !bq.cat.books[s].Removed && bq.fails(s) == 0 {
+				if bookInFacetSet(&bq.cat.books[s], bq.scope, bq.scopeFocusIDs) {
+					out = append(out, s)
+				} else {
+					rest = append(rest, s)
+				}
+			}
+		}
+		return append(out, rest...), nil
+	}
 	for _, s := range base {
 		if !bq.cat.books[s].Removed && bq.fails(s) == 0 {
 			out = append(out, s)

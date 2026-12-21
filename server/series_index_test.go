@@ -140,7 +140,7 @@ func TestSeriesIndexNotANumber(t *testing.T) {
 			t.Errorf("%s: editor's series %q %q, want S %q", v.title, m.Series, m.SeriesIndex, want)
 		}
 	}
-	page, err := filteredPageWithPlaceholders(categoryByKey("series"), []string{"S"}, nil, 1, sortBySeries)
+	page, err := filteredPageWithPlaceholders(categoryByKey("series"), []string{"S"}, "", nil, 1, sortBySeries)
 	if err != nil || len(page) != len(values) {
 		t.Fatalf("series page: %d books, %v", len(page), err)
 	}

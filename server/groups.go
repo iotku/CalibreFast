@@ -124,6 +124,22 @@ func (s *groupStore) resolve(cat, v string) (name string, members []string, grou
 	return v, []string{v}, false
 }
 
+// groupFocusMember returns the canonical member name from members when value
+// addresses a specific non-primary member of a multi-member group (e.g.
+// /publisher/Springer%20Nature for group "Springer"), or "" when value is the
+// group's own name or isn't in a multi-member group.
+func groupFocusMember(name string, members []string, grouped bool, value string) string {
+	if !grouped || len(members) <= 1 || strings.EqualFold(value, name) {
+		return ""
+	}
+	for _, m := range members {
+		if strings.EqualFold(m, value) {
+			return m
+		}
+	}
+	return ""
+}
+
 func copyGroups(gs []Group) []Group {
 	out := make([]Group, len(gs))
 	for i, g := range gs {

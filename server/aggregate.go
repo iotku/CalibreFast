@@ -776,7 +776,8 @@ func filteredBooksHandler(w http.ResponseWriter, r *http.Request, c *category) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	_, members, _ := groups.resolve(c.Key, value)
+	name, members, grouped := groups.resolve(c.Key, value)
+	focus := groupFocusMember(name, members, grouped, value)
 
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 	if page < 1 {
@@ -788,7 +789,7 @@ func filteredBooksHandler(w http.ResponseWriter, r *http.Request, c *category) {
 	// Books not in the library yet go among the rest (placeholders.go),
 	// unless the user would rather not see them.
 	if phs := placeholdersFor(c, members); len(phs) > 0 && !hidesPlaceholders(currentUser(r)) {
-		books, err := filteredPageWithPlaceholders(c, members, phs, page, key)
+		books, err := filteredPageWithPlaceholders(c, members, focus, phs, page, key)
 		if err != nil {
 			log.Println("filtered books error:", err)
 			http.Error(w, "query failed", http.StatusInternalServerError)
@@ -798,6 +799,12 @@ func filteredBooksHandler(w http.ResponseWriter, r *http.Request, c *category) {
 		return
 	}
 
+	orderExpr := c.bookOrder(key)
+	args := toArgs(members)
+	if focus != "" {
+		orderExpr = fmt.Sprintf("MAX(CASE WHEN %s = ? THEN 1 ELSE 0 END) DESC, %s", c.NameSQL, orderExpr)
+		args = append(args, focus)
+	}
 	query := fmt.Sprintf(`
 		SELECT b.uuid, b.title, `+bookAuthorsSQL+` AS authors,
 			b.pubdate, b.path, b.last_modified
@@ -808,9 +815,9 @@ func filteredBooksHandler(w http.ResponseWriter, r *http.Request, c *category) {
 		GROUP BY b.id
 		ORDER BY %s
 		LIMIT ? OFFSET ?`,
-		c.LinkTable, c.Table, c.LinkCol, c.NameSQL, placeholders(len(members)), c.bookOrder(key))
+		c.LinkTable, c.Table, c.LinkCol, c.NameSQL, placeholders(len(members)), orderExpr)
 
-	args := append(toArgs(members), booksPerPage, offset)
+	args = append(args, booksPerPage, offset)
 	rows, err := calibreDB.Query(query, args...)
 	if err != nil {
 		log.Println("filtered books error:", err)

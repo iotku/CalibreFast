@@ -166,3 +166,107 @@ func TestLanguageGroups_FilteredAndAggregate(t *testing.T) {
 		t.Fatalf("expected English group with 2 distinct books, got %+v", items)
 	}
 }
+
+func TestGroupFocusMember(t *testing.T) {
+	cases := []struct {
+		name    string
+		members []string
+		grouped bool
+		value   string
+		want    string
+	}{
+		{"Springer", []string{"Springer", "Springer Nature"}, true, "Springer Nature", "Springer Nature"},
+		{"Springer", []string{"Springer", "Springer Nature"}, true, "springer nature", "Springer Nature"},
+		{"Springer", []string{"Springer", "Springer Nature"}, true, "Springer", ""},
+		{"English", []string{"en", "eng"}, true, "English", ""},
+		{"English", []string{"en", "eng"}, true, "en", "en"},
+		{"Computers", []string{"COMPUTERS"}, true, "COMPUTERS", ""},
+		{"Gollancz", []string{"Gollancz"}, false, "Gollancz", ""},
+	}
+	for _, c := range cases {
+		if got := groupFocusMember(c.name, c.members, c.grouped, c.value); got != c.want {
+			t.Errorf("groupFocusMember(%q, %v, %v, %q) = %q, want %q", c.name, c.members, c.grouped, c.value, got, c.want)
+		}
+	}
+}
+
+// Visiting a specific member of a group (e.g. /publisher/Springer%20Nature for
+// group "Springer") lists that member's books first, followed by the rest of
+// the group, keeping the chosen sort within each part — with and without
+// placeholders. Visiting the group's own name keeps the group sorted together.
+func TestGroupedMemberBooksFirst(t *testing.T) {
+	setupTestAppDB(t)
+	db, tempDir := setupTestDB(t)
+	defer os.RemoveAll(tempDir)
+	defer db.Close()
+
+	origDB, origBaseDir, origGroups := calibreDB, baseDir, groups
+	calibreDB, baseDir = db, tempDir
+	groups = loadGroups(filepath.Join(tempDir, groupsFileName))
+	defer func() { calibreDB, baseDir, groups = origDB, origBaseDir, origGroups }()
+	defer refreshAllCaches()
+
+	insert := func(title, pub string) {
+		t.Helper()
+		if _, _, _, err := insertBookIntoCalibreDB(db, &UploadedBookMeta{
+			OPFMetadata: OPFMetadata{Title: title, Creators: []string{"A"}, Publisher: pub},
+		}, nil); err != nil {
+			t.Fatalf("insert %s: %v", title, err)
+		}
+	}
+	insert("Alpha", "Springer")
+	insert("Beta", "Springer Nature")
+	insert("Gamma", "Springer-Verlag")
+	insert("Zeta", "Springer Nature")
+
+	if _, err := groups.set("publisher", "Springer", Group{
+		Name:    "Springer",
+		Members: []string{"Springer", "Springer Nature", "Springer-Verlag"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	refreshAllCaches()
+
+	pub := categoryByKey("publisher")
+	titlesAt := func(target string) []string {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		filteredPageHandler(pub)(rec, httptest.NewRequest("GET", target, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status %d: %s", target, rec.Code, rec.Body.String())
+		}
+		var books []Book
+		if err := json.NewDecoder(rec.Body).Decode(&books); err != nil {
+			t.Fatalf("decode %s: %v", target, err)
+		}
+		out := make([]string, len(books))
+		for i, b := range books {
+			out[i] = b.Title
+		}
+		return out
+	}
+
+	if got, want := titlesAt("/publisher/Springer?api=1&sort=title"), []string{"Alpha", "Beta", "Gamma", "Zeta"}; !slices.Equal(got, want) {
+		t.Errorf("group name order = %v, want %v", got, want)
+	}
+	if got, want := titlesAt("/publisher/Springer%20Nature?api=1&sort=title"), []string{"Beta", "Zeta", "Alpha", "Gamma"}; !slices.Equal(got, want) {
+		t.Errorf("member order = %v, want %v", got, want)
+	}
+	if got, want := titlesAt("/publisher/springer%20nature?api=1&sort=title"), []string{"Beta", "Zeta", "Alpha", "Gamma"}; !slices.Equal(got, want) {
+		t.Errorf("case-insensitive member order = %v, want %v", got, want)
+	}
+
+	// With placeholders in both the focused member and the rest of the group.
+	if err := savePlaceholder(&placeholder{Meta: OPFMetadata{Title: "Delta", Creators: []string{"A"}, Publisher: "Springer Nature"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := savePlaceholder(&placeholder{Meta: OPFMetadata{Title: "Aardvark", Creators: []string{"A"}, Publisher: "Springer"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := titlesAt("/publisher/Springer?api=1&sort=title"), []string{"Aardvark", "Alpha", "Beta", "Delta", "Gamma", "Zeta"}; !slices.Equal(got, want) {
+		t.Errorf("group name with placeholders = %v, want %v", got, want)
+	}
+	if got, want := titlesAt("/publisher/Springer%20Nature?api=1&sort=title"), []string{"Beta", "Delta", "Zeta", "Aardvark", "Alpha", "Gamma"}; !slices.Equal(got, want) {
+		t.Errorf("member with placeholders = %v, want %v", got, want)
+	}
+}

@@ -326,3 +326,60 @@ func TestSeriesPageAuthorsAndHardcover(t *testing.T) {
 		t.Error("a part with an invalid slug is linked")
 	}
 }
+
+// Scoped /api/browse (list view and filtered rail): when scope_value names a
+// specific member of a multi-member group rather than the group itself, that
+// member's books lead in the chosen sort order, followed by the rest.
+func TestBrowseScopeMemberFirst(t *testing.T) {
+	ids := scopeFixture(t)
+	byName := map[string]string{}
+	for name, uuid := range ids {
+		byName[uuid] = name
+	}
+	orderOf := func(q string) []string {
+		t.Helper()
+		params, _ := url.ParseQuery(q)
+		sortKey := params.Get("sort")
+		if params.Get("rev") == "1" {
+			sortKey = orderKey(sortKey, true)
+		}
+		slots, c, err := browseOrder(context.Background(), browseParams(params), nil, sortKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := make([]string, len(slots))
+		for i, s := range slots {
+			out[i] = byName[c.books[s].UUID]
+		}
+		return out
+	}
+
+	groupOrder := orderOf("scope=lang&scope_value=English&sort=title")
+	if groupOrder[0] == "mort" {
+		t.Fatalf("expected English group order not to start with mort, got %v", groupOrder)
+	}
+	memberOrder := orderOf("scope=lang&scope_value=en&sort=title")
+	if memberOrder[0] != "mort" {
+		t.Errorf("en member order = %v, want mort first", memberOrder)
+	}
+	// The rest of the group stays in title order after mort.
+	var wantRest []string
+	for _, n := range groupOrder {
+		if n != "mort" {
+			wantRest = append(wantRest, n)
+		}
+	}
+	if !slices.Equal(memberOrder[1:], wantRest) {
+		t.Errorf("en member rest = %v, want %v", memberOrder[1:], wantRest)
+	}
+
+	// Reversed sort still puts the focused member first, then the rest reversed.
+	revMember := orderOf("scope=lang&scope_value=en&sort=title&rev=1")
+	if revMember[0] != "mort" {
+		t.Errorf("reversed en member order = %v, want mort first", revMember)
+	}
+	slices.Reverse(wantRest)
+	if !slices.Equal(revMember[1:], wantRest) {
+		t.Errorf("reversed en member rest = %v, want %v", revMember[1:], wantRest)
+	}
+}
