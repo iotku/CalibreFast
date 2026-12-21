@@ -325,9 +325,9 @@
 </div>{{ end }}{{ end }}
 {{ with .Rail }}{{ with .Members }}
 {{/* A group's values: multi-select toggle chips (aggregate.go: railMembers). */}}
-<nav class="rail-members" data-facet="{{ $.Rail.Facet }}" aria-label="{{ $.Display }}: its values">
+<nav class="rail-members" data-facet="{{ $.Rail.Facet }}"{{ with $.Rail.FocusMember }} data-focus="{{ . }}" data-group-name="{{ $.Rail.GroupName }}" data-group-href="{{ $.Rail.GroupHref }}"{{ end }} aria-label="{{ $.Display }}: its values">
     {{- range . }}
-    <a class="agg-chip{{ if .Selected }} is-current{{ end }}" href="{{ .Href }}"{{ if .Value }} data-member="{{ .Value }}" aria-pressed="{{ if .Selected }}true{{ else }}false{{ end }}"{{ else if .Selected }} aria-current="page"{{ end }}>{{ .Label }}{{ if .Value }}<span class="agg-count">{{ .Count }}</span>{{ end }}</a>
+    <a class="agg-chip{{ if .Selected }} is-current{{ end }}{{ if .Focused }} is-focus{{ end }}" href="{{ .Href }}"{{ if .Value }} data-member="{{ .Value }}" aria-pressed="{{ if .Selected }}true{{ else }}false{{ end }}"{{ if .Focused }} title="Showing {{ .Label }} first — click to show all in normal order"{{ end }}{{ else if .Selected }} aria-current="page"{{ end }}>{{ .Label }}{{ if .Value }}<span class="agg-count">{{ .Count }}</span>{{ end }}</a>
     {{- end }}
 </nav>
 {{ end }}{{ end }}

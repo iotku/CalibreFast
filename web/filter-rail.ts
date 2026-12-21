@@ -175,12 +175,22 @@ const countEl = toggle?.querySelector<HTMLElement>(".filter-rail-count") ?? null
 
 /** A category page's own facet and value (browse.go: scopeParam), or none. */
 const scope = rail?.dataset["scope"] ?? "";
-const scopeValue = rail?.dataset["scopeValue"] ?? "";
+const initialScopeValue = rail?.dataset["scopeValue"] ?? "";
 /** Toggle chips above the grid, each nav for one facet (data-facet): a group's
  *  members (the scope's facet), a series' authors (filtered.html). */
 const memberNavs = scope
     ? [...document.querySelectorAll<HTMLElement>(".rail-members[data-facet]")].filter((n) => FACETS.includes(n.dataset["facet"] ?? ""))
     : [];
+/** Non-primary group member currently ordered first (e.g. /publisher/Springer%20Nature for group "Springer"). */
+const focusNav = memberNavs.find((n) => n.dataset["facet"] === scope && n.dataset["focus"]);
+const focusMember = focusNav?.dataset["focus"] ?? "";
+const groupName = focusNav?.dataset["groupName"] ?? "";
+const rawGroupHref = focusNav?.dataset["groupHref"] ?? "";
+const groupHref = rawGroupHref.startsWith("/") && !rawGroupHref.startsWith("//") ? rawGroupHref : "";
+
+const onFocusPath = (): boolean => !!focusMember && !!groupHref && window.location.pathname !== groupHref;
+const currentScopeValue = (): string => (onFocusPath() ? initialScopeValue : groupName || initialScopeValue);
+const isFocusActive = (p: URLSearchParams = filterParams()): boolean => onFocusPath() && p.getAll(scope).length === 0;
 
 /** The rail's order: a category page's own facet first. */
 const ORDER: readonly Facet[] = [...FACETS].sort((a, b) => Number(b === scope) - Number(a === scope));
@@ -217,7 +227,8 @@ function pageFilterParams(): URLSearchParams {
     return p;
 }
 
-let lastFilterKey = normParams(pageFilterParams());
+const pageStateKey = (): string => `${window.location.pathname}\x1f${normParams(pageFilterParams())}`;
+let lastFilterKey = pageStateKey();
 
 function activeCount(): number {
     const p = filterParams();
@@ -227,7 +238,7 @@ function activeCount(): number {
 }
 
 /** Build this page's URL for filter params, keeping sort/rev/view and dropping page. */
-function buildPageUrl(params: URLSearchParams): string {
+function buildPageUrl(params: URLSearchParams, pathname: string = window.location.pathname): string {
     const next = new URLSearchParams(params);
     const keep = new URLSearchParams(window.location.search);
     for (const k of ["sort", "rev", "view"]) {
@@ -237,12 +248,12 @@ function buildPageUrl(params: URLSearchParams): string {
     if (!next.get("q") && next.get("sort") === "best") next.delete("sort");
     next.delete("page");
     const q = next.toString();
-    return window.location.pathname + (q ? `?${q}` : "");
+    return pathname + (q ? `?${q}` : "");
 }
 
 /** Apply params in place: push history, refresh the rail without blanking, and reload the grid. */
-function apply(params: URLSearchParams, anchor: Element | null = null): void {
-    const nextUrl = buildPageUrl(params);
+function apply(params: URLSearchParams, anchor: Element | null = null, pathname: string = window.location.pathname): void {
+    const nextUrl = buildPageUrl(params, pathname);
     if (!applyHandler) {
         if (rail) sessionStorage.setItem(SCROLL_KEY, String(rail.querySelector(".filter-rail-body")?.scrollTop ?? 0));
         window.location.assign(nextUrl);
@@ -253,7 +264,7 @@ function apply(params: URLSearchParams, anchor: Element | null = null): void {
         filterHooks.beforePush?.();
         history.pushState({ filter: true }, "", nextUrl);
     }
-    lastFilterKey = normParams(pageFilterParams());
+    lastFilterKey = pageStateKey();
     syncSearchInput();
     optimisticUpdate(params);
     void refresh(anchor, { applyGrid: true, fromHistory: false, fallbackUrl: nextUrl });
@@ -783,7 +794,7 @@ function renderChips(res: FacetsResponse): void {
     const chosen = chips.length;
     // Keeping them as a shelf: a category page is worth it as it is, All
     // books once narrowed. Signed in only: a shelf is someone's.
-    if (cachedMarks().signedIn && (chosen > 0 || (scope && scopeValue))) {
+    if (cachedMarks().signedIn && (chosen > 0 || (scope && currentScopeValue()))) {
         const save = el("button", { type: "button", className: "btn-link filter-chips-save", textContent: "Save as shelf…" });
         save.addEventListener("click", () => saveAsShelf(scopedParams(filterParams())));
         chips.push(save);
@@ -818,9 +829,10 @@ function setBadge(): void {
 
 /** params with the category page's scope, as the server takes them. */
 function scopedParams(p: URLSearchParams): URLSearchParams {
-    if (scope && scopeValue) {
+    const sv = currentScopeValue();
+    if (scope && sv) {
         p.set("scope", scope);
-        p.set("scope_value", scopeValue);
+        p.set("scope_value", sv);
     }
     return p;
 }
@@ -849,8 +861,10 @@ function optimisticUpdate(params: URLSearchParams): void {
 /** Keep a category page's .rail-members toggle chips synced with the active filter state. */
 function syncMemberChips(): void {
     const p = filterParams();
+    const focusOn = isFocusActive(p);
     for (const nav of memberNavs) {
         const facet = nav.dataset["facet"] as Facet;
+        const isScopeNav = facet === scope && !!focusMember;
         const chosen = new Set(p.getAll(facet));
         for (const a of nav.querySelectorAll<HTMLAnchorElement>("a.agg-chip")) {
             const member = a.dataset["member"] ?? "";
@@ -861,16 +875,24 @@ function syncMemberChips(): void {
                 a.classList.toggle("is-current", on);
                 if (on) a.setAttribute("aria-current", "page");
                 else a.removeAttribute("aria-current");
+                a.href = buildPageUrl(next, isScopeNav && groupHref ? groupHref : window.location.pathname);
+            } else if (isScopeNav && focusOn && member === focusMember) {
+                a.classList.add("is-current", "is-focus");
+                a.setAttribute("aria-pressed", "true");
+                a.title = `Showing ${member} first — click to show all in normal order`;
+                a.href = buildPageUrl(next, groupHref);
             } else {
                 const on = chosen.has(member);
                 a.classList.toggle("is-current", on);
+                a.classList.remove("is-focus");
+                a.removeAttribute("title");
                 a.setAttribute("aria-pressed", String(on));
                 for (const v of chosen) {
                     if (v !== member) next.append(facet, v);
                 }
                 if (!on) next.append(facet, member);
+                a.href = buildPageUrl(next);
             }
-            a.href = buildPageUrl(next);
         }
         fitMemberRow(nav);
     }
@@ -959,6 +981,7 @@ function setupMemberOverflow(): void {
 function setupMemberChips(): void {
     for (const nav of memberNavs) {
         const facet = nav.dataset["facet"] as Facet;
+        const isScopeNav = facet === scope && !!focusMember;
         nav.addEventListener("click", (e) => {
             if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
             const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a.agg-chip") : null;
@@ -968,7 +991,15 @@ function setupMemberChips(): void {
             if (!member) {
                 const p = filterParams();
                 p.delete(facet);
-                change(p);
+                if (isScopeNav && onFocusPath() && groupHref) {
+                    apply(p, null, groupHref);
+                } else {
+                    change(p);
+                }
+                return;
+            }
+            if (isScopeNav && isFocusActive() && member === focusMember && groupHref) {
+                apply(filterParams(), null, groupHref);
                 return;
             }
             const on = !filterParams().getAll(facet).includes(member);
@@ -1135,7 +1166,7 @@ async function refresh(anchor: Element | null, opts: RefreshOpts): Promise<void>
         applyHandler?.({
             params: pageFilterParams(),
             scope,
-            scopeValue,
+            scopeValue: currentScopeValue(),
             total: res.total,
             fromHistory: opts.fromHistory,
         });
@@ -1196,7 +1227,7 @@ if (rail) {
     void render();
 
     window.addEventListener("popstate", () => {
-        const cur = normParams(pageFilterParams());
+        const cur = pageStateKey();
         if (cur === lastFilterKey) return; // modal hash or ?page=N scroll only
         lastFilterKey = cur;
         pending = null;

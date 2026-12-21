@@ -222,7 +222,8 @@ async function reloadForFilter(u: FilterApply): Promise<void> {
     let nextPageUrl: string;
     if (!hasFilters && initialUnfiltered && !listView) {
         nextTotal = Math.max(0, initialTotal);
-        nextPageUrl = initialPageUrl;
+        const qIdx = initialPageUrl.indexOf("?");
+        nextPageUrl = u.scope && qIdx >= 0 ? window.location.pathname + initialPageUrl.slice(qIdx) : initialPageUrl;
     } else {
         const q = new URLSearchParams(u.params);
         if (u.scope && u.scopeValue) {
