@@ -841,6 +841,19 @@ input[type="date"].meta-input::-webkit-calendar-picker-indicator:hover {
 .desc-tool[data-cmd="italic"] { font-style: italic; }
 .desc-tool[data-cmd="underline"] { text-decoration: underline; }
 
+/* The book's ISBN on WorldCat, in the description toolbar */
+.desc-worldcat {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-4);
+    box-sizing: border-box;
+    text-decoration: none;
+}
+
+.desc-worldcat[hidden] {
+    display: none;
+}
+
 .desc-preview {
     min-height: 160px;
     max-height: 480px;

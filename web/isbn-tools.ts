@@ -87,6 +87,32 @@ export function worldcatIsbnUrl(value: string): string {
     return /^(?:[0-9]{9}[0-9X]|[0-9]{13})$/.test(d) ? `https://search.worldcat.org/isbn/${d}` : "";
 }
 
+/**
+ * A link to an ISBN's page on WorldCat, opening in a new tab. Calling the
+ * returned sync(isbn) shows it while isbn has an ISBN's shape and hides it
+ * otherwise. Nothing is sent until it's clicked.
+ */
+export function worldcatLink(className: string): { link: HTMLAnchorElement; sync: (isbn: string) => void } {
+    const link = el("a", {
+        className,
+        target: "_blank",
+        rel: "noopener noreferrer",
+        hidden: true,
+    }, "WorldCat", EXTERNAL_ICON());
+    const sync = (raw: string): void => {
+        const isbn = raw.trim();
+        const href = worldcatIsbnUrl(isbn);
+        link.hidden = !href;
+        if (href) {
+            link.href = href;
+            link.title = `Open ISBN ${isbn} on WorldCat in a new tab`;
+        } else {
+            link.removeAttribute("href");
+        }
+    };
+    return { link, sync };
+}
+
 /** An ISBN as 13 digits, so "0-13-419044-0" and "9780134190440" compare equal. */
 export function isbnDigits(value: string): string {
     const d = value.replace(/[^0-9Xx]/g, "").toUpperCase();
@@ -316,24 +342,9 @@ function mountLookup(host: IsbnToolsHost): { lookUpIsbn(isbn: string): void; sug
     // The box's ISBN on WorldCat, beside Search ISBN: shown while the box
     // holds an ISBN's shape, opening in a new tab. Nothing is sent until
     // it's clicked.
-    const worldcat = el("a", {
-        className: "btn-add-id lookup-search lookup-worldcat",
-        target: "_blank",
-        rel: "noopener noreferrer",
-        hidden: true,
-    }, "WorldCat", EXTERNAL_ICON());
-    isbnForm.append(worldcat);
-    const syncWorldcat = (): void => {
-        const isbn = isbnBox.value.trim();
-        const href = worldcatIsbnUrl(isbn);
-        worldcat.hidden = !href;
-        if (href) {
-            worldcat.href = href;
-            worldcat.title = `Open ISBN ${isbn} on WorldCat in a new tab`;
-        } else {
-            worldcat.removeAttribute("href");
-        }
-    };
+    const worldcat = worldcatLink("btn-add-id lookup-search lookup-worldcat");
+    isbnForm.append(worldcat.link);
+    const syncWorldcat = (): void => worldcat.sync(isbnBox.value);
     syncWorldcat();
     const followForm = (): void => {
         const now = host.currentIsbn();
