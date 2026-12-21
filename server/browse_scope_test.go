@@ -382,4 +382,44 @@ func TestBrowseScopeMemberFirst(t *testing.T) {
 	if !slices.Equal(revMember[1:], wantRest) {
 		t.Errorf("reversed en member rest = %v, want %v", revMember[1:], wantRest)
 	}
+
+	// Member page HTML: .rail-members shows both "All" and the focused member
+	// as active, with the focused member right after "All" and linking back to
+	// the full group page to return to normal ordering.
+	lang := categoryByKey("language")
+	get := func(target string) string {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		filteredPageHandler(lang)(rec, httptest.NewRequest("GET", target, nil))
+		return rec.Body.String()
+	}
+	body := get("/lang/en")
+	for _, want := range []string{
+		`data-facet="lang" data-focus="en" data-group-name="English" data-group-href="/lang/English"`,
+		`<a class="agg-chip is-current" href="/lang/English" aria-current="page">All</a>`,
+		`<a class="agg-chip is-current is-focus" href="/lang/English" data-member="en" aria-pressed="true" title="Showing en first — click to show all in normal order">en<span class="agg-count">1</span></a>`,
+		`<a class="agg-chip" href="/lang/en?lang=eng" data-member="eng" aria-pressed="false">eng<span class="agg-count">5</span></a>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/lang/en lacks %s", want)
+		}
+	}
+	if strings.Index(body, `data-member="en"`) > strings.Index(body, `data-member="eng"`) {
+		t.Error("/lang/en: focused member should appear before other members")
+	}
+
+	// Explicitly filtering to another member clears the focus state.
+	body = get("/lang/en?lang=eng")
+	if strings.Contains(body, "is-focus") {
+		t.Error("/lang/en?lang=eng should not mark en as focused")
+	}
+	if !strings.Contains(body, `<a class="agg-chip" href="/lang/English">All</a>`) {
+		t.Error("/lang/en?lang=eng: All should link to /lang/English")
+	}
+
+	// Group page itself has no focus state.
+	body = get("/lang/English")
+	if strings.Contains(body, "data-focus=") || strings.Contains(body, "is-focus") {
+		t.Error("/lang/English should not have focus attributes")
+	}
 }

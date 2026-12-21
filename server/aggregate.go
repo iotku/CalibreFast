@@ -238,6 +238,13 @@ type pageRail struct {
 	// Members: a group's values, each with its books, to narrow the page to
 	// one ("All · eng 40 · en 6"); none for a single value.
 	Members []railMember
+	// FocusMember: when a grouped page was opened via a specific non-primary
+	// member (e.g. /publisher/Springer%20Nature for group "Springer"), that
+	// member's books lead; GroupName and GroupHref point to the full group
+	// page to return to when removing that subgroup focus.
+	FocusMember string
+	GroupName   string
+	GroupHref   string
 	// Authors: a series' authors, to narrow the page to one or more
 	// (railSeriesAuthors).
 	Authors []railMember
@@ -249,6 +256,7 @@ type railMember struct {
 	Count    int
 	Href     string
 	Selected bool
+	Focused  bool
 }
 
 // SearchPageData is passed to search.html.
@@ -993,7 +1001,13 @@ func categoryRail(w http.ResponseWriter, r *http.Request, c *category, facet, va
 	params.Del(scopeValueParam)
 	rail.Filtered = len(params) > 0
 	if data.Grouped && len(data.Members) > 1 {
-		rail.Members = railMembers(c, facet, value, data.Members, params, r.URL.Query().Get("sort"))
+		focus := groupFocusMember(data.Name, data.Members, data.Grouped, value)
+		if focus != "" {
+			rail.FocusMember = focus
+			rail.GroupName = data.Name
+			rail.GroupHref = c.href(data.Name)
+		}
+		rail.Members = railMembers(c, facet, value, data.Name, focus, data.Members, params, r.URL.Query().Get("sort"))
 	}
 	if c.Key == "series" {
 		rail.Authors = railSeriesAuthors(c, value, params, r.URL.Query().Get("sort"))
@@ -1037,8 +1051,12 @@ func categoryList(r *http.Request, facet, value string, data *FilteredPageData) 
 
 // railMembers: a group's values with their books, as multi-select toggle
 // links after "All" (the page without that facet's filter).
-// The other filters chosen, and the sort, are kept.
-func railMembers(c *category, facet, value string, members []string, params url.Values, sort string) []railMember {
+// The other filters chosen, and the sort, are kept. When focus is non-empty
+// (the page was opened via a specific non-primary member), that member is
+// placed right after "All"; with no explicit filter on facet, both "All" and
+// the focused member are marked active and link to the full group page so the
+// user can remove the subgroup focus and return to normal ordering.
+func railMembers(c *category, facet, value, groupName, focus string, members []string, params url.Values, sort string) []railMember {
 	counts := scopeMemberCounts(currentCatalog(), facet, value)
 	var vals []railMember
 	for _, m := range members {
@@ -1046,7 +1064,41 @@ func railMembers(c *category, facet, value string, members []string, params url.
 			vals = append(vals, railMember{Value: m, Label: m, Count: n})
 		}
 	}
-	return railToggles(c, value, facet, vals, params, sort)
+	if focus != "" {
+		if i := slices.IndexFunc(vals, func(m railMember) bool { return strings.EqualFold(m.Value, focus) }); i > 0 {
+			focused := vals[i]
+			copy(vals[1:i+1], vals[0:i])
+			vals[0] = focused
+		}
+	}
+	out := railToggles(c, value, facet, vals, params, sort)
+	if focus != "" {
+		q := url.Values{}
+		for k, v := range params {
+			if k != facet {
+				q[k] = append([]string(nil), v...)
+			}
+		}
+		if sort != "" {
+			q.Set("sort", sort)
+		}
+		groupURL := c.href(groupName)
+		if len(q) > 0 {
+			groupURL += "?" + q.Encode()
+		}
+		out[0].Href = groupURL
+		if len(params[facet]) == 0 {
+			for i := 1; i < len(out); i++ {
+				if strings.EqualFold(out[i].Value, focus) {
+					out[i].Selected = true
+					out[i].Focused = true
+					out[i].Href = groupURL
+					break
+				}
+			}
+		}
+	}
+	return out
 }
 
 // railToggles: vals as multi-select toggle links on facet, after "All" (the

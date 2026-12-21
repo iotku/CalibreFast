@@ -393,6 +393,18 @@ body:has(.manage-panel:not([hidden])) {
     background: var(--accent-soft);
 }
 
+.rail-members .agg-chip.is-focus::after {
+    content: "×";
+    color: var(--text-muted);
+    font-size: var(--font-size-md);
+    line-height: 1;
+}
+
+.rail-members .agg-chip.is-focus:hover::after,
+.rail-members .agg-chip.is-focus:focus-visible::after {
+    color: var(--text-primary);
+}
+
 .rail-members .more-toggle {
     font: inherit;
     font-size: var(--font-size-sm);
