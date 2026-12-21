@@ -591,20 +591,39 @@ func fillFromPlaceholder(m *OPFMetadata) *placeholder {
 // On the library's pages
 // ---------------------------------------------------------------------------
 
+func placeholderCategoryValues(c *category, p *placeholder) ([]string, bool) {
+	switch c.Key {
+	case "author":
+		return p.Meta.Creators, true
+	case "publisher":
+		return []string{p.Meta.Publisher}, true
+	case "series":
+		return []string{p.Meta.Series}, true
+	default:
+		return nil, false
+	}
+}
+
+func placeholderHasMember(c *category, p *placeholder, member string) bool {
+	if member == "" {
+		return false
+	}
+	vals, ok := placeholderCategoryValues(c, p)
+	if !ok {
+		return false
+	}
+	return slices.ContainsFunc(vals, func(v string) bool {
+		return v != "" && strings.EqualFold(member, v)
+	})
+}
+
 // placeholdersFor: those shown on c's filtered page for members (the value,
 // or its group's members). Only authors, publishers and series show them.
 func placeholdersFor(c *category, members []string) []*placeholder {
 	var out []*placeholder
 	for _, p := range allPlaceholders() {
-		var vals []string
-		switch c.Key {
-		case "author":
-			vals = p.Meta.Creators
-		case "publisher":
-			vals = []string{p.Meta.Publisher}
-		case "series":
-			vals = []string{p.Meta.Series}
-		default:
+		vals, ok := placeholderCategoryValues(c, p)
+		if !ok {
 			return nil
 		}
 		if slices.ContainsFunc(vals, func(v string) bool {
@@ -619,13 +638,17 @@ func placeholdersFor(c *category, members []string) []*placeholder {
 // listEntry is a book or placeholder with what a filtered page sorts by.
 type listEntry struct {
 	Book
-	sort  string
-	index float64
-	date  string // seriesDate
+	focused bool
+	sort    string
+	index   float64
+	date    string // seriesDate
 }
 
 // compareListEntries orders a filtered page as its SQL does (bookOrder).
 func compareListEntries(series bool, a, b *listEntry) int {
+	if a.focused != b.focused {
+		return boolFirst(a.focused, b.focused)
+	}
 	if series {
 		if c := cmp.Compare(a.index, b.index); c != 0 {
 			return c
@@ -644,20 +667,32 @@ func compareListEntries(series bool, a, b *listEntry) int {
 }
 
 // filteredPageWithPlaceholders: page `page` of c's filtered page for
-// members, its books and the placeholders phs merged in order. In another
-// order than the page's default (key), the placeholders come after the books.
-func filteredPageWithPlaceholders(c *category, members []string, phs []*placeholder, page int, key string) ([]Book, error) {
+// members, its books and the placeholders phs merged in order. When focus is
+// non-empty, books and placeholders matching that specific group member come
+// first. In another order than the page's default (key), the placeholders
+// come after the books.
+func filteredPageWithPlaceholders(c *category, members []string, focus string, phs []*placeholder, page int, key string) ([]Book, error) {
+	focusExpr := "0"
+	orderExpr := c.bookOrder(key)
+	var args []any
+	if focus != "" {
+		focusExpr = fmt.Sprintf("MAX(CASE WHEN %s = ? THEN 1 ELSE 0 END)", c.NameSQL)
+		orderExpr = "focused DESC, " + orderExpr
+		args = append(args, focus)
+	}
+	args = append(args, toArgs(members)...)
 	query := fmt.Sprintf(`
 		SELECT b.id, b.uuid, b.title, `+bookAuthorsSQL+` AS authors,
-			b.pubdate, b.path, b.last_modified, b.sort, b.series_index
+			b.pubdate, b.path, b.last_modified, b.sort, b.series_index,
+			%s AS focused
 		FROM books b
 		JOIN %s x ON x.book = b.id
 		JOIN %s t ON t.id = x.%s
 		WHERE %s IN (%s)
 		GROUP BY b.id
 		ORDER BY %s`,
-		c.LinkTable, c.Table, c.LinkCol, c.NameSQL, placeholders(len(members)), c.bookOrder(key))
-	rows, err := calibreDB.Query(query, toArgs(members)...)
+		focusExpr, c.LinkTable, c.Table, c.LinkCol, c.NameSQL, placeholders(len(members)), orderExpr)
+	rows, err := calibreDB.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -670,9 +705,11 @@ func filteredPageWithPlaceholders(c *category, members []string, phs []*placehol
 		var id int64
 		var sortKey sql.NullString
 		var index seriesIndex
-		if err := rows.Scan(&id, &e.UUID, &e.Title, &e.Authors, &e.PubDate, &e.Path, &e.LastModified, &sortKey, &index); err != nil {
+		var focused int
+		if err := rows.Scan(&id, &e.UUID, &e.Title, &e.Authors, &e.PubDate, &e.Path, &e.LastModified, &sortKey, &index, &focused); err != nil {
 			continue
 		}
+		e.focused = focused != 0
 		e.SeriesIndex = index.F
 		bad.note(id, e.Title, index)
 		e.LastModified = coverStamp(e.LastModified)
@@ -687,7 +724,13 @@ func filteredPageWithPlaceholders(c *category, members []string, phs []*placehol
 	series := c.Key == "series"
 	ph := make([]listEntry, 0, len(phs))
 	for _, p := range phs {
-		e := listEntry{Book: p.book(), sort: titleSort(p.Meta.Title), index: p.index(), date: seriesDate(p.Meta.Date)}
+		e := listEntry{
+			Book:    p.book(),
+			focused: placeholderHasMember(c, p, focus),
+			sort:    titleSort(p.Meta.Title),
+			index:   p.index(),
+			date:    seriesDate(p.Meta.Date),
+		}
 		ph = append(ph, e)
 	}
 	slices.SortStableFunc(ph, func(a, b listEntry) int { return compareListEntries(series, &a, &b) })
