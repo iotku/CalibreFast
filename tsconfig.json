@@ -1,5 +1,5 @@
 {
-  // TypeScript for the browser code, in web/. tsgo (the Go-native TypeScript
+  // TypeScript for the browser code, in web/. tsc (the Go-native TypeScript
   // compiler, pinned in tools/go.mod) only type-checks it; tools/jsbuild
   // bundles and minifies it into static/dist/ with esbuild.
   // Build:  go generate

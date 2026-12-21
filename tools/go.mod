@@ -1,19 +1,20 @@
 module calibrefast/tools
 
-go 1.26.11
+go 1.27
 
-tool github.com/microsoft/typescript-go/cmd/tsgo
+require github.com/evanw/esbuild v0.28.2
 
 require (
-	github.com/Microsoft/go-winio v0.6.2 // indirect
-	github.com/evanw/esbuild v0.28.2 // indirect
-	github.com/go-json-experiment/json v0.0.0-20260623181947-01eb4420fa68 // indirect
+	github.com/Microsoft/go-winio v0.6.4 // indirect
+	github.com/klauspost/compress v1.20.5 // indirect
 	github.com/klauspost/cpuid/v2 v2.2.10 // indirect
-	github.com/mackerelio/go-osstat v0.2.7 // indirect
-	github.com/microsoft/typescript-go v0.0.0-20260820064610-89d5d5b2849a // indirect
+	github.com/mackerelio/go-osstat v0.2.8 // indirect
+	github.com/microsoft/TypeScript/tsc v0.0.0-20261217180605-715a8bf8d11b // indirect
 	github.com/zeebo/xxh3 v1.1.0 // indirect
-	golang.org/x/sync v0.21.0 // indirect
-	golang.org/x/sys v0.46.0 // indirect
-	golang.org/x/term v0.44.0 // indirect
-	golang.org/x/text v0.38.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/term v0.48.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 )
+
+tool github.com/microsoft/TypeScript/tsc/cmd/tsc

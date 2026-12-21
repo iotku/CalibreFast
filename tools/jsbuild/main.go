@@ -7,7 +7,7 @@
 // its content hash, so the server can let browsers cache it forever.
 // manifest.json maps each name to its file; the server reads it at startup.
 //
-// Type checking is tsgo's job (go generate runs it first); esbuild only
+// Type checking is tsc's job (go generate runs it first); esbuild only
 // strips the types.
 //
 // Usage, from the repository root (go generate does this):
