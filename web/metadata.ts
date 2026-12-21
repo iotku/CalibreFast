@@ -5,7 +5,7 @@ import { importEditsKey, type BookTarget } from "./book-target.js";
 import { createDescriptionEditor } from "./description.js";
 import { mountTagCleanup } from "./tag-cleanup.js";
 import { closeOnBackdropClick, el as tag, errorMessage, maybeId } from "./dom.js";
-import { isbnDigits, mountIsbnTools, worldcatIsbnUrl } from "./isbn-tools.js";
+import { isbnDigits, mountIsbnTools, worldcatIsbnUrl, worldcatLink } from "./isbn-tools.js";
 import { parseInert } from "./trusted.js";
 import { joinAuthors, splitAuthors, tidyAuthors } from "./authors.js";
 import { mountStarRating, ratingLabel } from "./rating.js";
@@ -1215,7 +1215,7 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
 
     // Description: formatted preview + raw HTML tabs over the textarea.
     const descriptionInput = form.querySelector<HTMLTextAreaElement>('[name="description"]');
-    if (descriptionInput) createDescriptionEditor(descriptionInput);
+    const descEditor = descriptionInput ? createDescriptionEditor(descriptionInput) : null;
     mountCustomFields(form); // the library's custom columns (custom-fields.ts)
     const subjectsInput = form.querySelector<HTMLInputElement>('[name="subjects"]');
     if (subjectsInput) mountTagCleanup(form, subjectsInput, descriptionInput);
@@ -1268,11 +1268,25 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
     // Suggesting again or reviewing a suggestion: start from its values.
     if (book.startFrom && metas.some((m) => m.Format === book.startFrom)) editor.useSource(book.startFrom);
 
+    const currentIsbn = (): string => form.querySelector<HTMLInputElement>('[name="identifier_isbn"]')?.value.trim() ?? "";
+
+    // WorldCat often has good descriptions: put its ISBN link in the
+    // description editor's toolbar too, following the form's ISBN field.
+    const descTools = descEditor?.querySelector(".desc-tools");
+    if (descTools) {
+      const descWorldcat = worldcatLink("desc-tool desc-worldcat");
+      descTools.append(descWorldcat.link);
+      const syncDescWorldcat = (): void => descWorldcat.sync(currentIsbn());
+      syncDescWorldcat();
+      form.addEventListener("input", syncDescWorldcat);
+      form.addEventListener("click", () => requestAnimationFrame(syncDescWorldcat));
+    }
+
     // Find ISBNs in the book's files; look the book up online.
     mountIsbnTools({
       book,
       form,
-      currentIsbn: () => form.querySelector<HTMLInputElement>('[name="identifier_isbn"]')?.value.trim() ?? "",
+      currentIsbn,
       titleAndAuthor: () => ({
         title: titleInput?.value.trim() ?? "",
         author: tidyAuthors(creatorsInput?.value)[0] ?? "", // a search hint, not saved
