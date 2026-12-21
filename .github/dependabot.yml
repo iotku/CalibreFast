@@ -14,7 +14,7 @@ updates:
     cooldown:
       default-days: 7
 
-  # Build tools (tsgo, esbuild) used by go generate. After merging an update,
+  # Build tools (tsc, esbuild) used by go generate. After merging an update,
   # run go generate and commit static/dist if the output changed
   # (TestTypeScriptUpToDate fails otherwise).
   - package-ecosystem: "gomod"

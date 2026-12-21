@@ -28,7 +28,7 @@ func TestTypeScriptUpToDate(t *testing.T) {
 			t.Fatalf("%s failed:\n%s", what, msg)
 		}
 	}
-	run("TypeScript type-check", "tool", "-modfile=tools/go.mod", "tsgo", "-p", "tsconfig.json")
+	run("TypeScript type-check", "tool", "-modfile=tools/go.mod", "tsc", "-p", "tsconfig.json")
 	out := t.TempDir()
 	run("tools/jsbuild", "-C", "tools", "run", "./jsbuild", "-out", out)
 

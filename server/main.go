@@ -1,11 +1,11 @@
 package main
 
-// Browser code is TypeScript (and CSS) in web/: tsgo, the Go-native
+// Browser code is TypeScript (and CSS) in web/: tsc, the Go-native
 // TypeScript compiler, type-checks it, then tools/jsbuild bundles and
 // minifies it into static/dist/ with esbuild (see assets.go). Both are
 // pinned in their own module, tools/go.mod, so they don't raise the Go
 // version or dependencies needed to build the server.
-//go:generate go tool -modfile=../tools/go.mod tsgo -p ../tsconfig.json
+//go:generate go tool -modfile=../tools/go.mod tsc -p ../tsconfig.json
 //go:generate go -C ../tools run ./jsbuild
 
 import (

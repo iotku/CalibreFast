@@ -172,9 +172,9 @@ Google Books is offered only when `CF_GOOGLE_BOOKS_KEY` is set (an API key with 
 
 ## Working on the browser code
 
-The browser code is TypeScript and CSS in `web/`. [tsgo](https://github.com/microsoft/typescript-go), the Go-native TypeScript compiler, type-checks it; [esbuild](https://esbuild.github.io/) (also written in Go) bundles and minifies each page's script and the stylesheet into `static/dist/`. You only need this if you change the browser code: the built files are committed, so running the server needs nothing extra. Third-party libraries (htmx, pdf.js, epub.js, …) are committed too, in `static/vendor/`, and served by CalibreFast itself (see [ARCHITECTURE.md](docs/ARCHITECTURE.md#frontend) to upgrade one).
+The browser code is TypeScript and CSS in `web/`. [TypeScript 7's `tsc`](https://github.com/microsoft/TypeScript), the Go-native TypeScript compiler, type-checks it; [esbuild](https://esbuild.github.io/) (also written in Go) bundles and minifies each page's script and the stylesheet into `static/dist/`. You only need this if you change the browser code: the built files are committed, so running the server needs nothing extra. Third-party libraries (htmx, pdf.js, epub.js, …) are committed too, in `static/vendor/`, and served by CalibreFast itself (see [ARCHITECTURE.md](docs/ARCHITECTURE.md#frontend) to upgrade one).
 
-**Installing:** nothing to install separately. tsgo and esbuild are pinned in `tools/go.mod`, and Go downloads and builds them the first time you run them. It needs Go 1.26+; no Node or npm.
+**Installing:** nothing to install separately. `tsc` and esbuild are pinned in `tools/go.mod`, and Go downloads and builds them the first time you run them. It needs Go 1.27+; no Node or npm.
 
 **After editing a `.ts` or `.css` file** (or adding a script to a template), rebuild:
 
@@ -187,13 +187,13 @@ This type-checks everything, then rewrites `static/dist/` and prints each file's
 **Type-check only**, without writing files:
 
 ```bash
-go tool -modfile=tools/go.mod tsgo -p tsconfig.json
+go tool -modfile=tools/go.mod tsc -p tsconfig.json
 ```
 
-**Updating tsgo:**
+**Updating `tsc`:**
 
 ```bash
-cd tools && go get -tool github.com/microsoft/typescript-go/cmd/tsgo@latest
+cd tools && go get -tool github.com/microsoft/TypeScript/tsc/cmd/tsc@latest
 ```
 
 Then run `go generate ./...` and `go test -tags sqlite_fts5 ./...` from the repository root. esbuild updates the same way: `cd tools && go get github.com/evanw/esbuild@latest`.

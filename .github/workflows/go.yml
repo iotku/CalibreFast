@@ -24,7 +24,7 @@ jobs:
     - name: Set up Go
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
-        # tools/go.mod (tsgo, jsbuild for go generate) needs the newest Go of
+        # tools/go.mod (tsc, jsbuild for go generate) needs the newest Go of
         # the two modules.
         go-version-file: tools/go.mod
 
