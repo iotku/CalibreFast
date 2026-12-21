@@ -396,7 +396,7 @@ var categoryRefreshInline bool
 
 // categoryRefreshDelay: how long refreshCategoriesSoon waits before it
 // starts; changes in the meantime join the same rebuild.
-const categoryRefreshDelay = 300 * time.Millisecond
+var categoryRefreshDelay = 300 * time.Millisecond
 
 func refreshCategoriesSoon(cs []*category) {
 	if len(cs) == 0 {

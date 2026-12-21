@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/iotku/CalibreFast/pkg/opf"
 	_ "github.com/mattn/go-sqlite3"
@@ -1049,7 +1050,13 @@ func TestApplyMetadataRefreshesOnlyChangedCategories(t *testing.T) {
 	preloadCaches()
 	t.Cleanup(func() { aggregateJSONCache.Clear(); aggregateDisplayCache.Clear() })
 	categoryRefreshInline = false // as the server does: after answering
-	t.Cleanup(func() { waitCategoryRefreshes(); categoryRefreshInline = true })
+	origRefreshDelay := categoryRefreshDelay
+	categoryRefreshDelay = time.Millisecond
+	t.Cleanup(func() {
+		waitCategoryRefreshes()
+		categoryRefreshInline = true
+		categoryRefreshDelay = origRefreshDelay
+	})
 
 	apply := func(body string) {
 		t.Helper()

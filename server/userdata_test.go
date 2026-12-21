@@ -205,7 +205,7 @@ func TestPausedAndDropped(t *testing.T) {
 	if get() != "dropped" {
 		t.Fatalf("reading took a book off Dropped: %q", get())
 	}
-	time.Sleep(1100 * time.Millisecond) // events are to the second
+	mustExecApp(t, `UPDATE reading_events SET at = at - 2 WHERE book_uuid = ?`, b) // events are to the second
 	_ = setStatus(u.ID, b, "reading", "manual")
 	if started() != 2 {
 		t.Errorf("reading a dropped book again: %d starts", started())

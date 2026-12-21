@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func dynamicMux() *http.ServeMux {
@@ -248,6 +249,13 @@ func TestCalibreVLImportExport(t *testing.T) {
 	orig := allowWrites
 	allowWrites = true
 	t.Cleanup(func() { allowWrites = orig })
+	origNow := vlBackupNow
+	tick := time.Now()
+	vlBackupNow = func() time.Time {
+		tick = tick.Add(time.Second)
+		return tick
+	}
+	t.Cleanup(func() { vlBackupNow = origNow })
 	if rec := call(t, mux, reader, "POST", "/api/admin/calibre-vls/export", body); rec.Code != http.StatusNotFound {
 		t.Fatalf("export by a reader: %d", rec.Code)
 	}

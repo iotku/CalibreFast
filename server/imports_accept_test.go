@@ -45,6 +45,9 @@ func TestAcceptAllImports(t *testing.T) {
 	origDelay := acceptRefreshDelay
 	acceptRefreshDelay = time.Hour
 	t.Cleanup(func() { acceptRefreshDelay = origDelay })
+	origCoalesce := catalogCoalesce
+	catalogCoalesce = 10 * time.Millisecond
+	t.Cleanup(func() { catalogCoalesce = origCoalesce })
 	// The catalog is told of the added books with the pages, not one by one.
 	c, err := buildCatalog(db)
 	if err != nil {

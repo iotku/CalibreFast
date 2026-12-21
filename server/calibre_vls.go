@@ -334,7 +334,7 @@ func calibreVLExportHandler(w http.ResponseWriter, r *http.Request) {
 
 	// A copy of metadata.db first, whatever -backups says: this is rare,
 	// and it writes to Calibre's own data. No copy, no write.
-	backup, err := backupBeforeVLWrite(time.Now())
+	backup, err := backupBeforeVLWrite(vlBackupNow())
 	if err != nil {
 		slog.ErrorContext(r.Context(), "calibre-vls: backup before writing", "err", logsafe.Text(err))
 		http.Error(w, "could not save a copy of metadata.db first, so nothing was written: "+err.Error(), http.StatusInternalServerError)
@@ -381,6 +381,10 @@ func calibreVLExportHandler(w http.ResponseWriter, r *http.Request) {
 		Backup  string `json:"backup"`
 	}{len(write), backup})
 }
+
+// vlBackupNow is a var so tests can advance the clock instead of sleeping
+// between back-to-back backups in the same second.
+var vlBackupNow = time.Now
 
 // backupBeforeVLWrite makes a library backup (backup.go) for a write to
 // Calibre's virtual libraries and returns its name. When metadata.db hasn't
@@ -451,7 +455,7 @@ func revertCalibreVLs(e *editLogEntry, by *User, undo string) error {
 		return err
 	}
 	// Undoing writes to metadata.db too: a copy first, as for the write.
-	if _, err := backupBeforeVLWrite(time.Now()); err != nil {
+	if _, err := backupBeforeVLWrite(vlBackupNow()); err != nil {
 		return fmt.Errorf("could not save a copy of metadata.db first, so nothing was undone: %w", err)
 	}
 	tx, err := calibreDB.Begin()

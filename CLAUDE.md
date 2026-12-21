@@ -3,7 +3,7 @@
 Go server (`server/*.go`, one `package main`, run from the repository root; `html/template` in `templates/`) and TypeScript in `web/`, bundled into the committed `static/dist/` by `go generate`. Read `docs/ARCHITECTURE.md` before larger changes, `docs/SECURITY.md` before touching anything that handles user or book data, and `docs/DESIGN.md` before changing the interface.
 
 - Run `go generate ./...` after editing `web/`. `TestTypeScriptUpToDate` fails when `static/dist/` is stale. Never edit `static/dist/` by hand.
-- Tests: `go test -tags sqlite_fts5 ./...`. Opt-in browser smoke tests (not in `go test`; needs Chrome and `TestData/Library` or `CF_E2E_LIBRARY`): `cd e2e && bun install --frozen-lockfile && bun run test` (e2e/README.md).
+- Tests: `go test -tags sqlite_fts5 ./...` (add `slow` to `-tags`, i.e. `-tags 'sqlite_fts5 slow'`, to include sleep/watch/supervisor/systemd tests that CI also runs). Opt-in browser smoke tests (not in `go test`; needs Chrome and `TestData/Library` or `CF_E2E_LIBRARY`): `cd e2e && bun install --frozen-lockfile && bun run test` (e2e/README.md).
 
 ## Design (docs/DESIGN.md)
 
