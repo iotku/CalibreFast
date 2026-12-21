@@ -872,6 +872,87 @@ function syncMemberChips(): void {
             }
             a.href = buildPageUrl(next);
         }
+        fitMemberRow(nav);
+    }
+}
+
+const memberResize =
+    typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver((entries) => {
+              for (const e of entries) if (e.target instanceof HTMLElement) fitMemberRow(e.target);
+          })
+        : null;
+
+/** Collapse a .rail-members chip list past --member-lines rows behind "+N more". */
+function fitMemberRow(nav: HTMLElement): void {
+    const chips = [...nav.querySelectorAll<HTMLAnchorElement>(":scope > a.agg-chip")];
+    let toggle = nav.querySelector<HTMLButtonElement>(":scope > .more-toggle");
+    for (const c of chips) c.classList.remove("more-extra");
+    if (chips.length <= 1 || nav.offsetParent === null) {
+        if (toggle) toggle.hidden = true;
+        nav.classList.add("is-fitted");
+        return;
+    }
+
+    const first = chips[0]!;
+    const top = first.offsetTop;
+    const lines = Math.max(1, parseInt(getComputedStyle(nav).getPropertyValue("--member-lines"), 10) || 2);
+    const rowGap = parseFloat(getComputedStyle(nav).rowGap) || 0;
+    const step = first.offsetHeight + rowGap;
+    const onRow = (n: HTMLElement): boolean => n.offsetTop <= top + (lines - 1) * step + 2;
+
+    if (onRow(chips[chips.length - 1]!)) {
+        if (toggle) toggle.hidden = true;
+        nav.classList.remove("show-all");
+        nav.classList.add("is-fitted");
+        return;
+    }
+
+    if (!toggle) {
+        toggle = el("button", { type: "button", className: "agg-chip more-toggle" });
+        nav.append(toggle);
+    }
+    toggle.hidden = false;
+
+    if (nav.classList.contains("show-all")) {
+        toggle.textContent = "Show fewer";
+        toggle.setAttribute("aria-expanded", "true");
+        toggle.setAttribute("aria-label", `Show fewer of ${chips.length} filters`);
+        nav.classList.add("is-fitted");
+        return;
+    }
+
+    toggle.setAttribute("aria-expanded", "false");
+    let hidden = 0;
+    const label = (): void => {
+        toggle!.textContent = `+${hidden} more`;
+        toggle!.setAttribute("aria-label", `Show all ${chips.length} filters`);
+    };
+    label();
+
+    for (let i = chips.length - 1; i > 0; i--) {
+        const chip = chips[i]!;
+        if (chip.classList.contains("is-current")) continue;
+        chip.classList.add("more-extra");
+        hidden++;
+        label();
+        if (onRow(toggle)) break;
+    }
+    if (hidden === 0) toggle.hidden = true;
+    nav.classList.add("is-fitted");
+}
+
+function setupMemberOverflow(): void {
+    if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return;
+    for (const nav of document.querySelectorAll<HTMLElement>(".rail-members")) {
+        nav.addEventListener("click", (e) => {
+            const btn = e.target instanceof Element ? e.target.closest<HTMLButtonElement>(".more-toggle") : null;
+            if (!btn || !nav.contains(btn)) return;
+            nav.classList.toggle("show-all");
+            fitMemberRow(nav);
+        });
+        memberResize?.observe(nav);
+        fitMemberRow(nav);
     }
 }
 
@@ -1104,6 +1185,8 @@ function setupSearch(): void {
         change(p);
     });
 }
+
+setupMemberOverflow();
 
 if (rail) {
     setBadge();

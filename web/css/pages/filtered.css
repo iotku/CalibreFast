@@ -364,10 +364,23 @@ body:has(.manage-panel:not([hidden])) {
 /* A group's values above the grid, each narrowing the page to it
    (filtered.html: .rail-members; aggregate.go: railMembers). */
 .rail-members {
+    --member-lines: 2;
+    --member-line: 2rem;
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-6);
     margin: var(--space-12) auto 0;
+}
+
+/* Clamp to --member-lines before JS fits .more-toggle so nothing jumps on load. */
+.rail-members:not(.show-all):not(.is-fitted) {
+    max-height: calc(var(--member-lines) * var(--member-line) + var(--space-6));
+    overflow: hidden;
+}
+
+.rail-members:not(.show-all) .more-extra,
+.rail-members .more-toggle[hidden] {
+    display: none;
 }
 
 .rail-members .agg-chip {
@@ -378,6 +391,19 @@ body:has(.manage-panel:not([hidden])) {
 .rail-members .agg-chip.is-current {
     border-color: var(--accent);
     background: var(--accent-soft);
+}
+
+.rail-members .more-toggle {
+    font: inherit;
+    font-size: var(--font-size-sm);
+    color: var(--text-muted);
+    border-style: dashed;
+    cursor: pointer;
+}
+
+.rail-members .more-toggle:hover,
+.rail-members .more-toggle:focus-visible {
+    color: var(--text-primary);
 }
 
 /* What a row of chips is: "By" a series' authors, "On Hardcover". */
