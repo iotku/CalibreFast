@@ -679,28 +679,32 @@
     display: none;
 }
 
-/* A wide spread (big screens): the others being read move inside it, on
-   its right, level with its words, instead of a row under it. The
-   spread keeps room for them (--also-w), so its words never run under. */
-@container spread (min-width: 900px) {
-    .spread-stage:not(.has-also) .spread-book {
+/* A wide spread: center the hero book when no additional books are shown
+   beside it, and once wide enough (768px+), move as many other reading books
+   as fit inside the spread on its right, keeping room for them (--also-w) so
+   the hero's words never run under. */
+@container spread (min-width: 640px) {
+    .spread-stage:not(:has(> .spread-also:not([hidden]))) .spread-book {
         justify-content: center;
         gap: var(--space-32);
         padding: var(--space-24) var(--space-32);
     }
-    .spread-stage:not(.has-also) .spread-cover {
+    .spread-stage:not(:has(> .spread-also:not([hidden]))) .spread-cover {
         width: clamp(160px, 16cqi, 240px);
     }
-    .spread-stage:not(.has-also) .spread-text {
+    .spread-stage:not(:has(> .spread-also:not([hidden]))) .spread-text {
         flex: 0 1 auto;
     }
+}
+
+@container spread (min-width: 768px) {
     .spread-stage.has-also {
         /* Big enough to read a cover's title: fewer show, whole ones only
            (the room rounds down to a card), and the rest go under the
            spread (discover-desk.ts splitAlso). */
         --also-card: clamp(136px, 11.5cqi, 185px);
         --also-w: min(
-            round(down, min(56cqi, 100cqi - 440px) + var(--row-gap), var(--also-card) + var(--row-gap)) - var(--row-gap),
+            round(down, min(56cqi, 100cqi - 480px) + var(--row-gap), var(--also-card) + var(--row-gap)) - var(--row-gap),
             calc(var(--also-n, 1) * var(--also-card) + (var(--also-n, 1) - 1) * var(--row-gap))
         );
         display: grid;
@@ -749,16 +753,6 @@
     }
     .spread {
         flex: none;
-    }
-    .spread-stage.has-also {
-        display: flex;
-    }
-    .spread-stage.has-also .spread-book {
-        padding-right: var(--space-20);
-    }
-    .spread-stage.has-also .spread-text {
-        padding-right: 0;
-        border-right: none;
     }
     .desk > .up-next,
     .desk > .intro-account {
