@@ -22,7 +22,7 @@ So a faster flow beats a prettier one, and a one-click action beats a tidier scr
 These are budgets, not wishes. A change that misses one says so in its PR.
 
 - **Every click and key press shows a response within 100 ms**: a pressed state, the change itself, or (only for something slower) a throbber. Never show a spinner before 100 ms: a quick answer that flashes a spinner first feels slower than one that doesn't. The book popup is the model (`LOADING_DELAY_MS` in `web/modal.ts`).
-- **Optimistic by default.** Marking a book (star, Saved, status, shelves, reordering) changes the screen first and tells the server after. If the server refuses, put the screen back and say why, in words. Star, Saved, status and a book's shelves work this way, queued so they survive going offline and shown by the sync icon (`noteMark` / `sendNoted` in `web/pending-marks.ts`); follow that pattern rather than awaiting the request before painting.
+- **Optimistic by default.** Marking a book (star, Saved, status, shelves, reordering) changes the screen first and tells the server after. If the server refuses, put the screen back and say why, in words. Star, Saved and status are also queued, so they survive going offline, and shown by the sync icon (`noteMark` in `web/pending-marks.ts`, `sendNoted` in `web/user.ts`); a shelf change is put back if the server can't be reached; follow that pattern rather than awaiting the request before painting.
 - **Nothing jumps.** Reserve the space before the content arrives: fixed cover aspect ratios, skeleton cards (the grid draws empty cards for rows it hasn't fetched), set heights for strips that load late. Content loading in must not push what the user is looking at.
 - **Fetch on intent.** When the next step is likely, start it: hover and focus preload the book popup, pointing at **Shuffle** fetches the next sets' covers, ←/→ fetch the neighbours. Cancel what scrolls away, and keep a limit on requests in flight so covers never starve the page's own data. The server may be on a sleeping HDD behind HTTP/1.1 (see [notes/Performance.md](notes/Performance.md)): spend requests where they count.
 - **Weight.** No new library in `static/vendor/`, and no shared bundle between entries, without asking first. One script per page, no import waterfalls (ARCHITECTURE.md, Frontend). Ask before adding a request to every page load.
@@ -110,7 +110,7 @@ State each in the PR (✓, ✗ with why, or n/a):
 
 - **Popup loading and prefetch:** `web/modal.ts` (hover preload, 100 ms throbber, neighbours on ←/→).
 - **Dialog focus and announcements:** `web/modal.ts` (focus in, Tab kept inside, back to the card by id), `web/announce.ts`; keyboard tests in `e2e/tests/a11y.spec.ts`.
-- **Optimistic marks:** `web/pending-marks.ts` (`noteMark`, `sendNoted`), `web/user.ts`.
+- **Optimistic marks:** `web/pending-marks.ts` (`noteMark`), `web/user.ts` (`sendNoted`).
 - **Undo instead of confirm:** `web/library-edit.ts` (tags), `web/discover.ts` (Not interested).
 - **Never a blank grid:** the virtual grid's skeleton rows and nearest-first covers (FEATURES.md, Browsing).
 - **Direct manipulation:** `web/drag-scroll.ts` (flick, recoil, Shift-click for unsteady hands), `web/reorder.ts`.

@@ -43,9 +43,9 @@ shows the browser.
 ## Speed budgets (`bun run budgets`)
 
 `budgets/budgets.spec.ts` measures what docs/GOALS.md promises, on the same
-temporary server: how long the common clicks take to show a change, and what a
-first visit to the main pages costs (requests, compressed weight, first paint,
-layout shift), on a desktop, a slow network and a phone. It prints tables and
+temporary server: how long the common clicks take to show a change (desktop,
+slow network, phone), and what a first visit to the main pages costs (requests,
+compressed weight, first paint, layout shift; desktop and phone, one visit each). It prints tables and
 fails nothing on speed. Close other programs first; `CF_BUDGET_RUNS` (5) sets
 the runs per action.
 

@@ -8,15 +8,15 @@ CalibreFast puts a Calibre library on the web for a household or a group of frie
 
 ## Speed on screen
 
-Measured 2026-12-22 on an Apple M4 with Chrome, the server on the same machine, five runs each, with `bun run budgets` in `e2e/` ([how](../e2e/README.md)). "Slow network" adds 400 ms to every request at 1.6 Mbit/s. "Phone" is a 390×844 screen, a processor slowed four times, 150 ms and 9 Mbit/s. A real phone was not measured.
+Measured 2026-12-22 on an Apple M4 with Chrome, the server on the same machine, five runs per action and one visit per page, with `bun run budgets` in `e2e/` ([how](../e2e/README.md)). "Slow network" adds 400 ms to every request at 1.6 Mbit/s. "Phone" is a 390×844 screen, a processor slowed four times, 150 ms and 9 Mbit/s. A real phone was not measured.
 
 | Goal | Result | Status |
 |---|---|---|
-| Every click shows a response within 100 ms | 18–33 ms (median) for opening a book, star, Saved, status, the shelf picker, next page and filters, the same on a slow network. Slowest: 91 ms, the first book opened on the phone | **met** for these; other actions not measured |
+| Every click shows a response within 100 ms | 18–33 ms (median) for opening a book, star, Saved, status, the shelf picker, next page and filters, the same on a slow network. Slowest: 91 ms, the first book opened on the phone, where next page doesn't apply | **met** for these; other actions not measured |
 | Marks show at once and are sent afterwards | Star, Saved, status, shelves, Pin to home and Feature. A series added to a shelf waits for the server | **partly** |
 | Nothing jumps while a page loads (layout shift 0.01 or less) | All books, Saved and Shelves: 0–0.005. A book's page: 0.001, phone 0.028. **Discover: 0.043, phone 0.145. Authors: 0.088, phone 0.152** | **missed** on Discover and Authors |
 | A page is light | See the table below. No limit has been set | **not measured** against a target |
-| No page waits on the library's disk | Pages come from the catalog in memory; covers and book files are read from disk | **met** |
+| No page waits on the library's disk | Lists come from memory. A book's page or popup reads its `metadata.opf` from the library | **partly** |
 
 A first visit, nothing cached (sizes as sent):
 
@@ -46,7 +46,7 @@ Measured 2026-12-22 with `tools/bench-library.sh` on the same machine, with a sy
 
 - **Memory:** 115 MB of live data at 68,000 books (2026-12-18). Smaller is wanted, as long as lookups stay as fast.
 - **Idle:** close to no processor time when nobody is using it. **Not measured.**
-- **A library on a sleeping hard disk:** pages open without waking it. A cover without a thumbnail, a book file or an edit does wake it. Not measured on a cold disk.
+- **A library on a sleeping hard disk:** lists open without waking it. A book's page or popup, a cover without a thumbnail, a book file or an edit does wake it. Not measured on a cold disk.
 
 ## Usability
 
@@ -54,7 +54,7 @@ Measured 2026-12-22 with `tools/bench-library.sh` on the same machine, with a sy
 |---|---|
 | Read, download, star, Saved, status and shelves are one click from a book, without leaving the page | **met** |
 | A single mistake can be undone instead of confirmed first | **partly**: removing a book or a format asks first and also offers Undo, on purpose, since it affects everyone. Withdrawing a request, unlinking a series and deleting a placeholder ask although they could offer Undo |
-| Everything works with the keyboard and a screen reader | **partly**: the popup and the grid are tested (`e2e/tests/a11y.spec.ts`), other pages aren't |
+| Everything works with the keyboard and a screen reader | **partly**: the popup, the grid, the list view and the EPUB reader's contents are tested (`e2e/tests/a11y.spec.ts`), other pages aren't |
 | Everything works by touch, with targets of at least 44 px | **missed** in places: the top bar's buttons are 36 px on a phone, the sort direction and the grid/list switch about 27 px, and most controls in the library editor are smaller than 44 px |
 | Works offline for books that were opened, over HTTPS | **met** |
 | A light and a dark theme from one set of colors | **met** |
@@ -79,19 +79,20 @@ These work as far as the code and stand-ins can show, but weren't checked agains
 ### The library
 
 - **Replacing `metadata.db` while the server runs** (restoring a copy, for example) leaves the old library showing, and every edit fails until a restart. *Workaround:* stop the server first.
-- **A book without `metadata.opf` can't be opened in the editor**, although `metadata.db` has all its data. *Workaround:* let Calibre write the file.
+- **A book without `metadata.opf` can't be opened**, neither its page nor the editor, although `metadata.db` has all its data. *Workaround:* let Calibre write the file.
+- **After a save that couldn't write `metadata.opf`**, or a change in Calibre that it hasn't written there yet, the book's page and popup show the old details, though lists and the editor are right.
 - **A save fails at once if another program is writing** to `metadata.db`, with "database is locked", instead of waiting a moment. *Workaround:* save again.
-- **The editor drops some OPF fields** it doesn't know: contributor, rights, source, coverage and the guide.
+- **The editor drops some OPF fields** it doesn't know: contributor, rights, source, relation, type, format, coverage and the guide.
 - **Two files of the same name and format in one upload** both fail, with a database error for a message.
 - **Files of a type that isn't supported are left out of an upload** without a word.
 - **The same file isn't noticed as a duplicate** once the two titles differ.
 - **A change that couldn't be put into the catalog** is only logged, and tried again with the next change.
-- **`imports-discarded` and `edit-log/covers` in the data folder grow for ever.** *Workaround:* delete old files by hand.
+- **`imports-discarded` and `edit-log/covers` in the data folder grow for ever.** *Workaround:* delete old files by hand; changes whose files are gone can't be undone any more.
 
 ### Speed
 
-- **Pages and API answers aren't compressed by the server**, only scripts, styles and grid pages are. *Workaround:* a proxy that compresses.
-- **Looking a book up by its uuid reads the whole `books` table**, because Calibre has no index for it. It shows from about 70,000 books on network storage.
+- **Pages and API answers aren't compressed by the server**, only scripts, styles, grid pages and the library editor's table are. *Workaround:* a proxy that compresses.
+- **A few lookups by uuid read the whole `books` table** (removing a format, for example), because Calibre has no index for it. It shows from about 70,000 books on network storage.
 - **The first search after an edit rebuilds the search index**, which is noticeable at 100,000 books.
 - **Discover's data has no `ETag` and holds every Reading and Saved book**, so it's sent whole on every visit.
 - **A cover that can't be read is tried again on every view.**
@@ -105,11 +106,12 @@ These work as far as the code and stand-ins can show, but weren't checked agains
 
 ### Running it
 
-- **Misspelled `CF_` variables are ignored** without a warning, and wrong folder options are only noticed once the catalog has been built.
+- **Misspelled `CF_` variables are ignored** without a warning.
+- **Wrong folder options are noticed late.** A wrong `-watch-dir` or `-import-dir` stops the server only after the catalog has been built; a wrong `-backup-dir` or `-cachedir` logs an error and the server runs on.
 - **`-watch-library-poll` does nothing** with `-watch-library=false`.
 - **Many log lines have no `request_id`,** and errors in the options are logged before `-log-json` takes effect.
 - **After going back to an older build, Update now says "Already running the latest build"**, even when a newer one is built.
-- **At every start the systemd unit looks for updates with no time limit.** If the network drops the connection silently, the start waits for git to give up.
+- **At every start the systemd unit looks for updates first.** If the network drops the connection silently, the start can hang for up to 15 minutes, then fails and is tried again.
 - **The Docker image isn't built by the automatic checks**, so a mistake there can go unnoticed.
 
 ### The project itself

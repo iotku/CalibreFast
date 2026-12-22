@@ -7,7 +7,7 @@ The EPUB and PDF readers can read aloud (the speaker button in the top bar). By 
 
 Both appear under their own headings in the reader's voice menu, above the browser's voices. If an AI voice stops answering, the browser's voice reads on and the AI voice is tried again a minute later.
 
-Each user may ask for 240 sentences a minute; an admin can change that (10 to 2000). One request holds at most 1,000 characters. The read-aloud bar has a sleep timer: 5 to 60 minutes, or the end of the chapter.
+With the server's voice, each user may ask for 240 sentences a minute (an admin can change that, 10 to 2000), and one request holds at most 1,000 characters. The read-aloud bar has a sleep timer: 5 to 60 minutes, or the end of the chapter.
 
 ## Engines
 
