@@ -85,7 +85,7 @@ Perhaps. This project is built with AI assistance, and I audit and test much of 
 
 ## Getting started
 
-Requires Go 1.27+, a C compiler (gcc or clang, for SQLite) and a Calibre library with a `metadata.db`. Go 1.26 is enough if you only build the server; `go generate`, the test that the browser files are up to date, and the systemd update script need 1.27, which Go downloads by itself unless `GOTOOLCHAIN=local`.
+Requires Go 1.27+, a C compiler (gcc or clang, for SQLite) and a Calibre library with a `metadata.db`. Go 1.26 is enough if you only build the server; `go generate`, the test that the browser files are up to date, and the systemd update script need 1.27 installed: Go 1.26 doesn't download it for them.
 
 **Starting from nothing?** CalibreFast doesn't create libraries itself: the database format belongs to Calibre, so let Calibre make it and every Calibre tool and front end can read it. Either open Calibre and choose a new, empty folder as the library, or use Calibre's command line:
 
@@ -115,7 +115,7 @@ To run it as a service that updates itself (systemd: pull, rebuild, restart), se
 
 ### Options
 
-Options can be given on the command line, as environment variables, or in a file (`-config`). The command line wins over the environment, and the environment over the file. The variable is `CF_` and the option's name in capitals, with `_` for `-`: `-allow-writes` is `CF_ALLOW_WRITES=true`. The options under "One-off tasks" and "Used by scripts and the service" work on the command line only, except `-config`, which can also be `CF_CONFIG`.
+Options can be given on the command line, as environment variables, or in a file (`-config`). The command line wins over the environment, and the environment over the file. The variable is `CF_` and the option's name in capitals, with `_` for `-`: `-allow-writes` is `CF_ALLOW_WRITES=true`. The options under "One-off tasks" and "Used by scripts and the service" work on the command line only, except `-config`, which can also be `CF_CONFIG`, and `-assets-dir`.
 
 Give an on/off option a value with `=`: `-watch-library=false`. Without it, as in `-public false`, the server refuses to start. The values are `true`, `false`, `1` and `0`. Durations are written like `90s`, `1m` or `168h` (no days).
 
@@ -179,8 +179,8 @@ Give an on/off option a value with `=`: `-watch-library=false`. Without it, as i
 |------|-------------|
 | `-no-lookups` | Never look books up online: no search in the metadata editor, no cover search, and nothing from Google Books or Hardcover with the server's keys. Users can still link their own Hardcover accounts (`-no-hardcover-sync` stops that). |
 | `-no-google-books` | Never ask Google Books, even with `CF_GOOGLE_BOOKS_KEY`. Open Library still works. |
-| `-no-hardcover` | Never contact Hardcover, even with `CF_HARDCOVER_TOKEN`: not from the metadata editor, Missing books or author pages, and users can't link their accounts. |
-| `-no-hardcover-sync` | Only stop users linking their Hardcover accounts (possible whenever `CF_HARDCOVER_CLIENT_ID` is set) |
+| `-no-hardcover` | Never contact Hardcover, even with `CF_HARDCOVER_TOKEN`: not from the metadata editor, Missing books or author pages, and users can't link their accounts (one linked earlier can still be unlinked, which ends its sign-in there). |
+| `-no-hardcover-sync` | Turn off only users' Hardcover sync: nobody can link an account, and nothing is sent for those already linked (linking is possible whenever `CF_HARDCOVER_CLIENT_ID` is set) |
 | `-no-web-push` | Never send system notifications (Web Push) to users' devices. Users turn them on per device, off by default; notifications are always in the app ([SECURITY.md](docs/SECURITY.md#system-notifications-web-push)). |
 
 **Users' own data**

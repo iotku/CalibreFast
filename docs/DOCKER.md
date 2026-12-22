@@ -63,7 +63,7 @@ Users can export their account and import it on another server. It's on by defau
 
 ### Memory
 
-A memory limit on the container (`mem_limit: 2g` in compose.yaml, or `--memory 2g`) is fine for any library: large books are read in pieces. Only PDFs up to 64 MB and the text of Kindle books (up to 128 MB) are held in memory whole, while they are being read. The server sets Go's own memory limit to 90% of the container's; set `GOMEMLIMIT` (e.g. `GOMEMLIMIT=1500MiB`) in calibrefast.env to choose another.
+A memory limit on the container (`mem_limit: 2g` in compose.yaml, or `--memory 2g`) is fine for any library: large books are read in pieces. The exceptions, while they are being read: PDFs up to 64 MB, the text of Kindle books (up to 128 MB), and CBR comics, which can need up to 256 MB to unpack. The server sets Go's own memory limit to 90% of the container's; set `GOMEMLIMIT` (e.g. `GOMEMLIMIT=1500MiB`) in calibrefast.env to choose another.
 
 ## Stopping and restarting
 
