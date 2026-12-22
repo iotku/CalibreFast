@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { test, expect, type Page } from "@playwright/test";
-import { EPUB_TITLE, uuidOf } from "./helpers";
+import { EPUB_TITLE, heldSpeech, uuidOf } from "./helpers";
 
 // The reader's own copy: no package of its own for the tests.
 const JSZip = createRequire(import.meta.url)("../../static/vendor/jszip@3.10.2/dist/jszip.min.js");
@@ -358,35 +358,6 @@ test("a swipe brings in the next chapter beside this one", async ({ browser }) =
   await expect.poll(() => pagesShown(page)).toEqual(["A1"]);
   await context.close();
 });
-
-async function heldSpeech(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    // A voice that "speaks" each sentence for as long as the test says.
-    const said: string[] = [];
-    const w = window as unknown as { said: string[]; finish: () => void; sayTo: (part: number) => void };
-    w.said = said;
-    const voice = { name: "Test", lang: "en-US", voiceURI: "test", localService: true, default: true };
-    let now: SpeechSynthesisUtterance | null = null;
-    w.finish = () => {
-      const u = now;
-      now = null;
-      u?.onend?.(new Event("end") as SpeechSynthesisEvent);
-    };
-    // The voice is this far into the sentence (0 to 1).
-    w.sayTo = (part) => now?.onboundary?.({ name: "word", charIndex: Math.floor(now.text.length * part) } as SpeechSynthesisEvent);
-    const synth = Object.assign(new EventTarget(), {
-      paused: false, pending: false, speaking: false,
-      getVoices: () => [voice], pause() {}, resume() {}, cancel() { now = null; },
-      speak(u: SpeechSynthesisUtterance) {
-        now = u;
-        said.push(u.text);
-        setTimeout(() => u.onstart?.(new Event("start") as SpeechSynthesisEvent));
-      },
-    });
-    Object.defineProperty(window, "speechSynthesis", { value: synth });
-    Object.defineProperty(window, "SpeechSynthesisUtterance", { value: class extends EventTarget { constructor(public text: string) { super(); } } });
-  });
-}
 
 test("read aloud goes on to the chapter beside this one without turning the page", async ({ page }) => {
   await heldSpeech(page);

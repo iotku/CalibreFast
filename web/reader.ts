@@ -25,6 +25,8 @@ import { createActivityTracker } from "./activity.js";
 import { clearScrollPadding } from "./pdf-scroll.js";
 import { setupReadAloud } from "./reader-tts.js";
 import { coverPath } from "./tts-media.js";
+import type { ReadingMark } from "./reader-tts.js";
+import { elementById, noteBlocks } from "./footnote-text.js";
 import { readAloudPlace } from "./tts-place.js";
 import { createWheelTurner } from "./wheel-turn.js";
 import { createReadingSync, renderBookmarks, type Bookmark, type BookmarkHandlers } from "./reading-sync.js";
@@ -792,10 +794,13 @@ interface Place {
     first: number | null;
     /** Scrolling: how far, and in how long a chapter (it no longer holds once that changes). */
     scroll: { top: number; height: number } | null;
+    /** The sentence being read aloud, if one was. */
+    reading: ReadingMark | null;
 }
 /** Where each jump left from, by its entry's depth. Gone after a reload: the entry's cfi does then. */
 const places = new Map<number, Place>();
-async function returnTo({ anchor, first, scroll }: Place): Promise<void> {
+const returnTo = (place: Place): Promise<void> => (place.reading ? readAloud.backTo(place.reading, () => showPlace(place)) : showPlace(place));
+async function showPlace({ anchor, first, scroll }: Place): Promise<void> {
     run.startWith(first);
     await showAnchor(anchor);
     const sc = scroller();
@@ -818,7 +823,7 @@ function pushJump(): Place | null {
     jumpBack.hide();
     const cfi = state().cfi ?? currentCfi;
     const sc = scroller();
-    const place = currentCfi && cfi ? { cfi, anchor: anchorNow(currentCfi), first: run.first(), scroll: sc && { top: sc.scrollTop, height: sc.scrollHeight } } : null;
+    const place = currentCfi && cfi ? { cfi, anchor: anchorNow(currentCfi), first: run.first(), scroll: sc && { top: sc.scrollTop, height: sc.scrollHeight }, reading: readAloud.mark() } : null;
     if (!keepsHistory(target)) return place;
     const depth = state().depth ?? 0;
     if (place) places.set(depth, place);
@@ -826,10 +831,16 @@ function pushJump(): Place | null {
     return place;
 }
 
-/** Follows a link inside the book, and offers the way back. byKey: the focus goes to that. */
-function jumpByLink(to: string, byKey: boolean): void {
+/** Follows a link inside the book, and offers the way back. byKey: the focus goes to that. note: it leads to a note, which is all that's read aloud. */
+function jumpByLink(to: string, byKey: boolean, note?: { index: number; id: string }): void {
     const place = pushJump();
-    void rendition.display(to);
+    const show = (): Promise<unknown> => rendition.display(to);
+    if (note) {
+        void readAloud.toNote(show, note.index, (doc) => {
+            const at = elementById(doc, note.id);
+            return at && noteBlocks(at);
+        });
+    } else void show();
     if (!place) return;
     jumpDepth = state().depth ?? 0;
     // The entry left behind is where Back goes, so using it leaves none too many.
@@ -1338,7 +1349,7 @@ function openLink(a: Element, href: string, section: EpubJS.Section, keyboard: b
         // Another file is parsed again, into a document that is never shown.
         load: () => (to.path === from ? doc : book.load(item.url).then((d) => d as Document)),
         keyboard,
-        go: (byKey) => jumpByLink(item.href + to.hash, byKey),
+        go: (byKey, toNote) => jumpByLink(item.href + to.hash, byKey, toNote ? { index: item.index, id: to.id } : undefined),
         follow: (inNote) => followLink(inNote, item, false),
     });
 }

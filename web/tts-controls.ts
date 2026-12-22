@@ -40,6 +40,8 @@ export interface ReadAloudSource<C extends Chunk> {
      * chunks run out.
      */
     chapterOf?(chunk: C): Promise<number>;
+    /** Only a part of the chapter is loaded (a footnote): its end isn't the chapter's. */
+    excerpt?(): boolean;
     /** Read aloud was closed: take the highlight away. */
     onClose(): void;
     /** The page is shown again after reading on hidden: bring it to the sentence being read. */
@@ -229,7 +231,7 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
             return source.onChunk(c);
         },
         onEnd: async () => {
-            if (sleepMode === "chapter" && !source.chapterOf) {
+            if (sleepMode === "chapter" && !source.chapterOf && !source.excerpt?.()) {
                 clearSleep();
                 pausedAtChapterEnd = true;
                 source.toast("Paused at end of chapter.");
