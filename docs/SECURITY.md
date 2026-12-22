@@ -24,7 +24,7 @@ CalibreFast has accounts, but it's a personal project: the authentication code i
 
 ### Modes
 
-- **Default (private):** nothing is visible without signing in, apart from the sign-in page, the privacy notice and terms it links to (`/about/privacy`, `/about/terms`), one-time links, a deleted account's export link, `/robots.txt` and `/api/me` (which says only that nobody is signed in, and whether guests may read and people may register). (`/kosync` and `/opds` answer too, but ask for their own key, except `/kosync/healthcheck`.) Anonymous visitors can't see the catalog, covers or book IDs. The sign-in page is only the form, and buttons for GitHub/Google if they're set up: no site name, scripts or nav, no links into the app, and its own small stylesheet (`web/auth.css`, shared with sign-in/invitation links) rather than the app's, whose rules would describe every feature. That stylesheet and the app's icons (`/static/icons/`, a generic book) are the only files under `/static/` served without a session. The app's scripts and styles, the service worker (`/sw.js`, whose asset list names them all), its `/offline` page and the web app manifest (which names the library) need one.
+- **Default (private):** nothing is visible without signing in, apart from the sign-in page, the privacy notice and terms it links to (`/about/privacy`, `/about/terms`), one-time links, the page that shows a TV its sign-in code (`/pair`), a deleted account's export link, `/robots.txt` and `/api/me` (which says only that nobody is signed in, and whether guests may read and people may register). (`/kosync` and `/opds` answer too, but ask for their own key, except `/kosync/healthcheck`.) Anonymous visitors can't see the catalog, covers or book IDs. The sign-in page is only the form, and buttons for GitHub/Google if they're set up: no site name, scripts or nav, no links into the app, and its own small stylesheet (`web/auth.css`, shared with sign-in/invitation links and signing in with a code) rather than the app's, whose rules would describe every feature. That stylesheet and the app's icons (`/static/icons/`, a generic book) are the only files under `/static/` served without a session. The app's scripts and styles, the service worker (`/sw.js`, whose asset list names them all), its `/offline` page and the web app manifest (which names the library) need one.
 - **`-public`:** anyone who can reach the server can browse the catalog (and global shelves). Reading and downloading still need an account.
 - **`-public-read`:** public read-only mode. Anyone can also read and download every book. Implies `-public`.
 - **Search engines** are kept out by default: `/robots.txt` disallows everything without naming any paths, every response carries `X-Robots-Tag: noindex`, and every page has a matching meta tag. Only `-public-read` together with `-robots-allowed` lets them index the library. The sign-in page and sign-in links are never indexed.
@@ -73,6 +73,17 @@ Safeguards:
 - **Previews don't use them up.** Opening a link (as chat apps do to build previews) only shows a confirmation page; the link is used when the person clicks the button.
 - **No leaks or indexing:** the pages aren't cached or indexed and don't send the link to other sites as a referrer.
 - **Logging:** creating and using links is logged.
+
+### Signing in with a code (TVs)
+
+A TV opens `/pair`, which shows an 8-letter code. Someone already signed in types it at `/link` on a phone or computer, sees which device asked, and approves it. The TV is then signed in as them.
+
+- **The risk is approving someone else's device.** If someone sends you a code and asks you to enter it, refuse: approving gives them your account. The page shows the device and its address, and says to approve only a screen in front of you. `/link` never takes a code from its address, so a link can't fill one in.
+- **The code alone signs nobody in.** The TV holds a random 256-bit secret in an `HttpOnly`, `SameSite=Strict` cookie, and only that collects the session.
+- **Codes last 10 minutes and work once.** They're kept in memory only (a restart ends them) and never logged. An approval is logged with the user, the device and its address.
+- **An approval ends with the session that gave it:** signing out, changing your password or being disabled before the TV has signed in cancels it.
+- **Limits:** 10 wrong codes per user and 20 new codes per address in 15 minutes, and 1,000 codes waiting at once.
+- The TV's session is like any other: it lasts 30 days, is listed under **Active sessions** and can be signed out there.
 
 ### Moving accounts
 

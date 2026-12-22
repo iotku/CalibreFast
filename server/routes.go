@@ -395,6 +395,7 @@ func registerAuthRoutes() {
 	registerShelfRoutes()
 	registerDiscoverAdminRoutes()
 	registerLinkRoutes()
+	registerPairRoutes()
 	registerKosyncRoutes(http.DefaultServeMux)
 	registerPrefsRoutes()
 	registerStatsRoutes()
@@ -545,6 +546,15 @@ func registerLinkRoutes() {
 	http.HandleFunc("GET /api/admin/links", requireAdminUser(adminListLinks))
 	http.HandleFunc("POST /api/admin/links", requireAdminUser(adminCreateLink))
 	http.HandleFunc("DELETE /api/admin/links/{id}", requireAdminUser(adminRevokeLink))
+}
+
+// registerPairRoutes: signing in a TV with a code (pair.go). /pair is the
+// TV's, signed out: its cookie is the key. /link is the person's.
+func registerPairRoutes() {
+	http.HandleFunc("GET /pair", pairPage)
+	http.HandleFunc("GET /pair/status", pairStatusHandler)
+	http.HandleFunc("POST /pair/finish", pairFinishHandler)
+	http.HandleFunc("/link", requireUser(pairLinkHandler))
 }
 
 func registerKosyncRoutes(mux *http.ServeMux) {

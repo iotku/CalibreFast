@@ -352,8 +352,13 @@ func describeUserAgent(ua string) string {
 	if s == "" {
 		return "Unknown device"
 	}
+	if strings.Contains(s, tvUserAgent) {
+		return "CalibreFast on Fire TV"
+	}
 	browser := ""
 	switch {
+	case strings.Contains(s, "Silk/"):
+		browser = "Silk"
 	case strings.Contains(s, "Edg/") || strings.Contains(s, "EdgiOS/") || strings.Contains(s, "EdgA/") || strings.Contains(s, "Edge/"):
 		browser = "Edge"
 	case strings.Contains(s, "OPR/") || strings.Contains(s, "Opera"):
@@ -540,7 +545,7 @@ func canAdminLibrary(r *http.Request) bool {
 }
 
 // isPublicPath: reachable without signing in even when the library is
-// private: sign-in and registration themselves, sign-in/invitation links,
+// private: sign-in and registration themselves (with a code too), sign-in/invitation links,
 // the KOReader sync API (which checks its own credentials), a deleted
 // account's export link (account_export.go), and the one stylesheet those
 // pages use. Nothing else under /static/: the app's
@@ -550,6 +555,7 @@ func isPublicPath(p string) bool {
 	return p == "/login" || p == "/about/privacy" || p == "/about/terms" || p == "/logout" || p == "/register" || p == "/api/me" ||
 		p == "/robots.txt" || strings.HasPrefix(p, "/l/") || strings.HasPrefix(p, accountExportLinkPrefix) || isKosyncPath(p) || isOPDSPath(p) ||
 		strings.HasPrefix(p, "/auth/") || isPublicAsset(p) ||
+		p == "/pair" || p == "/pair/status" || p == "/pair/finish" || // signing in with a code (pair.go)
 		strings.HasPrefix(p, "/"+iconDir+"/") // the app's icons (sw.go)
 }
 
@@ -861,6 +867,11 @@ func loginHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
 		if currentUser(r) != nil {
 			http.Redirect(w, r, next, http.StatusSeeOther)
+			return
+		}
+		q := r.URL.Query()
+		if onTVApp(r) && !q.Has("form") && !q.Has("error") {
+			http.Redirect(w, r, pairURL(next), http.StatusSeeOther)
 			return
 		}
 		renderAuthPage(w, "login.html", AuthPageData{Next: next, Error: r.URL.Query().Get("error"), Signup: r.URL.Query().Get("signup") == "1"}, http.StatusOK)

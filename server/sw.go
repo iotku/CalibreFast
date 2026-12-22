@@ -131,7 +131,7 @@ func tvScript() string {
 		return ""
 	}
 	return `
-    <script>(function(){var t=/\bCalibreFastTV\//.test(navigator.userAgent);try{t=t||localStorage.getItem("cf-tv")==="1"}catch(x){}if(t){document.documentElement.setAttribute("data-tv","");import("` + src + `")}})()</script>`
+    <script>(function(){var t=navigator.userAgent.indexOf("` + tvUserAgent + `")>=0;try{t=t||localStorage.getItem("cf-tv")==="1"}catch(x){}if(t){document.documentElement.setAttribute("data-tv","");import("` + src + `")}})()</script>`
 }
 
 // appHead is the template function appHead: what every signed-in page's

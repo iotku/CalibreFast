@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    {{/* As login.html: nothing here names the app or the library, links into
+         it or loads its scripts. */}}
+    <title>Sign in with a code</title>
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="{{ asset "auth.css" }}">
+    {{ if eq .State "waiting" }}<noscript><meta http-equiv="refresh" content="5"></noscript>{{ end }}
+</head>
+<body class="auth-body">
+<main class="auth-main auth-bare">
+    <section class="auth-card pair-card">
+        {{ if .Error }}
+        <h1>Sign in with a code</h1>
+        <p class="auth-error" role="alert">{{ .Error }}</p>
+        <a class="btn-standard auth-primary" href="/pair?next={{ .Next }}" autofocus>Try again</a>
+        {{ else if eq .State "denied" "expired" }}
+        <h1>{{ if eq .State "denied" }}Sign-in refused{{ else }}That code has ended{{ end }}</h1>
+        <p class="auth-muted">{{ if eq .State "denied" }}It was refused on the other device.{{ else }}Codes last 10 minutes and work once.{{ end }}</p>
+        <a class="btn-standard auth-primary" href="/pair?next={{ .Next }}" autofocus>Show a new code</a>
+        {{ else }}
+        <h1>Sign in with a code</h1>
+        <p>On a phone or computer where you're signed in, open</p>
+        <p class="pair-address">{{ .Address }}</p>
+        <p>and type this code:</p>
+        <p class="pair-code" id="pair-code">{{ .Code }}</p>
+        <form method="post" action="/pair/finish" id="pair-finish"{{ if ne .State "approved" }} hidden{{ end }}>
+            <button type="submit" class="btn-standard auth-primary"{{ if eq .State "approved" }} autofocus{{ end }}>Approved: sign in</button>
+        </form>
+        <p class="auth-muted" id="pair-wait" role="status"{{ if eq .State "approved" }} hidden{{ end }}>Waiting for you to approve it…</p>
+        {{/* Asks every 3 seconds whether the code was answered, and signs in
+             by itself. Without scripts the page reloads, and has the button. */}}
+        <script>(function(){
+            var form = document.getElementById("pair-finish"), wait = document.getElementById("pair-wait"), next = {{ .Next }};
+            function ask() {
+                fetch("/pair/status", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (s) {
+                    if (s.state === "approved") { wait.textContent = "Approved. Signing in…"; form.submit(); }
+                    else if (s.state === "waiting") { wait.textContent = "Waiting for you to approve it…"; later(); }
+                    else location.replace("/pair?ended=" + (s.state === "denied" ? "denied" : "expired") + "&next=" + encodeURIComponent(next));
+                }).catch(function () { wait.textContent = "Can't reach the server. Trying again…"; later(); });
+            }
+            function later() { setTimeout(ask, 3000); }
+            later();
+        })()</script>
+        {{ end }}
+    </section>
+    <p class="auth-muted auth-legal"><a class="meta-link" href="/login?form=1&amp;next={{ .Next }}">Sign in another way</a></p>
+</main>
+</body>
+</html>
