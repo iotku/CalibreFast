@@ -44,6 +44,13 @@
     color: var(--text-muted);
 }
 
+/* An admin's or editor's role beside their name (review.ts). */
+.auth-badge--staff {
+    border-color: var(--accent-line);
+    background: var(--accent-soft);
+    color: var(--accent-light);
+}
+
 .auth-links {
     display: flex;
     flex-wrap: wrap;

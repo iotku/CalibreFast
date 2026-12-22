@@ -46,16 +46,18 @@ var reportDecisions = map[string]string{
 }
 
 type bookReport struct {
-	ID       int64            `json:"id"`
-	Book     contributionBook `json:"book"`
-	Format   string           `json:"format"`
-	Reason   string           `json:"reason"`
-	Label    string           `json:"label"`
-	Note     string           `json:"note"`
-	Status   string           `json:"status"`
-	Reply    string           `json:"reply"`
-	User     string           `json:"user,omitempty"`
-	Reviewer string           `json:"reviewer,omitempty"`
+	ID     int64            `json:"id"`
+	Book   contributionBook `json:"book"`
+	Format string           `json:"format"`
+	Reason string           `json:"reason"`
+	Label  string           `json:"label"`
+	Note   string           `json:"note"`
+	Status string           `json:"status"`
+	Reply  string           `json:"reply"`
+	User   string           `json:"user,omitempty"`
+	// UserRole: the reporter's role now (userRole); "" for a deleted account.
+	UserRole string `json:"user_role,omitempty"`
+	Reviewer string `json:"reviewer,omitempty"`
 	// FilesChangedAt: when the book's files changed after the report, or
 	// for a cover report its cover (unix seconds; 0: they haven't).
 	FilesChangedAt int64 `json:"files_changed_at"`
@@ -72,8 +74,9 @@ type bookReport struct {
 // never data), args its values.
 func queryReports(where string, args ...any) ([]bookReport, error) {
 	rows, err := appDB.Query(`SELECT r.id, r.user_id, r.book_uuid, r.format, r.reason, r.note, r.status, r.reply,
-		r.reviewer_id, r.files_changed_at, r.created_at, r.reviewed_at
-		FROM book_reports r WHERE `+where, args...)
+		r.reviewer_id, r.files_changed_at, r.created_at, r.reviewed_at,
+		u.is_admin, u.is_editor
+		FROM book_reports r LEFT JOIN users u ON u.id = r.user_id WHERE `+where, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -83,12 +86,16 @@ func queryReports(where string, args ...any) ([]bookReport, error) {
 	for rows.Next() {
 		var rp bookReport
 		var uid, rid sql.NullInt64
+		var admin, editor sql.NullBool // NULL: the account is gone
 		var uuid string
 		if err := rows.Scan(&rp.ID, &uid, &uuid, &rp.Format, &rp.Reason, &rp.Note, &rp.Status, &rp.Reply,
-			&rid, &rp.FilesChangedAt, &rp.CreatedAt, &rp.ReviewedAt); err != nil {
+			&rid, &rp.FilesChangedAt, &rp.CreatedAt, &rp.ReviewedAt, &admin, &editor); err != nil {
 			return nil, err
 		}
 		rp.userID = nullInt64(uid)
+		if admin.Valid {
+			rp.UserRole = userRole(&User{IsAdmin: admin.Bool, IsEditor: editor.Bool})
+		}
 		rp.Book = bookForContribution(uuid)
 		rp.Label = reportReasons[rp.Reason]
 		if rp.Reason == "cover" {
