@@ -19,6 +19,7 @@
  */
 
 import { sentencesIn } from "./sentences.js";
+import { onTV } from "./shell.js";
 import { decodeClips, render } from "./tts-stitch.js";
 import {
     browserEngine,
@@ -478,6 +479,13 @@ const RETRY_MS = 60_000;
 /** Brief pause before retrying a 429 Too Many Requests once. */
 const RATE_LIMIT_WAIT_MS = 1500;
 
+const noVoice = (): Error =>
+    new Error(
+        onTV()
+            ? "a TV has no voice of its own. It needs an AI voice, which whoever runs the server can set up."
+            : "No speech voice is available in this browser.",
+    );
+
 export interface VoiceRouterDeps {
     browser?: SpeechEngine | null;
     server?: SpeechEngine;
@@ -491,7 +499,8 @@ export interface VoiceRouterDeps {
  * voice names. When an AI voice fails, the browser's reads on (onFallback
  * says so, once) and the AI voice is tried again a minute later, or sooner:
  * one that couldn't be reached is asked after with each sentence read in its
- * place, and used again from the next once it answers.
+ * place, and used again from the next once it answers. A browser with no voices
+ * reads with an AI voice even when none was chosen.
  */
 export function voiceRouter(onFallback: (err: unknown) => void, deps: VoiceRouterDeps = {}): SpeechEngine {
     const browser = deps.browser !== undefined ? deps.browser : browserSpeechAvailable() ? browserEngine() : null;
@@ -557,7 +566,11 @@ export function voiceRouter(onFallback: (err: unknown) => void, deps: VoiceRoute
         const { engine: name, voice } = split(opts.voice);
         const e = engines[name];
         if (!e || (failedAt[name] ?? -Infinity) > Date.now() - RETRY_MS) {
-            return { engine: browser, opts: { ...opts, voice: "" }, name: "browser" };
+            if (browser) return { engine: browser, opts: { ...opts, voice: "" }, name: "browser" };
+            // No voice of its own (a TV's web view): an AI one is all there is,
+            // chosen or not.
+            const only: EngineName = e ? name : engines.mine ? "mine" : "server";
+            return { engine: engines[only]!, opts: { ...opts, voice: only === name ? voice : "" }, name: only };
         }
         return { engine: e, opts: { ...opts, voice }, name };
     };
@@ -571,7 +584,7 @@ export function voiceRouter(onFallback: (err: unknown) => void, deps: VoiceRoute
         async speak(text, opts) {
             const gen = routerGen;
             const p = pick(opts);
-            if (!p.engine) throw new Error("No speech voice is available in this browser.");
+            if (!p.engine) throw noVoice();
             if (held && holder !== p.name) holdBy(p.name, p.opts);
             // Standing in for an AI voice: see whether that one is back.
             const wanted = split(opts.voice).engine;
@@ -582,6 +595,8 @@ export function voiceRouter(onFallback: (err: unknown) => void, deps: VoiceRoute
                 if (gen !== routerGen) return "cancelled";
                 if (err instanceof AudioNotAllowedError) throw err;
                 if (p.name === "browser") throw err;
+                // Never chosen, and not there (or not for a guest): there's no voice at all.
+                if (!browser && wanted !== p.name && err instanceof TTSError && (err.status === 404 || err.status === 401)) throw noVoice();
                 // Rate limit: brief wait and retry once instead of locking out AI for 60 s.
                 if (err instanceof TTSError && err.status === 429) {
                     if (!(await sleepCancelable(rateWait, gen))) return "cancelled";

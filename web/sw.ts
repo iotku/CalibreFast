@@ -223,6 +223,10 @@ sw.addEventListener("fetch", (e) => {
         return;
     }
     if (req.mode !== "navigate") return;
+    // Signing in needs the server, and the browser's own request: one made
+    // here has the web view's user agent, not the Fire TV app's, and the
+    // server would show the TV a password form instead of a code (pair.go).
+    if (url.pathname === "/login" || url.pathname === "/pair") return;
     // A preview (web/reader-preview.ts) isn't kept: the book isn't either.
     if (READERS.has(url.pathname) && url.searchParams.get("uuid") && !url.searchParams.get("preview")) {
         e.respondWith(readerPage(req, readerCacheKey(url.pathname, url.searchParams.get("uuid") ?? "", url.searchParams.get("format"))));

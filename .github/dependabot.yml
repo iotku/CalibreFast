@@ -24,6 +24,14 @@ updates:
     cooldown:
       default-days: 7
 
+  # The Fire TV app's build tools and libraries.
+  - package-ecosystem: "gradle"
+    directory: "/android"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+
   # Actions used by the workflows, pinned by commit SHA; Dependabot updates
   # the SHA and the version comment together.
   - package-ecosystem: "github-actions"

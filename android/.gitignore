@@ -1,0 +1,7 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+# Signing keys stay outside the repository (docs/FIRETV.md).
+*.jks
+*.keystore
