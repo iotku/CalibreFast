@@ -461,13 +461,19 @@ func createUserWithFreeName(base string) (*User, error) {
 	return nil, errUsernameTaken
 }
 
-// oauthUnlink: POST /auth/{provider}/unlink — never leaves an account with
-// no way to sign in.
+// oauthUnlink: POST /auth/{provider}/unlink with the account's subject (a
+// user can link several of one provider). The last way to sign in goes only
+// when they type their username.
 func oauthUnlink(w http.ResponseWriter, r *http.Request) {
 	u := currentUser(r)
-	provider := r.PathValue("provider")
-	var others int
-	_ = appDB.QueryRow(`SELECT COUNT(*) FROM identities WHERE user_id = ? AND provider <> ?`, u.ID, provider).Scan(&others)
+	provider, subject := r.PathValue("provider"), r.FormValue("subject")
+	var found, others int
+	err := appDB.QueryRow(`SELECT COUNT(CASE WHEN provider = ?2 AND subject = ?3 THEN 1 END), COUNT(CASE WHEN provider <> ?2 OR subject <> ?3 THEN 1 END)
+		FROM identities WHERE user_id = ?1`, u.ID, provider, subject).Scan(&found, &others)
+	if err != nil || found == 0 {
+		http.Redirect(w, r, "/account?error="+url.QueryEscape("Couldn't unlink: that account isn't linked. Reload the page and try again.")+"#linked-sign-ins", http.StatusSeeOther)
+		return
+	}
 	// The last way to sign in: allowed, but only when they type their
 	// username, as the account page's warning says (like deleting it).
 	lastWay := !u.PasswordSignIn() && others == 0
@@ -475,7 +481,7 @@ func oauthUnlink(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/account?error="+url.QueryEscape("To unlink your only way to sign in, type your username to confirm.")+"#linked-sign-ins", http.StatusSeeOther)
 		return
 	}
-	res, err := appDB.Exec(`DELETE FROM identities WHERE user_id = ? AND provider = ?`, u.ID, provider)
+	res, err := appDB.Exec(`DELETE FROM identities WHERE user_id = ? AND provider = ? AND subject = ?`, u.ID, provider, subject)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "oauth unlink", "err", logsafe.Text(err))
 		http.Redirect(w, r, "/account?error="+url.QueryEscape("Couldn't unlink. Try again."), http.StatusSeeOther)

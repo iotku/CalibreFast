@@ -79,14 +79,26 @@ func TestUnlinkLastSignInNeedsConfirmation(t *testing.T) {
 	if _, _, err := resolveOAuthUser("github", &oauthUser{Subject: "5", Login: "frank"}, u.ID, ""); err != nil {
 		t.Fatal(err)
 	}
+	// A second account of the same provider: unlinking it leaves the first.
+	if _, _, err := resolveOAuthUser("github", &oauthUser{Subject: "6", Login: "frank-work"}, u.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	subject := "6"
 	unlink := func(confirm string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest("POST", "/auth/github/unlink", strings.NewReader(url.Values{"confirm_username": {confirm}}.Encode()))
+		req := httptest.NewRequest("POST", "/auth/github/unlink", strings.NewReader(url.Values{"subject": {subject}, "confirm_username": {confirm}}.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		req.SetPathValue("provider", "github")
 		rec := httptest.NewRecorder()
 		oauthUnlink(rec, req.WithContext(withUserCtx(req, u)))
 		return rec
 	}
+	if rec := unlink(""); !strings.Contains(rec.Header().Get("Location"), "notice=") || len(identitiesFor(u.ID)) != 1 || identitiesFor(u.ID)[0].Subject != "5" {
+		t.Fatalf("unlinking one of two: %q, left %v", rec.Header().Get("Location"), identitiesFor(u.ID))
+	}
+	if rec := unlink("frank"); !strings.Contains(rec.Header().Get("Location"), "error=") || len(identitiesFor(u.ID)) != 1 {
+		t.Fatalf("unlinked an account that isn't linked: %q", rec.Header().Get("Location"))
+	}
+	subject = "5"
 	if rec := unlink(""); !strings.Contains(rec.Header().Get("Location"), "error=") || len(identitiesFor(u.ID)) != 1 {
 		t.Fatalf("unlinked the last sign-in without confirmation: %q", rec.Header().Get("Location"))
 	}
