@@ -383,3 +383,26 @@ func TestDynamicShelfAccountMove(t *testing.T) {
 		t.Fatalf("moved shelf: %q %v", q, err)
 	}
 }
+
+// Discover's "More shelves" offers dynamic shelves too, but for empty ones.
+func TestMoreShelvesDynamic(t *testing.T) {
+	db := catalogFixture(t)
+	setupTestAppDB(t)
+	addTestBook(t, db, "Mort", []string{"Terry Pratchett"}, nil, "Discworld", "epub")
+	useCatalogOf(t, db)
+	alice, _ := createUser("alice", "a long enough password", false)
+	admin, _ := createUser("boss", "a long enough password", true)
+	mux := dynamicMux()
+	for _, body := range []string{`{"name":"Discworld","global":true,"query":"title:mort"}`, `{"name":"Nothing","global":true,"query":"title:zzzz"}`} {
+		if rec := call(t, mux, admin, "POST", "/api/shelves", body); rec.Code != http.StatusCreated {
+			t.Fatalf("create %s: %d %s", body, rec.Code, rec.Body)
+		}
+	}
+	got, err := moreShelves(alice, 12)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Name != "Discworld" || got[0].Count != 1 {
+		t.Errorf("more shelves: %+v", got)
+	}
+}
