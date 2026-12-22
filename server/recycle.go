@@ -467,7 +467,7 @@ type bookTable struct {
 }
 
 // buildWithFTS5 explains a build without SQLite's FTS5 module.
-const buildWithFTS5 = "CalibreFast was built without SQLite's FTS5 module, which Calibre's full-text tables (annotations_fts) need. Rebuild with: go build -tags sqlite_fts5 ."
+const buildWithFTS5 = "CalibreFast was built without SQLite's FTS5 module, which Calibre's full-text tables (annotations_fts) need. Rebuild with: go build -tags sqlite_fts5 -o CalibreFast ./server"
 
 // checkVirtualTables opens each of a database's virtual tables (Calibre's
 // full-text search over annotations), as removing or restoring a book

@@ -396,11 +396,11 @@ func main() {
 	flag.BoolVar(&cleartextHTTP2, "http2-cleartext", cleartextHTTP2, "also accept HTTP/2 without TLS (h2c, prior knowledge only) from a reverse proxy, alongside HTTP/1.1; false: HTTP/1.1 only")
 	flag.BoolVar(&serverTimingHeader, "server-timing", false, "send a Server-Timing header with every response (the server's own time, shown in the browser's developer tools), to tell it from the network's")
 	flag.BoolVar(&trustedTypesReportOnly, "trusted-types-report-only", false, "only report Trusted Types violations instead of refusing them (a stopgap if a browser feature breaks; see docs/SECURITY.md)")
-	flag.BoolVar(&noLookups, "no-lookups", false, "never look books up online (hides the metadata editor's lookup bar)")
+	flag.BoolVar(&noLookups, "no-lookups", false, "never look books up online (hides the metadata editor's lookup bar); users can still link their own Hardcover accounts, unless -no-hardcover-sync")
 	flag.BoolVar(&noGoogleBooks, "no-google-books", false, "never offer Google Books in the metadata editor (Open Library only)")
 	flag.BoolVar(&noWebPush, "no-web-push", false, "never send system notifications (Web Push) to users' devices; users can still see notifications in the app")
 	flag.BoolVar(&noHardcoverSync, "no-hardcover-sync", false, "don't let users link their Hardcover accounts to send their reading status and progress there")
-	flag.BoolVar(&noHardcover, "no-hardcover", false, "never ask Hardcover: series on Missing books, or Try Hardcover in the metadata editor (even with CF_HARDCOVER_TOKEN set)")
+	flag.BoolVar(&noHardcover, "no-hardcover", false, "never contact Hardcover, even with CF_HARDCOVER_TOKEN set: not from the metadata editor, Missing books or author pages, and users can't link their accounts")
 	flag.BoolVar(&accountMove.Export, "account-export", accountMove.Export, "let users download their own data (Account, Export) to take it to another server; best left on: without it they're locked in to this one (lower -account-import-max-mb instead, if it's the cost)")
 	flag.BoolVar(&accountMove.Import, "account-import", accountMove.Import, "let users bring their data from another CalibreFast server (Account, Move your account); best left on: lower -account-import-max-mb or -account-import-max-placeholders instead, if it's the cost")
 	flag.IntVar(&accountMove.ImportPartMB, "account-import-part-mb", accountMove.ImportPartMB, "the largest account file part one import request may send, in MB; keep it under any proxy's upload limit (Cloudflare's free plan: 100)")
@@ -409,10 +409,10 @@ func main() {
 	flag.IntVar(&accountMove.ImportMaxPlaceholders, "account-import-max-placeholders", accountMove.ImportMaxPlaceholders, "the most imported books not in this library (kept as their own placeholders) one user may have")
 	flag.DurationVar(&accountDeleteGrace, "account-delete-grace", accountDeleteGrace, "how long an account its owner deleted is kept, locked, before it's purged: an admin can restore it, and its owner can export their data, until then (e.g. 168h; 0 deletes it at once, with nothing to restore or export)")
 	flag.StringVar(&publicURL, "public-url", "", "external base URL, e.g. https://books.example.com (needed for GitHub/Google sign-in)")
-	flag.StringVar(&watchDir, "watch-dir", "", "folder to watch for new books; they wait in the import queue for an admin to review (needs -allow-writes)")
+	flag.StringVar(&watchDir, "watch-dir", "", "folder to watch for new books; they wait in the import queue for an admin or editor to review (needs -allow-writes)")
 	flag.BoolVar(&watchForcePolling, "watch-dir-force-polling", false, "check -watch-dir every 30 seconds instead of relying on the system to report changes (for network and container mounts where it doesn't)")
 	flag.BoolVar(&watchLibrary, "watch-library", watchLibrary, "follow changes other programs (Calibre desktop, calibre-server) make to metadata.db while running: the system reports writes to it, so nothing runs while it's idle")
-	flag.DurationVar(&libraryPollInterval, "watch-library-poll", 0, "also check metadata.db for changes by other programs this often (e.g. 1m), for network mounts (NFS, SMB) where writes from another machine aren't reported; 0: never")
+	flag.DurationVar(&libraryPollInterval, "watch-library-poll", 0, "also check metadata.db for changes by other programs this often (e.g. 1m), for network mounts (NFS, SMB) where writes from another machine aren't reported; 0: never; needs -watch-library")
 	flag.StringVar(&importDir, "import-dir", "", "where books wait in the import queue (default <datadir>/imports); on the library's drive, adding one moves its files instead of copying them")
 	flag.IntVar(&importWorkers, "import-workers", importWorkers, "how many books from -watch-dir to take into the import queue at once (at most the number of CPU threads)")
 	flag.StringVar(&recycleDir, "recycle-bin", "", "where books removed from the library are kept until emptied on the server (default <datadir>/recycle-bin)")
@@ -420,9 +420,9 @@ func main() {
 	createUserName := flag.String("create-user", "", "create a user (or reset their password) and exit; password from $CF_PASSWORD or stdin")
 	createAdmin := flag.Bool("admin", false, "with -create-user: make the user an admin")
 	buildThumbs := flag.Bool("build-thumbnails", false, "make every cover thumbnail missing from the cache (-cachedir), then exit; safe while the server runs")
-	configPath := flag.String("config", "", "read options from this file, one \"name = value\" per line (see calibrefast.conf.example); options on the command line win")
+	configPath := flag.String("config", "", "read options from this file, one \"name = value\" per line (see calibrefast.conf.example); options on the command line and CF_ environment variables win")
 	supervise := flag.Bool("supervise", false, "hold the listening socket and run the server as a child process, starting it again whenever it stops, so restarts don't refuse connections (the Docker image's default; see supervise.go)")
-	flag.StringVar(&assetsDir, "assets-dir", "", "for development: read templates/ and static/ from this folder (the repository root) instead of the copy built into the binary, so template edits and `go generate` output show after a restart without a rebuild")
+	flag.StringVar(&assetsDir, "assets-dir", "", "for development: read templates/ and static/ from this `folder` (the repository root) instead of the copy built into the binary, so template edits and the output of go generate show after a restart without a rebuild")
 	flag.BoolVar(&logAsJSON, "log-json", false, "write the log as one JSON object per line instead of key=value text (for log collectors)")
 	healthcheck := flag.Bool("healthcheck", false, "ask the server running on -port whether it answers, and exit 0 if it does, 1 if not (for Docker's HEALTHCHECK)")
 	flag.Parse()
@@ -941,6 +941,7 @@ func logErr(err error, why string) {
 	}
 }
 
+// resolveBookPath is a book's folder, relative to the library.
 //
 // books.path is data like any other (a damaged metadata.db, or one made by
 // someone else, can say "../elsewhere"), so a path that leaves the library is

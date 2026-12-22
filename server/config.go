@@ -67,6 +67,11 @@ func applyEnv(fs *flag.FlagSet, set map[string]bool) error {
 // applyOptions sets the options from the environment and then the config
 // file (-config, or CF_CONFIG), after fs has parsed the command line.
 func applyOptions(fs *flag.FlagSet, configPath string) error {
+	// Go's flag package stops at the first word that isn't an option, so
+	// "-public false" would turn it on and drop everything after it.
+	if fs.NArg() > 0 {
+		return fmt.Errorf("unexpected %q: an on/off option takes its value with \"=\", as in -public=false", fs.Arg(0))
+	}
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
 	if err := applyEnv(fs, set); err != nil {
