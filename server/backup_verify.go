@@ -32,7 +32,6 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
-	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -306,15 +305,11 @@ func listBackupsText(out io.Writer) error {
 	return tw.Flush()
 }
 
-// serverAnswers: a CalibreFast server answers on port (on this host).
-var serverAnswers = func(port string) bool {
-	c := http.Client{Timeout: 2 * time.Second}
-	res, err := c.Get("http://127.0.0.1:" + port + "/kosync/healthcheck")
-	if err != nil {
-		return false
-	}
-	res.Body.Close()
-	return res.StatusCode == http.StatusOK
+// serverAnswers: a CalibreFast server answers on -host and -port. An
+// address that can't be read isn't one a server started with.
+var serverAnswers = func() bool {
+	addrs, err := parseListenAddrs(listenHosts, hostPort)
+	return err == nil && askHealth(addrs, 2*time.Second) == nil
 }
 
 // dbInUse: another connection (a running server, Calibre) holds the SQLite
@@ -400,8 +395,8 @@ func restoreBackup(name string, now time.Time, out io.Writer) error {
 
 	// The server must be stopped: it holds calibrefast.db open (WAL), and
 	// would go on with the old one, or write over the new.
-	if serverAnswers(hostPort) {
-		return fmt.Errorf("a server answers on port %s: stop it first", hostPort)
+	if serverAnswers() {
+		return fmt.Errorf("a server answers on this machine (-host and -port): stop it first")
 	}
 	live := filepath.Join(dataDir, appDBFile)
 	if err := dbInUse(live); err != nil {

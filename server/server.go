@@ -20,7 +20,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -123,12 +122,11 @@ func requestStop(why string) {
 
 // serve runs the HTTP server until it's asked to stop (a signal, or an
 // admin), then shuts it down cleanly and closes the databases.
-func serve(addr string, h http.Handler) {
+func serve(addrs []listenAddr, h http.Handler) {
 	// ReadHeaderTimeout and IdleTimeout stop slowloris / idle sockets from
 	// holding connections forever, without cutting off legitimate large book
 	// uploads, downloads, backups, or slow CPU TTS responses.
 	srv := &http.Server{
-		Addr:              addr,
 		Handler:           trackHandlers(h),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
@@ -138,24 +136,26 @@ func serve(addr string, h http.Handler) {
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 
-	ln, from, err := passedListener()
+	lns, from, err := passedListeners()
 	switch {
 	case err != nil:
 		fatal("passed listening socket", "err", logsafe.Text(err))
-	case ln != nil:
-		slog.Info("listening", "addr", logsafe.Text(ln.Addr().String()), "socket_from", logsafe.Text(from))
+	case lns != nil:
+		slog.Info("listening", "addr", logsafe.Text(listenerAddrs(lns)), "socket_from", logsafe.Text(from))
 	default:
-		if ln, err = net.Listen("tcp", addr); err != nil {
-			fatal("can't listen", "addr", logsafe.Text(addr), "err", logsafe.Text(err)) // couldn't listen (port in use, …)
+		if lns, err = listenAll(addrs); err != nil {
+			fatal("can't listen", "err", logsafe.Text(err)) // port in use, not this machine's address, …
 		}
-		slog.Info("listening", "addr", logsafe.Text(addr))
+		slog.Info("listening", "addr", logsafe.Text(listenerAddrs(lns)))
 	}
 
 	prunerCtx, stopPruner := context.WithCancel(context.Background())
 	prunerDone := startSessionPruner(prunerCtx)
 
-	served := make(chan error, 1)
-	go func() { served <- srv.Serve(ln) }()
+	served := make(chan error, len(lns))
+	for _, ln := range lns {
+		go func() { served <- srv.Serve(ln) }()
+	}
 
 	var why string
 	select {
@@ -174,8 +174,10 @@ func serve(addr string, h http.Handler) {
 		slog.Error("requests still running at the shutdown timeout, closing them", "timeout", shutdownTimeout, "err", logsafe.Text(err))
 		_ = srv.Close()
 	}
-	if err := <-served; err != nil && !errors.Is(err, http.ErrServerClosed) {
-		slog.Error("server", "err", logsafe.Text(err))
+	for range lns {
+		if err := <-served; err != nil && !errors.Is(err, http.ErrServerClosed) {
+			slog.Error("server", "err", logsafe.Text(err))
+		}
 	}
 	// Cut-off connections' handlers may still be saving something.
 	if left := waitForHandlers(time.Now().Add(handlerGrace)); len(left) > 0 {
@@ -209,21 +211,21 @@ func serverProtocols() *http.Protocols {
 	return p
 }
 
-// passedListener is the listening socket systemd or the supervisor
-// (supervise.go) passed in, and which of them, or nil when there's none.
-func passedListener() (net.Listener, string, error) {
-	if ln, err := systemdListener(); ln != nil || err != nil {
-		return ln, "systemd; -port is not used", err
+// passedListeners are the listening sockets systemd or the supervisor
+// (supervise.go) passed in, and which of them, or nil when there are none.
+func passedListeners() ([]net.Listener, string, error) {
+	if lns, err := systemdListeners(); lns != nil || err != nil {
+		return lns, "systemd; -host and -port are not used", err
 	}
-	ln, err := supervisorListener()
-	return ln, "the supervisor", err
+	lns, err := supervisorListeners()
+	return lns, "the supervisor", err
 }
 
-// systemdListener is the listening socket systemd passed in (socket
-// activation: LISTEN_PID is this process and LISTEN_FDS at least 1; the
-// first passed descriptor is always 3), or nil when there's none. The
-// variables are cleared so a child process can't take them for its own.
-func systemdListener() (net.Listener, error) {
+// systemdListeners are the listening sockets systemd passed in (socket
+// activation: LISTEN_PID is this process and LISTEN_FDS how many, one for
+// each ListenStream), or nil when there are none. The variables are cleared
+// so a child process can't take them for its own.
+func systemdListeners() ([]net.Listener, error) {
 	pid, fds := os.Getenv("LISTEN_PID"), os.Getenv("LISTEN_FDS")
 	os.Unsetenv("LISTEN_PID")
 	os.Unsetenv("LISTEN_FDS")
@@ -231,17 +233,11 @@ func systemdListener() (net.Listener, error) {
 	if pid == "" || pid != strconv.Itoa(os.Getpid()) {
 		return nil, nil
 	}
-	if n, err := strconv.Atoi(fds); err != nil || n < 1 {
+	n, err := strconv.Atoi(fds)
+	if err != nil || n < 1 {
 		return nil, nil
 	}
-	const listenFDsStart = 3
-	f := os.NewFile(listenFDsStart, "systemd-socket")
-	defer f.Close() // FileListener has its own copy
-	ln, err := net.FileListener(f)
-	if err != nil {
-		return nil, fmt.Errorf("socket from systemd: %w", err)
-	}
-	return ln, nil
+	return passedSockets(n, "systemd")
 }
 
 func closeDatabases() {

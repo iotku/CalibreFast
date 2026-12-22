@@ -4,7 +4,7 @@ package main
 //
 // The supervisor opens the listening socket once and runs the server as a
 // child process (this same binary, the same arguments), handing it the
-// socket as file descriptor 3. When the server stops (an admin's Stop
+// socket as file descriptor 3 (one for each -host, 3 and up). When the server stops (an admin's Stop
 // button, or a crash) the supervisor starts it again; meanwhile new
 // connections wait in the socket's queue instead of being refused, as with
 // systemd's socket activation (deploy/systemd/calibrefast.socket). It's the
@@ -19,7 +19,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
-	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -34,33 +33,35 @@ import (
 // options (config.go).
 const (
 	supervisedEnv = "CALIBREFAST_SUPERVISED"
-	listenFDEnv   = "CALIBREFAST_LISTEN_FD"
+	listenFDEnv   = "CALIBREFAST_LISTEN_FD"  // the first passed socket: 3
+	listenFDsEnv  = "CALIBREFAST_LISTEN_FDS" // how many, from there on (absent: 1)
 )
 
 // supervisedChild: this process is a server the supervisor started, and
 // started again when it stops.
 func supervisedChild() bool { return os.Getenv(supervisedEnv) == "1" }
 
-// supervisorListener is the socket the supervisor passed in, or nil when
-// there's none. The variable is cleared so a child process can't take it
-// for its own.
-func supervisorListener() (net.Listener, error) {
-	fd := os.Getenv(listenFDEnv)
+// supervisorListeners are the sockets the supervisor passed in, or nil when
+// there are none. The variables are cleared so a child process can't take
+// them for its own.
+func supervisorListeners() ([]net.Listener, error) {
+	fd, count := os.Getenv(listenFDEnv), os.Getenv(listenFDsEnv)
 	os.Unsetenv(listenFDEnv)
+	os.Unsetenv(listenFDsEnv)
 	if fd == "" || !supervisedChild() {
 		return nil, nil
 	}
-	n, err := strconv.Atoi(fd)
-	if err != nil || n < 3 {
+	if fd != strconv.Itoa(firstPassedFD) {
 		return nil, fmt.Errorf("%s=%q: not a passed descriptor", listenFDEnv, fd)
 	}
-	f := os.NewFile(uintptr(n), "supervisor-socket")
-	defer f.Close() // FileListener has its own copy
-	ln, err := net.FileListener(f)
-	if err != nil {
-		return nil, fmt.Errorf("socket from the supervisor: %w", err)
+	n := 1 // a supervisor from before -host passes one, and no count
+	if count != "" {
+		var err error
+		if n, err = strconv.Atoi(count); err != nil || n < 1 {
+			return nil, fmt.Errorf("%s=%q: not a number of sockets", listenFDsEnv, count)
+		}
 	}
-	return ln, nil
+	return passedSockets(n, "the supervisor")
 }
 
 // Restarting after a crash backs off, from supervisorMinBackoff doubling up
@@ -76,30 +77,34 @@ const (
 	supervisorMaxFailures = 5
 )
 
-// runSupervisor listens on addr and keeps a server running on it until
+// runSupervisor listens on addrs and keeps a server running on them until
 // it's told to stop. It returns the exit status.
-func runSupervisor(addr string) int {
-	ln, err := net.Listen("tcp", addr)
+func runSupervisor(addrs []listenAddr) int {
+	lns, err := listenAll(addrs)
 	if err != nil {
 		slog.Error("supervisor", "err", logsafe.Text(err))
 		return 1
 	}
-	tl, ok := ln.(*net.TCPListener)
-	if !ok {
-		slog.Info("supervisor: not a TCP socket", "addr", logsafe.Text(addr))
-		return 1
-	}
-	sock, err := tl.File() // a copy the child inherits; ln stays open here
-	if err != nil {
-		slog.Error("supervisor", "err", logsafe.Text(err))
-		return 1
+	var socks []*os.File // copies the child inherits; lns stay open here
+	for _, ln := range lns {
+		tl, ok := ln.(*net.TCPListener)
+		if !ok {
+			slog.Error("supervisor: not a TCP socket", "addr", logsafe.Text(ln.Addr()))
+			return 1
+		}
+		sock, err := tl.File()
+		if err != nil {
+			slog.Error("supervisor", "err", logsafe.Text(err))
+			return 1
+		}
+		socks = append(socks, sock)
 	}
 	exe, err := os.Executable()
 	if err != nil {
 		slog.Error("supervisor", "err", logsafe.Text(err))
 		return 1
 	}
-	slog.Info("supervisor: listening on", "addr", logsafe.Text(addr))
+	slog.Info("supervisor: listening on", "addr", logsafe.Text(listenerAddrs(lns)))
 
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
@@ -107,9 +112,9 @@ func runSupervisor(addr string) int {
 	for {
 		cmd := exec.Command(exe, os.Args[1:]...)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-		cmd.ExtraFiles = []*os.File{sock} // descriptor 3
+		cmd.ExtraFiles = socks // descriptors 3 and up (firstPassedFD)
 		ownProcessGroup(cmd)
-		cmd.Env = append(os.Environ(), supervisedEnv+"=1", listenFDEnv+"=3")
+		cmd.Env = append(os.Environ(), supervisedEnv+"=1", listenFDEnv+"="+strconv.Itoa(firstPassedFD), listenFDsEnv+"="+strconv.Itoa(len(socks)))
 		started := time.Now()
 		if err := cmd.Start(); err != nil {
 			slog.Error("supervisor: starting the server", "err", logsafe.Text(err))
@@ -176,19 +181,11 @@ func exitCode(err error) int {
 	return 1
 }
 
-// runHealthcheck asks the server on this machine's port whether it
-// answers (KOReader's health check: no account needed, no database work)
-// and returns the exit status for Docker's HEALTHCHECK.
-func runHealthcheck(port string) int {
-	c := http.Client{Timeout: 5 * time.Second}
-	res, err := c.Get("http://127.0.0.1:" + port + "/kosync/healthcheck")
-	if err != nil {
+// runHealthcheck asks the server on -host and -port whether it answers and
+// returns the exit status for Docker's HEALTHCHECK.
+func runHealthcheck(addrs []listenAddr) int {
+	if err := askHealth(addrs, 5*time.Second); err != nil {
 		fmt.Fprintln(os.Stderr, "healthcheck:", err)
-		return 1
-	}
-	res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		fmt.Fprintln(os.Stderr, "healthcheck:", res.Status)
 		return 1
 	}
 	return 0

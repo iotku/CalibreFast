@@ -378,6 +378,7 @@ func shufflePageFromPath(p string) (int, bool) {
 func main() {
 	flag.StringVar(&baseDir, "basedir", "", "path to Calibre library root")
 	flag.StringVar(&cacheDir, "cachedir", "", "path to cache location")
+	flag.StringVar(&listenHosts, "host", "", "IP addresses to listen on, separated by commas (e.g. 127.0.0.1,192.168.1.5); 0.0.0.0 is every IPv4 address and :: every IPv6 one (default: both). Not used when systemd passes a socket")
 	flag.StringVar(&hostPort, "port", "8080", "port to listen on")
 	flag.BoolVar(&allowWrites, "allow-writes", false, "allow admins to change the library (metadata edits, uploads, covers, groups)")
 	flag.StringVar(&dataDir, "datadir", "data", "where CalibreFast keeps its own database (accounts, favorites, progress, shelves)")
@@ -424,7 +425,7 @@ func main() {
 	supervise := flag.Bool("supervise", false, "hold the listening socket and run the server as a child process, starting it again whenever it stops, so restarts don't refuse connections (the Docker image's default; see supervise.go)")
 	flag.StringVar(&assetsDir, "assets-dir", "", "for development: read templates/ and static/ from this `folder` (the repository root) instead of the copy built into the binary, so template edits and the output of go generate show after a restart without a rebuild")
 	flag.BoolVar(&logAsJSON, "log-json", false, "write the log as one JSON object per line instead of key=value text (for log collectors)")
-	healthcheck := flag.Bool("healthcheck", false, "ask the server running on -port whether it answers, and exit 0 if it does, 1 if not (for Docker's HEALTHCHECK)")
+	healthcheck := flag.Bool("healthcheck", false, "ask the server running on -host and -port whether it answers, and exit 0 if it does, 1 if not (for Docker's HEALTHCHECK)")
 	flag.Parse()
 	if err := applyOptions(flag.CommandLine, *configPath); err != nil {
 		fatal("config", "err", logsafe.Text(err))
@@ -441,11 +442,15 @@ func main() {
 		fatal("account-delete-grace can't be negative")
 	}
 
+	addrs, hostErr := parseListenAddrs(listenHosts, hostPort)
+	if hostErr != nil {
+		fatal("host", "err", logsafe.Text(hostErr))
+	}
 	if *healthcheck {
-		os.Exit(runHealthcheck(hostPort))
+		os.Exit(runHealthcheck(addrs))
 	}
 	if *supervise && !supervisedChild() && *createUserName == "" && *emptyRecycle == "" && !*buildThumbs && *restoreBackupArg == "" {
-		os.Exit(runSupervisor(":" + hostPort))
+		os.Exit(runSupervisor(addrs))
 	}
 
 	if *restoreBackupArg != "" {
@@ -577,7 +582,7 @@ func main() {
 	startAccountPurge()  // accounts their owners deleted, once they can't be restored (account_delete.go)
 	startBackups()       // the app database daily, metadata.db weekly (backup.go)
 	releaseMemorySoon()  // the startup build's garbage, back to the system (memlimit.go)
-	serveLibraryHTTP()
+	serveLibraryHTTP(addrs)
 }
 
 // coverStamp turns a Calibre last_modified value into the ?t= cache-buster
@@ -836,12 +841,12 @@ func libraryInfoHandler(w http.ResponseWriter, r *http.Request) {
 	}), "could not encode library info")
 }
 
-func serveLibraryHTTP() {
+func serveLibraryHTTP(addrs []listenAddr) {
 	go runThumbBacklog()          // thumbnails of cancelled requests, made when idle
 	go warmSeriesStatuses()       // the Series page's statuses, before anyone opens it (series_complete.go)
 	hcFillPlaceholderCoversSoon() // Hardcover covers placeholders don't have yet
 	registerRoutes()              // routes.go
-	serve(":"+hostPort, withRequestID(serverTiming(securityHeaders(robotsHeader(csrfProtect(withAuth(http.DefaultServeMux)))))))
+	serve(addrs, withRequestID(serverTiming(securityHeaders(robotsHeader(csrfProtect(withAuth(http.DefaultServeMux)))))))
 }
 
 // bookEditPage serves /book/edit/{uuid}: the metadata editor for one

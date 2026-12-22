@@ -30,22 +30,28 @@ func TestSupervisorRestartKeepsSocket(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts processes; skipped with -short")
 	}
+	// Two addresses, as for -host with two; both open at once, so they differ.
 	free, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	addr := free.Addr().String()
+	free2, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr, addr2 := free.Addr().String(), free2.Addr().String()
 	free.Close()
+	free2.Close()
 
 	sup := exec.Command(os.Args[0], "-test.run=^TestSupervisorHelper$")
-	sup.Env = append(os.Environ(), supervisorHelperEnv+"="+addr)
+	sup.Env = append(os.Environ(), supervisorHelperEnv+"="+addr+","+addr2)
 	sup.Stdout, sup.Stderr = os.Stderr, os.Stderr
 	if err := sup.Start(); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sup.Process.Kill() })
 
-	get := func(path string) string {
+	getFrom := func(addr, path string) string {
 		t.Helper()
 		c := http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
 		res, err := c.Get("http://" + addr + path)
@@ -56,6 +62,7 @@ func TestSupervisorRestartKeepsSocket(t *testing.T) {
 		b, _ := io.ReadAll(res.Body)
 		return string(b)
 	}
+	get := func(path string) string { t.Helper(); return getFrom(addr, path) }
 	// Wait for the supervisor to listen.
 	for i := 0; ; i++ {
 		c, err := net.Dial("tcp", addr)
@@ -74,6 +81,10 @@ func TestSupervisorRestartKeepsSocket(t *testing.T) {
 	second := get("/pid") // sent while the first server is stopping or gone
 	if first == "" || second == "" || first == second {
 		t.Fatalf("server process before and after a stop: %q, %q; want two different ones", first, second)
+	}
+
+	if on2 := getFrom(addr2, "/pid"); on2 != second {
+		t.Errorf("the second address is answered by %q, want %q", on2, second)
 	}
 
 	if err := sup.Process.Signal(syscall.SIGTERM); err != nil {
@@ -104,11 +115,15 @@ func TestSupervisorHelper(t *testing.T) {
 		t.Skip("helper process for TestSupervisorRestartKeepsSocket")
 	}
 	if !supervisedChild() {
-		os.Exit(runSupervisor(addr))
+		var addrs []listenAddr
+		for _, a := range strings.Split(addr, ",") {
+			addrs = append(addrs, listenAddr{"tcp", a})
+		}
+		os.Exit(runSupervisor(addrs))
 	}
-	ln, err := supervisorListener()
-	if err != nil || ln == nil {
-		fmt.Fprintln(os.Stderr, "child: no socket from the supervisor:", err)
+	lns, err := supervisorListeners()
+	if err != nil || len(lns) != 2 {
+		fmt.Fprintln(os.Stderr, "child: not two sockets from the supervisor:", err)
 		os.Exit(3)
 	}
 	stop := make(chan struct{})
@@ -121,7 +136,9 @@ func TestSupervisorHelper(t *testing.T) {
 		close(stop)
 	})
 	srv := &http.Server{Handler: mux}
-	go func() { _ = srv.Serve(ln) }()
+	for _, ln := range lns {
+		go func() { _ = srv.Serve(ln) }()
+	}
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
 	select {
