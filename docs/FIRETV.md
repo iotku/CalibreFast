@@ -2,13 +2,51 @@
 
 TV mode makes the whole web app usable with a TV remote: arrows, Select, Back, Menu and the media buttons, no pointer. It's the same site, with the same pages; the web app decides what everything does.
 
-It's meant for a Fire TV app that shows the site full screen. **That app doesn't exist yet.** Until then, TV mode can be tried in any browser, in the page's console:
+The Fire TV app (`android/`) shows the site full screen, in TV mode. It isn't in a store: you build it and install it on your own TV, as below. TV mode can also be tried in any browser, in the page's console:
 
 ```js
 localStorage.setItem("cf-tv", "1"); // then reload; removeItem("cf-tv") turns it off
 ```
 
 A page 960×540 is what a 1080p Fire TV shows.
+
+## Installing the app
+
+You need a Mac, Linux or Windows computer with JDK 17 to 24, Gradle 8.14, and Google's Android command-line tools:
+
+```bash
+sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+```
+
+On the TV, open Settings → My Fire TV → About, press the device's name 7 times, then turn on **ADB Debugging** in Developer Options. The TV's address is under About → Network. Then, with `ANDROID_HOME` set to the Android tools' folder:
+
+```bash
+cd android && gradle :tv:assembleDebug
+```
+
+```bash
+adb connect TV_ADDRESS:5555
+```
+
+```bash
+adb install -r tv/build/outputs/apk/debug/tv-debug.apk
+```
+
+Accept the prompt on the TV the first time. The app is then under Your Apps. The same steps update it. Turn ADB Debugging off afterwards.
+
+The app asks for your server's address once. Hold **Menu** to change it.
+
+**Fire TVs with Vega OS** don't run Android apps, so not this one either.
+
+### Debug and release
+
+The debug build above also opens plain `http://` addresses, and lets a computer connected with adb look into its pages. A release build does neither: it needs `https://`. It must be signed with a key of your own, kept outside the repository and backed up, since only the same key can sign its updates:
+
+```bash
+keytool -genkeypair -keystore ~/calibrefast-tv.jks -alias calibrefast -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Build it with `CF_ANDROID_KEYSTORE` (the file's full path) and `CF_ANDROID_KEYSTORE_PASSWORD` set, using `gradle :tv:assembleRelease`. Without them the release build is unsigned and won't install. The two builds install side by side.
 
 ## The remote
 
@@ -25,9 +63,17 @@ To rate a book, press Select on the stars, then ← →, then Select again. With
 
 Coming back to a page starts on the book it was left from.
 
+In the app, Back on the home page leaves it, and Home stops reading aloud. The screen stays on while reading aloud, and for 10 minutes after the last button in a book.
+
+## Alexa
+
+While a book is read aloud, the app has a media session with the permission Alexa needs to control it: pause, resume, next, previous (a sentence), and "rewind 30 seconds", counted as about 5 seconds a sentence. Amazon doesn't say whether Alexa controls apps that aren't from its store, and **it hasn't been tried by voice yet**. The remote's buttons do the same.
+
+The remote's microphone button never reaches an app, so there's no searching the library by voice.
+
 ## Signing in
 
-The sign-in page has **Sign in with a code from another device**: open the address it shows on a phone or computer where you're signed in, type the code and approve. The Fire TV app will go straight there. See [SECURITY.md](SECURITY.md#signing-in-with-a-code-tvs).
+The sign-in page has **Sign in with a code from another device**: open the address it shows on a phone or computer where you're signed in, type the code and approve. The Fire TV app goes straight there. See [SECURITY.md](SECURITY.md#signing-in-with-a-code-tvs).
 
 ## What's different
 
@@ -38,7 +84,7 @@ The sign-in page has **Sign in with a code from another device**: open the addre
 
 A browser engine as new as Chrome 114. On a Fire TV with ADB debugging on, `adb shell dumpsys webviewupdate` shows its version.
 
-A TV's web view has no voices of its own, so reading aloud there needs an AI voice on the server ([TTS.md](TTS.md)).
+A TV's web view has no voices of its own, so reading aloud there needs an AI voice on the server ([TTS.md](TTS.md)). It's used without having to be chosen.
 
 ## How it works
 
@@ -46,4 +92,8 @@ A TV's web view has no voices of its own, so reading aloud there needs an AI voi
 
 `web/tv.ts` presses the page's own controls and doesn't do their work itself. Which control an arrow leads to is plain geometry (`web/tv-focus.ts`, tested in `web-tests/tv-focus.test.ts`); `e2e/tests/tv.spec.ts` uses the site by remote only. A new page works by remote if its controls are real links, buttons and fields.
 
-`web/shell.ts` is the page's side of the messages to and from the app.
+The app is a web view and little else: the page still decides what every button does. `web/shell.ts` lists the messages between the two; `android/shell` has the app's side (`Shell.kt`), the media session and the address, and `android/tv` the screens and buttons. If a page doesn't take Back within 0.8 seconds (it's loading, or stuck), the app goes back itself.
+
+**What the app allows:** only pages from your server's own address; links and forms to any other site aren't opened. A certificate that isn't trusted is never accepted. Only the page itself is listened to, not frames in it, and a book's chapters have no scripts anyway (see "Book content is untrusted" in [SECURITY.md](SECURITY.md)). The app has no access to files, and its data isn't backed up to a cloud.
+
+`gradle :shell:testDebugUnitTest` tests how addresses are read. CI (`.github/workflows/android.yml`) builds the app when `android/` changes.

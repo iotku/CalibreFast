@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The web app's dark theme (web/css/tokens.css). -->
+    <color name="page">#111111</color>
+    <color name="text">#eeeeee</color>
+    <color name="button">#333333</color>
+    <color name="accent">#1fb6d0</color>
+
+    <style name="App" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:textColorPrimary">@color/text</item>
+    </style>
+
+    <string name="app_name">CalibreFast</string>
+    <string name="address_title">Your CalibreFast server</string>
+    <string name="address_hint">books.example.com</string>
+    <string name="address_about">Type the address you open in a browser. Hold Menu to come back here.</string>
+    <string name="connect">Connect</string>
+    <string name="retry">Try again</string>
+    <string name="change_address">Change the address</string>
+    <string name="bad_address">That isn\'t an address this app can open. It needs https://, as in https://books.example.com</string>
+    <string name="old_engine">This Fire TV\'s web view is version %1$d; CalibreFast needs %2$d or newer. Check for updates in Settings, My Fire TV, About.</string>
+    <string name="left_site">That link leads to another site, so it isn\'t opened here.</string>
+    <string name="crashed">The page stopped working.</string>
+</resources>

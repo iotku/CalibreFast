@@ -466,8 +466,10 @@ onShell("button", (m) => {
     const button = String(m["button"]);
     if (!Object.values(BUTTONS).includes(button as Button)) return;
     tellShell({ type: "handled", id: m["id"] });
-    press(button as Button);
+    if (button === "back" && adjusting) adjust(null);
+    else press(button as Button);
 });
+tellShell({ type: "ready" });
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
 else start();

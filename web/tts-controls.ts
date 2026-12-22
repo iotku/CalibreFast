@@ -215,7 +215,7 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
     const media = setupMediaSession(() => source.mediaInfo(), {
         play: resumePlay,
         pause: () => narrator.pause(),
-        skip: (dir) => narrator.skip(dir),
+        skip: (dir, sentences) => narrator.skip(dir, sentences),
     });
 
     const narrator: Narrator<C> = new Narrator<C>(engine, {
@@ -392,7 +392,7 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
     const showAIOnly = (): void => {
         // Fall back to the saved voice before fillVoices() finishes populating voiceSel.
         const activeVoice = voiceSel.value || getSettings().ttsVoice;
-        for (const el of aiOnly) el.hidden = !isAIVoice(activeVoice);
+        for (const el of aiOnly) el.hidden = browserSpeechAvailable() && !isAIVoice(activeVoice);
     };
     voiceSel.addEventListener("change", showAIOnly);
     // Heard from the sentence being read, read again; once the steps stop.
