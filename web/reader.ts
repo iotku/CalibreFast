@@ -46,6 +46,23 @@ const settings = getSettings;
 document.body.dataset.margin = settings().margin;
 document.body.dataset.flow = settings().flow;
 
+/** A book of fixed pages (pictures of pages, mostly): they're scaled to fit, not reflowed. */
+let fixedPages = false;
+/**
+ * The narrowest text area (px) shown as two pages. epub.js's own 800 made
+ * columns of about 45 letters, where justified text is full of wide gaps. Each
+ * page of a spread gets 5/12 of the area (the rest is the gap between them):
+ * 450px at the default text size, more for larger text.
+ */
+const minSpreadWidth = (): number => (fixedPages ? 800 : Math.round((1080 * settings().fontSize) / 100));
+/** Tells the stylesheet, which keeps a page on its own from getting too wide to read. */
+const stylePageWidth = (): void => {
+    document.body.style.setProperty("--r-text-scale", String(settings().fontSize / 100));
+    document.body.style.setProperty("--r-min-spread", `${minSpreadWidth()}px`);
+    document.body.toggleAttribute("data-fixed-pages", fixedPages);
+};
+stylePageWidth();
+
 const chrome = setupChrome({
     onScrub: (fraction, done) => scrub(fraction, done),
     onTheme: () => restyle(),
@@ -227,7 +244,14 @@ if (!cached && source?.whole) {
 }
 
 const epubFlow = (s: ReaderSettings): string => (s.flow === "scrolled" ? "scrolled-doc" : "paginated");
-const rendition = book.renderTo(container, { width: "100%", height: "100%", flow: epubFlow(settings()) });
+const rendition = book.renderTo(container, { width: "100%", height: "100%", flow: epubFlow(settings()), minSpreadWidth: minSpreadWidth() });
+/** One page or two, for the current text size. Takes effect at the next resize(). */
+const updatePageWidth = (): void => {
+    stylePageWidth();
+    // Not rendition.spread(): it lays out at once, and resize() would then see nothing to do.
+    rendition.settings.minSpreadWidth = minSpreadWidth();
+    rendition._layout?.spread(undefined, minSpreadWidth());
+};
 // When a chapter fails to load, epub.js only emits this: display() would never
 // settle, and everything queued after it (page turns too) would wait forever.
 rendition.on("displayerror", (err) => rendition.displaying?.reject(err));
@@ -239,6 +263,10 @@ void book.ready.then(() => {
     const meta = book.packaging?.metadata;
     bookLang = meta?.language ?? "";
     rtl = meta?.direction === "rtl";
+    if (meta?.layout === "pre-paginated") {
+        fixedPages = true;
+        updatePageWidth();
+    }
     const title = byId("book-title");
     if (!title.textContent && meta?.title) title.textContent = meta.title;
     if (meta?.title) document.title = meta.title;
@@ -289,7 +317,13 @@ function contentCss(): string {
     }
     if (s.lineHeight) rules.push(`body, ${text}, body div { line-height: ${s.lineHeight} !important; }`);
     if (s.align !== "publisher") rules.push(`${text} { text-align: ${s.align} !important; }`);
-    if (s.hyphens) rules.push(`body, ${text} { hyphens: auto !important; -webkit-hyphens: auto !important; }`);
+    if (s.hyphens) {
+        rules.push(
+            `body, ${text} { hyphens: auto !important; -webkit-hyphens: auto !important; }`,
+            // Not headings, nor code, where a hyphen would read as part of it.
+            "body :is(h1, h2, h3, h4, h5, h6, pre, code, kbd, samp) { hyphens: manual !important; -webkit-hyphens: manual !important; }",
+        );
+    }
     // In scrolled mode epub.js sizes body to the full container width before
     // subtracting a vertical scrollbar, which causes horizontal overflow; keep
     // the chapter fitted to the iframe and wrap long words/code cleanly.
@@ -490,6 +524,7 @@ async function showAnchor({ target, picture }: LayoutAnchor): Promise<void> {
     await rendition.reportLocation();
 }
 const relayout = async (): Promise<void> => {
+    updatePageWidth();
     rendition.resize();
     const anchor = layoutAnchor;
     layoutAnchor = null;

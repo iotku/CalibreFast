@@ -86,7 +86,8 @@ function defaults(): ReaderSettings {
         lineHeight: 0,
         margin: "medium",
         align: "publisher",
-        hyphens: false,
+        // Justified books (most of them) get wide gaps between words without it.
+        hyphens: true,
         flow: "paginated",
         skipBlankStart: false,
         pdfDual: old("pdf-dual") === "true",
