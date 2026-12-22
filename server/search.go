@@ -445,13 +445,32 @@ func (r *searchResult) inOrder(key string) []int32 {
 	if rev {
 		o = reverseSlots(r.ix.cat, fwd, base)
 	} else {
-		o = slices.Clone(r.slots)
-		sortSlots(r.ix.cat, o, key)
+		if key == sortByAdded { // sortSlots takes its input to be in this order
+			o = inLatestOrder(r.ix.cat, r.slots)
+		} else {
+			o = slices.Clone(r.slots)
+			sortSlots(r.ix.cat, o, key)
+		}
 	}
 	if r.sorted == nil {
 		r.sorted = map[string][]int32{}
 	}
 	r.sorted[key] = o
+	return o
+}
+
+// inLatestOrder is slots, newest added first.
+func inLatestOrder(c *catalog, slots []int32) []int32 {
+	found := make([]bool, len(c.books))
+	for _, i := range slots {
+		found[i] = true
+	}
+	o := make([]int32, 0, len(slots))
+	for _, i := range latestOrder(c, sortByAdded) {
+		if found[i] {
+			o = append(o, i)
+		}
+	}
 	return o
 }
 
