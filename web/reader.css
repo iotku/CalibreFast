@@ -1353,10 +1353,11 @@ body[data-flow="scrolled"] #reader-container .epub-view iframe {
     max-width: 100% !important;
 }
 
-/* A blank screen says so (web/reader-blank.ts), in the middle of the page,
-   so it isn't taken for a book still loading. */
+/* A blank page says so (web/reader-blank.ts), in the middle of that page (in
+   #reader-container; each half is a page in a spread), so it isn't taken for
+   a book still loading. */
 .r-blank {
-    position: fixed;
+    position: absolute;
     top: 50%;
     left: 50%;
     z-index: 5;
@@ -1365,6 +1366,7 @@ body[data-flow="scrolled"] #reader-container .epub-view iframe {
     flex-direction: column;
     align-items: center;
     gap: var(--space-8);
+    width: max-content;
     max-width: min(320px, 80vw);
     padding: var(--space-16) var(--space-20);
     border: 1px dashed var(--chrome-border);
@@ -1372,6 +1374,14 @@ body[data-flow="scrolled"] #reader-container .epub-view iframe {
     color: var(--chrome-muted);
     font-size: var(--font-size-md);
     text-align: center;
+}
+
+.r-blank--left {
+    left: 25%;
+}
+
+.r-blank--right {
+    left: 75%;
 }
 
 .r-blank[hidden] {
