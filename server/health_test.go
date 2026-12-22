@@ -146,3 +146,16 @@ func TestHealthCard(t *testing.T) {
 		t.Errorf("backups off, but a row:\n%s", b.String())
 	}
 }
+
+// The Health card counts the books there are, not those removed since the
+// last whole read.
+func TestHealthCountsOnlyPresentBooks(t *testing.T) {
+	old := libraryCatalog.Load()
+	t.Cleanup(func() { libraryCatalog.Store(old) })
+	libraryCatalog.Store(&catalog{books: []catalogBook{{}, {Removed: true}, {}}})
+	rec := httptest.NewRecorder()
+	healthHandler(rec, httptest.NewRequest(http.MethodGet, "/api/admin/health", nil))
+	if !strings.Contains(rec.Body.String(), `"catalog_books":2`) {
+		t.Errorf("%s", rec.Body)
+	}
+}

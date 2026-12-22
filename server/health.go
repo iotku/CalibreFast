@@ -201,7 +201,11 @@ func healthData(now time.Time, backups backupView) healthView {
 		Goroutines:      runtime.NumGoroutine(),
 	}
 	if c := libraryCatalog.Load(); c != nil {
-		v.CatalogBooks = len(c.books)
+		for i := range c.books {
+			if !c.books[i].Removed { // tombstones until the next whole read
+				v.CatalogBooks++
+			}
+		}
 	}
 	if r := catalogReadInfo(); !r.At.IsZero() {
 		v.CatalogAt = r.At.Format(time.RFC3339)
