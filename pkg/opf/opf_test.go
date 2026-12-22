@@ -364,3 +364,47 @@ func uniqueIdentifier(t *testing.T, path string) Identifier {
 	}
 	return found[0]
 }
+
+// Writing over a metadata.opf replaces it whole, keeps its mode and leaves
+// nothing beside it; one that can't be written says so and stays as it was.
+func TestWriteReplacesWhole(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "metadata.opf")
+	write := func(title string) error { return Write(&Package{Metadata: Metadata{Title: title}}, path, "") }
+	title := func() string {
+		t.Helper()
+		p, err := Load(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.Metadata.Title
+	}
+	if err := write("One"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := write("Two"); err != nil || title() != "Two" {
+		t.Fatalf("second write: %v, title %q", err, title())
+	}
+	if st, _ := os.Stat(path); st.Mode().Perm() != 0o640 {
+		t.Errorf("mode %v, want 0640", st.Mode().Perm())
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Errorf("left beside it: %v", entries)
+	}
+
+	if os.Getuid() == 0 {
+		t.Skip("root can write anywhere")
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	_ = os.Chmod(dir, 0o555) // a folder that takes no new files: written directly
+	if err := write("Three"); err != nil || title() != "Three" {
+		t.Fatalf("in a read-only folder: %v, title %q", err, title())
+	}
+	_ = os.Chmod(path, 0o444)
+	if err := write("Four"); err == nil || title() != "Three" {
+		t.Fatalf("a read-only file: err %v, title %q", err, title())
+	}
+}

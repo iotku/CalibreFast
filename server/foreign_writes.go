@@ -44,7 +44,8 @@ package main
 // metadata_dirtied lists has the fields metadata.db holds read from there
 // instead (overlayLibraryMetadata). The lookup is by metadata_dirtied's
 // UNIQUE(book) index, made only on those paths, never for the catalog or
-// grid. CalibreFast leaves metadata_dirtied alone: when it saves such a book
+// grid. CalibreFast only adds to metadata_dirtied, when
+// it couldn't write a metadata.opf itself: when it saves a book listed there
 // it writes metadata.opf from the same values as metadata.db, and Calibre,
 // when it next runs, rewrites the OPF from metadata.db as it always does
 // (the same values), then clears the row itself.
@@ -54,7 +55,7 @@ package main
 // it is when written, against its last_modified when queued (bulk_queue.go);
 // undoing from Activity compares the book with the edit it undoes first
 // (revertBook); covers are kept in the edit log when replaced; removed books
-// go to the Recycling Bin with a copy of metadata.db.
+// go to the Recycling Bin with a copy of their rows.
 
 import (
 	"database/sql"

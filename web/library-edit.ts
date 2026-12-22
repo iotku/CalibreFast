@@ -1399,7 +1399,7 @@ body.addEventListener("click", (e) => {
 // A double-click edits the cell, or the tag or language clicked.
 body.addEventListener("dblclick", (e) => {
     const target = e.target as HTMLElement;
-    if (editing?.area.contains(target) || target.closest("input, a, button, .lt-actions, .lt-check")) return;
+    if (editing?.area.contains(target) || target.closest("input, a, button:not(.lt-chip, .lt-chip-label), .lt-actions, .lt-check")) return;
     const uuid = target.closest<HTMLElement>(".lt-row")?.dataset["uuid"];
     const key = target.closest<HTMLElement>("[data-col]")?.dataset["col"] as ColKey | undefined;
     const col = COLUMNS.find((c) => c.key === key);

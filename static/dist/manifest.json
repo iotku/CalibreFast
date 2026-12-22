@@ -7,7 +7,7 @@
   "admin-users.js": "admin-users-BXUYTVZC.js",
   "aggregate-fav.js": "aggregate-fav-E2FHZ3XK.js",
   "aggregate.js": "aggregate-34LCS3IG.js",
-  "app-htmx.js": "app-htmx-7XF2PYEO.js",
+  "app-htmx.js": "app-htmx-67G2AYCV.js",
   "auth.css": "auth-JZIVTW7B.css",
   "author-profile.js": "author-profile-NHMTW2WV.js",
   "book-compare.js": "book-compare-OPD7VHTH.js",
@@ -15,7 +15,7 @@
   "book-target.js": "book-target-DYGF5N2U.js",
   "calibre-vls.js": "calibre-vls-BKUI5CME.js",
   "cover-dialog.js": "cover-dialog-LS77LYVC.js",
-  "discover.js": "discover-WAIZNY7W.js",
+  "discover.js": "discover-S4ECRAFM.js",
   "edit-duplicates.js": "edit-duplicates-LDDRN4XE.js",
   "edit-suggestion.js": "edit-suggestion-TD4XHOZ5.js",
   "editor-preview.js": "editor-preview-TXKH4IHM.js",
@@ -25,7 +25,7 @@
   "library-covers.css": "library-covers-XQBYCSMT.css",
   "library-covers.js": "library-covers-OFIK2WBU.js",
   "library-edit.css": "library-edit-NEQCZMF2.css",
-  "library-edit.js": "library-edit-OL573UFR.js",
+  "library-edit.js": "library-edit-JGWGO36M.js",
   "library-repairs.js": "library-repairs-UC3V5OF3.js",
   "list-edit.js": "list-edit-657BCVNB.js",
   "manage-panel.js": "manage-panel-32R2DADK.js",
@@ -56,5 +56,5 @@
   "upload.css": "upload-2HPKZFMT.css",
   "upload.js": "upload-QLCPH62D.js",
   "user-unmatched.js": "user-unmatched-DWVCIELX.js",
-  "user.js": "user-LZAK2JE4.js"
+  "user.js": "user-C7E5RL67.js"
 }

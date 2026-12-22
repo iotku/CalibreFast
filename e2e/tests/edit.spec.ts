@@ -32,3 +32,14 @@ test("edit a book's title, see it saved, put it back", async ({ page }) => {
   await expect(page.locator("h1").first()).toContainText(EPUB_TITLE);
   await expect(page.locator("h1").first()).not.toContainText("(e2e edit)");
 });
+
+test("double-clicking a tag in the library table edits that tag", async ({ page }) => {
+  await page.goto("/library/edit");
+  const tag = page.locator(".lt-chip-tag .lt-chip-label").first();
+  await expect(tag).toBeVisible();
+  const name = (await tag.textContent())!;
+  await tag.dblclick();
+  await expect(page.locator(".lt-chip-input")).toHaveValue(name);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".lt-chip-input")).toHaveCount(0);
+});

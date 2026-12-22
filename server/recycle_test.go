@@ -263,7 +263,7 @@ func TestRecycleRefusals(t *testing.T) {
 		}
 	}
 
-	// Restoring onto a folder that's back in the library is refused, and
+	// Restoring onto a folder with something in it is refused, and
 	// leaves the bin alone.
 	if _, err := db.Exec(`UPDATE books SET path = ? WHERE id = ?`, "A/Alpha (1)", a.id); err != nil {
 		t.Fatal(err)
@@ -273,7 +273,7 @@ func TestRecycleRefusals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = os.MkdirAll(filepath.Join(baseDir, "A/Alpha (1)"), 0o755)
+	writeFile(t, filepath.Join(baseDir, "A/Alpha (1)", "mine.txt"), "mine")
 	if res, _ := restoreRecycled(batch.ID, nil, "admin"); len(res) != 1 || res[0].Error == "" {
 		t.Fatalf("restore onto an existing folder: %+v", res)
 	}

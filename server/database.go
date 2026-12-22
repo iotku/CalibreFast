@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/opf"
 )
 
@@ -332,7 +334,14 @@ func updateBookIfUnchanged(db *sql.DB, baseDir string, bookUUID string, meta *OP
 
 	// 8. Update metadata.opf on disk
 	if baseDir != "" && bookPath != "" {
-		up.writeOPF(filepath.Join(baseDir, bookPath, "metadata.opf"), bookUUID, meta)
+		if err := up.writeOPF(filepath.Join(baseDir, bookPath, "metadata.opf"), bookUUID, meta); err != nil {
+			// metadata.db has the change. Listed as dirty, the editor starts
+			// from metadata.db instead of the old OPF (foreign_writes.go), so
+			// the next save doesn't undo this one, and Calibre rewrites the
+			// file when it next runs.
+			_, dErr := db.Exec(`INSERT OR IGNORE INTO metadata_dirtied (book) VALUES (?)`, bookID)
+			slog.Error("edit: saved in metadata.db, but metadata.opf couldn't be written", "uuid", logsafe.Text(bookUUID), "err", logsafe.Text(err), "dirtied_err", logsafe.Text(dErr))
+		}
 	}
 
 	uuidPathIndex.Store(bookUUID, bookPath)
@@ -650,7 +659,7 @@ func updateBookTx(tx *sql.Tx, bookID int64, bookUUID string, meta *OPFMetadata, 
 
 // writeOPF brings the metadata.opf at opfPath in line with meta, as
 // updateBookTx wrote it to metadata.db.
-func (up bookUpdate) writeOPF(opfPath, bookUUID string, meta *OPFMetadata) {
+func (up bookUpdate) writeOPF(opfPath, bookUUID string, meta *OPFMetadata) error {
 	editedIDs, customCols, customWritten := up.editedIDs, up.customCols, up.customWritten
 	existingOPF, lErr := opf.Load(opfPath)
 	if lErr != nil || existingOPF == nil {
@@ -685,5 +694,5 @@ func (up bookUpdate) writeOPF(opfPath, bookUUID string, meta *OPFMetadata) {
 		existingOPF.Metadata.Identifiers = append(libraryIDs, editedIDs...)
 	}
 	syncCustomOPF(&existingOPF.Metadata, customCols, customWritten)
-	_ = opf.Write(existingOPF, opfPath, bookUUID)
+	return opf.Write(existingOPF, opfPath, bookUUID)
 }
