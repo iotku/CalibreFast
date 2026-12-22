@@ -223,7 +223,13 @@ const MOST_CHARS = 6000;
 /** Elements nested deeper than this are read as plain text. */
 const MOST_DEEP = 100;
 
-const RETURN = /^[\s[(]*(?:[\u21a9\u21b5\u2934\u23ce\u2191\u2190\u2b06\u25b2\u2b11^«‹]\s*[\ufe0e\ufe0f]?\s*)+[\])\s]*$|^\W*(?:back|return)(?: to (?:the )?(?:text|reference))?\W*$/iu;
+/**
+ * A link's text that only says "back": arrows, or the words. The book writes
+ * it, so no two repeats side by side may match the same character (that
+ * backtracks for ages on a long run of them).
+ */
+export const RETURN =
+    /^[\s[(]*[\u21a9\u21b5\u2934\u23ce\u2191\u2190\u2b06\u25b2\u2b11^«‹][\u21a9\u21b5\u2934\u23ce\u2191\u2190\u2b06\u25b2\u2b11^«‹\s\ufe0e\ufe0f]*(?:[\])][\])\s]*)?$|^\W*(?:back|return)(?: to (?:the )?(?:text|reference))?\W*$/iu;
 
 /** The note's text without its marker and the link back; empty when nothing else is there. */
 export function noteText(blocks: Element[], ref: string, linksBack: (href: string) => boolean): Paragraph[] {
