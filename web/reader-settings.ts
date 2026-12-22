@@ -21,8 +21,6 @@ export interface ReaderSettings {
     align: "publisher" | "left" | "justify";
     hyphens: boolean;
     flow: "paginated" | "scrolled";
-    /** Opening a book at its start: turn past blank screens to the first with something on it. */
-    skipBlankStart: boolean;
 
     // ---- PDF ----
     /**
@@ -89,7 +87,6 @@ function defaults(): ReaderSettings {
         // Justified books (most of them) get wide gaps between words without it.
         hyphens: true,
         flow: "paginated",
-        skipBlankStart: false,
         pdfDual: old("pdf-dual") === "true",
         pdfRtl: false,
         pdfCover: true,

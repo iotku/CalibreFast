@@ -2,8 +2,8 @@
  * Which pages on screen are blank? Some books open on an empty page (a cover that is
  * only a background, a spacer before the title page), and a blank screen
  * looks like a book that hasn't loaded. The EPUB reader says so on the
- * page (on each blank page of a spread), and can turn past blank screens at
- * the start of a book.
+ * page (on each blank page of a spread), turns past blank screens, and leaves
+ * out sections with nothing in them (reader-run.ts).
  *
  * A page has something on it when a non-blank text node, an image (or
  * SVG, video, canvas, …) or an element with a background image is inside
@@ -98,4 +98,9 @@ export function blankPages(docs: Document[], box: HTMLElement, pages: number): b
         const area: Area = { left: left + 1, top: b.top + 1, right: left + width - 1, bottom: b.bottom - 1 };
         return docs.every((doc) => docShowsSomething(doc, area) === false);
     });
+}
+
+/** Whether a whole chapter shows nothing, on whichever of its pages. */
+export function chapterIsBlank(doc: Document): boolean {
+    return docShowsSomething(doc, { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity }) === false;
 }

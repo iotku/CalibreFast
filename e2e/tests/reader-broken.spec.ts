@@ -54,6 +54,7 @@ function epub(titlePage: string | null, ncx = true): Buffer {
 }
 
 async function read(page: Page, body: Buffer) {
+  await page.setViewportSize({ width: 600, height: 800 }); // one page to the screen
   const uuid = await uuidOf(page, EPUB_TITLE);
   await page.route("**/download/**", (route) => route.fulfill({ status: 200, contentType: "application/epub+zip", body }));
   await page.goto(`/read?uuid=${encodeURIComponent(uuid)}&preview=1`);
@@ -72,15 +73,16 @@ for (const [what, titlePage, shows] of [
     await expect(chapter(page)).toContainText(shows);
     await expect(chapter(page).locator("parsererror")).toHaveCount(0);
     await page.locator("#next-btn").click();
-    await expect(chapter(page)).toContainText("Chapter one text.");
+    await expect(page.frameLocator("iframe").last().locator("body")).toContainText("Chapter one text.");
+    await expect(page.locator("iframe").last()).toBeInViewport({ ratio: 0.9 });
   });
 }
 
-test("a book whose title page is empty turns to the next chapter", async ({ page }) => {
+test("a book whose title page is empty opens at the next chapter", async ({ page }) => {
   await read(page, epub(""));
-  await expect(page.locator(".r-blank").first()).toBeVisible();
-  await page.locator("#next-btn").click();
-  await expect(chapter(page)).toContainText("Chapter one text.");
+  // The empty one is laid out before it, taking no room.
+  await expect(page.locator(".epub-view:visible")).toHaveCount(1);
+  await expect(page.frameLocator(".epub-view:visible iframe").locator("body")).toContainText("Chapter one text.");
 });
 
 test("a book without its contents file opens and gets page numbers", async ({ page }) => {

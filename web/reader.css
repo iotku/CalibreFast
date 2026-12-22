@@ -1389,6 +1389,17 @@ body[data-flow="scrolled"] #reader-container .epub-view iframe {
     text-align: center;
 }
 
+/* The strip of chapters in the pages layout (web/reader-run.ts): what fills
+   its last screen, and a section with nothing in it. */
+.r-run-end {
+    flex: none;
+    order: 1;
+}
+
+.r-run-empty {
+    display: none !important;
+}
+
 .r-blank--left {
     left: 25%;
 }
@@ -1418,19 +1429,6 @@ body[data-flow="scrolled"] #reader-container .epub-view iframe {
 
 .r-blank-btn:hover {
     background: var(--chrome-hover);
-}
-
-.r-blank-link {
-    min-height: 0;
-    border: 0;
-    background: none;
-    color: var(--accent);
-    font-size: var(--font-size-xs);
-}
-
-.r-blank-link:hover {
-    background: none;
-    text-decoration: underline;
 }
 
 .r-blank-btn[hidden] {
