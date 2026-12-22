@@ -276,7 +276,7 @@ export function createComicView(opts: ComicViewOptions): PagedView {
             img.src = pic.url;
             el.append(img);
         } else {
-            el.classList.add("comic-broken");
+            el.classList.add("page-broken");
             el.textContent = `Page ${num} couldn't be shown.`;
         }
         const ready = img ? img.decode().catch(() => {}) : Promise.resolve();

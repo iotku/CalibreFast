@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -52,6 +53,40 @@ func noticeKinds(t *testing.T, userID int64) []string {
 		out = append(out, k)
 	}
 	return out
+}
+
+// Staff see each reporter's role as it is now, and none once the account is gone.
+func TestReportUserRole(t *testing.T) {
+	u, b := setupLibraryAndUser(t, 1)
+	admin, editor := staffUsers(t)
+	useCatalog(t)
+	mux := contributionMux()
+	for _, who := range []*User{u, editor, admin} {
+		if rec := call(t, mux, who, "POST", "/api/books/"+b[0]+"/reports", `{"reason":"scan"}`); rec.Code >= 300 {
+			t.Fatalf("%s: %d %s", who.Username, rec.Code, rec.Body)
+		}
+	}
+	roles := func() map[string]string {
+		t.Helper()
+		var reports []bookReport
+		rec := call(t, mux, editor, "GET", "/api/review/reports?status=open", "")
+		if err := json.Unmarshal(rec.Body.Bytes(), &reports); err != nil {
+			t.Fatalf("%v %s", err, rec.Body)
+		}
+		out := map[string]string{}
+		for _, r := range reports {
+			out[r.User] = r.UserRole
+		}
+		return out
+	}
+	if got, want := roles(), map[string]string{"reader": "reader", "editor": "editor", "boss": "admin"}; !maps.Equal(got, want) {
+		t.Errorf("roles %v, want %v", got, want)
+	}
+	mustExec(t, appDB, `UPDATE users SET is_editor = 1 WHERE id = ?`, u.ID)
+	mustExec(t, appDB, `UPDATE book_reports SET user_id = NULL WHERE user_id = ?`, admin.ID)
+	if got, want := roles(), map[string]string{"reader": "editor", "editor": "editor", "": ""}; !maps.Equal(got, want) {
+		t.Errorf("roles after changes %v, want %v", got, want)
+	}
 }
 
 func TestContributionGuards(t *testing.T) {

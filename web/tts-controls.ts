@@ -33,6 +33,13 @@ export interface ReadAloudSource<C extends Chunk> {
     onEnd(narrator: Narrator<C>): Promise<boolean>;
     /** Skipped backward past the first chunk: load the previous chapter/page at its last chunk. */
     onStart?(narrator: Narrator<C>): Promise<boolean>;
+    /**
+     * The number of the chapter a chunk is in (later ones are higher), where the
+     * chunks loaded at once aren't a chapter (a PDF's pages): "End of chapter"
+     * then stops at the first chunk of the next. Without it, it stops when the
+     * chunks run out.
+     */
+    chapterOf?(chunk: C): Promise<number>;
     /** Read aloud was closed: take the highlight away. */
     onClose(): void;
     /** The page is shown again after reading on hidden: bring it to the sentence being read. */
@@ -52,6 +59,8 @@ export interface ReadAloudControls<C extends Chunk> {
     startFrom(load: (narrator: Narrator<C>) => Promise<StartHereResult> | StartHereResult): void;
     /** Handle TTS keyboard shortcuts (Space, [, ]) while the bar is open; returns true if consumed. */
     handleKey(e: KeyboardEvent): boolean;
+    /** The reader went somewhere else in the book: "End of chapter" means the chapter there. */
+    moved(): void;
 }
 
 /** Delay before showing the buffering pulse on Play (--duration-wait: 100ms in scales.css). */
@@ -115,6 +124,19 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
     let sleepStartedAt = 0;
     let sleepTimeout = 0;
     let pausedAtChapterEnd = false;
+    /** With source.chapterOf: the chapter "End of chapter" is to stop after; null until a chunk of it is read. */
+    let sleepChapter: number | null = null;
+
+    /** Whether c is where "End of chapter" stops: the first chunk of a later chapter than the one before. */
+    async function startsNextChapter(c: C): Promise<boolean> {
+        if (sleepMode !== "chapter" || !source.chapterOf || !narrator.playing) return false;
+        const chapter = await source.chapterOf(c);
+        // Skipped, paused or the timer changed meanwhile: not this chunk's to decide.
+        if (sleepMode !== "chapter" || !narrator.playing || narrator.current !== c) return false;
+        const before = sleepChapter;
+        sleepChapter = chapter;
+        return before !== null && chapter > before;
+    }
 
     function pauseSleepClock(): void {
         if (!sleepTimeout) return;
@@ -130,6 +152,7 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
         pauseSleepClock();
         sleepMode = "";
         sleepRemainingMs = 0;
+        sleepChapter = null;
         if (sleepSel) {
             sleepSel.value = "";
             sleepSel.title = "Sleep timer";
@@ -169,6 +192,9 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
         if (val === "chapter") {
             sleepMode = "chapter";
             sleepRemainingMs = 0;
+            sleepChapter = null;
+            const now = narrator.current;
+            if (now && source.chapterOf) void source.chapterOf(now).then((n) => (sleepChapter ??= n));
             sleepSel.title = "Sleep timer: end of chapter";
             source.toast("Will stop at the end of this chapter.");
             return;
@@ -192,12 +218,18 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
 
     const narrator: Narrator<C> = new Narrator<C>(engine, {
         options,
-        onChunk: (c) => {
+        onChunk: async (c) => {
             pausedAtChapterEnd = false;
+            if (await startsNextChapter(c)) {
+                clearSleep();
+                narrator.pause(); // Play goes on from here
+                source.toast("Paused at end of chapter.");
+                return;
+            }
             return source.onChunk(c);
         },
         onEnd: async () => {
-            if (sleepMode === "chapter") {
+            if (sleepMode === "chapter" && !source.chapterOf) {
                 clearSleep();
                 pausedAtChapterEnd = true;
                 source.toast("Paused at end of chapter.");
@@ -272,6 +304,7 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
     async function open(loader: (n: Narrator<C>) => Promise<StartHereResult> | StartHereResult = source.startHere): Promise<void> {
         const gen = ++barGen;
         pausedAtChapterEnd = false;
+        sleepChapter = null;
         bar.hidden = false;
         button.setAttribute("aria-expanded", "true");
         showAIOnly();
@@ -468,5 +501,5 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
     addEventListener("pagehide", () => {
         if (document.visibilityState === "visible") narrator.pause();
     });
-    return { narrator, startFrom, handleKey };
+    return { narrator, startFrom, handleKey, moved: () => (sleepChapter = null) };
 }

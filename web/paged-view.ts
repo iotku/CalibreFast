@@ -42,6 +42,15 @@ export interface PagePoint {
     y: number;
 }
 
+/** A point of a page to bring to the window's top left corner, as near as scrolling allows. */
+export interface PagePlace {
+    /** In the page's units from its top left. Without x the page keeps its usual side. */
+    x?: number;
+    y: number;
+    /** CSS pixels to leave above and beside it. */
+    pad?: { x: number; y: number };
+}
+
 /** Drawing under way (a pdf.js RenderTask is one). */
 export interface Drawing {
     promise: Promise<unknown>;
@@ -57,9 +66,11 @@ export interface PagedView {
     readonly scale: number;
     /** Whether the spread is wider or taller than the window. */
     overflows(): { x: boolean; y: boolean };
-    /** Shows the spread that holds a page. */
-    show(page: number): Promise<void>;
-    /** The page just before (-1) or after (1) the spread shown, or null at either end. */
+    /** Shows the spread that holds a page, from its top, or scrolled to a place on the page. */
+    show(page: number, at?: PagePlace): Promise<void>;
+    /** The point at the window's top left, to come back to; null when the spread fits the window. */
+    place(): PagePoint | null;
+    /** The page just before (-1) or after (1) the spread shown (or on its way), or null at either end. */
     neighbour(dir: 1 | -1): number | null;
     setLayout(layout: ViewLayout): Promise<void>;
     fitScale(mode: "page" | "width"): number;
@@ -150,6 +161,8 @@ export function createPagedView(opts: PagedViewOptions): PagedView {
     let views: Page[] = [];
     let first = 1;
     let showing = 0; // counts show() calls: a newer one abandons the older
+    /** The pages on their way to the screen: turning on goes from these. */
+    let coming: number[] | null = null;
 
     const spread = document.createElement("div");
     spread.className = opts.spreadClass;
@@ -206,10 +219,42 @@ export function createPagedView(opts: PagedViewOptions): PagedView {
 
     const discard = (old: Page[]): void => old.forEach((v) => v.discard());
 
-    async function show(page: number): Promise<void> {
+    /** The box of the page at the window's top left, and that point of the page. */
+    function place(): PagePoint | null {
+        const c = container.getBoundingClientRect();
+        if (spread.offsetWidth <= container.clientWidth + 1 && spread.offsetHeight <= container.clientHeight + 1) return null;
+        for (const v of views) {
+            const r = v.el.getBoundingClientRect();
+            if (r.right <= c.left + 1 || r.bottom <= c.top || !r.width || !r.height) continue;
+            return { page: v.num, x: (Math.max(0, c.left - r.left) / r.width) * v.w, y: (Math.max(0, c.top - r.top) / r.height) * v.h };
+        }
+        return null;
+    }
+
+    function scrollToPlace(page: number, at: PagePlace): void {
+        const v = views.find((p) => p.num === page);
+        if (!v) return;
+        const r = v.el.getBoundingClientRect();
+        const c = container.getBoundingClientRect();
+        container.scrollTop += r.top + (at.y / v.h) * r.height - c.top - (at.pad?.y ?? 0);
+        if (at.x !== undefined) container.scrollLeft += r.left + (at.x / v.w) * r.width - c.left - (at.pad?.x ?? 0);
+    }
+
+    async function show(page: number, at?: PagePlace): Promise<void> {
         const run = ++showing;
-        const nums = await source.spread(Math.min(source.numPages, Math.max(1, page)), layout);
+        page = Math.min(source.numPages, Math.max(1, page));
+        coming = [page];
+        try {
+            await showRun(run, page, at);
+        } finally {
+            if (run === showing) coming = null;
+        }
+    }
+
+    async function showRun(run: number, page: number, at?: PagePlace): Promise<void> {
+        const nums = await source.spread(page, layout);
         if (run !== showing) return;
+        coming = nums;
         const next = await Promise.all(nums.map((n) => source.page(n, ctx)));
         if (run !== showing) {
             discard(next);
@@ -238,6 +283,8 @@ export function createPagedView(opts: PagedViewOptions): PagedView {
         container.scrollTop = 0;
         // Reading starts at the leading edge: the right, for right-to-left.
         container.scrollLeft = layout.rtl ? container.scrollWidth : 0;
+        if (at) scrollToPlace(page, at);
+        coming = null;
         for (const v of next) {
             v.shown?.();
             void v.refine?.();
@@ -269,6 +316,14 @@ export function createPagedView(opts: PagedViewOptions): PagedView {
         opts.onZoom(scale);
     }
 
+    /** The scale the layout asks for, with the same place at the top of the window. */
+    function rescale(): void {
+        const at = place();
+        scale = layoutScale();
+        applyScale();
+        if (at) scrollToPlace(at.page, at);
+    }
+
     // The window changed size: fit again.
     let lastSize = "";
     new ResizeObserver(() => {
@@ -277,8 +332,7 @@ export function createPagedView(opts: PagedViewOptions): PagedView {
         lastSize = size;
         if (before === "" || size === before || !views.length) return;
         // A scale set by hand stays, unless the window grew past it.
-        scale = layoutScale();
-        applyScale();
+        rescale();
         settleSoon();
     }).observe(container);
 
@@ -301,8 +355,10 @@ export function createPagedView(opts: PagedViewOptions): PagedView {
             y: spread.offsetHeight > container.clientHeight + 1,
         }),
         show,
+        place,
         neighbour(dir) {
-            const to = dir > 0 ? (views[views.length - 1]?.num ?? first) + 1 : first - 1;
+            const nums = coming ?? (views.length ? views.map((v) => v.num) : [first]);
+            const to = dir > 0 ? Math.max(...nums) + 1 : Math.min(...nums) - 1;
             return to < 1 || to > source.numPages ? null : to;
         },
         async setLayout(next) {
@@ -310,11 +366,12 @@ export function createPagedView(opts: PagedViewOptions): PagedView {
             layout = next;
             if (next.zoom === "custom") scale = next.scale;
             if (respread || !views.length) {
-                await show(first);
+                // The same place, unless another page is on its way.
+                const at = coming ? null : place();
+                await show(coming?.[0] ?? at?.page ?? first, at ?? undefined);
                 return;
             }
-            scale = layoutScale();
-            applyScale();
+            rescale();
             settleSoon();
         },
         fitScale: (mode) => fitScale(mode),

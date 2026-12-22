@@ -101,3 +101,16 @@ func TestComicReaderMangaHint(t *testing.T) {
 		}
 	}
 }
+
+// The PDF reader is told the book's language, to read aloud in.
+func TestPDFReaderLanguage(t *testing.T) {
+	for lang, want := range map[string]string{"": "", "fra": ` data-lang="fra"`, `"><script>`: ` data-lang="&#34;&gt;&lt;script&gt;"`} {
+		var buf bytes.Buffer
+		if err := templates.ExecuteTemplate(&buf, "reader-pdf.html", ReaderPageData{Title: "Library", Lang: lang}); err != nil {
+			t.Fatal(err)
+		}
+		if html := buf.String(); strings.Contains(html, " data-lang=") != (want != "") || !strings.Contains(html, want) {
+			t.Errorf("lang %q: want %q on the page", lang, want)
+		}
+	}
+}
