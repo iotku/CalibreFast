@@ -23,11 +23,14 @@ func TestSecurityHeadersTrustedTypes(t *testing.T) {
 
 	trustedTypesReportOnly = false
 	hd := get()
-	got := hd.Get("Content-Security-Policy")
+	got := strings.Join(hd.Values("Content-Security-Policy"), ", ")
 	for _, want := range []string{
 		"frame-ancestors 'self'",
 		"base-uri 'self'",
 		"object-src 'none'",
+		"img-src 'self' blob: data:",
+		"style-src 'self' blob: data: 'unsafe-inline'",
+		"frame-src 'self' blob:",
 		"require-trusted-types-for 'script'",
 		"trusted-types cf-server-html ",
 		"'allow-duplicates'",
