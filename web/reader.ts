@@ -10,7 +10,7 @@ import { openEpub } from "./epub-open.js";
 import { chapterInput } from "./chapter-input.js";
 import { markWide, setupCodeViewer, WIDE_ATTR } from "./code-viewer.js";
 import { allowEpubChapters } from "./trusted.js";
-import { canInflate, openBuffer, openRemote, type EpubSource } from "./epub-source.js";
+import { canInflate, FetchError, openBuffer, openRemote, type EpubSource } from "./epub-source.js";
 import { syncGuestBook } from "./guest-sync.js";
 import { offerSignIn, pageColors, setupChrome } from "./reader-chrome.js";
 import { keepsHistory, leaveReader, previewSync, readerBook, type ReaderBook } from "./reader-preview.js";
@@ -135,11 +135,16 @@ try {
     }
     chrome.setPosition("—");
 } catch (err) {
+    showFailed(err);
+    throw err;
+}
+
+/** The book won't show: says so in its place. */
+function showFailed(err: unknown): void {
     releaseDownloads(); // nothing more is loading: background downloads needn't wait
     chrome.setPosition("Failed to load");
     container.className = "reader-message";
     container.textContent = `Couldn't load this book (${errorMessage(err)}).`;
-    throw err;
 }
 
 /** Page numbers generated for the file being read, to keep with it. */
@@ -223,6 +228,9 @@ if (!cached && source?.whole) {
 
 const epubFlow = (s: ReaderSettings): string => (s.flow === "scrolled" ? "scrolled-doc" : "paginated");
 const rendition = book.renderTo(container, { width: "100%", height: "100%", flow: epubFlow(settings()) });
+// When a chapter fails to load, epub.js only emits this: display() would never
+// settle, and everything queued after it (page turns too) would wait forever.
+rendition.on("displayerror", (err) => rendition.displaying?.reject(err));
 
 let bookLang = "";
 /** Right-to-left books turn the other way: "forward" is to the left. */
@@ -1172,12 +1180,17 @@ let startCfi = state().cfi || saved?.position || null;
 blankStart = !startCfi;
 try {
     await rendition.display(startCfi || undefined);
-} catch {
+} catch (e) {
+    if (e instanceof FetchError) {
+        // Not the place's fault: opening at the start would lose it.
+        showFailed(e);
+        throw e;
+    }
     startCfi = null; // stale/invalid CFI (e.g. the book file changed)
     openingCfi = null;
     blankStart = true;
     await rendition.display().catch((err: unknown) => {
-        releaseDownloads(); // the book won't show: background downloads needn't wait
+        showFailed(err);
         throw err;
     });
 }

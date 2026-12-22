@@ -49,6 +49,13 @@ export interface EpubSource {
     readonly whole: boolean;
 }
 
+/**
+ * The server couldn't be reached, or didn't send the bytes asked for: trying
+ * again may work. Any other error from read() is the book's own (a file that
+ * is missing or damaged).
+ */
+export class FetchError extends Error {}
+
 /** The browser can inflate zip entries itself (needed for everything here). */
 export const canInflate = typeof DecompressionStream !== "undefined";
 
@@ -229,12 +236,15 @@ async function rangeOf(url: string, start: number, end: number, lastModified: st
     const headers: Record<string, string> = { Range: `bytes=${start}-${end - 1}` };
     if (lastModified) headers["If-Range"] = lastModified;
     const ctrl = new AbortController();
-    const res = await fetch(url, { credentials: "same-origin", headers, signal: ctrl.signal });
+    const failed = (err: unknown): never => {
+        throw new FetchError(err instanceof Error ? err.message : String(err));
+    };
+    const res = await fetch(url, { credentials: "same-origin", headers, signal: ctrl.signal }).catch(failed);
     if (res.status !== 206) {
         ctrl.abort();
-        throw new Error(res.ok ? "the book file changed" : `HTTP ${res.status}`);
+        throw new FetchError(res.ok ? "the book file changed" : `HTTP ${res.status}`);
     }
-    return new Uint8Array(await res.arrayBuffer());
+    return new Uint8Array(await res.arrayBuffer().catch(failed));
 }
 
 // ---- helpers -----------------------------------------------------------------

@@ -83,6 +83,10 @@ declare namespace EpubJS {
         prev(): Promise<void>;
         on(event: "relocated", cb: (location: Location) => void): void;
         on(event: "rendered", cb: (section: Section, view: View) => void): void;
+        /** A chapter couldn't be shown. */
+        on(event: "displayerror", cb: (err: unknown) => void): void;
+        /** epub.js internal: the display() under way. */
+        displaying?: { reject(err: unknown): void };
         on(event: "resized", cb: (size: { width: number; height: number }) => void): void;
         /** The DOM range of a CFI, when its chapter is on screen. */
         getRange(cfi: string): Range | undefined;
@@ -125,10 +129,12 @@ declare namespace EpubJS {
         };
         /** Print page numbers, when the book has a page list. */
         pageList?: { pages: string[]; lastPage: number; pageFromCfi(cfi: string): number };
-        packaging?: { metadata?: { title?: string; creator?: string; language?: string; direction?: string } };
+        packaging?: { navPath?: string; ncxPath?: string; metadata?: { title?: string; creator?: string; language?: string; direction?: string } };
         renderTo(element: string | Element, options: { width: string; height: string; flow: string }): Rendition;
         coverUrl(): Promise<string | null>;
         load(path: string): Promise<unknown>;
+        /** The URL of a file named in the package. */
+        resolve(path: string): string;
         /** Only when opened from a whole .epub (ArrayBuffer). */
         archive: { createUrl(path: string, options?: { base64?: boolean }): Promise<string> };
     }
