@@ -43,6 +43,8 @@ for (const size of [{ width: 1200, height: 800 }, { width: 360, height: 740 }]) 
       if (/^https:/.test(r.url())) outside.push(r.url());
     });
     const uuid = await uuidOf(page, EPUB_TITLE);
+    // Leaves the book as it was for the other tests: no place, no status.
+    await page.route("**/api/me/progress/**", (r) => (r.request().method() === "GET" ? r.fulfill({ status: 204 }) : r.fulfill({ json: {} })));
     await page.goto(`/read?uuid=${encodeURIComponent(uuid)}`);
     await expect(page.locator("#progress-label")).not.toHaveText("—", { timeout: 15_000 });
     const word = await selectWord(page);
