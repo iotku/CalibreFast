@@ -171,6 +171,7 @@ func (t *ttsUsageTracker) reset() {
 // and gives the engine time to speak a long sentence on a slow CPU.
 var ttsHTTP = &http.Client{
 	Timeout:       90 * time.Second,
+	Transport:     ttsTransport(),
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
@@ -597,6 +598,10 @@ func ttsSpeakHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the server has no voice set up", http.StatusNotFound)
 		return
 	}
+	if !ttsEngineUp(c) {
+		http.Error(w, "the voice can't be reached", http.StatusServiceUnavailable)
+		return
+	}
 	u := currentUser(r)
 	if !ttsUsage.allow(u.Username, c.rateLimit()) {
 		http.Error(w, "too many requests; try again in a minute", http.StatusTooManyRequests)
@@ -655,11 +660,17 @@ func ttsSpeakHandler(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if r.Context().Err() == nil {
 			slog.ErrorContext(r.Context(), "read aloud: the engine didn't answer", "err", logsafeErr(err))
+			setTTSDown(c.URL, true)
 		}
-		http.Error(w, "the voice didn't answer", http.StatusBadGateway)
+		http.Error(w, "the voice didn't answer", http.StatusServiceUnavailable)
 		return
 	}
 	defer res.Body.Close()
+	setTTSDown(c.URL, ttsGatewayDown(res.StatusCode))
+	if ttsGatewayDown(res.StatusCode) {
+		http.Error(w, "the voice can't be reached", http.StatusServiceUnavailable)
+		return
+	}
 	ct, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
 	if res.StatusCode != http.StatusOK || (!strings.HasPrefix(ct, "audio/") && ct != "application/octet-stream") {
 		slog.InfoContext(r.Context(), "read aloud: the engine answered with an error", "status_code", res.StatusCode, "content_type", logsafe.Text(ct)) // not its message: it may quote the text

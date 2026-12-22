@@ -117,7 +117,7 @@ type ChunkAudio = { parts: Float32Array[] } | { raw: Blob };
 /** Audio is kept for this many chunks (the one playing and those fetched ahead). */
 const CACHE = 6;
 
-export function audioEngine(fetchAudio: FetchAudio, listVoices: () => Promise<VoiceListResult>): SpeechEngine {
+export function audioEngine(fetchAudio: FetchAudio, listVoices: () => Promise<VoiceListResult>, reachable?: () => Promise<boolean>): SpeechEngine {
     // Two elements: the sentences, and silence on a loop that plays the whole
     // time the narrator does (see tts.ts). The silence has to be its own,
     // never swapped out: a sentence is mostly shorter than five seconds, and
@@ -321,6 +321,7 @@ export function audioEngine(fetchAudio: FetchAudio, listVoices: () => Promise<Vo
             return (await listVoices()).voices;
         },
         voicesResult: listVoices,
+        reachable,
         prefetch(texts, opts) {
             ahead = new Set(texts.map((t) => keyOf(t, opts)));
             for (const t of texts) void audioFor(t, opts).catch(() => {});
@@ -365,6 +366,9 @@ async function failure(res: Response): Promise<TTSError> {
     return new TTSError(text || `HTTP ${res.status}`, res.status);
 }
 
+/** How long GET /api/tts/status may take; the server's own probe takes up to 4 s. */
+const STATUS_TIMEOUT_MS = 5000;
+
 /** The server's voice (POST /api/tts). */
 export function serverEngine(): SpeechEngine {
     return audioEngine(
@@ -393,6 +397,14 @@ export function serverEngine(): SpeechEngine {
                 };
             } catch {
                 return { voices: [], complete: false };
+            }
+        },
+        async () => {
+            try {
+                const res = await fetch("/api/tts/status", { credentials: "same-origin", signal: AbortSignal.timeout(STATUS_TIMEOUT_MS) });
+                return res.ok && ((await res.json()) as { up: boolean }).up === true;
+            } catch {
+                return false; // no good connection to the server: ask again later
             }
         },
     );
@@ -477,7 +489,9 @@ export interface VoiceRouterDeps {
 /**
  * All the voices there are, as one engine: each chunk goes to the engine its
  * voice names. When an AI voice fails, the browser's reads on (onFallback
- * says so, once) and the AI voice is tried again a minute later.
+ * says so, once) and the AI voice is tried again a minute later, or sooner:
+ * one that couldn't be reached is asked after with each sentence read in its
+ * place, and used again from the next once it answers.
  */
 export function voiceRouter(onFallback: (err: unknown) => void, deps: VoiceRouterDeps = {}): SpeechEngine {
     const browser = deps.browser !== undefined ? deps.browser : browserSpeechAvailable() ? browserEngine() : null;
@@ -489,6 +503,22 @@ export function voiceRouter(onFallback: (err: unknown) => void, deps: VoiceRoute
     if (browser) engines.browser = browser;
     let mineSig = "";
     const failedAt: Partial<Record<EngineName, number>> = {};
+    // Those that failed for want of a connection, and so are worth asking after.
+    const unreachable = new Set<EngineName>();
+    const asking = new Set<EngineName>();
+    const askAfter = (name: EngineName): void => {
+        const e = engines[name];
+        if (!unreachable.has(name) || asking.has(name) || !e?.reachable) return;
+        asking.add(name);
+        void e
+            .reachable()
+            .then((up) => {
+                if (!up) return;
+                unreachable.delete(name);
+                delete failedAt[name];
+            })
+            .finally(() => asking.delete(name));
+    };
     // The engine holding the audio (tts.ts): only one at a time, the one reading.
     let held = false;
     let holder: EngineName | null = null;
@@ -506,6 +536,7 @@ export function voiceRouter(onFallback: (err: unknown) => void, deps: VoiceRoute
             delete engines.mine;
         }
         delete failedAt.mine;
+        unreachable.delete("mine");
         if (mine) {
             const e = makeMine(mine);
             e.onInterrupted = () => router.onInterrupted?.();
@@ -542,6 +573,9 @@ export function voiceRouter(onFallback: (err: unknown) => void, deps: VoiceRoute
             const p = pick(opts);
             if (!p.engine) throw new Error("No speech voice is available in this browser.");
             if (held && holder !== p.name) holdBy(p.name, p.opts);
+            // Standing in for an AI voice: see whether that one is back.
+            const wanted = split(opts.voice).engine;
+            if (wanted !== p.name) askAfter(wanted);
             try {
                 return await p.engine.speak(text, p.opts);
             } catch (err) {
@@ -571,9 +605,13 @@ export function voiceRouter(onFallback: (err: unknown) => void, deps: VoiceRoute
                     }
                 }
                 failedAt[p.name] = Date.now();
+                // 503: the server can't reach the engine. TypeError: fetch got no answer.
+                if ((err instanceof TTSError && err.status === 503) || err instanceof TypeError) unreachable.add(p.name);
+                else unreachable.delete(p.name);
                 onFallback(err);
                 if (!browser) throw err;
                 if (held) holdBy("browser", opts);
+                askAfter(p.name);
                 return browser.speak(text, { ...opts, voice: "" });
             }
         },
@@ -583,6 +621,7 @@ export function voiceRouter(onFallback: (err: unknown) => void, deps: VoiceRoute
         },
         clearFailures() {
             for (const k of Object.keys(failedAt) as EngineName[]) delete failedAt[k];
+            unreachable.clear();
         },
         setRate(rate) {
             return holder ? (engines[holder]?.setRate?.(rate) ?? false) : false;

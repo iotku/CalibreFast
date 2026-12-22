@@ -57,6 +57,8 @@ export interface SpeechEngine {
     clearFailures?(): void;
     /** Update playback speed live on the currently playing audio; true if handled without restart. */
     setRate?(rate: number): boolean;
+    /** Whether an engine that couldn't be reached can be now. */
+    reachable?(): Promise<boolean>;
     /** About how much of the chunk being spoken has been said, 0 to 1; 0 before it starts. */
     progress?(): number;
     /** The chunks likely to come next: an engine that fetches audio can start on them. */

@@ -17,6 +17,9 @@ func resetTTSCache(t *testing.T) {
 		ttsCache.cfg, ttsCache.voices, ttsCache.asked = nil, nil, time.Time{}
 		ttsCache.Unlock()
 		ttsUsage.reset()
+		ttsHealth.Lock()
+		ttsHealth.down = ""
+		ttsHealth.Unlock()
 	}
 	clear()
 	t.Cleanup(clear)
@@ -312,5 +315,45 @@ func TestKokoroLang(t *testing.T) {
 		if got := kokoroLang(voice); got != want {
 			t.Errorf("%q: %q, want %q", voice, got, want)
 		}
+	}
+}
+
+// An engine that's off is given up on at once, remembered, and found again.
+func TestTTSEngineDown(t *testing.T) {
+	setupTestAppDB(t)
+	resetTTSCache(t)
+
+	status := http.StatusBadGateway // a proxy with no engine behind it
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(status)
+	}))
+	defer engine.Close()
+	c := ttsConfig{URL: engine.URL}
+
+	if !ttsEngineUp(c) {
+		t.Fatal("an engine not yet tried counts as up")
+	}
+	setTTSDown(c.URL, true)
+	status = http.StatusNotFound // any answer of its own will do
+	if ttsEngineUp(c) {
+		t.Fatal("asked again within ttsProbeEvery")
+	}
+	stale := func() {
+		ttsHealth.Lock()
+		ttsHealth.checked = time.Time{}
+		ttsHealth.Unlock()
+	}
+	stale()
+	if !ttsEngineUp(c) {
+		t.Fatal("the engine answers again, but still counts as down")
+	}
+	status = http.StatusBadGateway
+	setTTSDown(c.URL, true)
+	stale()
+	if ttsEngineUp(c) {
+		t.Fatal("a gateway's 502 counts as up")
+	}
+	if !ttsEngineUp(ttsConfig{URL: "http://elsewhere.invalid"}) {
+		t.Fatal("another address is taken to be down too")
 	}
 }
