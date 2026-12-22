@@ -30,7 +30,7 @@ After=calibrefast.socket
 Type=simple
 User=calibrefast
 Group=calibrefast
-# The build that runs: its binary, templates and static files
+# The build that runs (the binary carries its templates and static files)
 # (a link into releases/ in the git checkout, set by deploy/update.sh).
 WorkingDirectory=/opt/calibrefast/current
 # Where go is (go generate and go build run before each start).
