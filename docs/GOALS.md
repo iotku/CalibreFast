@@ -116,6 +116,7 @@ These work as far as the code and stand-ins can show, but weren't checked agains
 
 - **The style tests catch the common forms, not all.** Named colors, one-line transitions and `font:` shorthands pass them.
 - **A few Go tests fail when they run after certain others** (`TestApproveRefusesDuplicates` is one).
+- **A browser test sometimes fails with "worker process exited unexpectedly"**: Bun ends Playwright's worker, not the app. *Workaround:* run that test again.
 - **Two screenshots** (`popup.webp`, `phone-popup.webp`) show an older layout.
 
 ## Not planned
