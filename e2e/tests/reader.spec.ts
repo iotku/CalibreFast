@@ -1,5 +1,9 @@
-import { test, expect } from "@playwright/test";
+import { createRequire } from "node:module";
+import { test, expect, type Page } from "@playwright/test";
 import { EPUB_TITLE, uuidOf } from "./helpers";
+
+// The reader's own copy: no package of its own for the tests.
+const JSZip = createRequire(import.meta.url)("../../static/vendor/jszip@3.10.2/dist/jszip.min.js");
 
 test("the EPUB reader opens a book and turns a page", async ({ page }) => {
   const uuid = await uuidOf(page, EPUB_TITLE);
@@ -15,4 +19,76 @@ test("the EPUB reader opens a book and turns a page", async ({ page }) => {
   await expect
     .poll(async () => `${await label.innerText()}|${await page.locator("#scrubber").inputValue()}`)
     .not.toBe(`${before}|${scrubBefore}`);
+});
+
+/** An EPUB with one chapter per entry, each entry the text of the chapter's pages ("" is a blank page). */
+async function makeEpub(chapters: string[][], direction = "ltr"): Promise<Buffer> {
+  const zip = new JSZip();
+  zip.file("mimetype", "application/epub+zip");
+  zip.file(
+    "META-INF/container.xml",
+    `<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="b.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`,
+  );
+  const items = chapters.map((_, i) => `<item id="c${i}" href="c${i}.xhtml" media-type="application/xhtml+xml"/>`).join("");
+  const refs = chapters.map((_, i) => `<itemref idref="c${i}"/>`).join("");
+  zip.file(
+    "b.opf",
+    `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="i"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="i">x</dc:identifier><dc:title>Blanks</dc:title><dc:language>en</dc:language></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>${items}</manifest><spine page-progression-direction="${direction}">${refs}</spine></package>`,
+  );
+  const page = (body: string): string =>
+    `<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>x</title></head><body dir="${direction}">${body}</body></html>`;
+  zip.file("nav.xhtml", page(`<nav epub:type="toc"><ol><li><a href="c0.xhtml">One</a></li></ol></nav>`));
+  chapters.forEach((texts, i) =>
+    zip.file(`c${i}.xhtml`, page(texts.map((t, n) => `<p${n ? ' style="break-before: column"' : ""}>${t || "&#160;"}</p>`).join(""))),
+  );
+  return zip.generateAsync({ type: "nodebuffer" });
+}
+
+/** Each blank-page note shown: where its middle is across the reader's box, and whether it offers Next page. */
+const blankNotes = (page: Page): Promise<string[]> =>
+  page.evaluate(() => {
+    const box = document.getElementById("reader-container")!.getBoundingClientRect();
+    return [...document.querySelectorAll<HTMLElement>(".r-blank:not([hidden])")].map((n) => {
+      const r = n.getBoundingClientRect();
+      const middle = Math.round(((r.left + r.width / 2 - box.left) / box.width) * 100);
+      return `${middle}%${n.querySelector<HTMLElement>(".r-blank-btn")!.hidden ? "" : " next"}`;
+    });
+  });
+
+/** Opens the reader on a made-up EPUB, served in place of a real book's file. */
+async function openEpub(page: Page, epub: Buffer): Promise<void> {
+  const uuid = await uuidOf(page, EPUB_TITLE);
+  await page.route("**/download/*/epub", (r) => r.fulfill({ body: epub, contentType: "application/epub+zip" }));
+  await page.goto(`/read?uuid=${encodeURIComponent(uuid)}&preview=1`);
+}
+
+test("each blank page of a spread says so, in the middle of that page", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await openEpub(page, await makeEpub([["", ""], ["", "Right"], ["Left"], ["Left", "Right"]]));
+  await expect.poll(() => blankNotes(page)).toEqual(["25% next", "75% next"]);
+  await page.screenshot({ path: info.outputPath("both-blank.png") });
+
+  // Next page turns the whole screen: not offered on the left with the right still to read.
+  await page.locator(".r-blank-btn", { hasText: "Next page" }).first().click();
+  await expect.poll(() => blankNotes(page)).toEqual(["25%"]);
+  await page.locator("#next-btn").click();
+  await expect.poll(() => blankNotes(page)).toEqual(["75% next"]);
+  await page.locator("#next-btn").click();
+  await expect.poll(() => blankNotes(page)).toEqual([]);
+});
+
+test("a blank page on its own says so in the middle of the screen", async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 800 });
+  await openEpub(page, await makeEpub([["", "Text"]]));
+  await expect.poll(() => blankNotes(page)).toEqual(["50% next"]);
+  await page.locator(".r-blank:not([hidden]) .r-blank-btn").first().click();
+  await expect.poll(() => blankNotes(page)).toEqual([]);
+});
+
+test("in a right-to-left book the right page of a spread comes first", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await openEpub(page, await makeEpub([["", "Second"], ["First"]], "rtl"));
+  await expect.poll(() => blankNotes(page)).toEqual(["75%"]);
+  await page.locator("#next-btn").click();
+  await expect.poll(() => blankNotes(page)).toEqual(["25% next"]);
 });

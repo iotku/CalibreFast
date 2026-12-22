@@ -15,7 +15,7 @@ import { syncGuestBook } from "./guest-sync.js";
 import { offerSignIn, pageColors, setupChrome } from "./reader-chrome.js";
 import { keepsHistory, leaveReader, previewSync, readerBook, type ReaderBook } from "./reader-preview.js";
 import { getSettings, onSettingsChange, setSettings, type ReaderSettings } from "./reader-settings.js";
-import { screenIsBlank } from "./reader-blank.js";
+import { blankPages } from "./reader-blank.js";
 import { noteFormatOpened } from "./last-format.js";
 import { createActivityTracker } from "./activity.js";
 import { clearScrollPadding } from "./pdf-scroll.js";
@@ -728,14 +728,25 @@ byId("prev-btn").addEventListener("click", () => turn(-1, false));
 byId("next-btn").addEventListener("click", () => turn(1, false));
 
 // ---- blank pages (reader-blank.ts) -------------------------------------------
-// A blank screen looks like a book that hasn't loaded, so it says it's blank.
+// A blank page looks like a book that hasn't loaded, so it says it's blank.
 // Opening a book at its start, blank screens can be turned past by themselves.
 
-const blankNext = el("button", { type: "button", className: "r-blank-btn" }, "Next page");
-const blankAlways = el("button", { type: "button", className: "r-blank-btn r-blank-link" }, "Always skip blank pages at the start");
-const blankNote = el("div", { className: "r-blank", hidden: true }, el("p", {}, "This page is blank."), blankNext, blankAlways);
-blankNote.setAttribute("role", "status");
-document.body.append(blankNote);
+/** The note on one page of the screen: the left (or only) one, or a spread's right one. */
+function makeBlankNote(): { note: HTMLElement; next: HTMLElement; always: HTMLElement } {
+    const next = el("button", { type: "button", className: "r-blank-btn" }, "Next page");
+    const always = el("button", { type: "button", className: "r-blank-btn r-blank-link" }, "Always skip blank pages at the start");
+    const note = el("div", { className: "r-blank", hidden: true }, el("p", {}, "This page is blank."), next, always);
+    next.addEventListener("click", () => turn(1, false));
+    always.addEventListener("click", () => setSettings({ skipBlankStart: true }));
+    container.append(note);
+    return { note, next, always };
+}
+const blankNotes = [makeBlankNote(), makeBlankNote()];
+// One is enough to announce when both pages are blank.
+blankNotes[0]?.note.setAttribute("role", "status");
+const hideBlankNotes = (): void => {
+    for (const { note } of blankNotes) note.hidden = true;
+};
 
 /** Opened at the book's start, and every screen since has been blank. */
 let blankStart = false;
@@ -748,10 +759,13 @@ const MOST_SKIPS = 12;
 function checkBlank(): void {
     const cfi = currentCfi;
     if (!cfi) return;
-    const blank = screenIsBlank(
+    const spread = settings().flow !== "scrolled" && (rendition._layout?.divisor ?? 1) > 1;
+    const pages = blankPages(
         rendition.getContents().map((c) => c.document),
         container,
+        spread ? 2 : 1,
     );
+    const blank = pages.every(Boolean); // the whole screen
     if (!blank) blankStart = false;
     if (blank && blankStart && settings().skipBlankStart && skips < MOST_SKIPS) {
         if (cfi === skippedFrom) return;
@@ -763,16 +777,21 @@ function checkBlank(): void {
         turn(1, false);
         return;
     }
-    blankAlways.hidden = !blankStart || settings().skipBlankStart;
-    blankNote.hidden = !blank;
+    blankNotes.forEach(({ note, next, always }, i) => {
+        note.classList.toggle("r-blank--left", spread && i === 0);
+        note.classList.toggle("r-blank--right", spread && i === 1);
+        // Next turns the whole screen: not offered with a page still to read after this one.
+        const after = rtl ? pages.slice(0, i) : pages.slice(i + 1);
+        next.hidden = !after.every(Boolean);
+        always.hidden = !blankStart || settings().skipBlankStart;
+        note.hidden = !pages[i];
+    });
 }
 rendition.on("relocated", () => {
-    blankNote.hidden = true;
+    hideBlankNotes();
     requestAnimationFrame(checkBlank);
 });
 relayoutListeners.push(() => requestAnimationFrame(checkBlank));
-blankNext.addEventListener("click", () => turn(1, false));
-blankAlways.addEventListener("click", () => setSettings({ skipBlankStart: true }));
 onSettingsChange((_s, changed) => {
     if (!changed.includes("skipBlankStart")) return;
     skips = 0;

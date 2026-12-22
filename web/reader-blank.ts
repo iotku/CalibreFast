@@ -1,12 +1,13 @@
 /**
- * Is the screen blank? Some books open on an empty page (a cover that is
+ * Which pages on screen are blank? Some books open on an empty page (a cover that is
  * only a background, a spacer before the title page), and a blank screen
  * looks like a book that hasn't loaded. The EPUB reader says so on the
- * page, and can turn past blank screens at the start of a book.
+ * page (on each blank page of a spread), and can turn past blank screens at
+ * the start of a book.
  *
- * A screen has something on it when a non-blank text node, an image (or
+ * A page has something on it when a non-blank text node, an image (or
  * SVG, video, canvas, …) or an element with a background image is inside
- * the reader's box. Only the chapters' own documents are looked at, which
+ * its part of the reader's box. Only the chapters' own documents are looked at, which
  * epub.js has already laid out: their frames sit where the page shows them,
  * so a box in a chapter plus its frame's place is a box on the screen.
  */
@@ -72,6 +73,8 @@ function docShowsSomething(doc: Document, area: Area): boolean | null {
         }
         return false;
     };
+    // A chapter beside this page (its frame ends before it) shows nothing on it.
+    if (!inside(frame, 0, 0, area)) return false;
     // A cover may be the page's own background.
     for (const e of [doc.documentElement, doc.body]) {
         if (view.getComputedStyle(e).backgroundImage !== "none") return true;
@@ -80,18 +83,19 @@ function docShowsSomething(doc: Document, area: Area): boolean | null {
 }
 
 /**
- * Whether the chapters on screen show nothing inside box (the reader's page
- * area, in this window's coordinates). False when there is nothing to look at
- * yet (no chapter, or one not laid out): only a screen known to be empty is blank.
+ * For each page on screen, left to right (two in a spread), whether the
+ * chapters show nothing on it. box is the reader's page area, which epub.js
+ * splits evenly into pages. All false when there is nothing to look at yet (no
+ * chapter, or one not laid out): only a page known to be empty is blank.
  */
-export function screenIsBlank(docs: Document[], box: HTMLElement): boolean {
+export function blankPages(docs: Document[], box: HTMLElement, pages: number): boolean[] {
     const b = box.getBoundingClientRect();
-    if (b.width < 1 || b.height < 1 || !docs.length) return false;
-    // A pixel in from each edge: the next page's first line may just touch it.
-    const area: Area = { left: b.left + 1, top: b.top + 1, right: b.right - 1, bottom: b.bottom - 1 };
-    for (const doc of docs) {
-        const shows = docShowsSomething(doc, area);
-        if (shows !== false) return false;
-    }
-    return true;
+    const width = b.width / pages;
+    return Array.from({ length: pages }, (_, i) => {
+        if (width < 1 || b.height < 1 || !docs.length) return false;
+        // A pixel in from each edge: the next page's first line may just touch it.
+        const left = b.left + i * width;
+        const area: Area = { left: left + 1, top: b.top + 1, right: left + width - 1, bottom: b.bottom - 1 };
+        return docs.every((doc) => docShowsSomething(doc, area) === false);
+    });
 }
