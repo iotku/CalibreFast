@@ -326,21 +326,24 @@ Admins on a server with `-allow-writes` can remove books from the library. Nothi
   - Automatic changes only move forward and never override a status you set yourself.
 - **Readers** (EPUB, PDF and comics) share their controls:
   - **Bars.** A top bar (back, title and chapter, bookmark, contents, settings) and a bottom bar (previous/next, a scrubber, the position). A tap or click in the middle of the page hides and shows them; turning a page from the page hides them. Escape does the same, and Tab brings them back for the keyboard. While they're hidden the position stays in small print at the bottom.
-  - **Turning pages:** tap or click the left or right third, swipe (EPUB), the wheel, ←/→, PageUp/PageDown, Space/Shift+Space. Right-to-left EPUBs turn the other way.
-  - **Themes:** light, sepia, dark and black, or the system's light/dark setting (the default). Dark themes recolour an EPUB's text and backgrounds and leave its images alone. PDF pages keep their own colours in every theme: recolouring them would spoil photos and scans.
-  - **Sidebar:** Contents (the current chapter is marked), Bookmarks, and for EPUBs Search.
+  - **Turning pages:** tap or click the left or right third, swipe, the wheel (each notch of a mouse wheel turns one), ←/→, PageUp/PageDown, Space/Shift+Space. Right-to-left EPUBs turn the other way.
+  - **Themes:** light, sepia, dark and black, or the system's light/dark setting (the default). Dark themes recolour an EPUB's text and backgrounds and leave its images alone. PDF pages have a colour filter of their own (below).
+  - **Sidebar:** Contents (the current chapter is marked), Bookmarks, and Search (EPUB and PDF).
   - **Settings are per device** (a phone and a desktop want different sizes).
 - **EPUB settings:** font (the book's own, serif, sans-serif, monospace: fonts already on the device, nothing is downloaded), size, line spacing, margins, alignment, hyphenation, and pages or continuous scrolling within a chapter.
-- **EPUB search** (the magnifier, or Ctrl/⌘+F) goes through the book a chapter at a time and lists matches with their chapter and page. Choosing one goes there and highlights it; Back returns.
+- **EPUB search** (the magnifier, or Ctrl/⌘+F) goes through the book a chapter at a time and lists matches with their chapter and page. Choosing one goes there and highlights it; Back returns. PDFs with text are searched the same way, a page at a time.
 - **PDF reader:**
+  - **Page color** (for each book, in the settings; `I` switches it on and off): **Auto** follows the reader's theme, or choose **Off**, **Sepia**, **Dark** or **Black**. **Only on light pages** leaves dark pages as they are. The default for new books is in the preferences.
   - **Sharp at any zoom,** on any screen: pages are drawn at the screen's own resolution and drawn again whenever the zoom changes.
   - **Zoom:** pinch (it zooms around your fingers), double-tap or double-click to zoom in on a spot and again to fit, Ctrl/⌘+wheel or a trackpad pinch, `+`/`-`/`0`, and Fit page, Fit width and 100% in the settings. Zoom goes from half the fitted size to 1000%. The fit is remembered; zooming by hand lasts until you leave the book.
   - **Moving a zoomed page:** drag with a finger, scroll, or drag with the mouse anywhere that isn't text.
   - **Turning pages:** as above, plus swipe. While a page is zoomed wider than the window, swipes and taps move and don't turn. A taller page (Fit width) scrolls with the wheel, Space and PageDown, and turns at its end. Home/End go to the first and last page.
   - **Magnifier** (mouse only; the button in the top bar, or `M`): a lens follows the pointer and shows what's under it, drawn from the PDF at 2.5× (the wheel changes that, from 1.5× to 8×), so a scan's small print is readable without zooming the page. Esc or `M` turns it off.
-  - **Text** can be selected and copied. **Links** work: web links open in a new tab, links within the document go there and Back returns.
+  - **Text** can be selected and copied. **Links** work: web links open in a new tab, links within the document go to the place on the page they point at, and Back returns to where you were.
   - **Two pages side by side:** on when the reader opens in a window wider than tall, off in a taller one, and following the window as it turns until you tick or untick it yourself (which then holds for that visit, in either shape). **First page on its own** (on by default) keeps a cover from pushing every later pair off by one. **Right to left (manga)** puts the first page of a pair on the right and reverses what "forward" means for taps, swipes, the arrow keys, the bottom bar's buttons and the scrubber; it applies to single pages too.
-  - **Contents** marks the current chapter; scanned and CJK PDFs get the fonts and character maps they need from the server.
+  - **Contents** marks the current chapter, and the top bar says how far through it you are ("3 of 12"). An entry opens at the place on the page where it starts. Bookmarks are named after the chapter.
+  - **A page that can't be read** says so in its place; the rest of the book still opens.
+  - Scanned and CJK PDFs get the fonts and character maps they need from the server.
 - **Comic reader** (CBZ and CBR; **Read CBZ** on a book's page):
   - **Zoom, moving a zoomed page, turning pages, two pages side by side and the magnifier** work as in the PDF reader. 100% is one pixel of the picture to one of the screen.
   - **Manga mode:** **Right to left (manga), for this book** in the settings reads it right to left, as the PDF reader's does, and is remembered for that book on this device. Until you choose, a comic opens right to left when its `ComicInfo.xml` says so or it has a tag starting with "Manga".

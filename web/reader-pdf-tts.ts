@@ -22,8 +22,9 @@ import type { Chunk, Narrator } from "./tts.js";
 
 interface Sentence extends Chunk {
     chars: Ch[];
-    /** The page it starts on. */
+    /** The page it starts on, and how far down (PDF points from the page's top). */
     page: number;
+    top: number;
 }
 
 export interface PdfReadAloudDeps {
@@ -36,6 +37,8 @@ export interface PdfReadAloudDeps {
     /** The book, for the lock screen. */
     mediaInfo: () => MediaInfo;
     lang: () => string;
+    /** The number of the chapter a place on a page is in, for "End of chapter" (tts-controls.ts). */
+    chapterAt: (page: number, top: number) => Promise<number>;
     toast: (msg: string) => void;
     /** Reading aloud started or stopped (the reading stats). */
     onPlaying?: (playing: boolean) => void;
@@ -60,6 +63,8 @@ export interface PdfReadAloud {
     shown(first: number, last: number): void;
     /** Open TTS (if closed) and start reading from a PDF selection/highlight anchor. */
     startFromAnchor(anchor: PdfAnchor): void;
+    /** A key pressed on the page: true when read aloud took it (Space, [ and ] while its bar is open). */
+    handleKey(e: KeyboardEvent): boolean;
 }
 
 export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
@@ -125,7 +130,8 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
                 const chars = p.chars.slice(from, to);
                 const start = chars.find((c) => c.item >= 0);
                 if (!start || start.page < first || start.page > last) continue;
-                out.push({ text: speakable(text.slice(from, to)), chars, page: start.page });
+                const top = (await pageText(start.page))?.items[start.item]?.top ?? 0;
+                out.push({ text: speakable(text.slice(from, to)), chars, page: start.page, top });
             }
         }
         return out;
@@ -335,6 +341,7 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
             if (view && s.page > view.last) await turn();
             await highlight(s);
         },
+        chapterOf: (s) => deps.chapterAt(s.page, s.top),
         onStart: (n) => loadPrevious(n),
         onEnd: (n) => (document.hidden || offScreen ? nextHidden(n) : loadFrom(n, true)),
         onClose: () => {
@@ -376,6 +383,7 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
     }
 
     return {
+        handleKey: (e) => controls?.handleKey(e) ?? false,
         shown(first, last) {
             const ours = waiters.length > 0;
             for (const w of [...waiters]) w();
@@ -384,6 +392,7 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
             if (!ours && narrator.playing && (!cur || cur.page < first || cur.page > last)) {
                 // The reader went somewhere else: read from there.
                 void sentencesFor(first, last, lang()).then((s) => {
+                    controls?.moved();
                     if (s.length) {
                         readFrom = first;
                         readTo = last;

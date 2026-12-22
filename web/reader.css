@@ -1497,7 +1497,8 @@ body[data-flow="scrolled"] #reader-container .epub-view iframe {
     -webkit-user-drag: none;
 }
 
-.comic-broken {
+/* A page that couldn't be read says so: on its own, or over a PDF page that didn't draw. */
+.page-broken {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1505,6 +1506,11 @@ body[data-flow="scrolled"] #reader-container .epub-view iframe {
     text-align: center;
     color: var(--page-fg);
     background: var(--surround);
+}
+
+.page-broken--over {
+    position: absolute;
+    inset: 0;
 }
 
 #pdf-container.dragging {

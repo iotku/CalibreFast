@@ -5,7 +5,7 @@
     <!-- pdf.js, fetched alongside reader-pdf.js instead of after it (web/vendor.ts). -->
     <link rel="modulepreload" href="/static/vendor/pdfjs-dist@5.7.284/build/pdf.min.mjs">
 </head>
-<body class="reader-page reader-pdf"{{ if .Preview }} data-preview{{ end }}>
+<body class="reader-page reader-pdf"{{ if .Preview }} data-preview{{ end }}{{ with .Lang }} data-lang="{{ . }}"{{ end }}>
 {{ template "reader-icons" }}
 {{ template "reader-top-start" . }}
     <button id="search-btn" class="r-btn" type="button" title="Search in this book" aria-label="Search in this book">
