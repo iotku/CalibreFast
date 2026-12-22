@@ -27,7 +27,7 @@ It reads directly from your Calibre library and builds the catalog ahead of time
 ### Read
 
 - **EPUB, PDF and comic readers** (CBZ, CBR with a manga mode) in the browser. MOBI and AZW3 open in the EPUB reader too.
-- **Highlights, notes and bookmarks,** with search inside the book.
+- **Highlights, notes and search inside the book** (EPUB and PDF), and bookmarks in all three.
 - **Read aloud** with the browser's voices, or a natural-sounding self-hosted AI voice ([TTS.md](docs/TTS.md)).
 - **Offline reading:** keep books on a device, and saved books download ahead of time. Install CalibreFast as an app on your phone or desktop.
 - **Resume anywhere:** your position, bookmarks and highlights sync between devices, and are kept locally in case the server is down.
@@ -50,7 +50,7 @@ Each user can link their own [Hardcover](https://hardcover.app/) account with a 
 - **Ratings:** your star rating on a shared book is sent too. A rating you give on Hardcover itself is never overwritten by clearing one here.
 - **Followed authors:** bring the authors you follow on Hardcover in as starred authors, so their new books show on your home page and notify you. Authors not in the library yet are starred anyway, and start showing up when one of their books arrives. It works the other way too: starring an author here can follow them on Hardcover, and unstarring asks before it unfollows.
 - **The right edition:** books are matched by ISBN. When Hardcover finds the wrong one, or none, search for it by title or paste a hardcover.app link.
-- **It only sends:** nothing on Hardcover is deleted or copied back, and nothing about a book you haven't shared is sent, not even to look it up.
+- **Reading goes one way:** no book, status or date on Hardcover is deleted or copied back, and nothing about a book you haven't shared is sent, not even to look it up.
 
 With a server API token, Hardcover also fills in author pages (a photo, bio and years), finds the books missing from a series, and is one of the metadata editor's lookup sources.
 
@@ -58,8 +58,8 @@ With a server API token, Hardcover also fills in author pages (a photo, bio and 
 
 - **Metadata editor:** tag and language chips, autocomplete from your library, a formatted description editor, side-by-side comparison of your changes, and safeguards so curated metadata isn't lost. It finds ISBNs in the book's own files and looks books up on Open Library (Google Books or Hardcover with an API key).
 - **Bulk editor** for many books at once, and tools to find **duplicates** and **merge** books.
-- **Uploads:** EPUB and PDF metadata is read automatically, and multiple formats of one book are combined.
-- **Watch folder:** books dropped into a folder wait in a review queue, where an admin checks the metadata and cover before adding them.
+- **Uploads:** EPUB, PDF and comic (CBZ, CBR) metadata is read automatically, and multiple formats of one book are combined.
+- **Watch folder:** books dropped into a folder wait in a review queue, where an editor or admin checks the metadata and cover before adding them.
 - **Recycling Bin:** removed books can be restored until you empty it.
 
 ### Accounts
@@ -77,13 +77,15 @@ See [FEATURES.md](docs/FEATURES.md) for how everything behaves, in detail.
 - Not hardened or audited for the public internet — see [SECURITY.md](docs/SECURITY.md)
 - Not a full Calibre replacement or sync tool
 
+What it aims for, and where it falls short today: [GOALS.md](docs/GOALS.md).
+
 ## Is this AI Slop?
 
 Perhaps. This project is built with AI assistance, and I audit and test much of the non-boilerplate code by hand. See [AI-DISCLOSURE.md](docs/AI-DISCLOSURE.md) for the full disclosure.
 
 ## Getting started
 
-Requires Go 1.25+ and a Calibre library with a `metadata.db`.
+Requires Go 1.27+, a C compiler (gcc or clang, for SQLite) and a Calibre library with a `metadata.db`. Go 1.26 is enough if you only build the server; `go generate`, the test that the browser files are up to date, and the systemd update script need 1.27, which Go downloads by itself unless `GOTOOLCHAIN=local`.
 
 **Starting from nothing?** CalibreFast doesn't create libraries itself: the database format belongs to Calibre, so let Calibre make it and every Calibre tool and front end can read it. Either open Calibre and choose a new, empty folder as the library, or use Calibre's command line:
 
@@ -105,7 +107,7 @@ go build -tags sqlite_fts5 -o CalibreFast ./server
 ./CalibreFast -basedir /path/to/calibre/library -cachedir /path/to/cache
 ```
 
-`-tags sqlite_fts5` adds SQLite's full-text search module, which Calibre's `metadata.db` uses for annotations: without it, removing books from the library fails (the server warns at startup). The Go code is in `server/`; `-o CalibreFast` is needed because Go would otherwise name the binary `server`, which is that folder. The page templates and browser files (`templates/`, `static/`) are built into the binary, so it runs from any folder and can be copied anywhere on its own. It keeps its database in `data/` (`-datadir`), relative to the folder it runs from; the catalog's page files are held in memory.
+`-tags sqlite_fts5` adds SQLite's full-text search module, which Calibre's `metadata.db` uses for annotations: without it, removing books from the library fails (the server warns at startup). The Go code is in `server/`; `-o CalibreFast` is needed because Go would otherwise name the binary `server`, which is that folder. The page templates and browser files (`templates/`, `static/`) are built into the binary, so it runs from any folder and can be copied anywhere on its own. It keeps its database in `data/` (`-datadir`), relative to the folder it runs from. It listens on every network interface; to limit who can reach it, use a firewall or systemd's socket ([DEPLOY.md](docs/DEPLOY.md)).
 
 Then open [http://localhost:8080](http://localhost:8080) and sign in. Add more users from **Account → Manage users**, or with `-create-user`. Running `-create-user` again for an existing name resets that user's password.
 
@@ -113,54 +115,129 @@ To run it as a service that updates itself (systemd: pull, rebuild, restart), se
 
 ### Options
 
+Options can be given on the command line, as environment variables, or in a file (`-config`). The command line wins over the environment, and the environment over the file. The variable is `CF_` and the option's name in capitals, with `_` for `-`: `-allow-writes` is `CF_ALLOW_WRITES=true`. The options under "One-off tasks" and "Used by scripts and the service" work on the command line only, except `-config`, which can also be `CF_CONFIG`.
+
+Give an on/off option a value with `=`: `-watch-library=false`. Without it, as in `-public false`, the server refuses to start. The values are `true`, `false`, `1` and `0`. Durations are written like `90s`, `1m` or `168h` (no days).
+
 <details>
-<summary>All command-line options</summary>
+<summary>Every option</summary>
+
+**Library and folders**
 
 | Flag | Description |
 |------|-------------|
-| `-basedir` | Path to your Calibre library root (required) |
-| `-cachedir` | Where to store cover thumbnails (default: the current directory) |
-| `-port` | Port to listen on (default `8080`) |
-| `-datadir` | Where CalibreFast keeps its own database: accounts, favorites, progress, shelves (default `./data`) |
-| `-allow-writes` | Let **admins** (and **editors**, for books) edit metadata, upload, change covers, manage groups and remove books (to the Recycling Bin). Off by default: without it the library's `metadata.db` is opened read-only, so the server can't change your library. |
-| `-watch-dir` | A folder to watch for new books. The system reports changes to it (checked every 30 seconds where it can't). Books are moved out of it into a review queue (`/import`) and only join the library when an admin adds them. Needs `-allow-writes`; must not be inside the library or `-datadir`. |
-| `-watch-dir-force-polling` | Check `-watch-dir` every 30 seconds instead of waiting for the system to report changes. For folders on network or container mounts (NFS, SMB, some bind mounts) where new books aren't noticed. |
-| `-watch-library` | Follow changes Calibre (desktop or `calibre-server`) makes to `metadata.db` while CalibreFast runs: the system reports writes to the file and the library is read again a few seconds later. Nothing runs while the file is idle. On by default; `-watch-library=false` to turn it off. |
-| `-watch-library-poll` | Also check `metadata.db` for other programs' changes this often (e.g. `1m`). For libraries on network mounts (NFS, SMB) written from another machine, whose writes aren't reported. Off by default. |
-| `-import-dir` | Where books wait in the import queue (default: `imports` in `-datadir`). Put it on the same drive as the library: adding a book then moves its files instead of copying them. Must not be inside the library. Books already waiting in the old folder aren't moved: the server says how many at startup; move their folders across with it stopped. |
-| `-import-workers` | How many books from `-watch-dir` are taken into the queue at once (default: the CPU threads, at most 8; never more than the CPU threads). File moves across file systems stay two at a time either way. |
+| `-basedir` | Path to your Calibre library, the folder with `metadata.db` (required to run the server) |
+| `-datadir` | Where CalibreFast keeps its own data: accounts, favorites, progress, shelves, and unless moved, the backups, the import queue and the Recycling Bin (default `data` in the folder it runs from). Make it readable only by the server's user. |
+| `-cachedir` | Where to keep cover thumbnails, Kindle books converted for reading, and a copy of the catalog that makes starting faster (default: thumbnails in the folder it runs from, converted books in the system's temporary folder, no copy of the catalog). Safe to delete. |
+| `-allow-writes` | Let **admins** (and **editors**, for books) edit metadata, upload, change covers, manage groups (admins only) and remove books (to the Recycling Bin). Off by default: without it the library's `metadata.db` is opened read-only, so the server can't change your library. |
+| `-watch-library` | Follow changes Calibre (desktop or `calibre-server`) makes to `metadata.db` while CalibreFast runs: the system reports writes to the file and the library is read again a few seconds later. On by default; `-watch-library=false` reads changes only at the next start. |
+| `-watch-library-poll` | Also check `metadata.db` this often (e.g. `1m`), for libraries on network mounts (NFS, SMB) written from another machine, whose writes aren't reported. Off by default. Does nothing with `-watch-library=false`. |
+
+**Network and proxies**
+
+| Flag | Description |
+|------|-------------|
+| `-port` | Port to listen on, on every network interface (default `8080`). It takes a port only, not an address. Not used when systemd passes a socket. |
+| `-public-url` | Your external URL, e.g. `https://books.example.com`. Needed for GitHub/Google sign-in, and used in invite and sign-in links. With `https://` the session cookie is only sent over HTTPS, so signing in over plain `http://` stops working. |
+| `-trusted-proxies` | Addresses or CIDR ranges of your reverse proxies, comma-separated (e.g. `127.0.0.1`). For requests from them, the visitor's address comes from `X-Forwarded-For`. Set it behind any proxy: sign-ins are limited to 10 per address in 15 minutes, and without it all visitors count as one address. Name only your own proxies: anyone else could fake the header. |
+| `-http2-cleartext` | Also accept HTTP/2 without TLS (h2c) from a reverse proxy that can send it: one connection then carries a page's covers all at once. On by default; `-http2-cleartext=false` for HTTP/1.1 only. For Caddy (`transport http { versions h2c }`) or Traefik (an `h2c://` server URL); browsers and Cloudflare Tunnel never use it. |
+
+**Who can get in**
+
+| Flag | Description |
+|------|-------------|
 | `-public` | Let anyone browse the catalog without signing in. **By default the whole library is private:** nothing (not even covers or book IDs) is shown until you sign in. |
-| `-public-read` | Public read-only mode: anyone can also read and download books (implies `-public`) |
-| `-robots-allowed` | Let search engines index the library. Only works with `-public-read`; otherwise robots.txt, an `X-Robots-Tag` header and a meta tag on every page keep them out |
-| `-disable-passwords` | Nobody signs in with a password: only GitHub/Google or an admin's one-time sign-in link. Needs a provider set up ([OAUTH.md](docs/OAUTH.md#turning-passwords-off)). Stored passwords are kept, so turning it off restores them. |
-| `-allow-registrations` | Let anyone create an account from the sign-in page. **Bots will try to sign up:** only use on a trusted network, such as a Tailscale network shared with people you trust. |
-| `-public-url` | Your external URL, e.g. `https://books.example.com` (needed for GitHub/Google sign-in) |
-| `-trusted-proxies` | Addresses or CIDR ranges of your reverse proxies, comma-separated (e.g. `127.0.0.1`). For requests from them, the visitor's address comes from `X-Forwarded-For`, so the limits on sign-in attempts count each visitor, not the proxy. Name only your own proxies: anyone else could fake the header. |
-| `-trusted-types-report-only` | Report Trusted Types violations instead of refusing them (docs/SECURITY.md). Only as a stopgap if something in the browser breaks. |
-| `-http2-cleartext` | Also accept HTTP/2 without TLS (h2c) alongside HTTP/1.1, from a reverse proxy that can send it: one connection then carries a page's covers all at once. On by default; `-http2-cleartext=false` for HTTP/1.1 only. Browsers never use it directly (they speak HTTP/2 only over TLS), and neither does Cloudflare Tunnel (its HTTP/2 to the origin needs HTTPS): it's for Caddy (`transport http { versions h2c }`) or Traefik (an `h2c://` server URL). |
-| `-server-timing` | Send a `Server-Timing` header with every response: the server's own time (and the session lookup's), shown in the browser's developer tools next to the network's. Off by default; for looking into speed, e.g. through a tunnel. Requests over 500 ms are logged either way. |
-| `-log-json` | Write the log as one JSON object per line instead of `key=value` text, for a log collector. Either way each line logged while answering a request carries its `request_id`, also sent as the `X-Request-Id` header ([DEPLOY.md](docs/DEPLOY.md#the-log)). |
-| `-no-lookups` | Never look books up online: hides the metadata editor's ISBN lookup. Lookups are on by default but only happen when an admin clicks **Look up**. |
-| `-no-google-books` | Never offer Google Books in the metadata editor, even with `CF_GOOGLE_BOOKS_KEY`. Open Library still works. |
-| `-no-hardcover` | Never ask Hardcover (series on Missing books, and **Try Hardcover** in the metadata editor), even with `CF_HARDCOVER_TOKEN`. |
-| `-no-hardcover-sync` | Don't let users link their Hardcover accounts on **Account → Hardcover** (on whenever a Hardcover OAuth client is set up; see below). |
+| `-public-read` | Anyone can also read and download books, and use the OPDS catalog (implies `-public`) |
+| `-robots-allowed` | Let search engines index the library. Only works with `-public-read`; otherwise robots.txt, an `X-Robots-Tag` header and a meta tag on every page keep them out. |
+| `-allow-registrations` | Let anyone create an account, from the sign-in page or by signing in with GitHub/Google. **Bots will try to sign up:** only use on a trusted network, such as a Tailscale network shared with people you trust. |
+| `-disable-passwords` | Nobody signs in with a password: only GitHub/Google or an admin's one-time sign-in link. The server doesn't start without a provider set up ([OAUTH.md](docs/OAUTH.md#turning-passwords-off)) and warns when no admin has one linked. Stored passwords are kept, so turning it off restores them. |
+
+**Adding books**
+
+| Flag | Description |
+|------|-------------|
+| `-watch-dir` | A folder to watch for new books. The system reports changes to it (checked every 30 seconds where it can't). Books are moved out of it into a review queue (`/import`) and only join the library when an admin or editor adds them. Ignored without `-allow-writes`. It must exist, and must not overlap the library, `-datadir` or `-import-dir`. |
+| `-watch-dir-force-polling` | Check `-watch-dir` every 30 seconds instead of waiting for the system to report changes. For folders on network or container mounts (NFS, SMB, some bind mounts) where new books aren't noticed. |
+| `-import-dir` | Where books wait in the import queue (default `<datadir>/imports`). Put it on the same drive as the library, beside it: adding a book then moves its files instead of copying them. Must not overlap the library or contain `-datadir`. Books already waiting in the old folder aren't moved: the server says how many at startup; move their folders across with it stopped. |
+| `-import-workers` | How many books from `-watch-dir` are taken into the queue at once (default: the CPU threads, at most 8; never more than the CPU threads). File moves across file systems stay two at a time either way. |
+| `-upload-chunk-mb` | The largest chunk one book upload request may send, in MB (`1`–`95`, default `20`); keeps large uploads under proxy limits like Cloudflare's 100 MB |
+
+**Backups and the Recycling Bin**
+
+| Flag | Description |
+|------|-------------|
+| `-backups` | Back up the app database daily, and `metadata.db` weekly if it changed, starting when the server starts. On by default; `-backups=false` to turn it off (admins can still make one on the Server page). See [DEPLOY.md](docs/DEPLOY.md#backups-and-restoring). |
+| `-backup-dir` | Where backups go (default `<datadir>/backups`). Best on another disk, and outside the library. |
+| `-backup-keep` | How many backups of each kind to keep (default `7`, at least 1). If none of those passed its check, the newest older one that did is kept too. |
+| `-backup-dir-warn-gb` | Warn on the Server page when `-backup-dir` holds more than this many GB (default `20`; `0` never) |
+| `-recycle-bin` | Where books removed from the library are kept until you empty it (default `<datadir>/recycle-bin`). On the library's filesystem, removing and restoring are instant; elsewhere the files are copied. |
+| `-recycle-bin-warn-gb` | Warn on the Server page when the Recycling Bin holds more than this many GB (default `50`; `0` never). Nothing is emptied by itself. |
+
+**Online services**
+
+| Flag | Description |
+|------|-------------|
+| `-no-lookups` | Never look books up online: no search in the metadata editor, no cover search, and nothing from Google Books or Hardcover with the server's keys. Users can still link their own Hardcover accounts (`-no-hardcover-sync` stops that). |
+| `-no-google-books` | Never ask Google Books, even with `CF_GOOGLE_BOOKS_KEY`. Open Library still works. |
+| `-no-hardcover` | Never contact Hardcover, even with `CF_HARDCOVER_TOKEN`: not from the metadata editor, Missing books or author pages, and users can't link their accounts. |
+| `-no-hardcover-sync` | Only stop users linking their Hardcover accounts (possible whenever `CF_HARDCOVER_CLIENT_ID` is set) |
 | `-no-web-push` | Never send system notifications (Web Push) to users' devices. Users turn them on per device, off by default; notifications are always in the app ([SECURITY.md](docs/SECURITY.md#system-notifications-web-push)). |
+
+**Users' own data**
+
+| Flag | Description |
+|------|-------------|
 | `-account-export`, `-account-import` | Let users export their account (favorites, statuses, progress, highlights, stats, shelves, settings) and import it on another server (both on by default). **Leave them on:** without them users are locked in to this server; lower the limits below instead. See [DEPLOY.md](docs/DEPLOY.md#moving-accounts-between-servers). |
-| `-account-import-part-mb` | The largest part of an export one request may upload, in MB (default `95`, under Cloudflare's free-plan 100 MB upload limit) |
-| `-upload-chunk-mb` | The largest chunk one book upload request may send, in MB (`1`–`95`, default `20`); keeps multi-file and large book uploads under proxy body limits like Cloudflare's 100 MB cap |
-| `-account-import-max-mb` | How much one user's imports may store in all, in MB (default `250`); counts only what was actually stored, so importing the same file again costs nothing. An admin can reset it per user. |
-| `-account-import-max-placeholders` | The most books not in this library (user placeholders) one user may bring (default `20000`) |
-| `-account-delete-grace` | How long a deleted account is kept, restorable by an admin and exportable by its owner through a one-time link (default `168h`); `0` deletes it at once |
-| `-recycle-bin DIR` | Where books removed from the library are kept until you empty it (default `<datadir>/recycle-bin`). On the library's filesystem, removing and restoring are instant; elsewhere the files are copied. |
-| `-empty-recycle-bin AGE` | Permanently delete what was removed from the library more than `AGE` ago (`30d`, `12h`; `0` for everything) and exit. The only way to empty the Recycling Bin: it can't be done from the web. |
-| `-restore-backup NAME` | With the server stopped, put back a backup from `-backup-dir` (`list` lists them with their checks) and exit. The current file is renamed aside, never deleted. See [DEPLOY.md](docs/DEPLOY.md#backups-and-restoring). |
-| `-create-user NAME` | Create a user (or reset their password) and exit; add `-admin` to make them an admin |
-| `-build-thumbnails` | Make every cover thumbnail missing from `-cachedir`, both the 400px one and the 600px one high-density screens ask for, then exit. Otherwise each is made the first time its cover is shown, so on a large library this saves that wait. The 400px one takes about 30–40 KB and 40 ms of one core per book; the 600px one more (2¼ times the pixels); safe to run while the server is running. |
-| `-config FILE` | Read the options from a file, one `name = value` per line (see `calibrefast.conf.example`); options also on the command line win |
+| `-account-import-part-mb` | The largest part of an export one request may upload, in MB (default `95`, under Cloudflare's 100 MB; above 0) |
+| `-account-import-max-mb` | How much one user's imports may store in all, in MB (default `250`; above 0). Counts only what was stored, so importing the same file again costs nothing. An admin can reset it per user. |
+| `-account-import-max-placeholders` | The most books not in this library (user placeholders) one user may bring (default `20000`; `0` for none) |
+| `-account-delete-grace` | How long an account its owner deleted is kept, in hours (default `168h`). Until then an admin can restore it, and its owner can export it through a link shown when they delete it. `0` deletes it at once. |
+
+**Logging and troubleshooting**
+
+| Flag | Description |
+|------|-------------|
+| `-log-json` | Write the log as one JSON object per line instead of `key=value` text, for a log collector. Either way most lines logged while answering a request carry its `request_id`, also sent as the `X-Request-Id` header ([DEPLOY.md](docs/DEPLOY.md#the-log)). |
+| `-server-timing` | Send a `Server-Timing` header with every response: the server's own time (and the session lookup's), shown in the browser's developer tools. Requests of 500 ms or more are logged either way. |
+| `-trusted-types-report-only` | Report Trusted Types violations instead of refusing them ([SECURITY.md](docs/SECURITY.md)). Only as a stopgap if something in the browser breaks. |
+
+**One-off tasks** (each does its job and exits; command line only). Give them the same `-datadir`, `-basedir` and folders as the server, or its `-config`.
+
+| Flag | Description |
+|------|-------------|
+| `-create-user NAME` | Create a user, or reset an existing one's password and sign them out everywhere (a deleted account not yet purged is restored). The password comes from `CF_PASSWORD`, or is asked for. |
+| `-admin` | With `-create-user`: make them an admin. Does nothing on its own. |
+| `-restore-backup NAME` | With the server stopped, put back a backup from `-backup-dir` (`list` lists them with their checks). The current file is renamed aside, never deleted. See [DEPLOY.md](docs/DEPLOY.md#backups-and-restoring). |
+| `-empty-recycle-bin AGE` | Permanently delete what was removed from the library more than `AGE` ago (`30d`, `12h`; `0` for everything). The only way to empty the Recycling Bin: it can't be done from the web. Works while the server runs. |
+| `-build-thumbnails` | Make every cover thumbnail missing from `-cachedir`, both the 400px one and the 600px one high-density screens ask for. Otherwise each is made the first time its cover is shown. The 400px one takes about 40 KB, the 600px one about 100 KB. Works while the server runs. |
+
+**Used by scripts and the service** (you rarely type these)
+
+| Flag | Description |
+|------|-------------|
+| `-config FILE` | Read the options from a file, one `name = value` per line (see `calibrefast.conf.example`). An unknown name stops the server. The systemd unit uses it. |
+| `-supervise` | Hold the port open and run the server as a child process, starting it again whenever it stops, so restarts don't refuse connections. Gives up after 5 failures in a row. The Docker image uses it; with systemd, use its socket instead. |
+| `-healthcheck` | Ask the server on this machine's `-port` whether it answers, and exit with 0 if it does, 1 if not. For Docker's `HEALTHCHECK` and monitoring scripts. |
+| `-assets-dir DIR` | For development: read `templates/` and `static/` from this folder (the repository root) instead of the copy in the binary. A restart then shows template edits and new bundles without a rebuild. |
 
 </details>
 
-Every option can also be an environment variable: `CF_` and its name in capitals, `-` as `_` (`CF_BASEDIR`, `CF_ALLOW_WRITES=true`); see `calibrefast.env.example`.
+<details>
+<summary>Environment variables that aren't options</summary>
+
+| Variable | Description |
+|----------|-------------|
+| `CF_PASSWORD` | The password for `-create-user`, instead of asking |
+| `CF_CONFIG` | The config file, as `-config` |
+| `CF_GITHUB_CLIENT_ID`, `CF_GITHUB_CLIENT_SECRET` | GitHub sign-in; both, and `-public-url`, are needed ([OAUTH.md](docs/OAUTH.md)) |
+| `CF_GOOGLE_CLIENT_ID`, `CF_GOOGLE_CLIENT_SECRET` | The same for Google |
+| `CF_GOOGLE_BOOKS_KEY` | A Google Books API key: lookups ask Google Books too |
+| `CF_HARDCOVER_TOKEN` | A Hardcover API token for the server: lookups, Missing books and author pages |
+| `CF_HARDCOVER_CLIENT_ID` | This server's OAuth app on Hardcover: lets users link their own accounts |
+| `GOMEMLIMIT` | Go's memory limit (e.g. `800MiB`). In a container with a memory limit it's set to 90% of that unless you set it. |
+| `HTTPS_PROXY`, `NO_PROXY` | Go's usual variables: the proxy for the server's own requests to other sites |
+
+</details>
 
 ### Sign-in providers, lookups and Hardcover
 
@@ -168,7 +245,7 @@ GitHub and Google sign-in are optional: see [OAUTH.md](docs/OAUTH.md) for step-b
 
 Users can link their own Hardcover accounts (**Device and Hardcover sync**, `/me/sync`) and choose books to track there (**Sync to Hardcover** on a book); nothing is shared until they do, and progress and dates only if they choose. It needs an OAuth app on Hardcover, of type **Mobile, desktop, or CLI** with **Device Authorization Grant** on, no redirect URIs, and the scopes `read:me read:library write:library read:catalog read:social write:social`; set its client ID in `CF_HARDCOVER_CLIENT_ID`. (An app set up before the authors users follow could be brought in needs `read:social write:social` added; users linked before are told to link again.) Each server registers its own app; none ships with CalibreFast. Admins see these steps on the sync page until it's set. Each user signs in on Hardcover with a code; CalibreFast never sees their password.
 
-Google Books is offered only when `CF_GOOGLE_BOOKS_KEY` is set (an API key with the Books API enabled, as an environment variable), and only asked when an admin clicks **Try Google Books**. Without a key it isn't offered: Google's shared quota is usually used up, and Open Library is the main source. Hardcover is offered the same way (**Try Hardcover**) when `CF_HARDCOVER_TOKEN` is set, the token that also identifies series on Hardcover.
+Google Books is asked only when `CF_GOOGLE_BOOKS_KEY` is set (an API key with the Books API enabled), and Hardcover only when `CF_HARDCOVER_TOKEN` is. A search in the metadata editor (**Search ISBN** or **Search title & author**) then asks them and Open Library at once; nothing is sent until an editor or admin starts one. The Hardcover token is also used for series on Missing books and for author pages: the first time a signed-in user opens an author's page, the author's name is looked up there.
 
 ## Working on the browser code
 
@@ -213,7 +290,8 @@ Editors: VS Code's TypeScript support reads `tsconfig.json` as-is. See [ARCHITEC
 - [FEATURES.md](docs/FEATURES.md): how everything behaves, in detail
 - [ARCHITECTURE.md](docs/ARCHITECTURE.md): how it works under the hood
 - [DESIGN.md](docs/DESIGN.md): the interface's design rules
-- [notes/Performance.md](docs/notes/Performance.md): performance notes
+- [GOALS.md](docs/GOALS.md): the usability and performance goals, how CalibreFast measures up, and its known shortcomings
+- [notes/Performance.md](docs/notes/Performance.md): benchmarks and what they decided
 - [AI-DISCLOSURE.md](docs/AI-DISCLOSURE.md): how AI is used in this project
 
 ## Reusable packages
@@ -232,6 +310,10 @@ Parts of CalibreFast that are useful on their own are Go packages under `pkg/` (
 - [imageutil](pkg/imageutil/README.md): covers, thumbnails, a PDF's first-page picture
 - [filehash](pkg/filehash/README.md): cached SHA-256 of files
 - [textkey](pkg/textkey/README.md): text folded for comparing, sorting and matching titles and names
+- [mobi](pkg/mobi/README.md): read MOBI and AZW3, and convert them to EPUB
+- [bookdiff](pkg/bookdiff/README.md): compare two copies of a book
+- [pdfmeta](pkg/pdfmeta/README.md): a PDF's metadata and page count, without reading it all
+- [logsafe](pkg/logsafe/README.md): make text from data safe to log
 
 ## License
 
