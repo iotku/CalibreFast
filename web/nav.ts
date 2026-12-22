@@ -994,6 +994,7 @@ function init(bar: HTMLElement): void {
                 mark(el("a", { href: "/me/paused", textContent: "Paused" }), "paused"),
                 mark(el("a", { href: "/me/finished", textContent: "Finished" }), "finished"),
                 mark(el("a", { href: "/me/dropped", textContent: "Dropped" }), "dropped"),
+                mark(el("a", { href: "/me/not-interested", textContent: "Not interested" }), "not-interested"),
                 mark(el("a", { href: "/me/stats", textContent: "Reading stats" }), "stats"),
                 mark(el("a", { href: "/me/requests/new", textContent: "Request a book" }), "request-new"),
                 mark(el("a", { href: "/me/contributions", textContent: "Your requests and reports" }), "contributions"),

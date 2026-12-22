@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    {{ robotsMeta }}
+    {{ appHead }}
+    <title>Not interested — {{ .Title }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="{{ asset "style.css" }}">
+</head>
+<body class="auth-body">
+{{ $tb := topbar "Active" "not-interested" "Title" "Not interested" }}
+{{ template "topbar-start" $tb }}
+{{ template "topbar-end" $tb }}
+<!-- The books this user hid from their recommendations (recommendations_state.go); web/not-interested.ts takes one back. -->
+<main class="auth-main auth-wide">
+    <section class="auth-card">
+        <h1>Not interested</h1>
+        {{ if .Books }}
+        <p class="auth-muted">These books are never recommended to you. You still find them everywhere else. <strong>Undo</strong> lets one be recommended again.</p>
+        <ul class="hidden-books">
+            {{ range .Books }}
+            <li class="hidden-book" data-uuid="{{ .UUID }}">
+                <img class="hidden-book-cover" src="/cover-thumb/{{ .UUID }}" alt="" width="48" height="68" loading="lazy">
+                <div class="hidden-book-text">
+                    <a class="meta-link" href="/book/get/{{ .UUID }}">{{ .Book.Title }}</a>
+                    {{ if .Authors }}<span class="hidden-book-sub">by {{ .Authors }}</span>{{ end }}
+                    <span class="hidden-book-sub" data-state role="status">Hidden on {{ .Since }}</span>
+                </div>
+                <button type="button" class="btn-standard" aria-label="Undo Not interested: {{ .Book.Title }}">Undo</button>
+            </li>
+            {{ end }}
+        </ul>
+        {{ else }}
+        <p class="auth-muted">Nothing here. When a book under Recommended for you isn't for you, choose <strong>Not interested</strong> on its cover: it's never recommended again, and is listed here.</p>
+        {{ end }}
+    </section>
+</main>
+<script type="module" src="{{ asset "not-interested.js" }}"></script>
+</body>
+</html>
