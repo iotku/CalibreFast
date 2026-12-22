@@ -101,9 +101,7 @@ func TestTrustedTypesPolicyNames(t *testing.T) {
 }
 
 func TestCSPReportLogsEachViolationOnce(t *testing.T) {
-	cspSeen.Lock()
-	cspSeen.keys, cspSeen.full = map[string]bool{}, false
-	cspSeen.Unlock()
+	freshCSPLog(t)
 	var buf bytes.Buffer
 	log.SetOutput(&buf)
 	defer log.SetOutput(os.Stderr)

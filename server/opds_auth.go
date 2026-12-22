@@ -35,6 +35,7 @@ func requireOPDS(h func(http.ResponseWriter, *http.Request, *User)) http.Handler
 		if name, key, ok := r.BasicAuth(); ok {
 			addr := clientIP(r)
 			if kosyncGuesses.Blocked(addr) {
+				logSignInBlocked(r, "device-ip:"+addr, name)
 				http.Error(w, "Too many failed sign-ins. Try again in a few minutes.", http.StatusTooManyRequests)
 				return
 			}
@@ -43,6 +44,7 @@ func requireOPDS(h func(http.ResponseWriter, *http.Request, *User)) http.Handler
 			u := syncKeyUser(name, authKey)
 			if u == nil {
 				kosyncGuesses.Fail(addr, strings.ToLower(name)+"\x00"+kosync.KeyHash(authKey))
+				logDeviceSignInFailed(r, name, authKey)
 				opdsChallenge(w)
 				return
 			}

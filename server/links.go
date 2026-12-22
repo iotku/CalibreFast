@@ -12,6 +12,8 @@ package main
 //   - 256-bit random tokens; only a SHA-256 hash is stored; shown once.
 //   - Single use, enforced by one conditional UPDATE (no double use in a race).
 //   - Expire after 1 hour, 1 day or 7 days; admins can list and revoke them.
+//   - Stop working when the admin who made them no longer is one, or is
+//     disabled or deleted.
 //   - Opening a link (GET) never uses it up: chat apps fetch links to build
 //     previews, which would otherwise burn them. The person confirms with a
 //     button (POST), which is also covered by the cross-site protection.
@@ -48,7 +50,21 @@ var (
 	errLinkInvalid = errors.New("this link is invalid, has expired or has already been used")
 )
 
-// lookupLink returns an unused, unexpired link by token (without using it).
+// linkUsable: a login_links row that still works: not used, not expired (the
+// one parameter is now), and made by someone who is still an admin, so a
+// link never outlives its maker's right to make it.
+const linkUsable = `used_at IS NULL AND expires_at > ? AND created_by IN (
+	SELECT id FROM users WHERE is_admin = 1 AND disabled = 0 AND deleted_at IS NULL)`
+
+// dropLinksBy deletes the unused links a user made. linkUsable already
+// refuses them; this keeps them from working again if the user is made an
+// admin again later.
+func dropLinksBy(ex execer, userID int64) error {
+	_, err := ex.Exec(`DELETE FROM login_links WHERE created_by = ? AND used_at IS NULL`, userID)
+	return err
+}
+
+// lookupLink returns a link that still works by token (without using it).
 func lookupLink(token string) (*loginLink, error) {
 	if token == "" {
 		return nil, errLinkInvalid
@@ -59,7 +75,7 @@ func lookupLink(token string) (*loginLink, error) {
 	err := appDB.QueryRow(`
 		SELECT l.kind, l.user_id, u.username, l.invite_admin, l.note, l.expires_at
 		FROM login_links l LEFT JOIN users u ON u.id = l.user_id
-		WHERE l.token_hash = ? AND l.used_at IS NULL AND l.expires_at > ?`,
+		WHERE l.token_hash = ? AND `+linkUsable,
 		hashToken(token), nowUnix()).Scan(&l.Kind, &uid, &uname, &l.InviteAdmin, &l.Note, &l.ExpiresAt)
 	if err != nil {
 		return nil, errLinkInvalid
@@ -74,7 +90,7 @@ func lookupLink(token string) (*loginLink, error) {
 // claimLink marks a link used, atomically. False if it was already used,
 // expired or revoked in the meantime.
 func claimLink(token string) bool {
-	res, err := appDB.Exec(`UPDATE login_links SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?`,
+	res, err := appDB.Exec(`UPDATE login_links SET used_at = ? WHERE token_hash = ? AND `+linkUsable,
 		nowUnix(), hashToken(token), nowUnix())
 	if err != nil {
 		return false
@@ -196,7 +212,7 @@ func adminListLinks(w http.ResponseWriter, r *http.Request) {
 		FROM login_links l
 		LEFT JOIN users u ON u.id = l.user_id
 		LEFT JOIN users c ON c.id = l.created_by
-		WHERE l.used_at IS NULL AND l.expires_at > ?
+		WHERE `+linkUsable+`
 		ORDER BY l.created_at DESC`, nowUnix())
 	if err != nil {
 		http.Error(w, "query failed", http.StatusInternalServerError)

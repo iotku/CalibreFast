@@ -728,6 +728,55 @@ func (l *limiter) allow(key string) bool {
 	return true
 }
 
+// confirmLimiter counts the tries at confirming one's own password (to change
+// it or delete the account), by user ID, so a borrowed session can't guess
+// it. Apart from loginLimiter, which anyone who knows the username can use up.
+var confirmLimiter = &limiter{hits: map[string][]time.Time{}, max: 10, window: 15 * time.Minute, nowFunc: time.Now}
+
+// confirmPassword checks the form's current password against u's. status 0:
+// it's right; otherwise the response's status and message.
+func confirmPassword(r *http.Request, u *User) (status int, msg string) {
+	if !confirmLimiter.allow(strconv.FormatInt(u.ID, 10)) {
+		logSignInBlocked(r, "confirm:"+strconv.FormatInt(u.ID, 10), u.Username)
+		return http.StatusTooManyRequests, "Too many attempts. Try again in a few minutes."
+	}
+	if _, err := authenticate(u.Username, r.FormValue("current")); err != nil {
+		slog.WarnContext(r.Context(), "wrong current password", "user", logsafe.Text(u.Username), "ip", logsafe.Text(clientIP(r)))
+		return http.StatusBadRequest, "Current password is wrong."
+	}
+	return 0, ""
+}
+
+// ---------------------------------------------------------------------------
+// Logging failed sign-ins
+// ---------------------------------------------------------------------------
+
+// signInLogOnce lets each line that could repeat without end through once per
+// window: the limiters end the failures, not the requests.
+var signInLogOnce = &limiter{hits: map[string][]time.Time{}, max: 1, window: 15 * time.Minute, nowFunc: time.Now}
+
+// knownUsername is the account's name if there is one called name, else "".
+// Only such names are logged: people type their password in the wrong box.
+func knownUsername(name string) string {
+	var known string
+	_ = appDB.QueryRow(`SELECT username FROM users WHERE username = ?`, strings.TrimSpace(name)).Scan(&known)
+	return known
+}
+
+// logSignInFailed logs a refused sign-in, with user "" for a name no account
+// has. via: "password" or "sync key".
+func logSignInFailed(r *http.Request, via, name string) {
+	slog.WarnContext(r.Context(), "sign-in failed", "via", via, "user", logsafe.Text(knownUsername(name)), "ip", logsafe.Text(clientIP(r)))
+}
+
+// logSignInBlocked logs, once per window for each limit reached, that
+// attempts are being refused unchecked. limit: the limiter's key.
+func logSignInBlocked(r *http.Request, limit, name string) {
+	if signInLogOnce.allow("blocked " + limit) {
+		slog.WarnContext(r.Context(), "too many sign-in attempts; refusing more for now", "user", logsafe.Text(knownUsername(name)), "ip", logsafe.Text(clientIP(r)))
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Handlers: sign in / out / register / account
 // ---------------------------------------------------------------------------
@@ -828,13 +877,17 @@ func loginHandler(w http.ResponseWriter, r *http.Request) {
 		renderAuthPage(w, "login.html", data, http.StatusForbidden)
 		return
 	}
-	if !loginLimiter.allow("ip:"+clientIP(r)) || !loginLimiter.allow("user:"+strings.ToLower(username)) {
-		data.Error = "Too many sign-in attempts. Try again in a few minutes."
-		renderAuthPage(w, "login.html", data, http.StatusTooManyRequests)
-		return
+	for _, limit := range []string{"ip:" + clientIP(r), "user:" + strings.ToLower(strings.TrimSpace(username))} {
+		if !loginLimiter.allow(limit) {
+			logSignInBlocked(r, limit, username)
+			data.Error = "Too many sign-in attempts. Try again in a few minutes."
+			renderAuthPage(w, "login.html", data, http.StatusTooManyRequests)
+			return
+		}
 	}
 	u, err := authenticate(username, r.FormValue("password"))
 	if err != nil {
+		logSignInFailed(r, "password", username)
 		data.Error = "Invalid username or password."
 		renderAuthPage(w, "login.html", data, http.StatusUnauthorized)
 		return
@@ -918,9 +971,9 @@ func accountHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		// change password (current password required if one is set)
 		if u.HasPass {
-			if _, err := authenticate(u.Username, r.FormValue("current")); err != nil {
-				data.Error = "Current password is wrong."
-				renderAuthPage(w, "account.html", data, http.StatusBadRequest)
+			if status, msg := confirmPassword(r, u); status != 0 {
+				data.Error = msg
+				renderAuthPage(w, "account.html", data, status)
 				return
 			}
 		}
@@ -1151,6 +1204,9 @@ func adminUpdateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Admin != nil {
 		_, _ = appDB.Exec(`UPDATE users SET is_admin = ? WHERE id = ?`, *req.Admin, id)
+	}
+	if (req.Admin != nil && !*req.Admin) || (req.Disabled != nil && *req.Disabled) {
+		logErr(dropLinksBy(appDB, id), "drop links made by "+logsafe.Text(target.Username))
 	}
 	if req.Editor != nil {
 		_, _ = appDB.Exec(`UPDATE users SET is_editor = ? WHERE id = ?`, *req.Editor, id)
