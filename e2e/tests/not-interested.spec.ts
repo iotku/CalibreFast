@@ -24,7 +24,8 @@ test("a hidden book can be taken back from the Not interested page", async ({ pa
   // Refused: back as it was, with a message.
   await page.route(URL_RE, (route) => route.fulfill({ status: 500, body: "refused by the e2e test" }));
   await undo.click();
-  await expect(page.getByText("refused by the e2e test")).toBeVisible();
+  // The note itself: screen readers get the same words from a live region (announce.ts).
+  await expect(page.locator(".anchored-note").getByText("refused by the e2e test")).toBeVisible();
   await expect(undo).toHaveText("Undo");
   await page.unroute(URL_RE);
 
