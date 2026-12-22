@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html/template"
 	"image"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/iotku/CalibreFast/pkg/hardcover"
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 	"github.com/iotku/CalibreFast/pkg/opf"
 	"github.com/microcosm-cc/bluemonday"
 	"golang.org/x/net/html"
@@ -268,7 +270,7 @@ func bookHandler(w http.ResponseWriter, r *http.Request) {
 
 	opfStat, err := os.Stat(opfPath)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		bookPageError(w, r, uuid, err)
 		return
 	}
 	coverStat, err := os.Stat(filepath.Join(baseDir, path, "cover.jpg"))
@@ -297,7 +299,10 @@ func bookHandler(w http.ResponseWriter, r *http.Request) {
 	if canEditLibrary(r) {
 		reports = openReportCount(uuid)
 	}
-	etag := fmt.Sprintf(`"%x-%x-%t-%x-%t-%x-%t-%t-%d"`, opfStat.ModTime().UnixNano(), groups.currentVersion(), canEditLibrary(r), serverStarted, standalone, coverTime, pane, thumb2x, reports)
+	// The book's last_modified: its rating and series come from metadata.db,
+	// and Calibre rewrites metadata.opf only some time after changing them.
+	modTime, _ := modTimeCache.Load(uuid) // also cache-busting for cover.jpg and cover-thumb.jpg
+	etag := fmt.Sprintf(`"%x-%s-%x-%t-%x-%t-%x-%t-%t-%d"`, opfStat.ModTime().UnixNano(), modTime, groups.currentVersion(), canEditLibrary(r), serverStarted, standalone, coverTime, pane, thumb2x, reports)
 	w.Header().Set("ETag", etag)
 	w.Header().Set("Vary", "HX-Request")
 	// Revalidated every time (a cheap 304), so a cover or metadata change
@@ -310,7 +315,7 @@ func bookHandler(w http.ResponseWriter, r *http.Request) {
 
 	opfDoc, err := opf.Load(opfPath)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		bookPageError(w, r, uuid, err)
 		return
 	}
 
@@ -331,8 +336,6 @@ func bookHandler(w http.ResponseWriter, r *http.Request) {
 	if t, err := opf.ParseAnyDate(opfDoc.Metadata.Date); err == nil {
 		formattedDate = t.Format("January 2, 2006")
 	}
-
-	modTime, _ := modTimeCache.Load(uuid) // cache-busting modtime for cover.jpg and cover-thumb.jpg
 
 	data := BookPageData{
 		UUID:       uuid,
@@ -379,12 +382,22 @@ func bookHandler(w http.ResponseWriter, r *http.Request) {
 
 	err = templates.ExecuteTemplate(&buf, "book.html", data)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		bookPageError(w, r, uuid, err)
 		return
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = buf.WriteTo(w)
+}
+
+// bookPageError answers a book page that couldn't be made. The error goes in
+// the log only: it holds the server's folders, and with -public anyone can ask.
+func bookPageError(w http.ResponseWriter, r *http.Request, uuid string, err error) {
+	slog.ErrorContext(r.Context(), "book page", "uuid", logsafe.Text(uuid), "err", logsafe.Text(err.Error()))
+	h := w.Header()
+	h.Del("ETag") // set for the page this isn't
+	h.Set("Cache-Control", "no-store")
+	http.Error(w, "This book's metadata.opf can't be read. The server's log says why.", http.StatusInternalServerError)
 }
 
 // imageSize is an image file's width and height, read from its header

@@ -941,16 +941,21 @@ func logErr(err error, why string) {
 	}
 }
 
+//
+// books.path is data like any other (a damaged metadata.db, or one made by
+// someone else, can say "../elsewhere"), so a path that leaves the library is
+// refused here, whichever way it got into the index.
 func resolveBookPath(uuid string) (string, error) {
-	if path, ok := uuidPathIndex.Load(uuid); ok && path != "" {
-		return path, nil
+	path, ok := uuidPathIndex.Load(uuid)
+	if !ok || path == "" {
+		if err := calibreDB.QueryRow("SELECT path FROM books WHERE uuid = ?", uuid).Scan(&path); err != nil {
+			return "", err
+		}
+		uuidPathIndex.Store(uuid, path)
 	}
-	var path string
-	err := calibreDB.QueryRow("SELECT path FROM books WHERE uuid = ?", uuid).Scan(&path)
-	if err != nil {
+	if _, err := libraryBookDir(path); err != nil {
 		return "", err
 	}
-	uuidPathIndex.Store(uuid, path)
 	return path, nil
 }
 

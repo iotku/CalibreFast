@@ -508,13 +508,10 @@ func opdsDownload(w http.ResponseWriter, r *http.Request, _ *User) {
 		http.NotFound(w, r)
 		return
 	}
-	dir := b.Path
-	if dir == "" {
-		var err error
-		if dir, err = resolveBookPath(b.UUID); err != nil {
-			http.NotFound(w, r)
-			return
-		}
+	dir, err := resolveBookPath(b.UUID)
+	if err != nil {
+		http.NotFound(w, r)
+		return
 	}
 	serveBookFile(w, r, b.UUID, dir, format)
 }
