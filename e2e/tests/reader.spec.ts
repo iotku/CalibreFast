@@ -359,11 +359,11 @@ test("a swipe brings in the next chapter beside this one", async ({ browser }) =
   await context.close();
 });
 
-test("read aloud goes on to the chapter beside this one without turning the page", async ({ page }) => {
+async function heldSpeech(page: Page): Promise<void> {
   await page.addInitScript(() => {
     // A voice that "speaks" each sentence for as long as the test says.
     const said: string[] = [];
-    const w = window as unknown as { said: string[]; finish: () => void };
+    const w = window as unknown as { said: string[]; finish: () => void; sayTo: (part: number) => void };
     w.said = said;
     const voice = { name: "Test", lang: "en-US", voiceURI: "test", localService: true, default: true };
     let now: SpeechSynthesisUtterance | null = null;
@@ -372,6 +372,8 @@ test("read aloud goes on to the chapter beside this one without turning the page
       now = null;
       u?.onend?.(new Event("end") as SpeechSynthesisEvent);
     };
+    // The voice is this far into the sentence (0 to 1).
+    w.sayTo = (part) => now?.onboundary?.({ name: "word", charIndex: Math.floor(now.text.length * part) } as SpeechSynthesisEvent);
     const synth = Object.assign(new EventTarget(), {
       paused: false, pending: false, speaking: false,
       getVoices: () => [voice], pause() {}, resume() {}, cancel() { now = null; },
@@ -384,6 +386,10 @@ test("read aloud goes on to the chapter beside this one without turning the page
     Object.defineProperty(window, "speechSynthesis", { value: synth });
     Object.defineProperty(window, "SpeechSynthesisUtterance", { value: class extends EventTarget { constructor(public text: string) { super(); } } });
   });
+}
+
+test("read aloud goes on to the chapter beside this one without turning the page", async ({ page }) => {
+  await heldSpeech(page);
   await page.setViewportSize(WIDE);
   await openEpub(page, await makeEpub([["Alpha one."], ["Bravo one.", "Bravo two."], ["Charlie one."]]));
   await expect.poll(() => pagesShown(page)).toEqual(["Alpha one.", "Bravo one."]);
@@ -401,4 +407,64 @@ test("read aloud goes on to the chapter beside this one without turning the page
   await finish();
   await expect.poll(said).toEqual(["Alpha one.", "Bravo one.", "Bravo two.", "Charlie one."]);
   expect(await pagesShown(page)).toEqual(["Bravo two.", "Charlie one."]);
+});
+
+test("a sentence that runs over the page is shown from its start, and the page turns with the voice", async ({ page }) => {
+  await heldSpeech(page);
+  await page.setViewportSize({ width: 600, height: 800 });
+  // One long sentence after another, so that some run over a page's end.
+  const long = (n: number) => `S${n} ${Array.from({ length: 24 }, (_, i) => `word${n}x${i}`).join(" ")}.`;
+  await openEpub(page, await makeEpub([[Array.from({ length: 40 }, (_, i) => long(i)).join(" ")]]));
+  await page.waitForTimeout(1000); // the opening relayout
+  await page.evaluate(() => document.getElementById("tts-btn")!.click());
+  const said = () => page.evaluate(() => (window as unknown as { said: string[] }).said);
+  const finish = () => page.evaluate(() => (window as unknown as { finish: () => void }).finish());
+  const sayTo = (part: number) => page.evaluate((p) => (window as unknown as { sayTo: (n: number) => void }).sayTo(p), part);
+  /** Which words of a sentence are on the page: the first and last, and how many. */
+  const seen = (n: number) =>
+    page.evaluate((n) => {
+      const box = document.getElementById("reader-container")!.getBoundingClientRect();
+      const on: number[] = [];
+      for (const f of document.querySelectorAll<HTMLIFrameElement>("#reader-container iframe")) {
+        const doc = f.contentDocument!;
+        const left = f.getBoundingClientRect().left;
+        const walk = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+        for (let t = walk.nextNode() as Text | null; t; t = walk.nextNode() as Text | null)
+          for (const m of t.data.matchAll(new RegExp(`word${n}x(\\d+)`, "g"))) {
+            const r = doc.createRange();
+            r.setStart(t, m.index);
+            r.setEnd(t, m.index + m[0].length);
+            const b = r.getClientRects()[0]!;
+            const x = left + b.left + b.width / 2;
+            if (x > box.left && x < box.right) on.push(Number(m[1]));
+          }
+      }
+      return { first: on[0] ?? -1, last: on.at(-1) ?? -1 };
+    }, n);
+
+  let across = 0;
+  for (let n = 0; n < 40 && across < 2; n++) {
+    await expect.poll(async () => (await said()).length).toBe(n + 1);
+    const at = await seen(n);
+    expect(at.first).toBe(0); // from its start
+    if (at.last < 23) {
+      across++;
+      await sayTo(Math.max(0, (at.last - 3) / 24));
+      await page.waitForTimeout(400);
+      expect(await seen(n)).toEqual(at); // not yet
+      await sayTo(Math.min(1, (at.last + 3) / 24));
+      await expect.poll(async () => (await seen(n)).last).toBe(23);
+      expect((await seen(n)).first).toBe(at.last + 1); // one page, no more
+      if (across === 1) {
+        // Previous, then next: back to where each starts.
+        await page.locator("#tts-back").evaluate((b: HTMLElement) => b.click());
+        await expect.poll(async () => (await seen(n - 1)).first).toBe(0);
+        await page.locator("#tts-forward").evaluate((b: HTMLElement) => b.click());
+        await expect.poll(async () => (await seen(n)).first).toBe(0);
+        await page.evaluate((k) => (window as unknown as { said: string[] }).said.splice(k), n + 1);
+      }
+    }
+    await finish();
+  }
+  expect(across).toBe(2);
 });

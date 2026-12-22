@@ -78,10 +78,14 @@ const chapterTitle = (page: Page) => page.locator("#chapter-title");
 const scrollTop = (page: Page) => page.evaluate(() => document.getElementById("pdf-container")!.scrollTop);
 const lines = (name: string, n = 10): string[] => Array.from({ length: n }, (_, i) => `${name} line ${i + 1} is here.`);
 
-/** The browser's voices, silent: each sentence is noted in window.__spoken and takes a moment. */
+/**
+ * The browser's voices, silent: each sentence is noted in window.__spoken and
+ * takes a moment, or with window.__hold until __finish(). __sayTo: how far
+ * into it the voice is, 0 to 1.
+ */
 async function fakeSpeech(page: Page): Promise<void> {
   await page.addInitScript(() => {
-    const w = window as unknown as { __spoken: { text: string; lang: string }[] };
+    const w = window as unknown as { __spoken: { text: string; lang: string }[]; __hold?: boolean; __finish?: () => void; __sayTo?: (part: number) => void };
     w.__spoken = [];
     class Utterance extends EventTarget {
       lang = "";
@@ -108,6 +112,14 @@ async function fakeSpeech(page: Page): Promise<void> {
       speak(u: Utterance) {
         now = u;
         w.__spoken.push({ text: u.text, lang: u.lang });
+        w.__sayTo = (part) => u.onboundary?.({ name: "word", charIndex: Math.floor(u.text.length * part) });
+        if (w.__hold) {
+          w.__finish = () => {
+            now = null;
+            u.onend?.(new Event("end"));
+          };
+          return;
+        }
         timer = window.setTimeout(() => {
           now = null;
           u.onend?.(new Event("end"));
@@ -269,6 +281,50 @@ test("reading aloud uses the library's language for the book", async ({ page }) 
   test.skip(!lang, "the test book has no language");
   await page.locator("#tts-btn").click();
   await expect.poll(async () => (await spoken(page))[0]?.lang).toBe(await page.evaluate((l) => Intl.getCanonicalLocales(l!)[0], lang));
+});
+
+/** A sentence over the end of page 1, and a voice held in it. */
+const ACROSS: MadePdf = {
+  pages: [
+    ["The first sentence is here.", "This sentence begins on the first page and it goes"],
+    ["on over the second page until it ends right there.", "The third sentence is here."],
+    ["The fourth sentence is here."],
+  ],
+};
+const hold = (page: Page) => page.addInitScript(() => ((window as unknown as { __hold: boolean }).__hold = true));
+const finish = (page: Page) => page.evaluate(() => (window as unknown as { __finish: () => void }).__finish());
+const sayTo = (page: Page, part: number) => page.evaluate((p) => (window as unknown as { __sayTo: (n: number) => void }).__sayTo(p), part);
+const lastSaid = async (page: Page) => (await spoken(page)).at(-1)?.text ?? "";
+
+test("a sentence that runs onto the next page turns it when the voice gets there", async ({ page }) => {
+  await fakeSpeech(page);
+  await hold(page);
+  await openPdf(page, ACROSS);
+  await page.locator("#tts-btn").click();
+  await expect.poll(() => lastSaid(page)).toContain("first sentence");
+  await finish(page);
+  await expect.poll(() => lastSaid(page)).toMatch(/This sentence begins.*right there/);
+  await sayTo(page, 0.4);
+  await page.waitForTimeout(400);
+  await expect(position(page)).toHaveText("Page 1 of 3");
+  await sayTo(page, 0.6);
+  await expect(position(page)).toHaveText("Page 2 of 3");
+  await expect(page.locator(".pdf-tts div").first()).toBeInViewport();
+  // Back to the sentence before, on page 1, and on again.
+  await page.locator("#tts-back").click();
+  await expect.poll(() => lastSaid(page)).toContain("first sentence");
+  await expect(position(page)).toHaveText("Page 1 of 3");
+  await finish(page);
+  await expect.poll(() => lastSaid(page)).toContain("This sentence begins");
+  await sayTo(page, 0.6);
+  await expect(position(page)).toHaveText("Page 2 of 3");
+  // The rest of page 2 is read, not passed over.
+  await finish(page);
+  await expect.poll(() => lastSaid(page)).toContain("third sentence");
+  await expect(position(page)).toHaveText("Page 2 of 3");
+  await finish(page);
+  await expect.poll(() => lastSaid(page)).toContain("fourth sentence");
+  await expect(position(page)).toHaveText("Page 3 of 3");
 });
 
 // ---- the scrolling layout ----------------------------------------------------
@@ -547,3 +603,19 @@ for (const flow of ["pages", "scrolling"]) {
     await expect(page.locator("#search-results li").first()).toBeVisible();
   });
 }
+
+test("scrolling: a sentence that runs onto the next page is scrolled to as the voice gets there", async ({ page }) => {
+  await fakeSpeech(page);
+  await hold(page);
+  await openScrolling(page, ACROSS);
+  await page.locator("#tts-btn").click();
+  await expect.poll(() => lastSaid(page)).toContain("first sentence");
+  await finish(page);
+  await expect.poll(() => lastSaid(page)).toContain("This sentence begins");
+  const tail = page.locator('.pdf-page[data-page="2"] .pdf-tts div').first();
+  await sayTo(page, 0.4);
+  await page.waitForTimeout(500);
+  await expect(tail).not.toBeInViewport();
+  await sayTo(page, 0.6);
+  await expect(tail).toBeInViewport();
+});

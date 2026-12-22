@@ -3,7 +3,8 @@
  * rebuilt as paragraphs (pdf-text.ts), split into sentences and read from
  * the top of the pages on screen. The sentence being read is highlighted
  * on the page, the next page follows the last sentence, and a sentence
- * that runs onto the next page is read whole. Pages with no text (scans)
+ * that runs onto the next page is read whole, the page turning when the voice
+ * gets there (tts-follow.ts). Pages with no text (scans)
  * are passed over; a PDF that is only scans has nothing to read.
  *
  * In the scrolling layout (scroll-view.ts) nothing is turned: the strip
@@ -21,6 +22,7 @@ import { continues, joined, linesOf, marginKeys, paragraphsOf, textItems, textOf
 import type { PdfView } from "./pdf-view.js";
 import { sentenceSpans, speakable } from "./sentences.js";
 import { setupReadAloudControls, type ReadAloudControls } from "./tts-controls.js";
+import { setupPageFollow } from "./tts-follow.js";
 import type { MediaInfo } from "./tts-media.js";
 import type { Chunk, Narrator } from "./tts.js";
 
@@ -146,6 +148,8 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
     // ---- highlight ----
 
     let shownChunk: Sentence | null = null;
+    /** The page the voice is on, in the sentence being read. */
+    let voicePage = 0;
 
     function clearHighlight(): void {
         for (const el of document.querySelectorAll(".pdf-tts")) el.remove();
@@ -203,7 +207,7 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
         const o = view2?.overflows();
         if (view2 && o && (o.x || o.y)) {
             const targetLayer =
-                drawn.find((d) => d.page === s.page && d.layer.childElementCount > 0)?.layer ??
+                drawn.find((d) => d.page === voicePage && d.layer.childElementCount > 0)?.layer ??
                 drawn.find((d) => d.layer.childElementCount > 0)?.layer;
             if (targetLayer) scrollSentenceIntoView(view2.container, targetLayer.children, o);
         } else {
@@ -232,6 +236,36 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
         deps.turnForward();
         return shown;
     }
+
+    const lastPage = (s: Sentence): number => s.chars.reduce((n, c) => Math.max(n, c.page), s.page);
+
+    /** Goes on to a sentence's next page as the voice gets to it. */
+    const pages = setupPageFollow<Sentence>({
+        progress: () => (document.hidden || offScreen || catchingUp ? null : (narrator?.progress ?? null)),
+        cut: (s) => {
+            const view = deps.view();
+            // Turned there already, by the reader.
+            if (view && !view.scrolls) voicePage = Math.max(voicePage, Math.min(view.first, lastPage(s)));
+            const letters = s.chars.filter((c) => c.c.trim());
+            const i = letters.findIndex((c) => c.page > voicePage);
+            return i < 0 ? null : i / letters.length;
+        },
+        turn: async (s) => {
+            const view = deps.view();
+            const next = s.chars.find((c) => c.page > voicePage)?.page;
+            if (!view || next === undefined) return false;
+            if (view.scrolls ? !drawnPage(view, next) : next > view.last) {
+                const shown = waitShown();
+                if (view.scrolls) deps.goTo(next);
+                else deps.turnForward();
+                if (!(await shown)) return false;
+            }
+            if (narrator?.current !== s) return false;
+            voicePage = next;
+            await highlight(s);
+            return true;
+        },
+    });
 
     const lang = (): string => deps.lang();
 
@@ -325,9 +359,9 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
         try {
             const cur = n.current;
             const view = deps.view();
-            if (cur && view && !drawnPage(view, cur.page)) {
+            if (cur && view && !drawnPage(view, voicePage || cur.page)) {
                 const shown = waitShown();
-                deps.goTo(cur.page);
+                deps.goTo(voicePage || cur.page);
                 await shown;
             }
             offScreen = false;
@@ -355,6 +389,9 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
             return true;
         },
         onChunk: async (s) => {
+            pages.stop();
+            await pages.settled(); // else the page would be turned twice
+            voicePage = s.page;
             const hidden = document.hidden || offScreen;
             if (narrator?.playing) {
                 deps.onHeard?.(s.page);
@@ -370,12 +407,27 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
                     await shown;
                 }
             } else if (view && s.page > view.last) await turn();
+            else if (view && s.page < view.first) {
+                // Turned on in the sentence, and now back to its start (or the one before).
+                const shown = waitShown();
+                deps.goTo(s.page);
+                await shown;
+            }
             await highlight(s);
+            if (narrator?.current === s) pages.watch(s);
         },
         chapterOf: (s) => deps.chapterAt(s.page, s.top),
         onStart: (n) => loadPrevious(n),
-        onEnd: (n) => (document.hidden || offScreen || deps.view()?.scrolls ? nextHidden(n) : loadFrom(n, true)),
+        onEnd: async (n) => {
+            pages.stop();
+            await pages.settled();
+            const view = deps.view();
+            if (document.hidden || offScreen || view?.scrolls) return nextHidden(n);
+            // Its last sentence may have turned the page already.
+            return loadFrom(n, !view || view.first <= readTo);
+        },
         onClose: () => {
+            pages.stop();
             shownChunk = null;
             clearHighlight();
             clearScrollPadding(deps.view()?.container ?? null);
@@ -425,7 +477,7 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
                 // Scrolled about near the sentence: it's read on, and scrolled back to at the next.
                 if (ours || !narrator.playing || (cur && inWindow(view, cur.page))) return;
             }
-            if (!ours && narrator.playing && (!cur || cur.page < first || cur.page > last)) {
+            if (!ours && narrator.playing && (!cur || lastPage(cur) < first || cur.page > last)) {
                 // The reader went somewhere else: read from there.
                 void sentencesFor(first, last, lang()).then((s) => {
                     controls?.moved();
@@ -440,6 +492,7 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
                 });
                 return;
             }
+            if (!ours) pages.moved(true);
             // The page was drawn again (zoom, layout): so is the highlight.
             if (shownChunk) void highlight(shownChunk);
         },

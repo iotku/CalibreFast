@@ -2,8 +2,9 @@
  * Read aloud in the EPUB reader (web/reader.ts): the chapter on screen is
  * split into sentences, each tied to its DOM range, and read from the page
  * the reader is on (controls: tts-controls.ts). The sentence being read is
- * highlighted, the page turns when it runs off the screen, and the next
- * chapter follows the last sentence.
+ * highlighted, the page goes to where it starts and turns when the voice gets
+ * to the words on the next one (tts-follow.ts), and the next chapter follows
+ * the last sentence.
  *
  * Chapters live in sandboxed iframes without scripts; this only reads their
  * DOM and sets highlights on them from here (CSS Custom Highlights, or
@@ -20,9 +21,10 @@
  * the chapter as it is now, and the page goes to it.
  */
 
-import { clearScrollPadding, scrollRangeIntoView } from "./pdf-scroll.js";
+import { clearScrollPadding, rangeRectsInViewport, scrollRangeIntoView } from "./pdf-scroll.js";
 import { sentenceSpans, speakable } from "./sentences.js";
 import { setupReadAloudControls } from "./tts-controls.js";
+import { setupPageFollow, wordsOf } from "./tts-follow.js";
 import type { MediaInfo } from "./tts-media.js";
 import type { Chunk, Narrator } from "./tts.js";
 
@@ -200,6 +202,46 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
         }
     }
 
+    /**
+     * The first sentence that begins on the page on screen, for a reader who
+     * turned to it: the one running over from the page before would turn it
+     * back. With none, the one that covers it.
+     */
+    function firstBegun(): number {
+        const from = firstOnPage();
+        for (let i = from; i < sentences.length && where(sentences[i]) === 0; i++) if (startShows(sentences[i])) return i;
+        return from;
+    }
+
+    /** Whether a word is on the page on screen; null when it has no box to tell by. */
+    function wordShows(word: Range): boolean | null {
+        const box = deps.container?.()?.getBoundingClientRect();
+        const r = rangeRectsInViewport(word)[0];
+        if (!box || !r || r.right <= r.left || r.bottom <= r.top) return null;
+        const x = (r.left + r.right) / 2;
+        const y = (r.top + r.bottom) / 2;
+        return x > box.left && x < box.right && y > box.top && y < box.bottom;
+    }
+
+    const startShows = (s: Sentence): boolean => {
+        for (const w of wordsOf(s.range)) {
+            const shows = wordShows(w.range);
+            if (shows !== null) return shows;
+        }
+        return true;
+    };
+
+    /** How far into s the page on screen ends; null when it ends on it (or isn't on it at all). */
+    function pageEnd(s: Sentence): number | null {
+        let next: number | null = null;
+        for (const w of wordsOf(s.range).reverse()) {
+            const shows = wordShows(w.range);
+            if (shows) return next;
+            if (shows === false) next = w.at;
+        }
+        return null;
+    }
+
     /** The chapter's document on screen, if there is one. */
     const onScreen = (): Document | null => {
         const loc = deps.location();
@@ -301,12 +343,35 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
         // Not while the page is following the sentence after a relayout: it's going there.
         if (following || stale()) return;
         if (scrollSentence(s)) return;
+        await toStart(s);
+        if (!deps.scrolled?.() && narrator?.current === s) pages.watch(s);
+    }
+
+    /** The page s starts on. */
+    async function toStart(s: Sentence): Promise<void> {
         for (let i = 0; i < 5 && !following && !stale() && where(s) > 0; i++) {
             const moved = waitRelocated();
             deps.turnForward();
             if (!(await moved)) return;
         }
+        if (following || stale() || startShows(s)) return;
+        const cfi = cfiOf(s);
+        if (!cfi) return;
+        const moved = waitRelocated();
+        await rendition.display(cfi);
+        await moved;
     }
+
+    /** Turns the page as the voice gets to the end of it, in a sentence that goes on. */
+    const pages = setupPageFollow<Sentence>({
+        progress: () => (document.hidden || detached || following || deps.scrolled?.() || stale() ? null : (narrator?.progress ?? null)),
+        cut: pageEnd,
+        turn: async () => {
+            const moved = waitRelocated();
+            deps.turnForward();
+            return !!(await moved);
+        },
+    });
 
     // ---- highlight ----
 
@@ -420,6 +485,7 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
             }
         } finally {
             following = false;
+            if (n.current && !deps.scrolled?.()) pages.watch(n.current);
         }
     }
 
@@ -470,17 +536,20 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
 
     // ---- read aloud ----
 
-    const startHere = (n: Narrator<Sentence>): boolean | "loading" => {
+    /** turnedTo: the reader went to this page while it was reading. */
+    const startHere = (n: Narrator<Sentence>, turnedTo = false): boolean | "loading" => {
         if (!deps.location() || !rendition.getContents()[0]) return "loading";
         if (!loadChapter()) return false;
-        n.load(sentences, firstOnPage());
+        n.load(sentences, turnedTo ? firstBegun() : firstOnPage());
         return true;
     };
 
     const controls = setupReadAloudControls<Sentence>({
         lang,
-        startHere,
+        startHere: (n) => startHere(n),
         onChunk: async (s): Promise<void> => {
+            pages.stop();
+            await pages.settled(); // else the page would be turned twice
             const offScreen = document.hidden || !!detached;
             if (narrator?.playing && (deps.onHeard || (offScreen && deps.onReadOffScreen))) {
                 const cfi = cfiOf(s);
@@ -512,6 +581,8 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
             return false;
         },
         onEnd: async (n) => {
+            pages.stop();
+            await pages.settled();
             if (document.hidden || detached) return nextHidden(n);
             const loc = deps.location();
             if (!loc) return false;
@@ -553,6 +624,7 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
             return true;
         },
         onClose: () => {
+            pages.stop();
             clearHighlight();
             clearOwnScroll();
             clearScrollPadding(deps.container?.() ?? null, EPUB_SCROLL_PAD);
@@ -587,8 +659,11 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
         // The reader moved (a page turn, a jump): carry on from there unless
         // the sentence being read is still on screen (a resize, new settings).
         const cur = narrator.current;
-        if (cur && shows(loc) && where(cur) === 0) return;
-        startHere(narrator);
+        if (cur && shows(loc) && where(cur) === 0) {
+            pages.moved(true);
+            return;
+        }
+        startHere(narrator, true);
     });
 
     // New settings move the text inside the page, often without a

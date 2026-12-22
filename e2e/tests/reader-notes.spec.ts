@@ -35,6 +35,8 @@ async function openEpub(page: Page, epub: Buffer, query = "&preview=1"): Promise
   const uuid = await uuidOf(page, EPUB_TITLE);
   // Outside a preview the reader saves its place: not here, where the book isn't the library's.
   await page.route("**/api/me/**", (r) => (r.request().method() === "GET" ? r.continue() : r.abort()));
+  // And it starts at the beginning, wherever a test before this one left the real book.
+  await page.route("**/api/me/progress/**", (r) => (r.request().method() === "GET" ? r.fulfill({ status: 204 }) : r.abort()));
   await page.route("**/download/*/epub", (r) => r.fulfill({ body: epub, contentType: "application/epub+zip" }));
   await page.goto(`/read?uuid=${encodeURIComponent(uuid)}${query}`);
   await expect(page.frameLocator("iframe").first().locator("body > *").first()).toBeAttached({ timeout: 15_000 });

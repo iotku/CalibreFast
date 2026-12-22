@@ -57,6 +57,8 @@ export interface SpeechEngine {
     clearFailures?(): void;
     /** Update playback speed live on the currently playing audio; true if handled without restart. */
     setRate?(rate: number): boolean;
+    /** About how much of the chunk being spoken has been said, 0 to 1; 0 before it starts. */
+    progress?(): number;
     /** The chunks likely to come next: an engine that fetches audio can start on them. */
     prefetch?(texts: string[], opts: SpeakOptions): void;
     /** Called in a click handler: lets audio start later, out of it (Safari asks for a tap). */
@@ -176,11 +178,19 @@ export function browserVoices(timeoutMs = 1500): Promise<SpeechSynthesisVoice[]>
     return voiceList;
 }
 
+/** A usual voice at normal speed, until one has been timed. */
+const LETTERS_A_SECOND = 15;
+
 export function browserEngine(): SpeechEngine {
     // Held until it ends: Chrome drops an utterance nothing refers to, and
     // its end event never comes.
     let current: SpeechSynthesisUtterance | null = null;
     let settle: ((r: SpeakResult) => void) | null = null;
+    // How far the voice is: where it last said a word starts, for voices that
+    // tell; else by the time since it started, at the pace of the ones before.
+    let word: number | null = null;
+    let started = 0;
+    let pace = LETTERS_A_SECOND;
     // Speech isn't media: silence plays under it, to keep the page running
     // with the screen locked and to give the lock screen its controls.
     const keep = silentHold();
@@ -199,6 +209,11 @@ export function browserEngine(): SpeechEngine {
                 const finish = (r: SpeakResult | Error): void => {
                     if (over) return;
                     over = true;
+                    const took = (performance.now() - started) / 1000;
+                    if (r === "done" && current === u && started && took > 1) {
+                        const now = text.length / took / opts.rate;
+                        if (now > 5 && now < 40) pace = now; // else it was cut short, or never said it ended
+                    }
                     clearTimeout(watchdog);
                     if (current === u) current = null;
                     if (settle === wrapped) settle = null;
@@ -207,6 +222,12 @@ export function browserEngine(): SpeechEngine {
                 };
                 const wrapped = (r: SpeakResult): void => finish(r);
                 settle = wrapped;
+                u.onstart = () => {
+                    if (current === u) started = performance.now();
+                };
+                u.onboundary = (e) => {
+                    if (current === u && e.name !== "sentence") word = e.charIndex;
+                };
                 u.onend = () => finish("done");
                 u.onerror = (e) => finish(e.error === "interrupted" || e.error === "canceled" ? "cancelled" : new Error(`speech: ${e.error}`));
                 // Some engines (Chrome's online voices) stop now and then
@@ -214,6 +235,8 @@ export function browserEngine(): SpeechEngine {
                 // chunk could take.
                 const watchdog = setTimeout(() => finish("done"), 10_000 + (text.length * 200) / Math.max(opts.rate, 0.25));
                 current = u;
+                word = null;
+                started = 0;
                 // Chrome and Safari can leave speechSynthesis stuck paused from another tab/session.
                 if (speechSynthesis.paused) speechSynthesis.resume();
                 speechSynthesis.speak(u);
@@ -225,6 +248,12 @@ export function browserEngine(): SpeechEngine {
             current = null;
             speechSynthesis.cancel();
             s?.("cancelled");
+        },
+        progress() {
+            if (!current) return 0;
+            const length = Math.max(1, current.text.length);
+            if (word !== null) return Math.min(1, word / length);
+            return started ? Math.min(1, (((performance.now() - started) / 1000) * pace * current.rate) / length) : 0;
         },
         async voices() {
             return (await browserVoices()).map((v) => ({ id: v.voiceURI, label: v.name, lang: v.lang }));
@@ -302,6 +331,11 @@ export class Narrator<C extends Chunk> {
 
     get current(): C | null {
         return this.chunks[this.index] ?? null;
+    }
+
+    /** About how much of the current chunk has been spoken, 0 to 1; null when paused or the engine can't tell. */
+    get progress(): number | null {
+        return this.playing ? (this.engine.progress?.() ?? null) : null;
     }
 
     play(): void {

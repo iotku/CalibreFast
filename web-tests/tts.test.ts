@@ -213,4 +213,38 @@ describe("browserVoices & browserEngine", () => {
         expect(resumeCalled).toBe(1);
         expect(lastUtterance).not.toBeNull();
     });
+
+    test("progress() goes by the words the voice reports, else by the time since it started", async () => {
+        type Fake = { text: string; onstart?: () => void; onboundary?: (e: unknown) => void; onend?: () => void };
+        let now: Fake | null = null;
+        const synth = Object.assign(new EventTarget(), {
+            paused: false,
+            getVoices: () => [{ voiceURI: "v", name: "V", lang: "en" }],
+            speak: (u: Fake) => (now = u),
+            cancel() {},
+            resume() {},
+        });
+        (globalThis as Record<string, unknown>).window = { speechSynthesis: synth, SpeechSynthesisUtterance: class {} };
+        (globalThis as Record<string, unknown>).speechSynthesis = synth;
+        (globalThis as Record<string, unknown>).SpeechSynthesisUtterance = class {
+            constructor(public text: string) {}
+        };
+        const engine = browserEngine();
+        const opts: SpeakOptions = { rate: 1, voice: "", lang: "en" };
+        expect(engine.progress!()).toBe(0);
+        const done = engine.speak("0123456789", opts);
+        await new Promise((r) => setTimeout(r, 5));
+        const u = now as unknown as Fake;
+        expect(engine.progress!()).toBe(0); // not started
+        u.onstart!();
+        await new Promise((r) => setTimeout(r, 60));
+        const byTime = engine.progress!();
+        expect(byTime).toBeGreaterThan(0.05); // 15 letters a second
+        expect(byTime).toBeLessThan(0.6);
+        u.onboundary!({ name: "word", charIndex: 7 });
+        expect(engine.progress!()).toBe(0.7);
+        u.onend!();
+        expect(await done).toBe("done");
+        expect(engine.progress!()).toBe(0);
+    });
 });

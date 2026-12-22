@@ -348,7 +348,7 @@ Editors and admins on a server with `-allow-writes` can remove books from the li
     - The wheel and touch only scroll. Space and PageUp/PageDown move most of a screen, ↑/↓ a little; ←/→ and the bottom bar's buttons go to the page before or after.
     - A tap anywhere shows or hides the bars, and scrolling on hides them.
     - The page filling most of the window is the one you're on. It's saved when scrolling stops.
-    - Reading aloud starts at the first sentence on screen and scrolls along.
+    - Reading aloud starts at the first sentence on screen and scrolls along, on to the next page as the voice gets there.
     - A page wider than the others is shrunk to their width. Two pages side by side, First page on its own and Right to left are for the pages layout, and off here.
   - **Contents** marks the current chapter, and the top bar says how far through it you are ("3 of 12"). An entry opens at the place on the page where it starts. Bookmarks are named after the chapter.
   - **A page that can't be read** says so in its place; the rest of the book still opens.
