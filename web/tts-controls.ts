@@ -89,7 +89,8 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
         );
     const options = (): SpeakOptions => ({
         rate: Math.min(Math.max(getSettings().ttsRate, 0.5), 3),
-        voice: getSettings().ttsVoice,
+        // With no voices of the browser's, the menu shows the one there is (fillVoices).
+        voice: getSettings().ttsVoice || (browserSpeechAvailable() ? "" : voiceSel.value),
         lang: source.lang() || navigator.language,
         volume: Math.min(Math.max(getSettings().ttsVolume, 0), 200) / 100,
         evenLoudness: getSettings().ttsEvenLoudness,
@@ -421,7 +422,11 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
             const browser = all.filter((v) => !v.group);
             const mine = browser.filter((v) => v.lang.toLowerCase().split(/[-_]/)[0] === base);
             const list = mine.length ? mine : browser;
-            const opts: HTMLElement[] = [new Option("Default voice", "")];
+            // A browser without voices (a TV's web view) has no default one:
+            // the menu starts on the user's own AI voice, else the server's.
+            const ai = all.filter((v) => v.group);
+            const only = browserSpeechAvailable() ? undefined : (ai.find((v) => v.id.startsWith("mine:")) ?? ai[0]);
+            const opts: HTMLElement[] = only ? [] : [new Option("Default voice", "")];
             const groups = new Map<string, HTMLOptGroupElement>();
             for (const v of all) {
                 if (!v.group) continue;
@@ -441,7 +446,7 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
             }
             voiceSel.replaceChildren(...opts);
             const saved = getSettings().ttsVoice;
-            voiceSel.value = [...list, ...all.filter((v) => v.group)].some((v) => v.id === saved) ? saved : "";
+            voiceSel.value = [...list, ...ai].some((v) => v.id === saved) ? saved : (only?.id ?? "");
             showAIOnly();
         })().finally(() => {
             fillingVoices = null;

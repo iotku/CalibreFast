@@ -5,7 +5,7 @@
 //   arrows          move the focus to the nearest control that way
 //   Select (Enter)  press it; on a book's page, show or hide the bars
 //   Back (Escape)   close what's open, then go back, then leave the app
-//   Menu            ☰, or the book's contents
+//   Menu            ☰, or a book's bars
 //   Play/Pause      read the open book, read aloud, pause
 //   Rewind, Fast Forward   a screen of books, the book beside this one, a
 //                   chapter, or a sentence while reading aloud
@@ -16,7 +16,7 @@
 // taken here last (bubbling), except in the book popup, where ← and →
 // would otherwise change the book.
 
-import { modalOpen } from "./dom.js";
+import { el, modalOpen } from "./dom.js";
 import { inShell, onShell, tellShell } from "./shell.js";
 import { toward, type Box, type Dir } from "./tv-focus.js";
 
@@ -72,7 +72,9 @@ function controls(within: HTMLElement): HTMLElement[] {
 function focusOn(e: HTMLElement): void {
     e.focus({ preventScroll: true });
     // Cards are centred by the focusin listener below, whoever focused them.
-    if (!e.matches(".book-link") && !e.closest(FIXED)) e.scrollIntoView({ block: scope() === document.body ? "center" : "nearest", inline: "nearest" });
+    // A bar itself never scrolls, but the menus that hang off it do.
+    if (e.closest(".tb-nav, .tb-menu-list")) e.scrollIntoView({ block: "nearest", inline: "nearest" });
+    else if (!e.matches(".book-link") && !e.closest(FIXED)) e.scrollIntoView({ block: scope() === document.body ? "center" : "nearest", inline: "nearest" });
 }
 
 /**
@@ -199,7 +201,11 @@ let starting = false;
  * until a key is pressed (or two seconds pass) it follows the first one.
  */
 function start(): void {
-    if (inReader()) return; // the page itself: arrows turn it
+    if (inReader()) {
+        // The page itself: arrows turn it. How the bars go away isn't to be guessed.
+        find(".r-top")?.append(el("p", { className: "tv-bars-hint" }, "Press ☰ to hide the bars"));
+        return;
+    }
     const saved = savedPlace();
     const until = performance.now() + 2000;
     let mine: HTMLElement | null = null;
@@ -242,11 +248,33 @@ function escape(): boolean {
 
 const barsShown = (): boolean => !document.body.classList.contains("bars-hidden");
 
+/** Where the focus starts in the reader's top bar. */
+const topOfBars = (): HTMLElement | null => find("#tts-btn") ?? find(".r-top button");
+
 /** The reader's own Escape: closes a panel, else shows or hides the bars. */
 function toggleBars(): void {
     // The bars go inert: the focus back on the page now, not a frame later.
     if (barsShown()) focused()?.blur();
     escape();
+}
+
+/**
+ * Up or down in the reader's bars, and nothing more that way in that half of
+ * the screen: on to the page, which puts the bars away. (From the page, up
+ * and down bring them back, each at its own end.)
+ */
+function offTheBars(from: HTMLElement, dir: Dir): boolean {
+    const middle = (e: HTMLElement): number => {
+        const r = e.getBoundingClientRect();
+        return (r.top + r.bottom) / 2;
+    };
+    const top = middle(from) < innerHeight / 2;
+    if (dir !== (top ? "down" : "up")) return false;
+    const same = controls(document.body).filter((e) => e !== from && shown(e) && middle(e) < innerHeight / 2 === top);
+    const group = same.map((item) => ({ item, box: item.getBoundingClientRect() }));
+    if (toward(from.getBoundingClientRect(), group, dir).length) return false;
+    toggleBars();
+    return true;
 }
 
 function back(): void {
@@ -262,7 +290,7 @@ function back(): void {
         return;
     }
     if (inReader()) {
-        if (find(READER_PANEL) || barsShown()) toggleBars();
+        if (find(READER_PANEL)) escape();
         else find(".btn-back")?.click();
         return;
     }
@@ -276,7 +304,9 @@ function back(): void {
 
 function menu(): void {
     if (inReader()) {
-        find("#toc-btn")?.click();
+        const panel = find(READER_PANEL);
+        toggleBars();
+        if (!panel && barsShown()) topOfBars()?.focus();
         return;
     }
     if (modalOpen()) return;
@@ -406,7 +436,7 @@ addEventListener(
             } else if (dir === "up" || dir === "down") {
                 take(e);
                 if (!barsShown()) toggleBars();
-                const to = dir === "up" ? find("#tts-btn") ?? find(".r-top button") : find(readingAloud() ? "#tts-play" : "#next-btn");
+                const to = dir === "up" ? topOfBars() : find(readingAloud() ? "#tts-play" : "#next-btn");
                 to?.focus();
             }
             return;
@@ -451,6 +481,7 @@ addEventListener("keydown", (e) => {
     if (caretMoves(t, dir)) return;
     if (across && t.matches("input[type=range], [role=tab], [role=slider]")) return; // theirs
     if (inReader() && !focused() && !find(READER_PANEL) && !modalOpen()) return; // the page turns
+    if (inReader() && focused() && !find(READER_PANEL) && !modalOpen() && offTheBars(t, dir)) return e.preventDefault();
     // Nothing that way: the page scrolls, as it always did.
     if (move(dir) || t.matches("select, input")) e.preventDefault();
 });

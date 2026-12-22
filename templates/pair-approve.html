@@ -41,6 +41,19 @@
             <label>Code <input name="code" type="text" class="pair-input" placeholder="XXXX-XXXX" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" required autofocus></label>
             <button type="submit" class="btn-standard auth-primary">Continue</button>
         </form>
+        {{/* Shows the code as the TV does while it's typed: capitals, and the
+             dash once there's a fifth letter. The server needs neither. */}}
+        <script>(function(){
+            var f = document.querySelector(".pair-input");
+            function shown(s) { s = s.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 8); return s.length > 4 ? s.slice(0, 4) + "-" + s.slice(4) : s; }
+            f.addEventListener("input", function () {
+                var to = shown(f.value);
+                if (to === f.value) return;
+                var at = shown(f.value.slice(0, f.selectionStart)).length;
+                f.value = to;
+                f.setSelectionRange(at, at);
+            });
+        })()</script>
     {{ end }}
     </section>
 </main>

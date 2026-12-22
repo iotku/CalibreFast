@@ -206,6 +206,39 @@ describe("setupReadAloudControls", () => {
         expect(toasts).toEqual([]);
     });
 
+    test("with no voices of the browser's, the menu starts on an AI one, and reads with it", async () => {
+        const { btn, voice } = setupDom();
+        const setupReadAloudControls = await loadSetupReadAloudControls();
+        const used: string[] = [];
+        const ai = (id: string) => ({ id, label: id, lang: "", group: id.split(":")[0]! });
+        const engine: SpeechEngine = {
+            async speak(_t, opts) {
+                used.push(opts.voice);
+                await new Promise((r) => setTimeout(r, 5));
+                return "done";
+            },
+            cancel() {},
+            voices: async () => [],
+            voicesResult: async () => ({ voices: [ai("server:af_heart"), ai("mine:v1")], complete: true }),
+        };
+        setupReadAloudControls<Chunk>({
+            lang: () => "en",
+            startHere: (n) => (n.load([{ text: "One." }, { text: "Two." }], 0), true),
+            onChunk() {},
+            onEnd: async () => false,
+            onClose() {},
+            onVisible() {},
+            mediaInfo: () => ({ title: "Book", author: "Author", cover: "" }),
+            toast: () => {},
+            engine,
+        });
+        btn.click();
+        await new Promise((r) => setTimeout(r, 40));
+        expect(voice.value).toBe("mine:v1");
+        expect(voice.children.map((c) => c.tagName)).toEqual(["optgroup", "optgroup"]);
+        expect(used.at(-1)).toBe("mine:v1");
+    });
+
     test("closing the bar while async startHere() is pending prevents stale playback", async () => {
         const { btn, bar, close } = setupDom();
         const setupReadAloudControls = await loadSetupReadAloudControls();

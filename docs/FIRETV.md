@@ -54,10 +54,12 @@ Build it with `CF_ANDROID_KEYSTORE` (the file's full path) and `CF_ANDROID_KEYST
 |---|---|---|---|---|
 | Arrows | Move | Move, or scroll the description | ← → turn the page, ↑ ↓ show the bars and move into them | The same |
 | Select (Enter) | Open | Press | Show or hide the bars | The same |
-| Back (Escape) | Close a menu, then go back | Close | Close a panel, then the bars, then the book | The same |
-| Menu (Context menu) | ☰ | | Contents | Contents |
+| Back (Escape) | Close a menu, then go back | Close | Close a panel, else the book | The same |
+| Menu, ☰ (Context menu) | ☰ | | Show or hide the bars | The same |
 | Play/Pause | | Read | Read aloud | Play or pause |
 | Rewind, Fast Forward | A screen of books | The book before or after | The chapter before or after | The sentence before or after |
+
+In a book, the bars go away with Menu, with Select on the page, or by moving off them onto the page (↓ from the top bar, ↑ from the bottom one).
 
 To rate a book, press Select on the stars, then ← →, then Select again. Without that, arrows only pass over them.
 
@@ -84,7 +86,7 @@ The sign-in page has **Sign in with a code from another device**: open the addre
 
 A browser engine as new as Chrome 114. On a Fire TV with ADB debugging on, `adb shell dumpsys webviewupdate` shows its version.
 
-A TV's web view has no voices of its own, so reading aloud there needs an AI voice on the server ([TTS.md](TTS.md)). It's used without having to be chosen.
+A TV's web view has no voices of its own, so reading aloud there needs an AI voice on the server ([TTS.md](TTS.md)). It's used, and shown in the voice menu, without having to be chosen.
 
 ## How it works
 
