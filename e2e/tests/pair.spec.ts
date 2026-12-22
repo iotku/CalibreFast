@@ -31,6 +31,29 @@ test("a TV signs in by itself once its code is approved", async ({ page, browser
   await context.close();
 });
 
+test("the code is shown as on the TV while it's typed", async ({ page }) => {
+  await page.goto("/link");
+  const code = page.getByLabel("Code");
+  await code.pressSequentially("bcdf");
+  await expect(code).toHaveValue("BCDF");
+  await code.pressSequentially("gh");
+  await expect(code).toHaveValue("BCDF-GH");
+  // Back over the dash, and on again.
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Backspace");
+  await expect(code).toHaveValue("BCD");
+  await code.pressSequentially("f-ghjk");
+  await expect(code).toHaveValue("BCDF-GHJK");
+  // A letter put right in the middle leaves the caret there.
+  for (let i = 0; i < 7; i++) await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Backspace");
+  await expect(code).toHaveValue("BDFG-HJK");
+  await page.keyboard.type("x");
+  await expect(code).toHaveValue("BXDF-GHJK");
+  expect(await code.evaluate((f: HTMLInputElement) => f.selectionStart)).toBe(2);
+  await code.fill(" bcdf ghjk ");
+  await expect(code).toHaveValue("BCDF-GHJK");
+});
+
 test("a refused TV says so, and gets a new code", async ({ page, browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
   const tv = await context.newPage();

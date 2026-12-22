@@ -223,6 +223,38 @@ describe("voiceRouter", () => {
         ...impl,
     });
 
+    test("a browser with no voices reads with an AI one, chosen or not", async () => {
+        const voices: string[] = [];
+        let mine: MyEngine | null = null;
+        let error: Error | null = null;
+        const speaks = (name: string) =>
+            stubEngine({
+                async speak(_t, opts) {
+                    voices.push(`${name}:${opts.voice}`);
+                    if (error) throw error;
+                    return "done";
+                },
+            });
+        const router = voiceRouter(() => {}, { browser: null, server: speaks("server"), readMyEngine: () => mine, makeUserEngine: () => speaks("mine") });
+        await router.speak("Hi.", { ...OPTS, voice: "" });
+        await router.speak("Hi.", { ...OPTS, voice: "server:af_heart" });
+        await router.speak("Hi.", { ...OPTS, voice: "a voice of another browser" });
+        mine = { url: "http://127.0.0.1:1/v1" } as MyEngine;
+        await router.speak("Hi.", { ...OPTS, voice: "" });
+        expect(voices).toEqual(["server:", "server:af_heart", "server:", "mine:"]);
+
+        // The server has none: said as it is, not as a voice that failed.
+        mine = null;
+        error = new TTSError("the server has no voice set up", 404);
+        const g = globalThis as Record<string, unknown>;
+        const document = g["document"];
+        g["document"] = {};
+        await expect(router.speak("Hi.", { ...OPTS, voice: "" })).rejects.toThrow("No speech voice is available");
+        g["document"] = { documentElement: { hasAttribute: () => true } };
+        await expect(router.speak("Hi.", { ...OPTS, voice: "" })).rejects.toThrow("a TV has no voice of its own");
+        g["document"] = document;
+    });
+
     test("does not fall back or lock out AI on AudioNotAllowedError", async () => {
         let fallbacks = 0;
         let browserCalls = 0;

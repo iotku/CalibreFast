@@ -4,10 +4,17 @@
 // the main frame), and the two pass short JSON messages:
 //
 //   app → page   { type: "button", button, id }   a remote button (tv.ts)
-//                { type: "media", command }       Alexa or a media key
-//   page → app   { type: "handled", id }          the button was taken
+//                { type: "media", command, seconds }
+//                                                 Alexa: play, pause, next,
+//                                                 previous, or seek by seconds
+//   page → app   { type: "ready" }                the page takes buttons (tv.ts)
+//                { type: "handled", id }          the button was taken
 //                { type: "exit" }                 Back on the home page
-//                { type: "media", … }             what is being read aloud
+//                { type: "media", state, title, author }
+//                                                 reading aloud: playing, paused
+//                                                 or none (tts-media.ts)
+//
+// The app's side is android/shell (Shell.kt).
 //
 // In a browser there is no cfShell and nothing here does anything.
 

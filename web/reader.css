@@ -2147,3 +2147,20 @@ body:is([data-pdf-filter="dark"], [data-pdf-filter="black"])[data-pdf-light-only
 [data-tv] .r-handle {
     display: none;
 }
+
+/* Hangs off the top bar, and comes and goes with it. */
+.tv-bars-hint {
+    position: absolute;
+    top: calc(100% + var(--space-8));
+    left: 50%;
+    transform: translateX(-50%);
+    margin: 0;
+    padding: var(--space-4) var(--space-12);
+    background: var(--chrome-bg);
+    color: var(--chrome-fg);
+    border: 1px solid var(--chrome-border);
+    border-radius: var(--radius-md);
+    font-size: var(--font-size-sm);
+    white-space: nowrap;
+    pointer-events: none;
+}

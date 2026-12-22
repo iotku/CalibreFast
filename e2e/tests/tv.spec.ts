@@ -137,13 +137,31 @@ test("the reader: arrows turn pages, Select shows the bars, Back leaves", async 
   await page.keyboard.press("ArrowRight");
   expect(await at(page)).not.toBe("#tts-btn");
   expect(await place()).toBe(before);
-  await page.keyboard.press("Escape");
+  // Menu puts them away and brings them back.
+  await remote(page, "ContextMenu");
   await expect(page.locator("body.bars-hidden")).toHaveCount(1);
   expect(await at(page)).toBe("page");
+  await remote(page, "ContextMenu");
+  await expect(page.locator("body.bars-hidden")).toHaveCount(0);
+  expect(await at(page)).toBe("#tts-btn");
+  await remote(page, "ContextMenu");
+  await expect(page.locator("body.bars-hidden")).toHaveCount(1);
   await page.keyboard.press("Enter");
   await expect(page.locator("body.bars-hidden")).toHaveCount(0);
+  await expect(page.getByText("Press ☰ to hide the bars")).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(page.locator("body.bars-hidden")).toHaveCount(1);
+  // Moving off either bar onto the page puts them away too.
+  for (const [out, off] of [["ArrowUp", "ArrowDown"], ["ArrowDown", "ArrowUp"]]) {
+    await page.keyboard.press(out!);
+    await expect(page.locator("body.bars-hidden")).toHaveCount(0);
+    await page.keyboard.press(off!);
+    await expect(page.locator("body.bars-hidden")).toHaveCount(1);
+    expect(await at(page)).toBe("page");
+  }
+  // Back leaves the book, bars or no bars.
+  await page.keyboard.press("ArrowUp");
+  await expect(page.locator("body.bars-hidden")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.waitForURL("**/books*");
 });
@@ -199,6 +217,8 @@ test("the reader's other buttons: chapters and the contents", async ({ page }, i
   }
   expect(new Set(seen).size).toBeGreaterThan(1);
   await remote(page, "ContextMenu");
+  await page.locator("#toc-btn").focus();
+  await page.keyboard.press("Enter");
   await expect(page.locator(".r-sidebar.open")).toBeVisible();
   for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");
   expect(await page.evaluate(() => !!document.activeElement!.closest("#toc-list"))).toBe(true);
@@ -206,4 +226,107 @@ test("the reader's other buttons: chapters and the contents", async ({ page }, i
   await page.screenshot({ path: info.outputPath("contents.png") });
   await page.keyboard.press("Escape");
   await expect(page.locator(".r-sidebar.open")).toHaveCount(0);
+  expect(page.url()).toContain("/read"); // the panel, not the book
+});
+
+test("a menu longer than the screen scrolls with the focus", async ({ page }) => {
+  await page.goto("/books");
+  await expect.poll(() => at(page)).toMatch(/^book /);
+  await page.locator(".tb-user-name").evaluate((n) => n.closest("button")!.focus());
+  await page.keyboard.press("Enter");
+  const list = page.locator(".tb-menu-list:not([hidden])").filter({ hasText: "Preferences" });
+  await expect(list).toBeVisible();
+  // Taller than its room, or this tests nothing.
+  expect(await list.evaluate((l) => l.scrollHeight - l.clientHeight)).toBeGreaterThan(0);
+  const inside = () =>
+    list.evaluate((l) => {
+      const a = document.activeElement!;
+      const r = a.getBoundingClientRect();
+      const box = l.getBoundingClientRect();
+      return !l.contains(a) || (r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && r.bottom <= innerHeight);
+    });
+  const last = await list.locator("a, button").last().textContent();
+  let steps = 0;
+  while ((await at(page)) !== last && steps++ < 40) {
+    await page.keyboard.press("ArrowDown");
+    expect(await inside()).toBe(true);
+  }
+  expect(await at(page)).toBe(last);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  while (steps-- > 1) {
+    await page.keyboard.press("ArrowUp");
+    expect(await inside()).toBe(true);
+  }
+  expect(await list.evaluate((l) => l.scrollTop)).toBeLessThan(20);
+});
+
+test("in the app: the remote's buttons by message, and the server's voice without choosing it", async ({ page }, info) => {
+  // The app's web view (android/shell): no voices of its own, and cfShell.
+  await page.addInitScript(() => {
+    delete (window as { speechSynthesis?: unknown }).speechSynthesis;
+    const listeners: ((e: { data: string }) => void)[] = [];
+    const w = window as unknown as Record<string, unknown>;
+    w["toApp"] = [];
+    w["fromApp"] = (m: unknown) => listeners.forEach((fn) => fn({ data: JSON.stringify(m) }));
+    w["cfShell"] = {
+      postMessage: (m: string) => (w["toApp"] as unknown[]).push(JSON.parse(m)),
+      addEventListener: (_: string, fn: (e: { data: string }) => void) => listeners.push(fn),
+    };
+  });
+  const sent = (type: string) =>
+    page.evaluate((t) => (window as unknown as { toApp: { type: string; state?: string }[] }).toApp.filter((m) => m.type === t), type);
+  const fromApp = (m: unknown) => page.evaluate((x) => (window as unknown as { fromApp(m: unknown): void }).fromApp(x), m);
+  let id = 0;
+  const button = (name: string) => fromApp({ type: "button", button: name, id: ++id });
+
+  // A server's voice: three seconds of silence for each sentence.
+  const samples = 8000 * 3;
+  const wav = Buffer.alloc(44 + samples * 2);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(36 + samples * 2, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(16000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(samples * 2, 40);
+  let spoken = 0;
+  await page.route("**/api/tts/voices", (r) => r.fulfill({ json: { on: true, ok: true, voices: ["af_heart", "bf_emma"] } }));
+  await page.route("**/api/tts", (r) => (spoken++, r.fulfill({ contentType: "audio/wav", body: wav })));
+
+  const uuid = await uuidOf(page, EPUB_TITLE);
+  await page.goto("/books");
+  await page.evaluate((u) => location.assign(`/read?uuid=${u}`), uuid);
+  await expect(page.locator("#progress-label")).not.toHaveText("—", { timeout: 15_000 });
+  await expect.poll(async () => (await sent("ready")).length).toBe(1);
+  await page.keyboard.press("ArrowRight");
+  const hidden = page.locator("body.bars-hidden");
+  await expect(hidden).toHaveCount(1);
+
+  await button("play");
+  await expect.poll(async () => (await sent("media")).at(-1)?.state).toBe("playing");
+  await expect.poll(() => spoken).toBeGreaterThan(0);
+  const voice = page.locator("#tts-voice");
+  await expect(voice).toHaveValue("server:af_heart");
+  await expect(voice.locator("option")).toHaveText(["af_heart", "bf_emma"]);
+
+  await button("menu");
+  await expect(hidden).toHaveCount(0);
+  await expect(voice).toBeVisible();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: info.outputPath("app-reading.png") });
+  await button("menu");
+  await expect(hidden).toHaveCount(1);
+
+  await fromApp({ type: "media", command: "pause", seconds: 0 });
+  await expect.poll(async () => (await sent("media")).at(-1)?.state).toBe("paused");
+
+  await button("menu");
+  await expect(hidden).toHaveCount(0);
+  await button("back"); // the book, though the bars are up
+  await page.waitForURL("**/books*");
 });

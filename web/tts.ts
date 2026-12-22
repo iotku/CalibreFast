@@ -363,14 +363,14 @@ export class Narrator<C extends Chunk> {
         else this.play();
     }
 
-    /** Forward (1) or back (-1) a chunk (crossing into the previous chapter/page at index 0 when supported). */
-    skip(dir: 1 | -1): void {
+    /** Forward (1) or back (-1) a chunk, or several (crossing into the previous chapter/page at index 0 when supported). */
+    skip(dir: 1 | -1, sentences = 1): void {
         if (dir === -1 && this.index === 0 && this.hooks.onStart) {
             void this.stepBack();
             return;
         }
         const max = this.playing ? this.chunks.length : Math.max(0, this.chunks.length - 1);
-        this.index = Math.max(0, Math.min(this.index + dir, max));
+        this.index = Math.max(0, Math.min(this.index + dir * sentences, max));
         if (this.playing) this.restart();
         else if (this.current) void this.hooks.onChunk(this.current, this.index);
     }
