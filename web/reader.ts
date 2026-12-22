@@ -14,8 +14,9 @@ import { canInflate, FetchError, openBuffer, openRemote, type EpubSource } from 
 import { syncGuestBook } from "./guest-sync.js";
 import { offerSignIn, pageColors, setupChrome } from "./reader-chrome.js";
 import { keepsHistory, leaveReader, previewSync, readerBook, type ReaderBook } from "./reader-preview.js";
-import { getSettings, onSettingsChange, setSettings, type ReaderSettings } from "./reader-settings.js";
+import { getSettings, onSettingsChange, type ReaderSettings } from "./reader-settings.js";
 import { blankPages } from "./reader-blank.js";
+import { runChaptersOn } from "./reader-run.js";
 import { noteFormatOpened } from "./last-format.js";
 import { createActivityTracker } from "./activity.js";
 import { clearScrollPadding } from "./pdf-scroll.js";
@@ -255,6 +256,12 @@ const updatePageWidth = (): void => {
 // When a chapter fails to load, epub.js only emits this: display() would never
 // settle, and everything queued after it (page turns too) would wait forever.
 rendition.on("displayerror", (err) => rendition.displaying?.reject(err));
+/** Each chapter starts on the page after the one before (reader-run.ts). */
+const run = runChaptersOn(rendition);
+rendition.on("relocated", (loc) => {
+    // Sections with nothing in them may follow, which epub.js counts.
+    if (loc && run.atEnd()) loc.atEnd = true;
+});
 
 let bookLang = "";
 /** Right-to-left books turn the other way: "forward" is to the left. */
@@ -484,7 +491,7 @@ function chapterStart(): string | null {
 }
 /** What the screen starts with. cfi: epub.js's idea of it, which is about text only, and sometimes early. */
 function screenAnchor(cfi: string): LayoutAnchor {
-    const contents = rendition.getContents()[0];
+    const contents = currentStart ? run.contentsOf(currentStart.index) : null;
     const range = rendition.getRange(cfi);
     if (!contents || !range) return { target: cfi };
     let target = cfi;
@@ -517,7 +524,7 @@ function screenAnchor(cfi: string): LayoutAnchor {
 async function showAnchor({ target, picture }: LayoutAnchor): Promise<void> {
     await rendition.display(target);
     if (picture !== undefined) {
-        const p = rendition.getContents()[0]?.document.querySelectorAll(PICTURES)[picture];
+        const p = run.contentsOf(book.spine.get(target)?.index ?? -1)?.document.querySelectorAll(PICTURES)[picture];
         const r = p?.getBoundingClientRect();
         if (r?.width) rendition.moveTo({ left: r.left, top: r.top });
     }
@@ -666,15 +673,17 @@ function showPosition(): void {
 /**
  * The screen within its chapter, from epub.js: "3 of 12", moving on by one
  * each turn whatever the screen or font size. epub.js counts columns, two to
- * a screen in a spread.
+ * a screen in a spread, where a chapter may also start on the right page: its
+ * screens are counted from the next one.
  */
 function screenInChapter(loc: EpubJS.Location): string {
     const d = loc.start.displayed;
     if (!d || settings().flow === "scrolled") return "";
     const per = Math.max(1, rendition._layout?.divisor ?? 1);
-    const total = Math.ceil(d.total / per);
+    const before = (per - ((d.page - 1) % per)) % per; // its pages on the screen it started on
+    const total = Math.ceil((d.total - before) / per);
     if (total <= 1) return "";
-    return `${Math.min(total, Math.ceil(d.page / per))} of ${total}`;
+    return `${Math.min(total, Math.ceil((d.page - before) / per))} of ${total}`;
 }
 
 // ---- reading stats (activity.ts): pages read forward, not jumped to -------
@@ -691,6 +700,7 @@ let jumped = true;
 const display = rendition.display.bind(rendition);
 rendition.display = (target?: string): Promise<void> => {
     jumped = true;
+    lastTurn = 1;
     return display(target);
 };
 
@@ -802,6 +812,9 @@ function snapScrollLeft(sc: HTMLElement): void {
     });
 }
 
+/** Which way the reader last went: blank screens are passed over that way. */
+let lastTurn: 1 | -1 = 1;
+
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 /**
@@ -810,6 +823,7 @@ const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
  * (tap, swipe, key), so the bars get out of the way.
  */
 function turn(dir: 1 | -1, fromPage = true): void {
+    lastTurn = dir;
     if (fromPage) chrome.hideBars();
     if (settings().flow === "scrolled") {
         const sc = container.querySelector<HTMLElement>(".epub-container");
@@ -836,17 +850,16 @@ byId("next-btn").addEventListener("click", () => turn(1, false));
 
 // ---- blank pages (reader-blank.ts) -------------------------------------------
 // A blank page looks like a book that hasn't loaded, so it says it's blank.
-// Opening a book at its start, blank screens can be turned past by themselves.
+// Whole blank screens are turned past, whichever way the reader was going;
+// sections with nothing in them never get this far (reader-run.ts).
 
 /** The note on one page of the screen: the left (or only) one, or a spread's right one. */
-function makeBlankNote(): { note: HTMLElement; next: HTMLElement; always: HTMLElement } {
+function makeBlankNote(): { note: HTMLElement; next: HTMLElement } {
     const next = el("button", { type: "button", className: "r-blank-btn" }, "Next page");
-    const always = el("button", { type: "button", className: "r-blank-btn r-blank-link" }, "Always skip blank pages at the start");
-    const note = el("div", { className: "r-blank", hidden: true }, el("p", {}, "This page is blank."), next, always);
+    const note = el("div", { className: "r-blank", hidden: true }, el("p", {}, "This page is blank."), next);
     next.addEventListener("click", () => turn(1, false));
-    always.addEventListener("click", () => setSettings({ skipBlankStart: true }));
     container.append(note);
-    return { note, next, always };
+    return { note, next };
 }
 const blankNotes = [makeBlankNote(), makeBlankNote()];
 // One is enough to announce when both pages are blank.
@@ -855,12 +868,10 @@ const hideBlankNotes = (): void => {
     for (const { note } of blankNotes) note.hidden = true;
 };
 
-/** Opened at the book's start, and every screen since has been blank. */
-let blankStart = false;
 /** The screen a skip turned away from: epub.js may report the same place twice. */
 let skippedFrom: string | null = null;
 let skips = 0;
-/** However many blank screens a book starts with, this many are turned past at most. */
+/** However many blank screens follow one another, this many are turned past at most. */
 const MOST_SKIPS = 12;
 
 function checkBlank(): void {
@@ -873,25 +884,29 @@ function checkBlank(): void {
         spread ? 2 : 1,
     );
     const blank = pages.every(Boolean); // the whole screen
-    if (!blank) blankStart = false;
-    if (blank && blankStart && settings().skipBlankStart && skips < MOST_SKIPS) {
+    if (!blank) {
+        skips = 0;
+        skippedFrom = null;
+    }
+    if (blank && settings().flow !== "scrolled" && skips < MOST_SKIPS) {
         if (cfi === skippedFrom) return;
         skippedFrom = cfi;
         skips++;
         // Where the skipping stops is where the book opened: not saved, not read.
         if (openingCfi === cfi) openingCfi = null;
         jumped = true;
-        turn(1, false);
+        turn(lastTurn, false);
         return;
     }
-    blankNotes.forEach(({ note, next, always }, i) => {
+    // The page after the book's last one is meant to be empty.
+    const over = !blank && run.atEnd();
+    blankNotes.forEach(({ note, next }, i) => {
         note.classList.toggle("r-blank--left", spread && i === 0);
         note.classList.toggle("r-blank--right", spread && i === 1);
         // Next turns the whole screen: not offered with a page still to read after this one.
         const after = rtl ? pages.slice(0, i) : pages.slice(i + 1);
         next.hidden = !after.every(Boolean);
-        always.hidden = !blankStart || settings().skipBlankStart;
-        note.hidden = !pages[i];
+        note.hidden = !pages[i] || over;
     });
 }
 rendition.on("relocated", () => {
@@ -899,12 +914,6 @@ rendition.on("relocated", () => {
     requestAnimationFrame(checkBlank);
 });
 relayoutListeners.push(() => requestAnimationFrame(checkBlank));
-onSettingsChange((_s, changed) => {
-    if (!changed.includes("skipBlankStart")) return;
-    skips = 0;
-    skippedFrom = null;
-    checkBlank();
-});
 
 // ---- read aloud (reader-tts.ts) ----------------------------------------------
 
@@ -1109,27 +1118,28 @@ rendition.on("rendered", (section, view) => {
         true,
     );
 
-    swipeToTurn(on, doc, view.element);
+    swipeToTurn(on, doc);
 });
 
 /**
  * Swipe sideways to turn the page (pages layout only: the scrolling layout
  * leaves touches to the browser). The page follows the finger, showing the
- * next one beside it (the view holds the whole chapter; its container
- * clips it to one screen). Let go and it finishes the turn, or goes back,
+ * next one beside it (the container holds the chapter and what follows it,
+ * and clips them to one screen). Let go and it finishes the turn, or goes back,
  * at about the speed the finger was moving: a slow peek turns slowly, a
  * flick at once. Taps (the click handler) still turn without any animation.
  */
-function swipeToTurn(on: EventTarget, doc: Document, view: HTMLElement): void {
+function swipeToTurn(on: EventTarget, doc: Document): void {
     type Sample = { x: number; t: number };
     let start: { x: number; y: number } | null = null;
     let dragging = false;
     let samples: Sample[] = [];
     let anim: Animation | null = null;
+    const strip = (): HTMLElement[] => Array.from(container.querySelectorAll<HTMLElement>(".epub-container > .epub-view"));
 
     const screenWidth = (): number => container.querySelector<HTMLElement>(".epub-container")?.clientWidth || window.innerWidth;
     const shift = (x: number): void => {
-        view.style.transform = x ? `translateX(${x}px)` : "";
+        for (const v of strip()) v.style.transform = x ? `translateX(${x}px)` : "";
     };
     // px/ms over the last ~100ms of the drag (+ is rightwards).
     const velocity = (): number => {
@@ -1141,12 +1151,17 @@ function swipeToTurn(on: EventTarget, doc: Document, view: HTMLElement): void {
         // An ease-out curve that leaves at twice its average speed: twice the
         // distance over the finger's speed keeps the page going as fast as it was.
         const ms = speed > 0.05 ? Math.min(450, Math.max(90, (2 * Math.abs(to - from)) / speed)) : 300;
-        anim = view.animate([{ transform: `translateX(${from}px)` }, { transform: `translateX(${to}px)` }], {
-            duration: ms,
-            easing: "cubic-bezier(0.25, 0.5, 0.5, 1)",
-        });
+        const [first, ...rest] = strip().map((v) =>
+            v.animate([{ transform: `translateX(${from}px)` }, { transform: `translateX(${to}px)` }], {
+                duration: ms,
+                easing: "cubic-bezier(0.25, 0.5, 0.5, 1)",
+            }),
+        );
         shift(to);
+        if (!first) return done();
+        anim = first;
         anim.onfinish = anim.oncancel = () => {
+            for (const a of rest) a.finish();
             anim = null;
             done();
         };
@@ -1166,10 +1181,12 @@ function swipeToTurn(on: EventTarget, doc: Document, view: HTMLElement): void {
                 shift(0);
                 remeasure();
                 const before = sc?.scrollLeft;
+                const shown = strip()[0];
+                lastTurn = dir > 0 ? 1 : -1;
                 const m = rendition.manager;
                 const done = m && (dir > 0 ? m.next() : m.prev());
                 // A page turn scrolls at once; a new chapter removes this view at once.
-                if (view.isConnected && sc?.scrollLeft === before) {
+                if (shown?.isConnected && sc?.scrollLeft === before) {
                     shift(offset);
                     slide(offset, 0, 0, () => undefined);
                 }
@@ -1276,7 +1293,6 @@ document.addEventListener("click", (e) => {
 // reload returns to where this tab was (history.state), which may be newer
 // than what was saved.
 let startCfi = state().cfi || saved?.position || null;
-blankStart = !startCfi;
 try {
     await rendition.display(startCfi || undefined);
 } catch (e) {
@@ -1287,7 +1303,6 @@ try {
     }
     startCfi = null; // stale/invalid CFI (e.g. the book file changed)
     openingCfi = null;
-    blankStart = true;
     await rendition.display().catch((err: unknown) => {
         showFailed(err);
         throw err;
@@ -1334,7 +1349,6 @@ function openAtSavedPercent(): void {
     const cfi = book.locations.cfiFromPercentage(pct);
     if (!cfi) return;
     openingCfi = null; // where it lands is the opening place: not saved until the reader moves
-    blankStart = false;
     void rendition.display(cfi);
 }
 

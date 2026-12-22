@@ -43,6 +43,11 @@ declare namespace EpubJS {
     }
     interface Section {
         href: string;
+        /** Its place in the spine. */
+        index: number;
+        /** The chapter after or before it in reading order. */
+        next(): Section | undefined;
+        prev(): Section | undefined;
         /** Absolute path inside the book, e.g. "/OEBPS/Text/ch1.xhtml". */
         url: string;
         load(request: (url: string) => Promise<unknown>): Promise<Element>;
@@ -67,15 +72,59 @@ declare namespace EpubJS {
         element: HTMLElement;
         /** The highlights' SVG layer, once one is drawn; render() places them again from their text. */
         pane?: { render(): void };
+        section: Section;
+        /** The rendered chapter, once it is. */
+        contents?: Contents;
+        width(): number;
+        /** Sizes the frame to its text. */
+        expand(): void;
+        show(): void;
+        /** Where a CFI or #id is within the chapter's frame. */
+        locationOf(target: string): { left: number; top: number };
+    }
+    interface Views {
+        length: number;
+        all(): View[];
+        first(): View | undefined;
+        last(): View | undefined;
+        find(section: Section): View | undefined;
+        remove(view: View): void;
+        show(): void;
+    }
+    /** epub.js internal: the default view manager, which lays chapters out (reader-run.ts). */
+    interface Manager {
+        container: HTMLElement;
+        views: Views;
+        isPaginated: boolean;
+        settings: { axis?: string; direction?: string };
+        viewSettings: { forceEvenPages: boolean };
+        layout: { name: string; delta: number; pageWidth: number };
+        next(): Promise<void> | void;
+        prev(): Promise<void> | void;
+        display(section: Section, target?: string | number): Promise<void>;
+        append(section: Section): Promise<unknown>;
+        prepend(section: Section): Promise<unknown>;
+        counter(size: { widthDelta: number; heightDelta: number }): void;
+        clear(): void;
+        moveTo(place: { left: number; top: number }, viewWidth?: number): void;
+        scrollTo(x: number, y: number, silent: boolean): void;
+        isVisible(view: View, before: number, after: number, box?: DOMRect): boolean;
+        afterResized(view: View): void;
+        updateAxis(axis: string): void;
+        updateLayout(): void;
     }
     /** A rendered chapter (its iframe's document). */
     interface Contents {
         document: Document;
         window: Window;
+        /** The chapter's place in the spine. */
+        sectionIndex: number;
         /** The CFI of a range in this chapter. */
         cfiFromRange(range: Range): string;
         /** epub.js internal: measures the text again and, if it changed, resizes the view to fit. */
         resizeCheck(): void;
+        /** epub.js internal: how wide the laid out text is, all its pages together. */
+        textWidth(): number;
     }
     interface Rendition {
         display(target?: string): Promise<void>;
@@ -104,11 +153,11 @@ declare namespace EpubJS {
         /** epub.js internal: the queue next()/prev() run on. A task runs whole within one frame. */
         q: { enqueue<T>(task: () => T): Promise<Awaited<T>> };
         /** epub.js internal: the view manager behind next()/prev() (unqueued, no "relocated"). */
-        manager?: { next(): Promise<void> | void; prev(): Promise<void> | void };
+        manager?: Manager;
         /** epub.js internal: works out where the reader is and emits "relocated". */
         reportLocation(): Promise<void>;
         /** The chapters on screen: the manager's collection, or [] before there is one. */
-        views(): { all(): View[] } | View[];
+        views(): Views | View[];
         hooks: { content: { register(fn: (contents: Contents) => void): void } };
         annotations: {
             highlight(cfi: string, data?: object, cb?: () => void, className?: string, styles?: Record<string, string>): void;

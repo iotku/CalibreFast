@@ -168,13 +168,19 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
 
     const lang = (): string => deps.lang() || contents?.document.documentElement.lang || "";
 
-    /** The chapter on screen, split into sentences. False if there's none. */
-    function loadChapter(): boolean {
-        const loc = deps.location();
-        contents = rendition.getContents()[0] ?? null;
-        if (!contents || !loc) return false;
-        dropDetached(loc.start.index);
-        chapter = loc.start.index;
+    /** A chapter that's laid out, by its place in the spine. Two can share a screen (reader-run.ts). */
+    const laidOut = (index: number): EpubJS.Contents | null => rendition.getContents().find((c) => c.sectionIndex === index) ?? null;
+    /** The chapter being read is on screen, if only its last page or its first. */
+    const shows = (loc: EpubJS.Location): boolean => loc.start.index === chapter || loc.end.index === chapter;
+
+    /** A chapter on screen (the one the screen starts in), split into sentences. False if there's none. */
+    function loadChapter(index = deps.location()?.start.index): boolean {
+        if (index === undefined) return false;
+        const found = laidOut(index);
+        if (!found) return false;
+        contents = found;
+        dropDetached(index);
+        chapter = index;
         sentences = sentencesOf(contents.document, lang());
         return true;
     }
@@ -183,7 +189,8 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
     function firstOnPage(): number {
         const loc = deps.location();
         try {
-            const start = loc ? rendition.getRange(loc.start.cfi) : undefined;
+            // A chapter that starts on this screen is all still to read.
+            const start = loc?.start.index === chapter ? rendition.getRange(loc.start.cfi) : undefined;
             if (!start) return 0;
             const i = sentences.findIndex((s) => start.comparePoint(s.range.endContainer, s.range.endOffset) >= 0);
             return i < 0 ? sentences.length : i;
@@ -194,7 +201,11 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
     }
 
     /** The chapter's document on screen, if there is one. */
-    const onScreen = (): Document | null => rendition.getContents()[0]?.document ?? null;
+    const onScreen = (): Document | null => {
+        const loc = deps.location();
+        const index = !loc || shows(loc) ? chapter : loc.start.index;
+        return (laidOut(index) ?? rendition.getContents()[0])?.document ?? null;
+    };
 
     /** The chapter on screen was rendered again (a new size): the sentences are from the old document. */
     const stale = (): boolean => !detached && !!contents && onScreen() !== contents.document;
@@ -206,11 +217,11 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
      */
     function where(s: Sentence): -1 | 0 | 1 {
         const loc = deps.location();
-        if (!loc || loc.start.index !== chapter) return 1;
+        if (!loc || !shows(loc)) return 1;
         if (s.range.startContainer.ownerDocument !== onScreen()) return 0;
         try {
-            const start = rendition.getRange(loc.start.cfi);
-            const end = rendition.getRange(loc.end.cfi);
+            const start = loc.start.index === chapter ? rendition.getRange(loc.start.cfi) : undefined;
+            const end = loc.end.index === chapter ? rendition.getRange(loc.end.cfi) : undefined;
             if (start && start.comparePoint(s.range.endContainer, s.range.endOffset) < 0) return -1;
             if (end && end.comparePoint(s.range.startContainer, s.range.startOffset) > 0) return 1;
         } catch {
@@ -228,7 +239,8 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
         const before = sentences;
         const at = n.current ? before.indexOf(n.current) : -1;
         const was = chapter;
-        if (!loadChapter()) return false;
+        const loc = deps.location();
+        if (!loadChapter(loc && shows(loc) ? chapter : undefined)) return false;
         if (chapter !== was) n.load(sentences, firstOnPage());
         else n.rebase(sentences, at >= 0 ? matching(before, at, sentences) : sentences.length);
         return true;
@@ -445,7 +457,7 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
             if (from) {
                 const before = sentences;
                 const at = n.current ? before.indexOf(n.current) : -1;
-                if (!loadChapter()) return;
+                if (!loadChapter(from.index)) return;
                 if (at >= 0) n.rebase(sentences, matching(before, at, sentences));
             } else if (stale() && !resync(n)) return;
             if (n.current) {
@@ -502,8 +514,14 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
         onEnd: async (n) => {
             if (document.hidden || detached) return nextHidden(n);
             const loc = deps.location();
-            if (!loc || loc.atEnd) return false;
+            if (!loc) return false;
             const was = chapter;
+            // The next chapter starts on this very screen.
+            if (loc.end.index !== undefined && loc.end.index > was && loadChapter(loc.end.index)) {
+                n.load(sentences, 0);
+                return true;
+            }
+            if (loc.atEnd) return false;
             let advanced = false;
             // Through the chapter's last pages to the next one.
             for (let i = 0; i < 50; i++) {
@@ -511,7 +529,7 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
                 deps.turnForward();
                 const now = await moved;
                 if (!now) break;
-                if (now.start.index !== was) {
+                if ((now.end.index ?? now.start.index) !== was) {
                     advanced = true;
                     break;
                 }
@@ -527,7 +545,10 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
                 const now = await moved;
                 if (!now || now.start.index === was) return false;
             }
-            if (!loadChapter() || chapter === was) return false;
+            // Where its first page came up, beside this one's last or on its own.
+            const here = deps.location();
+            const next = here && here.start.index === was ? here.end.index : here?.start.index;
+            if (!loadChapter(next) || chapter === was) return false;
             n.load(sentences, 0);
             return true;
         },
@@ -555,18 +576,18 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
         for (const w of [...waiters]) w(loc);
         // The chapter rendered again (a new size, another flow): the same
         // sentence, in the new document, and the page goes to it if it's off.
-        if (narrator.current && loc.start.index === chapter && stale()) {
+        if (narrator.current && shows(loc) && stale()) {
             if (narrator.playing && !document.hidden) void follow(narrator, false);
             else resync(narrator);
             return;
         }
         if (ours || following || !narrator.playing) return;
         // Ignore epub.js's debounced relocated fired by our own smooth scroll in scrolled mode.
-        if (ownScrollTimer && loc.start.index === chapter) return;
+        if (ownScrollTimer && shows(loc)) return;
         // The reader moved (a page turn, a jump): carry on from there unless
         // the sentence being read is still on screen (a resize, new settings).
         const cur = narrator.current;
-        if (cur && loc.start.index === chapter && where(cur) === 0) return;
+        if (cur && shows(loc) && where(cur) === 0) return;
         startHere(narrator);
     });
 
@@ -580,7 +601,8 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
         startFromRange(range) {
             controls.startFrom((n) => {
                 if (!deps.location() || !rendition.getContents()[0]) return "loading";
-                if (!loadChapter()) return false;
+                const doc = range.startContainer.ownerDocument;
+                if (!loadChapter(rendition.getContents().find((c) => c.document === doc)?.sectionIndex)) return false;
                 if (!sentences.length) return false;
                 n.load(sentences, sentenceIndexForRange(sentences, range));
                 return true;
@@ -604,7 +626,7 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
                         range = undefined;
                     }
                 }
-                if (!loadChapter() || !sentences.length) return false;
+                if (!loadChapter(book.spine.get(cfi)?.index) || !sentences.length) return false;
                 n.load(sentences, range ? sentenceIndexForRange(sentences, range) : firstOnPage());
                 return true;
             });

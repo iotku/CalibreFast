@@ -62,35 +62,118 @@ async function openEpub(page: Page, epub: Buffer): Promise<void> {
   await page.goto(`/read?uuid=${encodeURIComponent(uuid)}&preview=1`);
 }
 
-test("each blank page of a spread says so, in the middle of that page", async ({ page }, info) => {
-  await page.setViewportSize({ width: 1400, height: 800 });
-  await openEpub(page, await makeEpub([["", ""], ["", "Right"], ["Left"], ["Left", "Right"]]));
-  await expect.poll(() => blankNotes(page)).toEqual(["25% next", "75% next"]);
-  await page.screenshot({ path: info.outputPath("both-blank.png") });
+/** The text on each page of the screen, left to right ("" where there's none). */
+const pagesShown = (page: Page): Promise<string[]> =>
+  page.evaluate(() => {
+    const box = document.getElementById("reader-container")!.getBoundingClientRect();
+    const spread = box.width > 800;
+    const out = spread ? ["", ""] : [""];
+    for (const f of document.querySelectorAll<HTMLIFrameElement>("#reader-container iframe")) {
+      const at = f.getBoundingClientRect();
+      if (!at.width) continue;
+      for (const p of f.contentDocument!.querySelectorAll("p")) {
+        const r = p.getBoundingClientRect();
+        const x = at.left + r.left + r.width / 2 - box.left;
+        if (x > 0 && x < box.width) out[spread && x > box.width / 2 ? 1 : 0] += p.textContent!.trim();
+      }
+    }
+    return out;
+  });
+const WIDE = { width: 1400, height: 800 };
+const NARROW = { width: 600, height: 800 };
+const next = (page: Page) => page.locator("#next-btn").click();
+const prev = (page: Page) => page.locator("#prev-btn").click();
 
-  // Next page turns the whole screen: not offered on the left with the right still to read.
-  await page.locator(".r-blank-btn", { hasText: "Next page" }).first().click();
-  await expect.poll(() => blankNotes(page)).toEqual(["25%"]);
-  await page.locator("#next-btn").click();
+test("a chapter starts on the page after the one before, forwards and back", async ({ page }, info) => {
+  await page.setViewportSize(WIDE);
+  await openEpub(page, await makeEpub([["A1", "A2", "A3"], ["B1", "B2"], ["C1"], ["D1", "D2", "D3"]]));
+  const screens = [["A1", "A2"], ["A3", "B1"], ["B2", "C1"], ["D1", "D2"], ["D3", ""]];
+  for (const [i, s] of screens.entries()) {
+    if (i) await next(page);
+    await expect.poll(() => pagesShown(page)).toEqual(s);
+    if (i === 1) await page.screenshot({ path: info.outputPath("run-on.png") });
+    // The page after the end of the book is meant to be empty.
+    expect(await blankNotes(page)).toEqual([]);
+  }
+  await next(page); // nowhere to go
+  await page.waitForTimeout(300);
+  expect(await pagesShown(page)).toEqual(["D3", ""]);
+  for (const s of [...screens].reverse().slice(1)) {
+    await prev(page);
+    await expect.poll(() => pagesShown(page)).toEqual(s);
+  }
+});
+
+test("every page comes up once, turning fast", async ({ page }) => {
+  await page.setViewportSize({ width: 1403, height: 800 }); // pages of half a px
+  await openEpub(page, await makeEpub([["A1"], ["B1", "B2"], ["C1", "C2", "C3"], ["D1", "D2"], ["E1"], ["F1"]]));
+  await expect.poll(() => pagesShown(page)).toEqual(["A1", "B1"]);
+  for (let i = 0; i < 4; i++) await next(page);
+  await expect.poll(() => pagesShown(page)).toEqual(["E1", "F1"]);
+});
+
+test("sections with nothing in them are passed over", async ({ page }) => {
+  await openEpub(page, await makeEpub([[""], ["", ""], ["A1"], [""], ["B1", "B2"], [""]]));
+  for (const [size, screens] of [
+    [NARROW, [["A1"], ["B1"], ["B2"]]],
+    [WIDE, [["A1", "B1"], ["B2", ""]]],
+  ] as const) {
+    await page.setViewportSize(size);
+    await page.reload();
+    for (const [i, s] of screens.entries()) {
+      if (i) await next(page);
+      await expect.poll(() => pagesShown(page)).toEqual(s);
+      expect(await blankNotes(page)).toEqual([]);
+    }
+    for (const s of [...screens].reverse().slice(1)) {
+      await prev(page);
+      await expect.poll(() => pagesShown(page)).toEqual(s);
+    }
+    await prev(page); // only blank sections before it: stays
+    await page.waitForTimeout(500);
+    await expect.poll(() => pagesShown(page)).toEqual(screens[0]);
+  }
+});
+
+test("a blank screen inside a chapter is turned past, a blank page of a spread says so", async ({ page }) => {
+  await page.setViewportSize(NARROW);
+  const epub = await makeEpub([["A1", "", "A3"]]);
+  await openEpub(page, epub);
+  await expect.poll(() => pagesShown(page)).toEqual(["A1"]);
+  await next(page);
+  await expect.poll(() => pagesShown(page)).toEqual(["A3"]);
+  await prev(page);
+  await expect.poll(() => pagesShown(page)).toEqual(["A1"]);
+  await page.setViewportSize(WIDE);
   await expect.poll(() => blankNotes(page)).toEqual(["75% next"]);
-  await page.locator("#next-btn").click();
-  await expect.poll(() => blankNotes(page)).toEqual([]);
 });
 
-test("a blank page on its own says so in the middle of the screen", async ({ page }) => {
-  await page.setViewportSize({ width: 600, height: 800 });
-  await openEpub(page, await makeEpub([["", "Text"]]));
-  await expect.poll(() => blankNotes(page)).toEqual(["50% next"]);
-  await page.locator(".r-blank:not([hidden]) .r-blank-btn").first().click();
-  await expect.poll(() => blankNotes(page)).toEqual([]);
+test("a right-to-left book runs on from right to left", async ({ page }) => {
+  await page.setViewportSize(WIDE);
+  await openEpub(page, await makeEpub([["A1"], ["B1", "B2"], ["C1"]], "rtl"));
+  const screens = [["B1", "A1"], ["C1", "B2"]];
+  await expect.poll(() => pagesShown(page)).toEqual(screens[0]);
+  await next(page);
+  await expect.poll(() => pagesShown(page)).toEqual(screens[1]);
+  await prev(page);
+  await expect.poll(() => pagesShown(page)).toEqual(screens[0]);
 });
 
-test("in a right-to-left book the right page of a spread comes first", async ({ page }) => {
-  await page.setViewportSize({ width: 1400, height: 800 });
-  await openEpub(page, await makeEpub([["", "Second"], ["First"]], "rtl"));
-  await expect.poll(() => blankNotes(page)).toEqual(["75%"]);
-  await page.locator("#next-btn").click();
-  await expect.poll(() => blankNotes(page)).toEqual(["25% next"]);
+test("the contents open a chapter on the left page, and a new window size keeps the place", async ({ page }) => {
+  await page.setViewportSize(WIDE);
+  await openEpub(page, await makeEpub([["A1"], ["B1", "B2"], ["C1", "C2"]]));
+  await expect.poll(() => pagesShown(page)).toEqual(["A1", "B1"]);
+  await next(page);
+  await expect.poll(() => pagesShown(page)).toEqual(["B2", "C1"]);
+  // The one contents entry is chapter A.
+  await page.evaluate(() => document.querySelector<HTMLAnchorElement>("#toc-list a")!.click());
+  await expect.poll(() => pagesShown(page)).toEqual(["A1", "B1"]);
+  await next(page);
+  await expect.poll(() => pagesShown(page)).toEqual(["B2", "C1"]);
+  await page.waitForTimeout(300); // the turn is noted a frame or two later
+  await page.setViewportSize({ width: 1500, height: 800 });
+  await page.waitForTimeout(600);
+  await expect.poll(async () => (await pagesShown(page)).join()).toContain("B2");
 });
 
 /** Presses a text size button n times, waiting out the relayout after each. */
@@ -239,4 +322,83 @@ test("two pages show only when each is wide enough for the text size", async ({ 
   await page.locator('[data-setting="flow"][data-value="paginated"]').click();
   await expect.poll(async () => Math.round((await pages()).width)).toBeLessThanOrEqual(645);
   expect((await pages()).count).toBe(1);
+});
+
+test("a swipe brings in the next chapter beside this one", async ({ browser }) => {
+  const context = await browser.newContext({ ...test.info().project.use, hasTouch: true, viewport: NARROW, deviceScaleFactor: 2.25 });
+  const page = await context.newPage();
+  await openEpub(page, await makeEpub([["A1"], [""], ["B1", "B2"]]));
+  await expect.poll(() => pagesShown(page)).toEqual(["A1"]);
+  await expect(page.locator("iframe")).toHaveCount(3); // laid out ahead
+  const cdp = await context.newCDPSession(page);
+  const touch = (type: string, x?: number) =>
+    cdp.send("Input.dispatchTouchEvent", { type: type as "touchStart", touchPoints: x === undefined ? [] : [{ x, y: 400 }] });
+  const swipe = async (from: number, to: number, midway?: () => Promise<void>) => {
+    await touch("touchStart", from);
+    for (let i = 1; i <= 10; i++) await touch("touchMove", from + ((to - from) * i) / 10);
+    await midway?.();
+    await touch("touchEnd");
+  };
+  await swipe(550, 150, async () => {
+    // Both chapters are on screen while the finger is down.
+    expect(await page.locator(".epub-view:visible").evaluateAll((vs) => vs.map((v) => v.getBoundingClientRect().left < innerWidth * 0.6))).toEqual([true, true]);
+  });
+  await expect.poll(() => pagesShown(page)).toEqual(["B1"]);
+  await page.waitForTimeout(500);
+  await swipe(550, 150);
+  await expect.poll(() => pagesShown(page)).toEqual(["B2"]);
+  await page.waitForTimeout(500);
+  await swipe(550, 150); // the end: slides back
+  await page.waitForTimeout(800);
+  expect(await pagesShown(page)).toEqual(["B2"]);
+  await swipe(150, 550);
+  await expect.poll(() => pagesShown(page)).toEqual(["B1"]);
+  await page.waitForTimeout(500);
+  await swipe(150, 550);
+  await expect.poll(() => pagesShown(page)).toEqual(["A1"]);
+  await context.close();
+});
+
+test("read aloud goes on to the chapter beside this one without turning the page", async ({ page }) => {
+  await page.addInitScript(() => {
+    // A voice that "speaks" each sentence for as long as the test says.
+    const said: string[] = [];
+    const w = window as unknown as { said: string[]; finish: () => void };
+    w.said = said;
+    const voice = { name: "Test", lang: "en-US", voiceURI: "test", localService: true, default: true };
+    let now: SpeechSynthesisUtterance | null = null;
+    w.finish = () => {
+      const u = now;
+      now = null;
+      u?.onend?.(new Event("end") as SpeechSynthesisEvent);
+    };
+    const synth = Object.assign(new EventTarget(), {
+      paused: false, pending: false, speaking: false,
+      getVoices: () => [voice], pause() {}, resume() {}, cancel() { now = null; },
+      speak(u: SpeechSynthesisUtterance) {
+        now = u;
+        said.push(u.text);
+        setTimeout(() => u.onstart?.(new Event("start") as SpeechSynthesisEvent));
+      },
+    });
+    Object.defineProperty(window, "speechSynthesis", { value: synth });
+    Object.defineProperty(window, "SpeechSynthesisUtterance", { value: class extends EventTarget { constructor(public text: string) { super(); } } });
+  });
+  await page.setViewportSize(WIDE);
+  await openEpub(page, await makeEpub([["Alpha one."], ["Bravo one.", "Bravo two."], ["Charlie one."]]));
+  await expect.poll(() => pagesShown(page)).toEqual(["Alpha one.", "Bravo one."]);
+  await page.waitForTimeout(1000); // the opening relayout: the page follows the voice again after it
+  await page.evaluate(() => document.getElementById("tts-btn")!.click());
+  const said = () => page.evaluate(() => (window as unknown as { said: string[] }).said);
+  const finish = () => page.evaluate(() => (window as unknown as { finish: () => void }).finish());
+  await expect.poll(said).toEqual(["Alpha one."]);
+  await finish();
+  await expect.poll(said).toEqual(["Alpha one.", "Bravo one."]);
+  expect(await pagesShown(page)).toEqual(["Alpha one.", "Bravo one."]);
+  await finish();
+  await expect.poll(said).toEqual(["Alpha one.", "Bravo one.", "Bravo two."]);
+  await expect.poll(() => pagesShown(page)).toEqual(["Bravo two.", "Charlie one."]);
+  await finish();
+  await expect.poll(said).toEqual(["Alpha one.", "Bravo one.", "Bravo two.", "Charlie one."]);
+  expect(await pagesShown(page)).toEqual(["Bravo two.", "Charlie one."]);
 });
