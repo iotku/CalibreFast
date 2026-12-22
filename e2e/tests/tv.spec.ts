@@ -53,6 +53,7 @@ test("home: a book, its popup, the reader, and back to the same card", async ({ 
   // Read has the focus; sideways moves in the popup rather than changing the book.
   await expect.poll(() => at(page)).toMatch(/^Read/);
   const hash = await page.evaluate(() => location.hash);
+  expect(await page.locator(".modal-content").evaluate((m) => [m.getBoundingClientRect().x, m.getBoundingClientRect().y, m.offsetWidth, m.offsetHeight])).toEqual([0, 0, 1280, 720]);
   await page.screenshot({ path: info.outputPath("popup.png") });
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowRight");
@@ -386,4 +387,85 @@ test("in the app: the remote's buttons by message, and the server's voice withou
   await expect(hidden).toHaveCount(0);
   await button("back"); // the book, though the bars are up
   await page.waitForURL("**/books*");
+});
+
+test("home starts on Resume, and the title's ring isn't clipped", async ({ page }, info) => {
+  const uuid = await uuidOf(page, EPUB_TITLE);
+  await page.goto(`/read?uuid=${uuid}`);
+  const place = page.locator("#progress-label");
+  await expect(place).not.toHaveText("—", { timeout: 15_000 });
+  const start = (await place.textContent())!;
+  await remote(page, "MediaFastForward"); // a page read, so it's a book being read
+  await expect(place).not.toHaveText(start);
+  await page.waitForTimeout(1500); // saved
+
+  await page.goto("/");
+  await expect(page.locator(".spread-go")).toBeFocused();
+  await page.waitForTimeout(2500); // past the start, and what loads late
+  await expect(page.locator(".spread-go")).toBeFocused();
+  await page.screenshot({ path: info.outputPath("home-resume.png") });
+
+  // The title clips its link's own ring, so it has one itself.
+  await page.locator(".spread-title-link").focus();
+  await expect(page.locator(".spread-title")).toHaveCSS("outline-style", "solid");
+  await expect(page.locator(".spread-title-link")).toHaveCSS("outline-style", "none");
+  await page.screenshot({ path: info.outputPath("home-title.png") });
+});
+
+test("a cover's title shows only on the selected card, and the other books being read are as big as any", async ({ browser, baseURL }, info) => {
+  // As the TV's web view: no hover, like a phone.
+  const context = await browser.newContext({
+    storageState: info.project.use.storageState ?? `${process.env.CF_E2E_RUN_DIR}/storage.json`,
+    baseURL,
+    viewport: { width: 960, height: 540 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  await page.addInitScript(() => localStorage.setItem("cf-tv", "1"));
+
+  await page.goto("/books");
+  await expect.poll(() => at(page)).toMatch(/^book /);
+  expect(await page.evaluate(() => matchMedia("(hover: none)").matches)).toBe(true);
+  /** The books whose title shows, of those with a cover. */
+  const titled = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>(".book:has(.book-cover.loaded)")]
+        .filter((b) => getComputedStyle(b.querySelector(".book-info")!).opacity !== "0")
+        .map((b) => `book ${b.dataset["uuid"] ?? b.dataset["seriesKey"]}`),
+    );
+  await expect.poll(async () => JSON.stringify(await titled())).toBe(JSON.stringify([await at(page)]));
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(async () => JSON.stringify(await titled())).toBe(JSON.stringify([await at(page)]));
+  await page.screenshot({ path: info.outputPath("grid-selected.png") });
+
+  // Ten books being read.
+  const books = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>(".book[data-uuid]")]
+      .filter((b) => b.querySelector("img.loaded"))
+      .slice(0, 10)
+      .map((b) => ({ uuid: b.dataset["uuid"]!, name: b.querySelector(".book-link")!.getAttribute("aria-label") ?? "", authors: "Someone", cover: b.querySelector("img")!.getAttribute("src") })),
+  );
+  expect(books.length).toBe(10);
+  await page.route("**/api/me/home", async (r) => {
+    const res = await r.fetch();
+    const home = (await res.json()) as Record<string, unknown>;
+    await r.fulfill({
+      response: res,
+      json: {
+        ...home,
+        reading: books.map((b) => ({ ...b, title: b.name, has_cover: true })),
+        reading_count: books.length,
+        progress: Object.fromEntries(books.map((b, i) => [b.uuid, { percent: 0.9 - i * 0.08, at: Date.now() - i * 60_000, format: "EPUB" }])),
+      },
+    });
+  });
+  await page.goto("/");
+  const others = page.locator(".spread-also .book");
+  await expect(others).toHaveCount(9);
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: info.outputPath("home-reading.png") });
+  for (const w of await others.evaluateAll((all) => all.map((b) => b.getBoundingClientRect().width))) expect(w).toBeGreaterThanOrEqual(159);
+  await context.close();
 });

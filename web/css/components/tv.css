@@ -38,6 +38,44 @@
     outline-offset: var(--focus-offset);
 }
 
+/* A cover still loading: its title stands in for it only once that takes a
+   while, as with a mouse (book-card.css), or a row's titles show and vanish. */
+[data-tv] .book:has(.book-cover:not(.loaded)):not(:focus-within) .book-info {
+    transition-delay: var(--duration-wait);
+}
+
+@starting-style {
+    [data-tv] .book:has(.book-cover:not(.loaded)) .book-info {
+        opacity: 0;
+        transform: none;
+    }
+}
+
+/* Its title isn't under the mark for a book kept offline, either. */
+[data-tv] .book.is-offline:focus-within::after {
+    opacity: 0;
+}
+
+/* The other books being read are as big as any: small ones can't be told
+   apart from across the room. The row scrolls. */
+[data-tv] .spread-stage.has-also {
+    --also-card: var(--cover-md);
+}
+
+[data-tv] .spread-also > .row-books {
+    grid-auto-columns: var(--cover-md);
+}
+
+/* So does the title of the book being read (Discover). */
+[data-tv] .spread-title-link:focus {
+    outline: none;
+}
+
+[data-tv] .spread-title:has(.spread-title-link:focus) {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-offset);
+}
+
 /* The popup's cover clips too. */
 [data-tv] .cover-link:focus {
     outline-offset: calc(-1 * var(--space-4));
@@ -86,10 +124,22 @@
     display: none;
 }
 
-/* The popup takes the screen, with the cover small enough that Read is
-   under it without scrolling. */
+/* The popup is the whole screen: there's no room to see anything useful
+   behind it. Its cover is small enough that Read is under it without
+   scrolling. */
 [data-tv] .modal-overlay {
-    padding: var(--space-16);
+    padding: 0;
+    align-items: stretch;
+}
+
+[data-tv] .modal-content {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
 }
 
 [data-tv] .modal-content .book-page-side {

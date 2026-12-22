@@ -63,7 +63,7 @@ In a book, the bars go away with Menu, with Select on the page, or by moving off
 
 To rate a book, press Select on the stars, then ← →, then Select again. Without that, arrows only pass over them.
 
-Coming back to a page starts on the book it was left from.
+The home page starts on Resume, when a book is being read. Coming back to a page starts on the book it was left from.
 
 In the app, Back on the home page leaves it, and Home stops reading aloud. The screen stays on while reading aloud, and for 10 minutes after the last button in a book.
 

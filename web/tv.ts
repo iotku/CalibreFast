@@ -192,12 +192,16 @@ function restore(p: NonNullable<typeof place>): boolean {
     return true;
 }
 
+/** Where a page starts: going on with the book being read (Discover), else the first book. */
+const firstStop = (): HTMLElement | null =>
+    [".spread-actions a", ".book-link"].map((s) => [...document.querySelectorAll<HTMLElement>(s)].find(shown)).find(Boolean) ?? null;
+
 /** The page is opening: its rows come one by one, and nothing has been pressed. */
 let starting = false;
 
 /**
  * Something has the focus from the start, so the first press already moves:
- * the card left from, else the first book. Rows above may still come in, so
+ * the card left from, else the first stop. Rows above may still come in, so
  * until a key is pressed (or two seconds pass) it follows the first one.
  */
 function start(): void {
@@ -216,9 +220,11 @@ function start(): void {
         else if (saved && restore(saved)) return;
         else if (performance.now() > until) {
             starting = false;
-            if (!focused()) focusFirst(document.body);
+            const first = firstStop();
+            if (first && !focused()) focusOn(first);
+            else if (!focused()) focusFirst(document.body);
         } else if (starting) {
-            const first = [...document.querySelectorAll<HTMLElement>(".spread-main a[href], .book-link")].find(shown);
+            const first = firstStop();
             if (first && first !== mine) {
                 mine = first;
                 first.focus({ preventScroll: true });

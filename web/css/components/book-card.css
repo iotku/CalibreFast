@@ -306,9 +306,11 @@
 }
 
 /* Touch screens use the popup's controls, but still show a favorite's ★
-   (as a mark only: a tap opens the popup as usual). */
+   (as a mark only: a tap opens the popup as usual). A TV says it has no
+   hover either, but its focus does the same: the title is the selected
+   card's (:focus-within above). */
 @media (hover: none) {
-    .book-info {
+    :where(:root:not([data-tv])) .book-info {
         opacity: 1;
         transform: none;
     }
