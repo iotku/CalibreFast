@@ -381,7 +381,7 @@ type UploadResult struct {
 	SeriesFromPlaceholder string `json:"seriesFromPlaceholder,omitempty"`
 	// Placeholders: not added, as it matches more than one placeholder
 	// (placeholders.go: placeholdersToReplace). Sending it again with
-	// placeholders=all or none says whether it replaces them.
+	// placeholders=all, none or their uuids says which it replaces.
 	Placeholders []placeholderChoiceRow `json:"placeholders,omitempty"`
 }
 
@@ -414,11 +414,7 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer cleanup()
-		phChoice := req.Placeholders
-		if phChoice != placeholdersAll && phChoice != placeholdersNone {
-			phChoice = placeholdersAsk
-		}
-		finishBookUpload(w, r, staged, req.Override, phChoice)
+		finishBookUpload(w, r, staged, req.Override, req.Placeholders)
 		return
 	}
 
@@ -467,11 +463,7 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	override := r.FormValue("override") == "1"
-	phChoice := r.FormValue("placeholders")
-	if phChoice != placeholdersAll && phChoice != placeholdersNone {
-		phChoice = placeholdersAsk
-	}
-	finishBookUpload(w, r, staged, override, phChoice)
+	finishBookUpload(w, r, staged, override, r.FormValue("placeholders"))
 }
 
 func finishBookUpload(w http.ResponseWriter, r *http.Request, files []stagedBookFile, override bool, phChoice string) {
@@ -593,8 +585,13 @@ func processStagedUploadGroup(files []stagedBookFile, override bool, phChoice st
 	}
 	result := UploadResult{Title: merged.Title, Authors: merged.Creators, Formats: formats, Files: names}
 	// The placeholder this book stands for, if any: before it's added,
-	// which deletes it. With no series in the files, its says which.
-	ph := fillFromPlaceholder(&merged.OPFMetadata)
+	// which deletes it. With no series in the files, its says which: the
+	// one the editor chose, when several match.
+	stands := placeholderForNewBook(&merged.OPFMetadata)
+	if ms, _ := placeholdersToReplace(&merged.OPFMetadata, "", phChoice); len(ms) == 1 {
+		stands = ms[0].P
+	}
+	ph := fillFrom(&merged.OPFMetadata, stands)
 	if ph != nil {
 		slog.Info("upload: series from its placeholder", "title", logsafe.Text(merged.Title), "series", logsafe.Text(merged.Series), "series_index", logsafe.Text(merged.SeriesIndex))
 		result.SeriesFromPlaceholder = merged.Series + " #" + merged.SeriesIndex
@@ -625,6 +622,9 @@ func processStagedUploadGroup(files []stagedBookFile, override bool, phChoice st
 		cleanupTemps(entries)
 		result.Placeholders = many.Rows()
 		return result
+	}
+	if len(replaces) == 1 {
+		ph = replaces[0].P
 	}
 	opts := addOptions{By: by, Placeholders: replaces, PlaceholdersDecided: true}
 	if cover := comicUploadCover(files); cover != "" {

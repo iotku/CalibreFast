@@ -7,6 +7,9 @@ package main
 //   - its title by one of its authors (placeholderTitleMatch),
 //   - its ISBN, or
 //   - its title, series and number.
+// and didn't before the change: one it already matched was left on purpose
+// (not ticked when the book was added, or restored since), and saving a
+// cover or a tag doesn't undo that.
 // The deletion is in the edit log, so it can be undone. A book just added
 // isn't matched here: the add decided (placeholdersToReplace).
 // Users' own placeholders are matched too (resolveUserPlaceholdersFor).
@@ -43,9 +46,31 @@ func placeholderMatchesEdited(p *placeholder, b placeholderEditedBook) bool {
 		textkey.Title(b.title) == textkey.FullTitle(p.Meta.Title) || textkey.Title(p.Meta.Title) == textkey.FullTitle(b.title))
 }
 
-// placeholdersCatalogChanged: next rereads the books in uuids; a
-// placeholder any of them now stands for is deleted.
-func placeholdersCatalogChanged(next *catalog, uuids []string) {
+// placeholderBookIn is book u as catalog c (may be nil) has it, without its
+// ISBNs, which the catalog doesn't hold; false when it isn't there.
+func placeholderBookIn(c *catalog, u string) (b placeholderEditedBook, id int64, ok bool) {
+	if c == nil {
+		return b, 0, false
+	}
+	cb, ok := c.lookup(u)
+	if !ok || cb.Removed {
+		return b, 0, false
+	}
+	b = placeholderEditedBook{title: cb.Title, isbns: map[string]bool{}}
+	for _, a := range cb.AuthorIDs {
+		b.authors = append(b.authors, c.authorNames[a])
+	}
+	if cb.Series != 0 {
+		b.series = strings.TrimSpace(c.seriesNames[cb.Series])
+		b.index = cb.SeriesIndex
+	}
+	return b, cb.ID, true
+}
+
+// placeholdersCatalogChanged: next rereads the books in uuids, which old
+// had as they were; a placeholder any of them now stands for, and didn't in
+// old, is deleted.
+func placeholdersCatalogChanged(old, next *catalog, uuids []string) {
 	if appDB == nil || next == nil || len(uuids) == 0 {
 		return
 	}
@@ -60,19 +85,11 @@ func placeholdersCatalogChanged(next *catalog, uuids []string) {
 		if _, added := placeholdersSettled.LoadAndDelete(u); added {
 			continue // just added: the add said what it replaces
 		}
-		cb, ok := next.lookup(u)
-		if !ok || cb.Removed {
+		b, id, ok := placeholderBookIn(next, u)
+		if !ok {
 			continue
 		}
-		b := placeholderEditedBook{title: cb.Title, isbns: map[string]bool{}}
-		for _, a := range cb.AuthorIDs {
-			b.authors = append(b.authors, next.authorNames[a])
-		}
-		if cb.Series != 0 {
-			b.series = strings.TrimSpace(next.seriesNames[cb.Series])
-			b.index = cb.SeriesIndex
-		}
-		byID[cb.ID] = len(books)
+		byID[id] = len(books)
 		books = append(books, b)
 		bookUUIDs = append(bookUUIDs, u)
 	}
@@ -105,6 +122,9 @@ func placeholdersCatalogChanged(next *catalog, uuids []string) {
 		for i, b := range books {
 			if !placeholderMatchesEdited(p, b) {
 				continue
+			}
+			if was, _, ok := placeholderBookIn(old, bookUUIDs[i]); ok && placeholderMatchesEdited(p, was) {
+				continue // it matched already: left on purpose
 			}
 			if err := replacePlaceholderLogged(p, bookUUIDs[i], whyEdited, nil); err != nil {
 				slog.Error("placeholder", "uuid", logsafe.Text(p.UUID), "err", logsafe.Text(err))

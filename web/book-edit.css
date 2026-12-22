@@ -1363,23 +1363,7 @@ input[type="date"].meta-input::-webkit-calendar-picker-indicator:hover {
     flex: 1;
 }
 
-.ph-choice ul {
-    margin: var(--space-6) 0 var(--space-10);
-    padding-left: var(--space-20);
-}
-
-.ph-choice a {
-    color: inherit;
-    text-decoration: underline;
-}
-
-.ph-choice-buttons {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-8);
-}
-
-.edit-status .ph-choice-buttons .btn-override {
+.edit-status .ph-choice .btn-override {
     margin-left: 0;
 }
 

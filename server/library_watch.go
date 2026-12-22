@@ -245,7 +245,7 @@ func reloadLibrary() error {
 	tableChanged(nil) // every row: a tag renamed changes rows no book's entry shows
 	gapsReset()
 	hcReviewsCatalogChanged(old, next, all)
-	placeholdersCatalogChanged(next, changed)
+	placeholdersCatalogChanged(old, next, changed)
 	favoritesCatalogChanged(old, next, changed) // a book by a starred author added in Calibre is news too
 	refreshAllCaches()
 	refreshDiscoverSoon()

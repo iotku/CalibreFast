@@ -159,3 +159,59 @@ func TestPlaceholderAsSource(t *testing.T) {
 		t.Errorf("editor sources %+v", cached)
 	}
 }
+
+// A book that matches two placeholders replaces only the one chosen, from
+// the upload page (which gives it its series) and the import queue.
+func TestOnePlaceholderChosen(t *testing.T) {
+	db := withTestLibrary(t)
+	setupTestAppDB(t)
+	origData := dataDir
+	dataDir = t.TempDir()
+	placeholdersChanged()
+	t.Cleanup(func() { dataDir = origData; placeholdersChanged() })
+	save := func(title, series, index string) *placeholder {
+		t.Helper()
+		p := &placeholder{Meta: OPFMetadata{Title: title, Creators: []string{"Terry Pratchett"}, Series: series, SeriesIndex: index}}
+		if err := savePlaceholder(p, nil); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+
+	wrong, right := save("Mort", "Discworld", "4"), save("Mort", "Discworld", "5")
+	data := titledEPUB(t, "Mort", "Terry Pratchett", "x")
+	if res := uploadFiles(t, "mort.epub", data, false); res.UUID != "" || len(res.Placeholders) != 2 {
+		t.Fatalf("not asked: %+v", res)
+	}
+	res := uploadFilesChoosing(t, "mort.epub", data, false, right.UUID)
+	if res.UUID == "" {
+		t.Fatalf("upload: %+v", res)
+	}
+	if placeholderByUUID(right.UUID) != nil || placeholderByUUID(wrong.UUID) == nil {
+		t.Error("upload: want only the chosen placeholder replaced")
+	}
+	var index float64
+	if err := db.QueryRow(`SELECT series_index FROM books WHERE uuid = ?`, res.UUID).Scan(&index); err != nil || index != 5 {
+		t.Errorf("series index %v, err %v, want the chosen placeholder's 5", index, err)
+	}
+
+	wrong, right = save("Small Gods", "Discworld", "13"), save("Small Gods", "Elsewhere", "1")
+	w, dir := newTestWatcher(t)
+	writeTestFile(t, filepath.Join(dir, "Small Gods.epub"), titledEPUB(t, "Small Gods", "Terry Pratchett", "z"))
+	w.scan()
+	w.scan()
+	items := w.inbox.list()
+	if len(items) != 1 {
+		t.Fatalf("%d items", len(items))
+	}
+	id, meta := items[0].ID, items[0].Merged.OPFMetadata
+	if _, err := w.inbox.approveWith(id, meta, false, placeholdersAsk, nil); err == nil {
+		t.Fatal("import: not asked")
+	}
+	if _, err := w.inbox.approveWith(id, meta, false, right.UUID, nil); err != nil {
+		t.Fatal(err)
+	}
+	if placeholderByUUID(right.UUID) != nil || placeholderByUUID(wrong.UUID) == nil {
+		t.Error("import: want only the chosen placeholder replaced")
+	}
+}
