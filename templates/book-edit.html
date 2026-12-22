@@ -570,7 +570,8 @@
                 <div class="cover-dialog-body">
                     <div class="cover-tools">
                         <label class="cover-tool">Upload image…<input type="file" id="cover-file" accept=".jpg,.jpeg,.png" hidden /></label>
-                        <button type="button" id="cover-online" class="cover-tool" hidden>Look up cover online</button>
+                        <button type="button" id="cover-online-isbn" class="cover-tool" hidden>Search online by ISBN</button>
+                        <button type="button" id="cover-online-title" class="cover-tool" hidden>Search online by title &amp; author</button>
                         <button type="button" id="cover-revert" class="cover-tool cover-tool-revert" hidden>↺ Revert to previous cover</button>
                     </div>
                     <p id="cover-status" class="cover-status" role="status"></p>
@@ -748,7 +749,7 @@ import { mountMetadataEditor } from {{ asset "metadata.js" }};
                     autoDefault: book.pending,
                     placeholderCover: form.dataset.placeholderCover,
                     opener: coverBtn,
-                    isbnInput: {{ if .Lookups }}form.querySelector('[name="identifier_isbn"]'){{ else }}null{{ end }},
+                    lookup: {{ if .Lookups }}{ form, hardcover: {{ if .Hardcover }}true{{ else }}false{{ end }} }{{ else }}null{{ end }},
                     onChanged(message) {
                         document.getElementById("edit-cover-img").src = book.pending
                             ? `${book.cover}?t=${Date.now()}`

@@ -1,9 +1,10 @@
 // The metadata editor's cover dialog, opened from the cover in the banner:
 // every cover the book could have, large enough to compare quality.
 //   - Choices: the current cover and the first pages of the book's PDF and
-//     EPUB (loaded when the dialog first opens), an uploaded image, and Open
-//     Library's cover for the ISBN in the lookup box. That one goes to another
-//     site (through the server), so only on a click.
+//     EPUB (loaded when the dialog first opens), an uploaded image, and the
+//     covers Hardcover (when it's set up) and Open Library have for the form's
+//     ISBN, or for its title and author, a button each. Those go to other
+//     sites (through the server), so only on a click.
 //   - The choices are a column; the current cover starts shown large beside it.
 //     Clicking a choice shows it large too, two at most, side by side (a
 //     third replaces the older one). "Actual pixels" shows them pixel for pixel.
@@ -13,9 +14,11 @@
 import {
     type CoverChoice, currentCover, epubPages, fetchCoverStatus, fileChoice, formatBytes, imageChoice, pdfPages, revertCover,
 } from "./cover-sources.js";
+import { tidyAuthors } from "./authors.js";
 import type { BookTarget } from "./book-target.js";
 import { CONVERTED_FORMATS } from "./formats.js";
 import { api, closeOnBackdropClick, el, errorMessage, maybeId } from "./dom.js";
+import { validIsbn } from "./isbn-tools.js";
 import { pacedLookup, waitForRoom, waitNotice } from "./lookup-pace.js";
 import type { CoverCandidate } from "./types.js";
 
@@ -33,8 +36,11 @@ export interface CoverDialogOptions {
     placeholderCover?: string | undefined;
     /** The banner's cover button: it opens the dialog. */
     opener: HTMLElement;
-    /** The form's ISBN field; null with -no-lookups (no online covers). */
-    isbnInput: HTMLInputElement | null;
+    /**
+     * Online covers: the form whose ISBN, title and authors are searched for,
+     * and whether Hardcover is set up. null with -no-lookups.
+     */
+    lookup: { form: HTMLFormElement; hardcover: boolean } | null;
     /** After the cover changed (saved or reverted), with a message to show. */
     onChanged(message: string): void;
 }
@@ -42,24 +48,26 @@ export interface CoverDialogOptions {
 /** At most this many choices are shown large at once (side by side). */
 const COMPARE = 2;
 
-export function mountCoverDialog({ book, autoDefault = false, placeholderCover, opener, isbnInput, onChanged }: CoverDialogOptions): void {
+export function mountCoverDialog({ book, autoDefault = false, placeholderCover, opener, lookup, onChanged }: CoverDialogOptions): void {
     const dialogEl = maybeId("cover-dialog", HTMLDialogElement);
     const listEl = maybeId("cover-choices");
     const viewEl = maybeId("cover-view");
     const viewItemsEl = maybeId("cover-view-items");
     const statusEl = maybeId("cover-status");
     const fileEl = maybeId("cover-file", HTMLInputElement);
-    const onlineEl = maybeId("cover-online", HTMLButtonElement);
+    const isbnEl = maybeId("cover-online-isbn", HTMLButtonElement);
+    const titleEl = maybeId("cover-online-title", HTMLButtonElement);
     const revertEl = maybeId("cover-revert", HTMLButtonElement);
     const actualEl = maybeId("cover-actual", HTMLButtonElement);
-    if (!dialogEl || !listEl || !viewEl || !viewItemsEl || !statusEl || !fileEl || !onlineEl || !revertEl || !actualEl) return;
+    if (!dialogEl || !listEl || !viewEl || !viewItemsEl || !statusEl || !fileEl || !isbnEl || !titleEl || !revertEl || !actualEl) return;
     // Non-null from here on (also inside the functions below).
     const dialog: HTMLDialogElement = dialogEl;
     const list: HTMLElement = listEl;
     const view: HTMLElement = viewEl;
     const viewItems: HTMLElement = viewItemsEl;
     const status: HTMLElement = statusEl;
-    const onlineBtn: HTMLButtonElement = onlineEl;
+    const isbnBtn: HTMLButtonElement = isbnEl;
+    const titleBtn: HTMLButtonElement = titleEl;
     const revertBtn: HTMLButtonElement = revertEl;
     const actualBtn: HTMLButtonElement = actualEl;
 
@@ -238,75 +246,129 @@ export function mountCoverDialog({ book, autoDefault = false, placeholderCover, 
         }
     });
 
-    // ---- Online: Open Library's cover for the ISBN -----------------------------------
+    // ---- Online: covers by ISBN, or by title and author ---------------------------------
 
-    const isbn = (): string => isbnInput?.value.replace(/[^0-9Xx]/g, "") ?? "";
-    let kept: CoverCandidate[] = []; // from a lookup the admin kept (web/isbn-tools.ts)
-    const online = new Set<string>(); // cover URLs already shown
+    /** The sources with covers (Go: coverSources in lookup.go), the likeliest best first. */
+    const sources: [id: string, name: string][] = [
+        ...(lookup?.hardcover ? [["hardcover", "Hardcover"] as [string, string]] : []),
+        ["openlibrary", "Open Library"],
+    ];
+    const sourceNames = sources.map(([, name]) => name).join(" and ");
+
+    type Query = { isbn: string } | { title: string; author: string };
+    const field = (name: string): string =>
+        lookup?.form.querySelector<HTMLInputElement>(`[name="${name}"]`)?.value.trim() ?? "";
+    const byIsbn = (): Query | null => {
+        const isbn = field("identifier_isbn");
+        return isbn ? { isbn } : null;
+    };
+    const byTitle = (): Query | null => {
+        const title = field("title");
+        return title ? { title, author: tidyAuthors(field("creators"))[0] ?? "" } : null;
+    };
+    const describeQuery = (q: Query): string =>
+        "isbn" in q ? `ISBN ${q.isbn}` : `“${q.title}”${q.author ? ` by ${q.author}` : ""}`;
+
+    let kept: CoverCandidate[] = []; // of the matches ticked in the lookup bar (web/isbn-tools.ts)
+    const online = new Set<string>(); // cover URLs already in the list
+    let searching = false;
 
     const updateOnline = (): void => {
-        const n = isbn();
-        onlineBtn.hidden = !isbnInput || (!n && !kept.some((k) => !online.has(k.url)));
-        onlineBtn.title = n ? `Asks Open Library for the cover of ISBN ${n}` : "The cover from the Open Library lookup";
+        for (const [btn, q] of [[isbnBtn, byIsbn()], [titleBtn, byTitle()]] as const) {
+            btn.hidden = !lookup || !q;
+            btn.disabled = searching;
+            if (q) btn.title = `Sends ${describeQuery(q)} to ${sourceNames}`;
+        }
     };
-    isbnInput?.addEventListener("input", updateOnline);
+    lookup?.form.addEventListener("input", updateOnline);
     document.addEventListener("cf:cover-candidates", (e) => {
         kept = (e as CustomEvent<CoverCandidate[]>).detail;
-        updateOnline();
     });
 
-    onlineBtn.addEventListener("click", async () => {
-        onlineBtn.disabled = true;
-        const n = isbn();
-        const urls = kept.map((k) => k.url);
-        let note = "";
+    /** Adds a lookup's cover to the choices; else says why not. */
+    async function addOnline(url: string, label: string): Promise<CoverChoice | string> {
+        if (!url.startsWith("/metadata/lookup/cover?")) return "cover unavailable";
+        // Open Library's covers count against its limit too: wait for room, and say so.
+        const from = new URLSearchParams(url.slice(url.indexOf("?") + 1)).get("src") ?? "";
+        const name = sources.find(([id]) => id === from)?.[1] ?? label;
+        const why = await waitForRoom(from, "cover", waitNotice(say, status, name));
+        if (why) return why;
+        const choice = await imageChoice(book, `${url}&wait=1`, label);
+        if (!choice) return "cover unavailable";
+        online.add(url);
+        add(choice, { first: true });
+        return choice;
+    }
+
+    /** One source's covers for q, and its answer in words. */
+    async function searchSource(id: string, name: string, q: Query): Promise<{ added: CoverChoice[]; answer: string }> {
+        const added: CoverChoice[] = [];
         try {
-            if (n) {
-                say(`Looking up ISBN ${n} on Open Library…`);
-                const r = await pacedLookup("openlibrary", { isbn: n }, waitNotice(say, status, "Open Library"));
-                const match = r.matches?.[0];
-                if (match?.cover) urls.unshift(match.cover);
-                else note = match ? `Open Library has no cover for ISBN ${n}.` : `Open Library: ${r.error || "no match"}.`;
+            const r = await pacedLookup(id, { ...q }, waitNotice(say, status, name));
+            if (!r.matches?.length) return { added, answer: r.error || "no match" };
+            const covers = new Map<string, string>(); // URL: its book's title
+            for (const m of r.matches) if (m.cover && !covers.has(m.cover)) covers.set(m.cover, m.option.Title);
+            if (!covers.size) return { added, answer: "no cover" };
+            let listed = 0;
+            let problem = "";
+            for (const [url, title] of covers) {
+                if (online.has(url)) {
+                    listed++;
+                    continue;
+                }
+                // A title can match other books: say which one this is.
+                const got = await addOnline(url, "isbn" in q || !title ? name : `${name}: ${title}`);
+                if (typeof got === "string") problem = got;
+                else added.push(got);
             }
-            const added: CoverChoice[] = [];
-            for (const url of urls) {
-                if (online.has(url)) continue;
-                online.add(url);
-                let src = url;
-                if (url.startsWith("/metadata/lookup/cover?")) {
-                    // Open Library's covers count against its limit too: wait for room, and say so.
-                    const from = new URLSearchParams(url.slice(url.indexOf("?") + 1)).get("src") ?? "";
-                    const why = await waitForRoom(from, "cover", waitNotice(say, status, from === "hardcover" ? "Hardcover" : "Open Library"));
-                    if (why) {
-                        note = `Couldn't fetch the cover: ${why}.`;
-                        continue;
-                    }
-                    src = `${url}&wait=1`;
-                }
-                const choice = await imageChoice(book, src, "Open Library");
-                if (choice) {
-                    add(choice, { first: true });
-                    added.push(choice);
-                }
+            const parts = [added.length ? `${added.length} found` : "", listed ? `${listed} already listed` : "", problem];
+            return { added, answer: parts.filter(Boolean).join(", ") };
+        } catch (err) {
+            return { added, answer: errorMessage(err) };
+        }
+    }
+
+    /** Asks every source at once; their covers join the list as they come. */
+    async function searchOnline(q: Query | null): Promise<void> {
+        if (!q || searching) return;
+        if ("isbn" in q && !validIsbn(q.isbn)) {
+            say(`${q.isbn} isn't a valid ISBN (wrong length or check digit).`, true);
+            return;
+        }
+        searching = true;
+        updateOnline();
+        say(`Searching ${sourceNames} for ${describeQuery(q)}…`);
+        try {
+            const results = await Promise.all(sources.map(([id, name]) => searchSource(id, name, q)));
+            const added = results.flatMap((r) => r.added);
+            // The covers of the lookup bar's ticked matches, too.
+            for (const k of kept) {
+                if (online.has(k.url)) continue;
+                const got = await addOnline(k.url, k.source);
+                if (typeof got !== "string") added.push(got);
             }
             if (added[0]) {
                 selected = current ? [current, added[0]] : [added[0]];
                 renderView();
             }
-            say(added.length ? "Open Library's cover is next to the current one." : note || "No new cover found online.");
+            const answers = sources.map(([, name], i) => `${name}: ${results[i]!.answer}`).join(" · ");
+            const next = "isbn" in q && !added.length && byTitle() ? " Try Search online by title & author." : "";
+            say(`Covers for ${describeQuery(q)}. ${answers}.${next}`);
         } catch (err) {
             say(`Lookup failed: ${errorMessage(err)}`, true);
         } finally {
-            onlineBtn.disabled = false;
+            searching = false;
             updateOnline();
         }
-    });
+    }
+    isbnBtn.addEventListener("click", () => void searchOnline(byIsbn()));
+    titleBtn.addEventListener("click", () => void searchOnline(byTitle()));
     updateOnline();
 
     // ---- Opening ---------------------------------------------------------------------
 
     opener.addEventListener("click", () => {
-        updateOnline(); // the ISBN may have changed without an input event
+        updateOnline(); // the fields may have changed without an input event
         if (!dialog.open) dialog.showModal();
         say(filesLoaded ? hint() : "Loading the book's covers…");
         void fetchCoverStatus(book).then((s) => (revertBtn.hidden = !s.hasBackup));

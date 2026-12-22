@@ -143,7 +143,7 @@ Authors are shown by name everywhere ("Alan A. A. Donovan & Brian W. Kernighan")
   - Nothing is preselected, so Enter adds exactly what you typed.
   - ↑/↓ highlight a suggestion; Enter, Tab or a click takes it.
 - **Cover dialog:** clicking the cover (it's usually right already) opens every cover the book could have, large enough to compare quality, each with its size in pixels and bytes. A picture is saved as it is when it's a JPEG up to 2560px wide and 5 MB (no re-compression); anything else is converted to JPEG once, scaled down to 2560px wide if wider.
-  - **Choices:** the current cover and the first 5 pages of the book's PDF and EPUB, loaded when the dialog opens. Also **Upload image…**, and **Look up cover online**: with an ISBN in the lookup box (the book's own, or one found in its files), it asks Open Library for that ISBN's cover, and it also shows the cover from a kept lookup.
+  - **Choices:** the current cover and the first 5 pages of the book's PDF and EPUB, loaded when the dialog opens. Also **Upload image…**, and **Search online by ISBN** (when the form has one) and **Search online by title & author**: each asks Hardcover (when it's set up) and Open Library for their covers, using what's in the form, and also shows the covers of the matches ticked in the lookup bar. A cover found by title is labelled with the title it matched, since that can be another book.
   - **Comparing:** the current cover starts shown large. Click another to see the two side by side (a third replaces the older one; clicking one again hides it). An upload or an online cover is shown next to the current one. **Actual pixels** shows them pixel for pixel.
   - **Use this cover** saves it right away, without **Apply Changes**. **Revert** brings back the previous one.
 - **Apply Changes** saves and opens the book page. It's off until you change a field (what the editor fills in or tidies when it loads doesn't count), and off again if you undo your changes.
@@ -170,7 +170,7 @@ Both only offer choices. Nothing is saved until **Apply Changes**.
   - **Try Google Books** asks Google for the same book, as one more match to tick. It's offered only when the server has a Google Books API key (`CF_GOOGLE_BOOKS_KEY`), and not with `-no-google-books`.
   - **Try Hardcover** asks Hardcover the same way. It often has the series and its number, genres and a cover. It's offered only when the server has a Hardcover API token (`CF_HARDCOVER_TOKEN`), and not with `-no-hardcover`.
   - A match's identifier pill adds identifiers (ISBN, `olid`, `google`, `hardcover`) without crossing anything out.
-  - Open Library's cover, when it has one, is fetched only when you click **Look up cover online** in the cover dialog.
+  - Covers from Open Library and Hardcover are fetched only when you search for them in the cover dialog (above).
   - **Only on a click:** nothing is sent when the editor opens, on upload, or when an ISBN is found, and each click asks one site at a time. Answers are cached, each site has rate and daily limits, and `-no-lookups` turns lookups off.
 
 ### Description editor
