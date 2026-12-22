@@ -352,7 +352,8 @@ Editors and admins on a server with `-allow-writes` can remove books from the li
   - **Contents** lists the comic's folders of pages (chapters), when it has more than one.
   - **Your place and bookmarks** are saved as in the other readers. A comic's place isn't synced with KOReader, and reading a comic isn't sent to Hardcover (its reading status here still follows it). CBR files are repacked by the server for reading, once; the library's file isn't changed. Comics aren't kept for reading offline.
 - **Highlights and notes** (EPUB, and PDFs that have text):
-  - Select text and a small toolbar offers six colours, **Note** (highlights and opens the note editor) and **Copy**.
+  - Select text and a small toolbar offers six colours, **Note** (highlights and opens the note editor), **Copy** and **Look up**.
+  - **Look up** (on a highlight too) offers **Dictionary** (Wiktionary, up to 3 words), **Wikipedia**, **Translate** (Google Translate) and **Web search** (DuckDuckGo), in your browser's language and in a new tab, and **In this book**, which searches the open book. The words go to one of those sites only when you choose it.
   - Tap or click a highlight to change its colour, edit its note or delete it.
   - The sidebar's **Notes** tab lists them in book order, with chapter and page; choosing one goes there, and Back returns.
   - They stay on the same words whatever the font size, layout or zoom.

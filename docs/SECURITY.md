@@ -130,6 +130,10 @@ The metadata editor's lookup bar sends a book's ISBN (**Search ISBN**) or its ti
 - **Limits:** each site has a rate and daily limit, and CalibreFast backs off when a site says to (HTTP 429).
 - **`-no-lookups`** turns lookups off entirely; **`-no-google-books`** (or leaving `CF_GOOGLE_BOOKS_KEY` unset) turns off Google only.
 
+### Looking up words while reading
+
+**Look up** in the readers' highlight toolbar (`web/lookup.ts`) is plain links to Wiktionary, Wikipedia, Google Translate and DuckDuckGo, opened in a new tab with `noopener noreferrer`. Nothing is sent until the reader follows one; then that site gets the selected words and, as with any link, the reader's own address. The server isn't involved. The words are encoded into a query value of a fixed address, so a book can't choose where they go.
+
 ### Hardcover series
 
 With `CF_HARDCOVER_TOKEN` set, editors can link a series to Hardcover and review its book list (`internal/hardcoverseries`, `/missing/hardcover`). This tells Hardcover what series are in your library.

@@ -752,6 +752,8 @@ body[data-preview] #tab-notes {
 .r-annot {
     position: fixed;
     z-index: var(--z-reader-annot);
+    box-sizing: border-box;
+    max-width: calc(100vw - 16px);
     padding: var(--space-4) var(--space-6);
     background: var(--chrome-bg);
     border: 1px solid var(--chrome-border);
@@ -765,8 +767,51 @@ body[data-preview] #tab-notes {
 
 .r-annot-tools {
     display: flex;
+    flex-wrap: wrap; /* a narrow phone: more tools than fit in a row */
     align-items: center;
+    justify-content: center;
     gap: var(--space-2);
+}
+
+/* .r-btn's display would show them all the same. */
+.r-annot-tools .r-btn[hidden] {
+    display: none;
+}
+
+/* Where to look the text up, under the tools (web/lookup.ts). Sized to the
+   tools' width, as the note is. */
+.r-annot-lookup {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 0;
+    min-width: 100%;
+    margin-top: var(--space-4);
+    border-top: 1px solid var(--chrome-border);
+}
+
+.r-annot-lookup[hidden] {
+    display: none;
+}
+
+.r-annot-lookup > * {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap);
+    padding: 0 var(--space-10);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    font-size: var(--font-size-md);
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.r-annot-lookup > :hover {
+    background: var(--chrome-hover);
 }
 
 /* An existing highlight's note, above its tools. Sized to the tools' width
