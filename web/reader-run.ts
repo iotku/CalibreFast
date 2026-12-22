@@ -31,6 +31,14 @@ export interface Run {
     atEnd(): boolean;
     /** The chapter with this spine index, if it's laid out. */
     contentsOf(index: number): EpubJS.Contents | null;
+    /** The spine index of the chapter the strip starts with, if there's a strip. */
+    first(): number | null;
+    /**
+     * The next display() starts the strip with this chapter, a little before
+     * the one displayed: coming back to a place, a spread then has the same two
+     * pages on it as before.
+     */
+    startWith(index: number | null): void;
 }
 
 export function runChaptersOn(rendition: EpubJS.Rendition): Run {
@@ -41,6 +49,8 @@ export function runChaptersOn(rendition: EpubJS.Rendition): Run {
     const apart = new Set<number>();
     /** The chapter the screen starts in, and how far into it (px). */
     let at: { view: EpubJS.View; offset: number } | null = null;
+    /** What startWith asked for. */
+    let lead: number | null = null;
     /** Fills the strip up to whole screens. Kept last by its CSS order. */
     const spacer = document.createElement("div");
     spacer.className = "r-run-end";
@@ -214,7 +224,7 @@ export function runChaptersOn(rendition: EpubJS.Rendition): Run {
      * something in it: at target or its start, or going back at its last
      * screen. With nothing that way, the nearest the other way.
      */
-    async function begin(section: EpubJS.Section, dir: 1 | -1, target?: string): Promise<void> {
+    async function begin(section: EpubJS.Section, dir: 1 | -1, target?: string, from: number | null = null): Promise<void> {
         let turned = false;
         for (let s = section; ; ) {
             m.clear();
@@ -242,7 +252,8 @@ export function runChaptersOn(rendition: EpubJS.Rendition): Run {
             }
             unhide(view); // the whole book is blank: shown as it is
             for (let i = 0; dir < 0 && !even() && i < MOST_BEHIND; i++) if (!(await extend(-1))) break;
-            goTo(target && s === section ? placeOf(view, target) : dir > 0 ? 0 : lastScreen());
+            for (let i = 0; from !== null && s === section && (m.views.first()?.section.index ?? 0) > from && i < MOST_BEHIND; i++) if (!(await extend(-1))) break;
+            goTo(target && s === section ? placeOf(view, target) : dir > 0 ? startOf(view) : lastScreen());
             break;
         }
         m.views.show();
@@ -297,14 +308,16 @@ export function runChaptersOn(rendition: EpubJS.Rendition): Run {
         };
         m.display = async (section, target) => {
             const place = typeof target === "string" && target !== section.href ? target : undefined;
+            const from = lead;
+            lead = null;
             if (runs()) {
                 const view = m.views.find(section);
-                if (view && !empty.has(view) && (place || startOf(view) === 0)) {
+                if (view && !empty.has(view) && (place || startOf(view) === 0) && (from === null || m.views.first()?.section.index === from)) {
                     remeasure();
                     goTo(place ? placeOf(view, place) : 0);
                     return fill(position() + screen());
                 }
-                await begin(section, 1, place);
+                await begin(section, 1, place, from);
                 if (runs()) return;
                 // Written vertically, as it turns out: epub.js goes to the place.
             }
@@ -356,6 +369,10 @@ export function runChaptersOn(rendition: EpubJS.Rendition): Run {
         },
         contentsOf(index) {
             return rendition.getContents().find((c) => c.sectionIndex === index) ?? null;
+        },
+        first: () => (m && runs() ? (m.views.first()?.section.index ?? null) : null),
+        startWith(index) {
+            lead = index;
         },
     };
 }
