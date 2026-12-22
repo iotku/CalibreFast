@@ -12,9 +12,17 @@ on:
   pull_request:
     branches: [ "master" ]
 
+# setup-go keys its cache on the Go version and the hash of
+# cache-dependency-path, and only the first job to finish with a key saves it.
+# Every job compiles different things, so each needs a different file list
+# here; sharing one leaves the slower jobs without their build cache.
+#
+# tools/go.mod (tsc, jsbuild for go generate) needs the newest Go of the two
+# modules, so jobs take their version from it.
 jobs:
 
-  build:
+  generate:
+    # Covers TestTypeScriptUpToDate, which the test job skips.
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -24,12 +32,8 @@ jobs:
     - name: Set up Go
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
-        # tools/go.mod (tsc, jsbuild for go generate) needs the newest Go of
-        # the two modules.
         go-version-file: tools/go.mod
-
-    - name: Set up Bun
-      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        cache-dependency-path: tools/go.sum
 
     - name: Generate (type-check TypeScript, rebuild static/dist)
       run: go generate ./...
@@ -43,14 +47,48 @@ jobs:
           exit 1
         fi
 
+  test:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: tools/go.mod
+        cache-dependency-path: go.sum
+
+    - name: Set up Bun
+      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
     - name: Build
       run: go build -v -tags sqlite_fts5 ./...
 
     - name: Test
-      run: go test -v -tags 'sqlite_fts5 slow' ./...
+      # The skipped test would compile tsc again (minutes when not cached);
+      # the generate job makes the same check.
+      run: go test -v -tags 'sqlite_fts5 slow' -skip '^TestTypeScriptUpToDate$' ./...
 
-    - name: Test without FTS5 (the build refuses removals clearly)
-      run: go test -run 'Recycle' ./...
+  test-without-fts5:
+    # The build refuses removals clearly.
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: tools/go.mod
+        cache-dependency-path: |
+          go.mod
+          go.sum
+
+    - name: Test without FTS5
+      run: go test -run 'Recycle' ./server
 
   govulncheck:
     # Reports known vulnerabilities in Go dependencies (and the standard
@@ -69,6 +107,7 @@ jobs:
         # runner. Release builds should use the newest patch release too.
         go-version: stable
         check-latest: true
+        cache-dependency-path: go.mod
 
     - name: govulncheck
       run: go run golang.org/x/vuln/cmd/govulncheck@latest -tags sqlite_fts5 ./...
