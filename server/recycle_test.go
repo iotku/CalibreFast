@@ -273,7 +273,8 @@ func TestRecycleRefusals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(baseDir, "A/Alpha (1)", "mine.txt"), "mine")
+	_ = os.MkdirAll(filepath.Join(baseDir, "A/Alpha (1)"), 0o755)
+	_ = os.WriteFile(filepath.Join(baseDir, "A/Alpha (1)", "mine.txt"), []byte("mine"), 0o644)
 	if res, _ := restoreRecycled(batch.ID, nil, "admin"); len(res) != 1 || res[0].Error == "" {
 		t.Fatalf("restore onto an existing folder: %+v", res)
 	}
