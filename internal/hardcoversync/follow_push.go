@@ -2,7 +2,7 @@ package hardcoversync
 
 // Sending starred authors to Hardcover as follows, and unfollowing there
 // when the user asks (see follows.go for the other way, and
-// docs/notes/Hardcover-favorites.md for the API).
+// docs/ARCHITECTURE.md for the API).
 //
 //   - Following is the user's choice (hardcover_links.share_follows, off
 //     until they turn it on): starring an author here then follows it on

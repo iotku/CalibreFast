@@ -1,6 +1,6 @@
 package main
 
-// Shelves on the Discover page (docs/notes/Discover.md, section 4a).
+// Shelves on the Discover page (docs/ARCHITECTURE.md).
 //
 //   - Admins feature global shelves (shelves.featured_pos, which is also
 //     their order). Featured shelves are on every signed-in user's page

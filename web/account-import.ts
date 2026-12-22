@@ -1,7 +1,7 @@
 /**
  * /account/import (templates/account-import.html): review the reading done
  * on this device while signed out, and add it to the account
- * (guest_import.go; docs/notes/Discover.md section 5b).
+ * (guest_import.go; docs/ARCHITECTURE.md).
  *
  *   1. The guest records (guest-data.ts) go to /api/me/import/preview, which
  *      says per book: new, the same as the account has, a position that

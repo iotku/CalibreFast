@@ -1,5 +1,5 @@
 /**
- * The Discover page ("/", templates/discover.html; docs/notes/Discover.md).
+ * The Discover page ("/", templates/discover.html; docs/ARCHITECTURE.md).
  *
  * The page is the same for everyone; this fills in its rows from the static
  * page files (cached for good under ?v=) and what's personal:

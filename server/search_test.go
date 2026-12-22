@@ -278,7 +278,7 @@ func TestSearchPageEscapes(t *testing.T) {
 
 func BenchmarkSearch(b *testing.B) {
 	c := newCatalog()
-	for i := range 100000 { // the design target (docs/notes/Discover.md, "Storage model")
+	for i := range 100000 { // the design target (docs/ARCHITECTURE.md)
 		c.authorNames[int32(i%30000+1)] = fmt.Sprintf("Author %d Surname%d", i%30000, i%97)
 		c.tagNames[int32(i%300+1)] = fmt.Sprintf("Tag %d", i%300)
 		c.seriesNames[int32(i%2000+1)] = fmt.Sprintf("Series %d Saga", i%2000)
@@ -308,7 +308,7 @@ func BenchmarkSearch(b *testing.B) {
 }
 
 // Search is served from memory: neither the page nor its grid's requests
-// read the library (docs/notes/Discover.md, "Storage model").
+// read the library (docs/ARCHITECTURE.md).
 func TestSearchReadsNothingFromLibrary(t *testing.T) {
 	searchFixture(t)
 	io := libraryIO.Load()

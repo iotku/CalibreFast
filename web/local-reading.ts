@@ -1,6 +1,6 @@
 /**
- * What a signed-out visitor has read on this device (docs/notes/Discover.md,
- * section 5a): an index of the guest's positions, so the Discover page can
+ * What a signed-out visitor has read on this device (docs/ARCHITECTURE.md):
+ * an index of the guest's positions, so the Discover page can
  * show "Continue reading on this device" without scanning every key.
  *
  * The positions themselves stay where the readers keep them

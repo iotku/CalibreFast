@@ -1,6 +1,6 @@
 package main
 
-// "/": the Discover page (docs/notes/Discover.md). The same page for
+// "/": the Discover page (docs/ARCHITECTURE.md). The same page for
 // everyone, so it can be cached; what's personal is filled in by
 // web/discover.ts, including the order of the rows (home_layout.go).
 // Nothing here reads the library.
