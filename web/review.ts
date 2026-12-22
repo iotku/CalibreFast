@@ -183,6 +183,25 @@ function reportRow(r: Report): HTMLElement {
     return row;
 }
 
+/**
+ * The cover a cover report is about, as it is now, at the grid's small size
+ * (space reserved, so nothing moves as it loads), with its size in pixels
+ * once loaded (a poor cover is often a small one) and a link to it whole.
+ */
+function reportCover(b: ContributionBook, url: string | undefined): HTMLElement {
+    if (!url?.startsWith("/cover/")) return el("div", { className: "review-cover review-cover--none" }, "No cover");
+    const img = el("img", { src: url, alt: `Cover of ${b.title || "the book"}`, loading: "lazy", decoding: "async" });
+    const size = el("span", { className: "unmatched-meta" }, "\u00a0"); // holds its line until the size is known
+    img.addEventListener("load", () => {
+        size.textContent = `${img.naturalWidth} × ${img.naturalHeight} px`;
+    });
+    img.addEventListener("error", () => {
+        size.textContent = "Couldn't load it";
+    });
+    const link = el("a", { href: url, target: "_blank", rel: "noopener", title: "Open the whole cover" }, img);
+    return el("figure", { className: "review-cover" }, link, el("figcaption", {}, size));
+}
+
 async function loadReports(): Promise<void> {
     const list = body("reports");
     const which = filter("reports");
@@ -200,6 +219,8 @@ async function loadReports(): Promise<void> {
             ...[...byBook.values()].map((group) => {
                 const b = group[0]!.book;
                 const li = el("li", { className: "card review-item" }, bookLine(b));
+                const cover = group.find((r) => r.reason === "cover");
+                if (cover && b.in_library) li.append(reportCover(b, cover.cover));
                 if (group.length > 1) li.append(el("div", { className: "unmatched-meta" }, `${group.length} reports`));
                 li.append(...group.map(reportRow));
                 return li;

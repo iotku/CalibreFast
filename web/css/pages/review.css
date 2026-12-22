@@ -72,6 +72,38 @@
     transition: opacity var(--transition-fast);
 }
 
+/* The cover a cover report is about (review.ts reportCover): the grid's
+   small size, its space held while it loads. */
+.review-cover {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    width: var(--cover-sm);
+    margin: 0;
+}
+
+.review-cover img,
+.review-cover--none {
+    aspect-ratio: 2 / 3;
+    border-radius: var(--radius-sm);
+    background: var(--bg-skeleton);
+}
+
+.review-cover img {
+    display: block;
+    width: 100%;
+    object-fit: contain;
+    box-shadow: var(--shadow-cover);
+}
+
+.review-cover--none {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
+}
+
 .review-note {
     margin: 0;
     color: var(--text-secondary);

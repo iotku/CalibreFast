@@ -105,6 +105,19 @@ func TestReports(t *testing.T) {
 	if len(covers) != 1 || covers[0].Format != "" || covers[0].Label != "Wrong or poor cover" {
 		t.Fatalf("cover report: %+v", covers)
 	}
+	if covers[0].Cover != "" { // the test library's books have no cover
+		t.Errorf("a cover for a book without one: %q", covers[0].Cover)
+	}
+	if _, err := calibreDB.Exec(`UPDATE books SET has_cover = 1 WHERE uuid = ?`, b[2]); err != nil {
+		t.Fatal(err)
+	}
+	useCatalog(t)
+	if covers, _ = queryReports(`r.id = ?`, covers[0].ID); !strings.HasPrefix(covers[0].Cover, "/cover/"+b[2]) {
+		t.Errorf("cover report's cover: %q", covers[0].Cover)
+	}
+	if others, _ := queryReports(`r.book_uuid = ? AND r.reason <> 'cover'`, b[0]); len(others) > 0 && others[0].Cover != "" {
+		t.Errorf("a cover on another kind of report: %+v", others[0])
+	}
 	reportedFilesChanged(b[2])
 	if covers, _ = queryReports(`r.id = ?`, covers[0].ID); covers[0].FilesChangedAt != 0 {
 		t.Error("a file change marked the cover report")
