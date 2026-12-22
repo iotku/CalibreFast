@@ -606,6 +606,7 @@ func registerServerRoutes() {
 	http.HandleFunc("DELETE /api/admin/tts/key", requireAdminUser(ttsKeyDeleteHandler))
 	http.HandleFunc("GET /api/tts/voices", requireUser(ttsVoicesHandler))
 	http.HandleFunc("POST /api/tts", requireUser(ttsSpeakHandler))
+	http.HandleFunc("GET /api/tts/status", requireUser(ttsStatusHandler))
 }
 
 func registerBackupRoutes() {
