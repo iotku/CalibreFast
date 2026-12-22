@@ -92,3 +92,64 @@ test("in a right-to-left book the right page of a spread comes first", async ({ 
   await page.locator("#next-btn").click();
   await expect.poll(() => blankNotes(page)).toEqual(["25% next"]);
 });
+
+/** Presses a text size button n times, waiting out the relayout after each. */
+async function resizeText(page: Page, button: "Larger text" | "Smaller text", n: number): Promise<void> {
+  for (let i = 0; i < n; i++) {
+    await page.locator(`button[aria-label="${button}"]`).evaluate((b: HTMLElement) => b.click());
+    await page.waitForTimeout(400); // the relayout waits 150 ms for more presses
+  }
+}
+
+/** Whether the first element matching selector in the chapter starts on the screen. */
+const onScreen = (page: Page, selector: string): Promise<boolean> =>
+  page.evaluate((selector) => {
+    const box = document.getElementById("reader-container")!.getBoundingClientRect();
+    const frame = document.querySelector<HTMLIFrameElement>(".epub-container iframe");
+    const at = frame?.getBoundingClientRect();
+    const r = frame?.contentDocument?.querySelector(selector)?.getClientRects()[0];
+    if (!at || !r) return false;
+    const [x, y] = [at.left + r.left + r.width / 2, at.top + r.top];
+    return x > box.left && x < box.right && y >= box.top - 1 && y < box.bottom;
+  }, selector);
+
+const LONG = `<b>Start</b> ${"lorem ipsum dolor sit amet ".repeat(1500)}`;
+
+for (const direction of ["ltr", "rtl"]) {
+  test(`a chapter's first screen stays put as the text size changes (${direction})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1400, height: 800 });
+    await openEpub(page, await makeEpub([[LONG]], direction));
+    await expect.poll(() => onScreen(page, "b")).toBe(true);
+    // Smaller text from the second screen leads back to the first ...
+    await page.locator("#next-btn").click();
+    await expect.poll(() => onScreen(page, "b")).toBe(false);
+    await resizeText(page, "Smaller text", 4);
+    expect(await onScreen(page, "b")).toBe(true);
+    // ... which then stays, rather than going on to the word that led there.
+    await resizeText(page, "Larger text", 6);
+    expect(await onScreen(page, "b")).toBe(true);
+  });
+}
+
+test("a picture that starts the screen stays on it as the text grows", async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 800 });
+  const picture = `<svg xmlns="http://www.w3.org/2000/svg" style="display:block;width:200px;height:84vh"><rect width="200" height="900"/></svg>`;
+  await openEpub(page, await makeEpub([["Before", `${picture}${LONG}`]]));
+  await expect.poll(() => onScreen(page, "p")).toBe(true);
+  await page.locator("#next-btn").click();
+  await expect.poll(() => onScreen(page, "svg")).toBe(true);
+  await resizeText(page, "Larger text", 10);
+  expect(await onScreen(page, "b")).toBe(false); // the text after it went to the next screen
+  expect(await onScreen(page, "svg")).toBe(true);
+});
+
+test("the scrolling layout stays at the top of a chapter as the text size changes", async ({ page }) => {
+  await openEpub(page, await makeEpub([[LONG]]));
+  await expect.poll(() => onScreen(page, "b")).toBe(true);
+  await page.locator('[data-setting="flow"][data-value="scrolled"]').evaluate((b: HTMLElement) => b.click());
+  await page.waitForTimeout(400);
+  const scroller = page.locator(".epub-container");
+  await scroller.evaluate((s) => (s.scrollTop = 0));
+  await resizeText(page, "Larger text", 3);
+  expect(await scroller.evaluate((s) => s.scrollTop)).toBe(0);
+});

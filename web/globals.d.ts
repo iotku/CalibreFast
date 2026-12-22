@@ -79,6 +79,8 @@ declare namespace EpubJS {
     }
     interface Rendition {
         display(target?: string): Promise<void>;
+        /** Shows the screen holding a point of the chapter on screen (px within its frame); not for right-to-left books. */
+        moveTo(at: { left: number; top: number }): void;
         next(): Promise<void>;
         prev(): Promise<void>;
         on(event: "relocated", cb: (location: Location) => void): void;
