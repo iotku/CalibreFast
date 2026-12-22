@@ -6,7 +6,7 @@ import { holdBackgroundDownloads } from "./page-busy.js";
 import { createSyncIndicator } from "./sync-indicator.js";
 import { keepCover } from "./offline-books.js";
 import { byId, el, errorMessage, maybeId, modalOpen } from "./dom.js";
-import { openEpub } from "./epub-open.js";
+import { isolateChapter, openEpub } from "./epub-open.js";
 import { chapterInput } from "./chapter-input.js";
 import { markWide, setupCodeViewer, WIDE_ATTR } from "./code-viewer.js";
 import { allowEpubChapters } from "./trusted.js";
@@ -151,6 +151,12 @@ try {
     } else {
         const { buf } = await downloadBook((t) => chrome.setPosition(t));
         book = ePub(buf.buffer as ArrayBuffer); // JSZip, in memory
+        // Once opened: epub.js's own hook, which makes the blob: URLs, comes first.
+        const { opened, spine } = book;
+        opened.then(
+            () => spine.hooks.serialize.register((output, section) => void (section.output = isolateChapter(section.output ?? output))),
+            () => {}, // a book that can't be opened is reported below
+        );
     }
     chrome.setPosition("—");
 } catch (err) {

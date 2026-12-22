@@ -111,26 +111,30 @@ test("a chapter the server doesn't send says the book couldn't be loaded", async
   await expect(page.locator(".reader-message")).toContainText("Couldn't load this book");
 });
 
-test("a book can't load anything from another site, its own pictures still show", async ({ page }) => {
-  const asked: string[] = [];
-  await page.route("http://elsewhere.test/**", (route) => {
-    asked.push(route.request().url());
-    return route.fulfill({ status: 200, contentType: "image/svg+xml", body: "<svg xmlns='http://www.w3.org/2000/svg'/>" });
+for (const [how, whole] of [["in parts", false], ["whole, as in older browsers", true]] as const) {
+  test(`a book opened ${how} can't load anything from another site, its own pictures still show`, async ({ page }) => {
+    if (whole) await page.addInitScript(() => Reflect.deleteProperty(window, "DecompressionStream"));
+    const asked: string[] = [];
+    await page.route("http://elsewhere.test/**", (route) => {
+      asked.push(route.request().url());
+      return route.fulfill({ status: 200, contentType: "image/svg+xml", body: "<svg xmlns='http://www.w3.org/2000/svg'/>" });
+    });
+    const own = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+    await read(
+      page,
+      epub(
+        `<html ${XHTML}><head><title>T</title><link rel="stylesheet" href="http://elsewhere.test/a.css"/><link rel="preload" as="fetch" href="http://elsewhere.test/p"/><link rel="modulepreload" href="http://elsewhere.test/m.js"/><link rel="prefetch" href="http://elsewhere.test/n"/><script src="http://elsewhere.test/s.js"></script><!--><link rel="prefetch" href="http://elsewhere.test/c"/>--><style>@font-face { font-family: X; src: url(http://elsewhere.test/x.woff2); }</style></head>` +
+          `<body><p style="font-family: X; background: url(http://elsewhere.test/bg.png)">Title words.</p><img id="own" src="${own}"/><img id="other" src="http://elsewhere.test/x.png"/><iframe src="http://elsewhere.test/f.html"></iframe></body></html>`,
+      ),
+    );
+    const picture = (id: string) =>
+      page.evaluate((id) => {
+        const img = document.querySelector<HTMLIFrameElement>(".epub-container iframe")?.contentDocument?.querySelector<HTMLImageElement>(id);
+        return img?.complete ? img.naturalWidth : -1;
+      }, id);
+    await expect.poll(() => picture("#own")).toBe(1);
+    await expect.poll(() => picture("#other")).toBe(0);
+    await page.waitForTimeout(500); // a prefetch is in no hurry
+    expect(asked).toEqual([]);
   });
-  const own = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
-  await read(
-    page,
-    epub(
-      `<html ${XHTML}><head><title>T</title><link rel="stylesheet" href="http://elsewhere.test/a.css"/><style>@font-face { font-family: X; src: url(http://elsewhere.test/x.woff2); }</style></head>` +
-        `<body><p style="font-family: X; background: url(http://elsewhere.test/bg.png)">Title words.</p><img id="own" src="${own}"/><img id="other" src="http://elsewhere.test/x.png"/><iframe src="http://elsewhere.test/f.html"></iframe></body></html>`,
-    ),
-  );
-  const picture = (id: string) =>
-    page.evaluate((id) => {
-      const img = document.querySelector<HTMLIFrameElement>(".epub-container iframe")?.contentDocument?.querySelector<HTMLImageElement>(id);
-      return img?.complete ? img.naturalWidth : -1;
-    }, id);
-  await expect.poll(() => picture("#own")).toBe(1);
-  await expect.poll(() => picture("#other")).toBe(0);
-  expect(asked).toEqual([]);
-});
+}
