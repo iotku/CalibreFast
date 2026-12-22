@@ -52,7 +52,7 @@ The named volumes start out owned by user 1000. With another `PUID`, use folders
 
 Everything goes in `calibrefast.env`. Every option is `CF_` and its name in capitals with `_` for `-`: `-allow-writes` is `CF_ALLOW_WRITES=true`, and `-public-url` is `CF_PUBLIC_URL=https://…`. `./CalibreFast -help` lists the options, and `calibrefast.env.example` shows the common ones and the secrets (OAuth, Google Books, Hardcover). After changing it, run `docker compose up -d` to restart with the new values.
 
-A `calibrefast.conf` works too: mount it and set `CF_CONFIG` to its path. The environment wins over the file. Leave `CF_PORT`, `CF_BASEDIR`, `CF_DATADIR` and `CF_CACHEDIR` as the image sets them, since compose.yaml's ports and folders match them; `CALIBREFAST_PORT` in `.env` changes the port on the host.
+A `calibrefast.conf` works too: mount it and set `CF_CONFIG` to its path. The environment wins over the file. Leave `CF_PORT`, `CF_BASEDIR`, `CF_DATADIR` and `CF_CACHEDIR` as the image sets them, since compose.yaml's ports and folders match them; `CALIBREFAST_PORT` in `.env` changes the port on the host. Leave `CF_HOST` unset too: inside the container it means the container's own addresses. To listen on one address of the host, put it in compose.yaml's `ports:` (`"127.0.0.1:8080:8080"`).
 
 ### Moving accounts
 

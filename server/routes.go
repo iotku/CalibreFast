@@ -409,6 +409,7 @@ func registerOAuthRoutes() {
 
 func registerUserDataRoutes() {
 	http.HandleFunc("GET /me/{list}", requireUser(meListHandler))
+	http.HandleFunc("GET /me/not-interested", requireUser(notInterestedPage)) // recommendations_state.go
 	http.HandleFunc("GET /book/me/{uuid}", bookUserActionsHandler)
 	http.HandleFunc("GET /api/me/books/{uuid}", requireUser(bookStateHandler))
 	http.HandleFunc("PUT /api/me/books/{uuid}/favorite", requireUser(setFavoriteHandler))

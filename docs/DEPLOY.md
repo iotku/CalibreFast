@@ -62,7 +62,7 @@ The steps below install into `/opt/calibrefast`, running as a `calibrefast` user
    sudo -u calibrefast ./CalibreFast -config calibrefast.conf -create-user yourname -admin
    ```
 
-5. **Install and start the service** and its socket. The socket's `ListenStream` (8080 in the file) is the port from now on; edit it first if yours differs. Without the socket the service works as well, listening on `port` from `calibrefast.conf` itself.
+5. **Install and start the service** and its socket. The socket's `ListenStream` (8080 in the file) is the port from now on; edit it first if yours differs. Without the socket the service works as well, listening on `host` and `port` from `calibrefast.conf` itself.
 
    ```bash
    sudo cp deploy/systemd/calibrefast.service deploy/systemd/calibrefast.socket /etc/systemd/system/
@@ -70,7 +70,7 @@ The steps below install into `/opt/calibrefast`, running as a `calibrefast` user
    sudo systemctl enable --now calibrefast.socket calibrefast
    ```
 
-   Watch it with `systemctl status calibrefast` and `journalctl -u calibrefast -f`. Once it's ready it logs where it listens: `msg=listening addr=[::]:8080 socket_from="systemd; -port is not used"` with the socket.
+   Watch it with `systemctl status calibrefast` and `journalctl -u calibrefast -f`. Once it's ready it logs where it listens: `msg=listening addr=[::]:8080 socket_from="systemd; -host and -port are not used"` with the socket.
 
 ### How updates work
 
@@ -103,7 +103,7 @@ The first start downloads Go modules and the TypeScript tools, which can take a 
 | Go back to the previous build | `sudo -u calibrefast ln -sfn releases/<commit> /opt/calibrefast/current`, then restart (`ls -t releases` lists them, newest first). It stays on that build until a newer commit lands |
 | Stop it (it stays stopped) | `sudo systemctl stop calibrefast calibrefast.socket` (the socket alone would start it again on the next visit) |
 | Change an option | Edit `calibrefast.conf`, then restart |
-| Change the port | Edit `ListenStream` in `calibrefast.socket` (`systemctl edit --full calibrefast.socket`), then `systemctl restart calibrefast.socket calibrefast` |
+| Change the port or addresses | Edit `ListenStream` (one line for each address, e.g. `127.0.0.1:8080`) in `calibrefast.socket` (`systemctl edit --full calibrefast.socket`), then `systemctl restart calibrefast.socket calibrefast` |
 | Run another branch | `Environment=CALIBREFAST_BRANCH=…` in the unit (`systemctl edit calibrefast`), then update |
 
 Either way of stopping is clean: CalibreFast stops taking new connections and gives requests in progress (a download, an upload) up to 30 seconds to finish. A connection still open then is cut, and the visitor gets an error (an upload that hadn't finished arriving saves nothing). The handler behind it may be partway through saving, so CalibreFast waits up to 15 more seconds for it to finish before it closes its databases, then exits. On `systemctl stop`, systemd sends `SIGTERM` and waits up to `TimeoutStopSec`, 2 minutes, which covers the longest clean stop.
@@ -183,7 +183,7 @@ Each new backup is then **checked**: opened read-only for SQLite's `PRAGMA quick
 
 `list` shows each backup with its check. Given a name from that list, it:
 
-1. refuses if a server answers on `-port` or holds `calibrefast.db` open, or if `metadata.db` is locked (Calibre in the middle of something; close it anyway, since it can't be detected while idle);
+1. refuses if a server answers on `-host` and `-port` or holds `calibrefast.db` open, or if `metadata.db` is locked (Calibre in the middle of something; close it anyway, since it can't be detected while idle);
 2. checks the backup again (`quick_check`, and an app backup's key copy) and refuses one that fails;
 3. copies it beside the file it replaces (`calibrefast.db` in `-datadir`, or `metadata.db` in `-basedir`) and checks the copy;
 4. renames the current file, and its `-wal`, `-shm` and `-journal` if they're there, to `<file>.before-restore-<UTC time>`: **nothing is deleted**;

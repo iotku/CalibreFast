@@ -18,7 +18,7 @@ func useTestDataDir(t *testing.T) string {
 	dir := t.TempDir()
 	origDir, origAnswers := dataDir, serverAnswers
 	dataDir = dir
-	serverAnswers = func(string) bool { return false }
+	serverAnswers = func() bool { return false }
 	t.Cleanup(func() { dataDir, serverAnswers = origDir, origAnswers })
 	return dir
 }
@@ -126,11 +126,11 @@ func TestBackupCheckAndRestore(t *testing.T) {
 		}
 	}
 	// … and while a server answers.
-	serverAnswers = func(string) bool { return true }
+	serverAnswers = func() bool { return true }
 	if err := restoreBackup(good, t0, &out); err == nil || !strings.Contains(err.Error(), "stop it first") {
 		t.Errorf("restore with a server running: %v", err)
 	}
-	serverAnswers = func(string) bool { return false }
+	serverAnswers = func() bool { return false }
 
 	// The current database and key, which the restore moves aside.
 	live := filepath.Join(data, appDBFile)

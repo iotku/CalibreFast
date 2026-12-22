@@ -36,6 +36,10 @@ cachedir = /var/lib/calibrefast/cache
 # backup-dir-warn-gb = 20
 # recycle-bin-warn-gb = 50
 
+# The IP addresses to listen on, separated by commas (default: every one).
+# Behind a reverse proxy on the same machine, 127.0.0.1 keeps others out.
+# With calibrefast.socket, its ListenStream lines replace this and port.
+# host = 127.0.0.1
 port = 8080
 
 # Let admins (and editors, for books) change the library.

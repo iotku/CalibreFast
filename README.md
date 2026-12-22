@@ -107,7 +107,7 @@ go build -tags sqlite_fts5 -o CalibreFast ./server
 ./CalibreFast -basedir /path/to/calibre/library -cachedir /path/to/cache
 ```
 
-`-tags sqlite_fts5` adds SQLite's full-text search module, which Calibre's `metadata.db` uses for annotations: without it, removing books from the library fails (the server warns at startup). The Go code is in `server/`; `-o CalibreFast` is needed because Go would otherwise name the binary `server`, which is that folder. The page templates and browser files (`templates/`, `static/`) are built into the binary, so it runs from any folder and can be copied anywhere on its own. It keeps its database in `data/` (`-datadir`), relative to the folder it runs from. It listens on every network interface; to limit who can reach it, use a firewall or systemd's socket ([DEPLOY.md](docs/DEPLOY.md)).
+`-tags sqlite_fts5` adds SQLite's full-text search module, which Calibre's `metadata.db` uses for annotations: without it, removing books from the library fails (the server warns at startup). The Go code is in `server/`; `-o CalibreFast` is needed because Go would otherwise name the binary `server`, which is that folder. The page templates and browser files (`templates/`, `static/`) are built into the binary, so it runs from any folder and can be copied anywhere on its own. It keeps its database in `data/` (`-datadir`), relative to the folder it runs from. It listens on every network interface; to limit who can reach it, set `-host` (`-host 127.0.0.1`: this machine only), or use a firewall or systemd's socket ([DEPLOY.md](docs/DEPLOY.md)).
 
 Then open [http://localhost:8080](http://localhost:8080) and sign in. Add more users from **Account → Manage users**, or with `-create-user`. Running `-create-user` again for an existing name resets that user's password.
 
@@ -137,7 +137,8 @@ Give an on/off option a value with `=`: `-watch-library=false`. Without it, as i
 
 | Flag | Description |
 |------|-------------|
-| `-port` | Port to listen on, on every network interface (default `8080`). It takes a port only, not an address. Not used when systemd passes a socket. |
+| `-host` | IP addresses to listen on, separated by commas, e.g. `127.0.0.1` behind a reverse proxy on the same machine, or `127.0.0.1,192.168.1.5`. `0.0.0.0` is every IPv4 address and `::` every IPv6 one. Default: both, on every network interface. Names such as `localhost` aren't taken, and the server doesn't start if it can't have one of the addresses. Not used when systemd passes a socket. |
+| `-port` | Port to listen on, on every `-host` address (default `8080`). Not used when systemd passes a socket. |
 | `-public-url` | Your external URL, e.g. `https://books.example.com`. Needed for GitHub/Google sign-in, and used in invite and sign-in links. With `https://` the session cookie is only sent over HTTPS, so signing in over plain `http://` stops working. |
 | `-trusted-proxies` | Addresses or CIDR ranges of your reverse proxies, comma-separated (e.g. `127.0.0.1`). For requests from them, the visitor's address comes from `X-Forwarded-For`. Set it behind any proxy: sign-ins are limited to 10 per address in 15 minutes, and without it all visitors count as one address. Name only your own proxies: anyone else could fake the header. |
 | `-http2-cleartext` | Also accept HTTP/2 without TLS (h2c) from a reverse proxy that can send it: one connection then carries a page's covers all at once. On by default; `-http2-cleartext=false` for HTTP/1.1 only. For Caddy (`transport http { versions h2c }`) or Traefik (an `h2c://` server URL); browsers and Cloudflare Tunnel never use it. |
@@ -217,7 +218,7 @@ Give an on/off option a value with `=`: `-watch-library=false`. Without it, as i
 |------|-------------|
 | `-config FILE` | Read the options from a file, one `name = value` per line (see `calibrefast.conf.example`). An unknown name stops the server. The systemd unit uses it. |
 | `-supervise` | Hold the port open and run the server as a child process, starting it again whenever it stops, so restarts don't refuse connections. Gives up after 5 failures in a row. The Docker image uses it; with systemd, use its socket instead. |
-| `-healthcheck` | Ask the server on this machine's `-port` whether it answers, and exit with 0 if it does, 1 if not. For Docker's `HEALTHCHECK` and monitoring scripts. |
+| `-healthcheck` | Ask the server on `-host` and `-port` whether it answers (on any one of the addresses), and exit with 0 if it does, 1 if not. For Docker's `HEALTHCHECK` and monitoring scripts. |
 | `-assets-dir DIR` | For development: read `templates/` and `static/` from this folder (the repository root) instead of the copy in the binary. A restart then shows template edits and new bundles without a rebuild. |
 
 </details>

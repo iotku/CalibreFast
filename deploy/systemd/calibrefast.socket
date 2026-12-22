@@ -8,13 +8,14 @@
 #     sudo systemctl enable --now calibrefast.socket
 #     sudo systemctl restart calibrefast
 #
-# The port here replaces calibrefast.conf's `port` (which is then not used).
+# The port here replaces calibrefast.conf's `host` and `port` (which are then not used).
 
 [Unit]
 Description=CalibreFast listening socket
 
 [Socket]
 # A port alone listens on every address; 127.0.0.1:8080 for behind a proxy.
+# One line for each address when there are several.
 ListenStream=8080
 # Room for the connections that arrive while the server restarts.
 Backlog=1024

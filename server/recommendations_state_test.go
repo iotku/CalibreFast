@@ -9,6 +9,71 @@ import (
 	"testing"
 )
 
+// /me/not-interested lists the user's own hidden books, last first, and one
+// can be taken back even once it has left the library.
+func TestNotInterestedPage(t *testing.T) {
+	db := catalogFixture(t)
+	setupTestAppDB(t)
+	t.Chdir(t.TempDir())
+	a := addTestBook(t, db, `Dune <img src=x onerror="1">`, []string{"Herbert, Frank"}, nil, "", "epub")
+	b := addTestBook(t, db, "Emma", []string{"Jane Austen"}, nil, "", "epub")
+	other := addTestBook(t, db, "Persuasion", []string{"Jane Austen"}, nil, "", "epub")
+	if err := writeLibraryPages(); err != nil {
+		t.Fatal(err)
+	}
+	u, _ := createUser("reader", "a long enough password", false)
+	v, _ := createUser("someone", "a long enough password", false)
+	for i, row := range []struct {
+		user int64
+		uuid string
+	}{{u.ID, a}, {u.ID, b}, {u.ID, "gone-from-the-library"}, {v.ID, other}} {
+		mustExec(t, appDB, `INSERT INTO not_interested (user_id, book_uuid, created_at) VALUES (?, ?, ?)`, row.user, row.uuid, 1000+i)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /me/{list}", requireUser(meListHandler))
+	mux.HandleFunc("GET /me/not-interested", requireUser(notInterestedPage))
+	mux.HandleFunc("PUT /api/me/books/{uuid}/not-interested", requireUser(setNotInterestedHandler))
+	page := func() string {
+		t.Helper()
+		rec := call(t, mux, u, "GET", "/me/not-interested", "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("page: %d %s", rec.Code, rec.Body)
+		}
+		return rec.Body.String()
+	}
+	put := func(uuid, on string) int {
+		t.Helper()
+		return call(t, mux, u, "PUT", "/api/me/books/"+uuid+"/not-interested", `{"not_interested":`+on+`}`).Code
+	}
+
+	html := page()
+	if at, bt := strings.Index(html, `data-uuid="`+a), strings.Index(html, `data-uuid="`+b); at < 0 || bt < 0 || bt > at {
+		t.Errorf("want both books, Emma (hidden last) first: %d, %d", at, bt)
+	}
+	if strings.Contains(html, other) || strings.Contains(html, "gone-from-the-library") {
+		t.Error("someone else's book, or one not in the library, is listed")
+	}
+	if strings.Contains(html, "<img src=x") || !strings.Contains(html, "Herbert, Frank") {
+		t.Error("the title isn't escaped, or the author's comma is lost")
+	}
+
+	if c := put(b, "false"); c != http.StatusOK {
+		t.Fatalf("undo: %d", c)
+	}
+	if html = page(); strings.Contains(html, b) || !strings.Contains(html, a) {
+		t.Error("undo took back the wrong book")
+	}
+	if c := put("gone-from-the-library", "false"); c != http.StatusOK {
+		t.Errorf("undo for a book that's gone: %d", c)
+	}
+	if c := put("gone-from-the-library", "true"); c != http.StatusNotFound {
+		t.Errorf("hiding a book that isn't there: %d", c)
+	}
+	if c := put(a, "false"); c != http.StatusOK || !strings.Contains(page(), "Nothing here") {
+		t.Errorf("undo of the last: %d, and the page doesn't say it's empty", c)
+	}
+}
+
 func TestRecommendedState(t *testing.T) {
 	db := catalogFixture(t)
 	setupTestAppDB(t)

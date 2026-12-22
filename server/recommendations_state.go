@@ -4,7 +4,8 @@ package main
 //
 //   - Not interested: PUT /api/me/books/{uuid}/not-interested
 //     {"not_interested": bool}. The book never comes up in the user's
-//     recommendations again (until they take it back).
+//     recommendations again, until they take it back: at once on its card,
+//     or later on /me/not-interested, which lists them all.
 //   - The row stays the same from load to load: it's kept as last shown
 //     (rec_state.shown). A book that can't stay (marked since, hidden, or
 //     gone from the library) is replaced where it was by the next of the
@@ -18,10 +19,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"math/rand/v2"
 	"net/http"
 	"slices"
 	"time"
+
+	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
 
 // recPickSlack: books looked at past those a row needs, for ones that
@@ -257,18 +261,73 @@ func recNextHandler(w http.ResponseWriter, r *http.Request) {
 	go warmThumbs(l.pageUUIDs(page + 1)...) // what Next shows after this
 }
 
-func setNotInterestedHandler(w http.ResponseWriter, r *http.Request) {
-	u := currentUser(r)
-	uuid, ok := requireBook(w, r)
-	if !ok {
+// hiddenBook is a book on /me/not-interested.
+type hiddenBook struct {
+	Book
+	Since string // the day it was hidden, "2 Jan 2006"
+}
+
+// hiddenBooks: the books u isn't interested in, last hidden first. Ones no
+// longer in the library are left out: there's nothing to recommend.
+func hiddenBooks(u *User) ([]hiddenBook, error) {
+	rows, err := appDB.Query(`SELECT book_uuid, created_at FROM not_interested WHERE user_id = ? ORDER BY created_at DESC, book_uuid`, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var uuids []string
+	at := map[string]int64{}
+	for rows.Next() {
+		var id string
+		var t int64
+		if err := rows.Scan(&id, &t); err != nil {
+			return nil, err
+		}
+		uuids = append(uuids, id)
+		at[id] = t
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	books, err := booksByUUIDsFor(u, uuids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]hiddenBook, len(books))
+	for i, b := range books {
+		out[i] = hiddenBook{b, time.Unix(at[b.UUID], 0).Format("2 Jan 2006")}
+	}
+	return out, nil
+}
+
+// notInterestedPage serves /me/not-interested: the books the user hid from
+// their recommendations, each with Undo (web/not-interested.ts).
+func notInterestedPage(w http.ResponseWriter, r *http.Request) {
+	books, err := hiddenBooks(currentUser(r))
+	if err != nil {
+		slog.ErrorContext(r.Context(), "not interested", "err", logsafe.Text(err))
+		http.Error(w, "query failed", http.StatusInternalServerError)
 		return
 	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	logErr(templates.ExecuteTemplate(w, "not-interested.html", map[string]any{"Title": SiteTitle, "Books": books}), "render not-interested")
+}
+
+func setNotInterestedHandler(w http.ResponseWriter, r *http.Request) {
+	u := currentUser(r)
 	var req struct {
 		NotInterested bool `json:"not_interested"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
 		http.Error(w, "invalid JSON", http.StatusBadRequest)
 		return
+	}
+	uuid := r.PathValue("uuid")
+	if req.NotInterested { // taking it back works for a book that's gone since
+		if _, ok := requireBook(w, r); !ok {
+			return
+		}
 	}
 	var err error
 	if req.NotInterested {
