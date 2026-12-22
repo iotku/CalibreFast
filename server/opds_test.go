@@ -346,3 +346,21 @@ func TestOPDSDownloadMatchesKOReader(t *testing.T) {
 		t.Errorf("odd uuid: %d", rec.Code)
 	}
 }
+
+// Continue reading leaves out books marked finished or dropped, whatever
+// position they're at.
+func TestOPDSReading(t *testing.T) {
+	f := newOPDSFixture(t)
+	if _, err := appDB.Exec(`INSERT INTO reading_progress (user_id, book_uuid, format, position, percent, updated_at) VALUES (?, ?, 'epub', 'x', 0.4, ?)`,
+		f.reader.ID, f.epubUUID, nowUnix()); err != nil {
+		t.Fatal(err)
+	}
+	for status, want := range map[string]int{"reading": 1, "paused": 1, "dropped": 0, "finished": 0} {
+		if err := setStatus(f.reader.ID, f.epubUUID, status, "manual"); err != nil {
+			t.Fatal(err)
+		}
+		if got := parseFeed(t, f.get(t, "/opds/reading", "reader1", f.key).Body.Bytes()); len(got.Entries) != want {
+			t.Errorf("%s: %d books listed, want %d", status, len(got.Entries), want)
+		}
+	}
+}

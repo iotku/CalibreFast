@@ -256,12 +256,22 @@ func opdsNew(w http.ResponseWriter, r *http.Request, _ *User) {
 	o.writeBooks(w, "/opds/new", "Recently added", latestOrder(o.cat, sortByAdded))
 }
 
-// GET /opds/reading: the user's books in progress, last read first.
+// GET /opds/reading: the user's books in progress, last read first, but for
+// those they marked finished or dropped.
 func opdsReading(w http.ResponseWriter, r *http.Request, u *User) {
 	o := newOPDSCtx(r)
 	if u == nil {
 		o.writeBooks(w, "/opds/reading", "Continue reading", nil)
 		return
+	}
+	marks, _, err := userStatuses(u)
+	if err != nil {
+		http.Error(w, "query failed", http.StatusInternalServerError)
+		return
+	}
+	done := map[string]bool{}
+	for _, uuid := range slices.Concat(marks.Finished, marks.Dropped) {
+		done[uuid] = true
 	}
 	type read struct {
 		slot int32
@@ -269,7 +279,7 @@ func opdsReading(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	var reads []read
 	for uuid, p := range latestProgress(u.ID, "") {
-		if p.Percent >= opdsFinishedPct {
+		if p.Percent >= opdsFinishedPct || done[uuid] {
 			continue
 		}
 		if i, ok := o.cat.byUUID[uuid]; ok && !o.cat.books[i].Removed {
