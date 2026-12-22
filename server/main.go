@@ -231,6 +231,19 @@ type ReaderPageData struct {
 	// Manga: the book is tagged as manga, so the comic reader opens it right
 	// to left until the reader chooses otherwise (comic.go).
 	Manga bool
+	// Lang: the book's first language as Calibre has it ("eng"), "" for none:
+	// the PDF reader reads aloud in it (an EPUB says its own).
+	Lang string
+}
+
+// bookLanguage is a book's first language code in the library, "" for none.
+func bookLanguage(uuid string) string {
+	c := currentCatalog()
+	b, ok := c.lookup(uuid)
+	if !ok || len(b.LangIDs) == 0 {
+		return ""
+	}
+	return c.langCodes[b.LangIDs[0]]
 }
 
 // readerPage serves a reader's page. The book itself is fetched by the
@@ -253,6 +266,7 @@ func readerPage(name string, search bool) http.HandlerFunc {
 		}
 		if data.BookTitle != "" && q.Get("import") == "" {
 			data.Manga = isMangaBook(q.Get("uuid"))
+			data.Lang = bookLanguage(q.Get("uuid"))
 		}
 		if data.Preview {
 			w.Header().Set("Cache-Control", "no-store")

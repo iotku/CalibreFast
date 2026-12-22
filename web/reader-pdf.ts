@@ -28,6 +28,7 @@ import { readAloudPlace } from "./tts-place.js";
 import { offerSignIn, setupChrome } from "./reader-chrome.js";
 import { keepsHistory, leaveReader, previewSync, readerBook, type ReaderBook } from "./reader-preview.js";
 import { getSettings } from "./reader-settings.js";
+import { measureReaderChrome } from "./pdf-scroll.js";
 import { createActivityTracker } from "./activity.js";
 import { setupPdfReadAloud } from "./reader-pdf-tts.js";
 import { createReadingSync, pageAtPercent, renderBookmarks, type Bookmark, type BookmarkHandlers } from "./reading-sync.js";
@@ -141,6 +142,8 @@ const reader = setupPagedReader({
         if (hit) notesUI.offerExisting(hit.rect, hit.annotation);
         return !!hit;
     },
+    // Before the paging keys: Space pauses reading aloud, and doesn't turn the page too.
+    onKey: (e) => readAloud.handleKey(e),
 });
 const { loupe } = reader;
 
@@ -149,6 +152,8 @@ const { loupe } = reader;
 /** history.state on reader entries; depth = jumps since the reader opened. */
 interface PdfState {
     page?: number;
+    /** Where on the page (PDF points from its top left), when a jump left from the middle of it. */
+    at?: { x: number; y: number };
     depth?: number;
 }
 const state = (): PdfState => (history.state as PdfState | null) ?? {};
@@ -165,11 +170,14 @@ const activity = preview
 /** The page shown last, and whether the move to the next one is a turn. */
 let lastShown: number | null = null;
 let turning = false;
+/** Pages further on than this weren't turned to one after another. */
+const MOST_TURNED = 5;
 
 function countPages(first: number, last: number): void {
     // Forward by a turn: the pages now on screen that come after those before
-    // (each counts once, however often it's turned to).
-    if (turning && lastShown !== null && first > lastShown) activity?.pagesRead(lastShown + 1, last);
+    // (each counts once, however often it's turned to). Not when the wheel was
+    // spun past more pages than were shown.
+    if (turning && lastShown !== null && first > lastShown && first - lastShown <= MOST_TURNED) activity?.pagesRead(lastShown + 1, last);
     else activity?.touch();
     lastShown = last;
     turning = false;
@@ -212,7 +220,8 @@ const readAloud = setupPdfReadAloud({
     pdf: () => pdfDoc,
     turnForward: () => reader.turn(1, false),
     goTo: (n) => void view?.show(n),
-    lang: () => "",
+    lang: () => bookLang,
+    chapterAt: chapterNumberAt,
     mediaInfo: () => ({ title: bookTitle() || document.title, author: pdfAuthor, cover: coverPath(uuid) }),
     toast: chrome.toast,
     onPlaying: (on) => {
@@ -224,23 +233,49 @@ const readAloud = setupPdfReadAloud({
 });
 /** The PDF's own author, for the lock screen while reading aloud. */
 let pdfAuthor = "";
+/** The language to read aloud in: the library's for the book, else the PDF's own; "" when neither says. */
+let bookLang = languageTag(document.body.dataset.lang);
 
-/** Goes to a page from somewhere else in the book; Back returns. */
-function jump(page: number): void {
-    if (keepsHistory(target)) history.pushState({ depth: (state().depth ?? 0) + 1 } satisfies PdfState, "");
-    void view?.show(page);
+/** A language as a BCP 47 tag ("fra" is "fr"), "" when it isn't one. */
+function languageTag(v: unknown): string {
+    if (typeof v !== "string" || !v.trim()) return "";
+    try {
+        const tag = Intl.getCanonicalLocales(v.trim().replace(/_/g, "-"))[0] ?? "";
+        return /^(und|mul|zxx|mis)\b/.test(tag) ? "" : tag;
+    } catch {
+        return "";
+    }
 }
+
+/** Leaves a Back entry at the place on screen, before going somewhere else in the book. */
+function pushJump(): void {
+    if (!keepsHistory(target)) return;
+    const here = view?.place();
+    if (here) history.replaceState({ depth: state().depth ?? 0, page: here.page, at: { x: here.x, y: here.y } } satisfies PdfState, "");
+    history.pushState({ depth: (state().depth ?? 0) + 1 } satisfies PdfState, "");
+}
+
+/** Goes to a page (and a place on it) from somewhere else in the book; Back returns. */
+function jump(page: number, at?: { x?: number; y: number }): void {
+    pushJump();
+    // Clear of the top bar, with a little of what's before it.
+    void view?.show(page, at && { ...at, pad: { x: JUMP_MARGIN, y: measureReaderChrome().top + JUMP_MARGIN } });
+}
+const JUMP_MARGIN = 24;
 window.addEventListener("popstate", () => {
     // Back out of the note editor lands on the entry for the page already shown.
-    const page = state().page;
-    if (page && page !== view?.first) void view?.show(page);
+    const { page, at } = state();
+    if (page && (at || page !== view?.first)) void view?.show(page, at);
 });
 // The top-bar Back leaves the reader, skipping the in-book jumps.
 document.querySelector(".btn-back")?.addEventListener("click", () => leaveReader(target, state().depth ?? 0, chrome.setStatus));
 
+/** A destination spelled out ([page, {name: how to show it}, …numbers]), looked up when it's a name. */
+const explicitDest = async (dest: PdfJS.Dest, pdf: PdfJS.Document): Promise<unknown[] | null> => (typeof dest === "string" ? pdf.getDestination(dest) : dest);
+
 async function destPage(dest: PdfJS.Dest, pdf: PdfJS.Document): Promise<number | null> {
     try {
-        const d = typeof dest === "string" ? await pdf.getDestination(dest) : dest;
+        const d = await explicitDest(dest, pdf);
         if (!d || d[0] === undefined) return null;
         // A page reference, or (rarely) the page's index itself.
         return typeof d[0] === "number" ? d[0] + 1 : (await pdf.getPageIndex(d[0])) + 1;
@@ -249,10 +284,39 @@ async function destPage(dest: PdfJS.Dest, pdf: PdfJS.Document): Promise<number |
     }
 }
 
+/** Where on its page a destination points, in PDF points from the page's top left; undefined: the page as a whole. */
+async function destPlace(dest: PdfJS.Dest, page: number, pdf: PdfJS.Document): Promise<{ x?: number; y: number } | undefined> {
+    try {
+        const d = await explicitDest(dest, pdf);
+        const how = (d?.[1] as { name?: unknown } | undefined)?.name;
+        const num = (i: number): number | null => (typeof d?.[i] === "number" && Number.isFinite(d[i]) ? d[i] : null);
+        let left: number | null = null;
+        let top: number | null = null;
+        if (how === "XYZ") [left, top] = [num(2), num(3)];
+        else if (how === "FitH" || how === "FitBH") top = num(2);
+        else if (how === "FitR") [left, top] = [num(2), num(5)];
+        if (top === null) return undefined;
+        const vp = (await pdf.getPage(page)).getViewport({ scale: 1 });
+        const [x = 0, y = 0] = vp.convertToViewportRectangle([left ?? 0, top, left ?? 0, top]);
+        const within = (n: number, max: number): number => Math.min(max, Math.max(0, n));
+        return { ...(left ? { x: within(x, vp.width) } : {}), y: within(y, vp.height) };
+    } catch {
+        return undefined;
+    }
+}
+
+/** Goes where a link or contents entry points. */
+async function followDest(dest: PdfJS.Dest, pdf: PdfJS.Document, known?: number | null): Promise<void> {
+    const page = known ?? (await destPage(dest, pdf));
+    if (page) jump(page, await destPlace(dest, page, pdf));
+}
+
 // ---- contents -------------------------------------------------------------------
 
 /** Contents entries with the page each starts on, once known. */
 const tocEntries: { link: HTMLAnchorElement; label: string; page: number | null }[] = [];
+/** Every entry's page is known: chapter names are, so a change of chapter is announced. */
+let tocReady = false;
 
 /** The last contents entry starting on or before a page. */
 function chapterAt(page: number): (typeof tocEntries)[number] | undefined {
@@ -267,8 +331,53 @@ function markCurrentChapter(page: number): void {
         if (t === current) t.link.setAttribute("aria-current", "true");
         else t.link.removeAttribute("aria-current");
     }
-    chrome.setChapter(current?.label ?? "");
+    const label = current?.label ?? "";
+    const where = tocReady ? pageInChapter(page) : "";
+    chrome.setChapter(label && where ? `${label} · ${where}` : label, tocReady ? label : null);
 }
+
+/** The pages on screen within the contents entry they're under: "3 of 12"; "" when it's a single page. */
+function pageInChapter(first: number): string {
+    const start = chapterAt(first)?.page;
+    if (!start) return "";
+    let end = numPages();
+    for (const t of tocEntries) if (t.page !== null && t.page > start) end = Math.min(end, t.page - 1);
+    if (end <= start) return "";
+    const last = Math.min(end, view?.last ?? first);
+    return `${first - start + 1}${last > first ? `–${last - start + 1}` : ""} of ${end - start + 1}`;
+}
+
+/** The chapters "End of chapter" stops between (chapterItems), with where each starts. */
+let chapters: { page: number; dest: PdfJS.Dest }[] = [];
+
+/**
+ * The outline's entries that are chapters, not the sections inside them: the
+ * top level, or the one below under a lone entry (the book itself) or a "Part".
+ */
+function chapterItems(items: PdfJS.OutlineItem[]): PdfJS.OutlineItem[] {
+    if (items.length === 1 && items[0]?.items?.length) return chapterItems(items[0].items);
+    return items.flatMap((i) => (i.items?.length && /^\s*part\b/i.test(i.title) ? [i, ...i.items] : [i]));
+}
+
+/** The number of the chapter a place on a page is in (0: before the first). */
+async function chapterNumberAt(page: number, top: number): Promise<number> {
+    let n = 0;
+    for (const [i, c] of chapters.entries()) {
+        if (c.page > page) break;
+        // Starting on this page: its heading, or anything after. A few points'
+        // slack, as a destination may be a little below the heading's top.
+        if (c.page === page && pdfDoc && top < ((await destPlace(c.dest, page, pdfDoc))?.y ?? 0) - 8) break;
+        n = i + 1;
+    }
+    return n;
+}
+
+/** Whether the sleep timer offers "End of chapter": once the chapters are known, if there are any. */
+function offerChapterEnd(on: boolean): void {
+    const option = document.querySelector<HTMLOptionElement>('#tts-sleep option[value="chapter"]');
+    if (option) option.hidden = option.disabled = !on;
+}
+offerChapterEnd(false);
 
 async function renderToc(pdf: PdfJS.Document): Promise<void> {
     const outline = await pdf.getOutline().catch(() => null);
@@ -288,8 +397,7 @@ async function renderToc(pdf: PdfJS.Document): Promise<void> {
             a.addEventListener("click", async (e) => {
                 e.preventDefault();
                 chrome.sidebar.close();
-                const page = entry.page ?? (await destPage(item.dest, pdf));
-                if (page) jump(page);
+                await followDest(item.dest, pdf, entry.page);
             });
             li.appendChild(a);
             if (item.items?.length) {
@@ -304,6 +412,10 @@ async function renderToc(pdf: PdfJS.Document): Promise<void> {
     // Which page each entry is on, for marking the current chapter. In the
     // background: a long outline takes a while.
     for (const t of tocEntries as ((typeof tocEntries)[number] & { dest: PdfJS.Dest })[]) t.page = await destPage(t.dest, pdf);
+    tocReady = true;
+    const starts = await Promise.all(chapterItems(outline).map(async (i) => ({ page: await destPage(i.dest, pdf), dest: i.dest })));
+    chapters = starts.filter((c): c is (typeof chapters)[number] => c.page !== null).sort((a, b) => a.page - b.page);
+    offerChapterEnd(chapters.length > 0);
     if (view) markCurrentChapter(view.first);
 }
 
@@ -434,7 +546,10 @@ async function init(): Promise<void> {
     resolvePdfReady(pdf);
     void pdf
         .getMetadata()
-        .then((m) => (pdfAuthor = typeof m?.info?.Author === "string" ? m.info.Author.trim() : ""))
+        .then((m) => {
+            pdfAuthor = typeof m?.info?.Author === "string" ? m.info.Author.trim() : "";
+            bookLang ||= languageTag(m?.info?.Language);
+        })
         .catch(() => {});
     view = createPdfView({
         container,
@@ -443,7 +558,7 @@ async function init(): Promise<void> {
         layout: reader.layout(),
         onShown,
         onZoom: reader.onZoom,
-        onDest: (dest) => void destPage(dest, pdf).then((page) => page && jump(page)),
+        onDest: (dest) => void followDest(dest, pdf),
     });
     chrome.setScrubbable(pdf.numPages > 1);
     // A reload returns to where this tab was, which may be newer than what was saved.
@@ -570,8 +685,9 @@ const store = createAnnotationStore(uuid, "pdf", sync.user, () => {
 const notesUI = setupAnnotationUI({
     store,
     onGo(a) {
-        const page = anchorOf(a)?.page;
-        if (page) jump(page);
+        const anchor = anchorOf(a);
+        const [x, y] = anchor?.rects[0] ?? [];
+        if (anchor) jump(anchor.page, y === undefined ? undefined : { x, y });
         if (window.innerWidth < 700) chrome.sidebar.close();
     },
     compare(a, b) {
@@ -640,7 +756,8 @@ const showBookmarks = (items: Bookmark[]): void => renderBookmarks(byId("bookmar
 void sync.loadBookmarks().then(showBookmarks);
 byId("bookmark-btn").addEventListener("click", () => {
     if (!view || preview) return;
-    sync.addBookmark(view.first, `Page ${view.first} of ${numPages()}`);
+    const chapter = chapterAt(view.first)?.label;
+    sync.addBookmark(view.first, chapter ? `${chapter} — p. ${view.first}` : `Page ${view.first} of ${numPages()}`);
     showBookmarks(sync.bookmarks());
     chrome.toast("Bookmark added");
 });
@@ -748,7 +865,7 @@ function hitItem(hit: PdfSearchHit): HTMLLIElement {
         if (view && hit.page >= view.first && hit.page <= view.last) {
             drawSearchHit(true);
         } else {
-            if (keepsHistory(target)) history.pushState({ depth: (state().depth ?? 0) + 1 } satisfies PdfState, "");
+            pushJump();
             void view?.show(hit.page).then(() => drawSearchHit(true));
         }
         // On a phone the sidebar covers the page.

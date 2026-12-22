@@ -9,6 +9,7 @@ import type { PagedView, ViewLayout } from "./paged-view.js";
 import { setupPdfGestures } from "./pdf-gestures.js";
 import { setupLoupe, type Loupe } from "./pdf-loupe.js";
 import type { Chrome } from "./reader-chrome.js";
+import { createWheelTurner } from "./wheel-turn.js";
 import { getSettings, onSettingsChange, setSettings, type ReaderSettings } from "./reader-settings.js";
 
 /** The settings a reader keeps its layout in. */
@@ -33,6 +34,8 @@ export interface PagedReaderOptions {
     onPress?(): boolean;
     /** A tap on the page: true when it was taken (a highlight). */
     onTap?(e: MouseEvent): boolean;
+    /** A key pressed on the page: true when it was taken (read aloud's). */
+    onKey?(e: KeyboardEvent): boolean;
 }
 
 export interface PagedReader {
@@ -206,8 +209,9 @@ export function setupPagedReader(opts: PagedReaderOptions): PagedReader {
         pendingTap = { x: e.clientX, y: e.clientY, t: e.timeStamp, timer };
     });
 
-    // The wheel turns pages when the page fits the window. When it doesn't, it
+    // The wheel turns pages when the page fits the window (wheel-turn.ts). When it doesn't, it
     // scrolls, and a new wheel gesture at the top or bottom edge turns.
+    const wheelTurn = createWheelTurner();
     let wheelAt = -Infinity;
     container.addEventListener(
         "wheel",
@@ -217,17 +221,18 @@ export function setupPagedReader(opts: PagedReaderOptions): PagedReader {
             const over = v.overflows();
             const since = e.timeStamp - wheelAt;
             wheelAt = e.timeStamp;
-            const dir = e.deltaY > 0 ? 1 : -1;
             if (over.x || over.y) {
+                const dir = e.deltaY > 0 ? 1 : -1;
                 if (Math.abs(e.deltaY) < Math.abs(e.deltaX) || since < 250) return;
                 const max = container.scrollHeight - container.clientHeight;
                 const atEdge = dir > 0 ? container.scrollTop >= max - 1 : container.scrollTop <= 0;
-                if (!atEdge || over.x) return;
-            } else {
-                e.preventDefault();
-                if (Math.abs(e.deltaY) < 4 || since < 350) return;
+                if (atEdge && !over.x) turn(dir);
+                return;
             }
-            turn(dir);
+            e.preventDefault();
+            const t = wheelTurn(e);
+            if (t?.sideways) turnSide(t.dir);
+            else if (t) turn(t.dir);
         },
         { passive: false },
     );
@@ -236,6 +241,7 @@ export function setupPagedReader(opts: PagedReaderOptions): PagedReader {
         "keydown",
         (e) => {
             if (modalOpen()) return; // typing a note
+            if (opts.onKey?.(e)) return;
             if (e.key === "Escape" && loupe.isOn()) {
                 loupe.set(false);
                 e.stopImmediatePropagation(); // not also the bars

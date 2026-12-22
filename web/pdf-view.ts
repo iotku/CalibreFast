@@ -48,6 +48,8 @@ const dpr = (): number => window.devicePixelRatio || 1;
 
 export function createPdfView(opts: PdfViewOptions): PdfView {
     const { pdf, lib } = opts;
+    /** The size of the last page read, for one that can't be. */
+    let usual = { w: 612, h: 792 };
     return createPagedView({
         container: opts.container,
         layout: opts.layout,
@@ -58,12 +60,31 @@ export function createPdfView(opts: PdfViewOptions): PdfView {
         source: {
             numPages: pdf.numPages,
             spread: (page, layout) => Promise.resolve(pairSpread(page, pdf.numPages, layout)),
-            page: async (num, ctx) => pdfPage(num, await pdf.getPage(num), ctx, lib, opts.onDest),
+            async page(num, ctx) {
+                try {
+                    const page = pdfPage(num, await pdf.getPage(num), ctx, lib, opts.onDest);
+                    usual = { w: page.w, h: page.h };
+                    return page;
+                } catch (e) {
+                    console.warn(`PDF page ${num}:`, e);
+                    return brokenPage(num, usual);
+                }
+            },
             prefetch(num) {
                 void pdf.getPage(num).catch(() => {});
             },
         },
     });
+}
+
+const brokenText = (num: number): string => `Page ${num} couldn't be shown. It may be damaged, or the connection was lost.`;
+
+/** In place of a page that can't be read, so the pages around it can still be turned to. */
+function brokenPage(num: number, { w, h }: { w: number; h: number }): Page {
+    const el = document.createElement("div");
+    el.className = "pdf-page page-broken";
+    el.textContent = brokenText(num);
+    return { num, w, h, el, draw: () => Promise.resolve(), renderRegion: () => null, discard() {} };
 }
 
 function pdfPage(num: number, page: PdfJS.Page, ctx: ViewContext, lib: PdfJS.Lib, onDest: (dest: PdfJS.Dest) => void): Page {
@@ -111,10 +132,18 @@ function pdfPage(num: number, page: PdfJS.Page, ctx: ViewContext, lib: PdfJS.Lib
             await task.promise;
         } catch (e) {
             ignoreCancel(e);
+            // Nothing drawn yet, and it won't be: a blank page would look like the book's own.
+            if ((e as { name?: string } | null)?.name !== "RenderingCancelledException" && !baseScale && !el.querySelector(".page-broken")) {
+                const note = document.createElement("div");
+                note.className = "page-broken page-broken--over";
+                note.textContent = brokenText(num);
+                base.after(note);
+            }
             return;
         } finally {
             if (baseTask === task) baseTask = null;
         }
+        el.querySelector(".page-broken")?.remove();
         if (el.dataset.pdfLight === undefined) el.dataset.pdfLight = isLightCanvas(canvas) ? "1" : "0";
         base.replaceWith(canvas);
         base = canvas;
