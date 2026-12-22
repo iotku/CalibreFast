@@ -74,6 +74,8 @@ export interface Report {
     status: string;
     reply: string;
     user?: string;
+    /** The reporter's role now; absent for a deleted account. */
+    user_role?: "admin" | "editor" | "reader";
     reviewer?: string;
     files_changed_at: number;
     created_at: number;

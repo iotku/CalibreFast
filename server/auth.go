@@ -514,6 +514,17 @@ func isAdmin(r *http.Request) bool {
 // isEditor: the user may edit the library's books (an editor or an admin).
 func isEditor(u *User) bool { return u != nil && (u.IsAdmin || u.IsEditor) }
 
+// userRole: the most u may do, as a word: "admin", "editor" or "reader".
+func userRole(u *User) string {
+	switch {
+	case u.IsAdmin:
+		return "admin"
+	case u.IsEditor:
+		return "editor"
+	}
+	return "reader"
+}
+
 // canEditLibrary: editing books needs BOTH an editor's (or admin's)
 // session and a server started with -allow-writes (kept as a server-wide
 // kill switch).

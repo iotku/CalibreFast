@@ -53,6 +53,11 @@ function byLine(who: string | undefined, when: number, extra = ""): HTMLElement 
     return el("div", { className: "unmatched-meta" }, [who || "a deleted account", day(when), extra].filter(Boolean).join(" · "));
 }
 
+/** A reporter's role as a badge; staff stand out from readers. */
+function roleBadge(role: NonNullable<Report["user_role"]>): HTMLElement {
+    return el("span", { className: role === "reader" ? "auth-badge" : "auth-badge auth-badge--staff" }, role);
+}
+
 function empty(list: HTMLElement, text: string): void {
     list.replaceChildren(el("li", { className: "auth-muted review-empty" }, text));
 }
@@ -162,7 +167,10 @@ function reportRow(r: Report): HTMLElement {
         const what = r.reason === "cover" ? "cover changed" : "files changed";
         facts.append(el("span", { className: "pill review-flag" }, `${what} ${day(r.files_changed_at)}`));
     }
-    const row = el("div", { className: "review-report" }, byLine(r.user, r.created_at), facts);
+    const by = el("div", { className: "unmatched-meta" }, r.user || "a deleted account");
+    if (r.user_role) by.append(" ", roleBadge(r.user_role));
+    by.append(` · ${day(r.created_at)}`);
+    const row = el("div", { className: "review-report" }, by, facts);
     if (r.note) row.append(el("p", { className: "review-note" }, r.note));
     if (r.status === "resolved" || r.status === "dismissed") {
         row.append(el("p", { className: "unmatched-meta" }, `${STATUS_WORDS[r.status]}${r.reviewer ? ` by ${r.reviewer}` : ""} · ${day(r.reviewed_at)}${r.reply ? ` · “${r.reply}”` : ""}`));
