@@ -38,7 +38,8 @@ var workerScript = sync.OnceValues(func() ([]byte, error) {
 	// The scripts and styles to keep: this build's, plus the reader's libraries.
 	var keep []string
 	for name, f := range assetNames {
-		if name != "sw.js" && !strings.HasSuffix(f, ".map") {
+		// Not TV mode's: a TV keeps it once it has fetched it (web/sw.ts).
+		if name != "sw.js" && name != "tv.js" && !strings.HasSuffix(f, ".map") {
 			keep = append(keep, "/"+distDir+"/"+f)
 		}
 	}
@@ -119,6 +120,20 @@ const (
 const themeScript = `
     <script>(function(){var d=document.documentElement,q=matchMedia("(prefers-color-scheme: light)"),a=function(){var p=null;try{p=localStorage.getItem("cf-theme")}catch(x){}d.setAttribute("data-theme",p==="light"||p==="dark"?p:q.matches?"light":"dark");var m=document.querySelector('meta[name="theme-color"]'),b=getComputedStyle(d).getPropertyValue("--bg-primary").trim();if(m&&b)m.setAttribute("content",b)};a();q.addEventListener("change",a);addEventListener("storage",function(e){if(e.key==="cf-theme"||e.key===null)a()});document.addEventListener("DOMContentLoaded",a)})()</script>`
 
+// tvScript turns on TV mode (web/tv.ts): <html data-tv> before the first
+// paint, for the styles, and the script, which no other device loads. It's
+// for the Fire TV app (android/), known by its user agent, or a browser with
+// localStorage "cf-tv" = "1". Decided in the browser, so pages stay the same
+// for everyone.
+func tvScript() string {
+	src, err := assetURL("tv.js")
+	if err != nil {
+		return ""
+	}
+	return `
+    <script>(function(){var t=/\bCalibreFastTV\//.test(navigator.userAgent);try{t=t||localStorage.getItem("cf-tv")==="1"}catch(x){}if(t){document.documentElement.setAttribute("data-tv","");import("` + src + `")}})()</script>`
+}
+
 // appHead is the template function appHead: what every signed-in page's
 // <head> has for the installed app. The manifest needs a session on a
 // private library (it names the library), so it's fetched with the cookie.
@@ -133,7 +148,7 @@ func appHead(page ...string) template.HTML {
 	if theme != "" {
 		theme += themeScript
 	}
-	return template.HTML(`<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">` + theme + `
+	return template.HTML(`<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">` + theme + tvScript() + `
     <link rel="icon" type="image/png" sizes="32x32" href="/static/icons/icon-32-v1.png">
     <link rel="apple-touch-icon" href="/static/icons/icon-180-v1.png">`)
 }

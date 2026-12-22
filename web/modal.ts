@@ -4,6 +4,7 @@ import { parseServerHtml } from "./trusted.js";
 import { isUnreachable, onServerBack, serverDown } from "./server-watch.js";
 import "./htmx-security.js"; // htmx swaps under Trusted Types
 import { prepareAnnouncer } from "./announce.js";
+import { onTV } from "./shell.js";
 /* ------------------------------------------------------------------ */
 /* Modal (hash-driven)                                                 */
 /* ------------------------------------------------------------------ */
@@ -86,16 +87,18 @@ function cardTitle(card: HTMLElement | null): string {
     );
 }
 
-/** Focus into the popup, unless it's there already: its close button. */
+/** Focus into the popup, unless it's there already: its close button (Read, on a TV). */
 function focusIn(): void {
     const modal = modalEl();
     if (!modal || !isModalOpen() || modal.classList.contains("pending") || dialogOnTop()) return;
+    const close = modal.querySelector<HTMLElement>("#modal-close");
+    // By remote (tv.ts), Read: what the popup is mostly opened for there.
+    const read = onTV() ? (modal.querySelector<HTMLElement>(".btn-action-read") ?? modal.querySelector<HTMLElement>(".cover-link")) : null;
     if (modal.contains(document.activeElement) && document.activeElement !== modal) {
         const a = document.activeElement as HTMLElement;
-        if (a.getClientRects().length > 0 && !a.closest("[hidden]")) return;
+        if (a.getClientRects().length > 0 && !a.closest("[hidden]") && !(read && a === close)) return;
     }
-    const close = modal.querySelector<HTMLElement>("#modal-close");
-    (close ?? tabbables(modal)[0] ?? modal).focus({ preventScroll: true });
+    (read ?? close ?? tabbables(modal)[0] ?? modal).focus({ preventScroll: true });
 }
 
 /** Tab and Shift+Tab stay in the popup. */

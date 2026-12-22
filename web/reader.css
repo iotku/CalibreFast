@@ -2124,3 +2124,26 @@ body:is([data-pdf-filter="dark"], [data-pdf-filter="black"])[data-pdf-light-only
 .chapter-surface.passing > div {
     pointer-events: none;
 }
+
+/* ============================================
+   TV mode (web/tv.ts; the library's part is web/css/components/tv.css)
+   ============================================ */
+:root[data-tv] {
+    font-size: 112.5%;
+    --focus-ring: 4px solid var(--accent);
+    --bar-h: 60px;
+    /* A TV may cut off its picture's edges. */
+    --safe-top: var(--space-8);
+    --safe-bottom: var(--space-12);
+    --safe-left: var(--space-24);
+    --safe-right: var(--space-24);
+}
+
+[data-tv] :focus {
+    outline: var(--focus-ring);
+    outline-offset: calc(-1 * var(--space-4));
+}
+
+[data-tv] .r-handle {
+    display: none;
+}

@@ -47,7 +47,11 @@ var assetRe = regexp.MustCompile(`\basset\s+"([^"]+)"`)
 // worker, which the server serves at /sw.js (sw.go).
 var workerEntries = []string{"sw.js"}
 
-// entries returns the asset names the templates use, and workerEntries, sorted.
+// serverEntries are named by the server's own code, not a template: TV mode,
+// which appHead loads on a TV only (sw.go).
+var serverEntries = []string{"tv.js"}
+
+// entries returns the asset names the templates use, workerEntries and serverEntries, sorted.
 func entries(root string) ([]string, error) {
 	files, err := filepath.Glob(filepath.Join(root, "templates", "*.html"))
 	if err != nil {
@@ -64,6 +68,7 @@ func entries(root string) ([]string, error) {
 		}
 	}
 	names = append(names, workerEntries...)
+	names = append(names, serverEntries...)
 	slices.Sort(names)
 	return slices.Compact(names), nil
 }

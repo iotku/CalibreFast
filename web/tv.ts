@@ -1,0 +1,473 @@
+// TV mode: the whole app by remote. Loaded only where <html data-tv> is set
+// (appHead's inline script, sw.go): in the Fire TV app, or in any browser
+// with localStorage "cf-tv" = "1", for testing with a keyboard.
+//
+//   arrows          move the focus to the nearest control that way
+//   Select (Enter)  press it; on a book's page, show or hide the bars
+//   Back (Escape)   close what's open, then go back, then leave the app
+//   Menu            ☰, or the book's contents
+//   Play/Pause      read the open book, read aloud, pause
+//   Rewind, Fast Forward   a screen of books, the book beside this one, a
+//                   chapter, or a sentence while reading aloud
+//
+// It presses the page's own controls and never does their work itself, so
+// what the buttons do is the web app's business. The keys the page's parts
+// already handle (the grid's cards, menus, sliders) stay theirs: arrows are
+// taken here last (bubbling), except in the book popup, where ← and →
+// would otherwise change the book.
+
+import { modalOpen } from "./dom.js";
+import { inShell, onShell, tellShell } from "./shell.js";
+import { toward, type Box, type Dir } from "./tv-focus.js";
+
+type Button = "back" | "menu" | "play" | "rewind" | "forward";
+
+const ARROWS: Record<string, Dir> = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
+const BUTTONS: Record<string, Button> = {
+    Escape: "back",
+    GoBack: "back",
+    BrowserBack: "back",
+    ContextMenu: "menu",
+    MediaPlayPause: "play",
+    MediaRewind: "rewind",
+    MediaFastForward: "forward",
+};
+
+const inReader = (): boolean => document.body.classList.contains("reader-page");
+const find = (selector: string): HTMLElement | null => document.querySelector<HTMLElement>(selector);
+const last = (selector: string): HTMLElement | null => [...document.querySelectorAll<HTMLElement>(selector)].pop() ?? null;
+const shown = (e: Element | null): e is HTMLElement =>
+    e instanceof HTMLElement && e.getClientRects().length > 0 && !e.closest("[inert], [hidden]") && getComputedStyle(e).visibility !== "hidden";
+
+/** The control with the focus, or null when it's on the page itself. */
+function focused(): HTMLElement | null {
+    const a = document.activeElement;
+    return a instanceof HTMLElement && a !== document.body && a.tagName !== "IFRAME" && shown(a) ? a : null;
+}
+
+// ---- moving the focus ------------------------------------------------------
+
+const CONTROLS = "a[href], button, input, select, textarea, summary, [tabindex]";
+/** Bars that stay on screen: reached only when the page has nothing more that way. */
+const FIXED = ".site-bar, .page-head";
+const READER_PANEL = ".r-sidebar.open, .r-sheet.open";
+
+/** The part of the page the focus stays in: the topmost thing that's open. */
+function scope(): HTMLElement {
+    const over = last("dialog:modal") ?? last("[popover]:popover-open") ?? last(".modal-overlay.open") ?? last(READER_PANEL);
+    return over ?? focused()?.closest<HTMLElement>(".nav-open .tb-nav, .tb-menu-list") ?? document.body;
+}
+
+function controls(within: HTMLElement): HTMLElement[] {
+    return [...within.querySelectorAll<HTMLElement>(CONTROLS)].filter((e) => {
+        if ((e as HTMLButtonElement).disabled || (e.tabIndex < 0 && e.getAttribute("role") !== "tab")) return false;
+        // A card is one stop: what its small buttons do is in the popup.
+        const card = e.closest(".book");
+        if (card && !e.classList.contains("book-link") && card.querySelector(".book-link")) return false;
+        // The popup's arrows: Rewind and Fast Forward press them.
+        return !e.matches(".r-handle, .modal-nav");
+    });
+}
+
+function focusOn(e: HTMLElement): void {
+    e.focus({ preventScroll: true });
+    // Cards are centred by the focusin listener below, whoever focused them.
+    if (!e.matches(".book-link") && !e.closest(FIXED)) e.scrollIntoView({ block: scope() === document.body ? "center" : "nearest", inline: "nearest" });
+}
+
+/**
+ * Up or down past text with nothing to focus (a long description): scroll it
+ * rather than jump over it. True if it scrolled.
+ */
+function readOn(from: HTMLElement, to: HTMLElement | undefined, dir: Dir): boolean {
+    if (dir !== "up" && dir !== "down") return false;
+    const popup = last(".modal-overlay.open");
+    if (scope() !== popup && scope() !== document.body) return false;
+    const main = popup?.querySelector<HTMLElement>(".book-page-main");
+    const scroller = main && main.scrollHeight > main.clientHeight ? main : (popup?.querySelector<HTMLElement>(".modal-content") ?? document.documentElement);
+    const step = scroller.clientHeight * 0.4;
+    const room = dir === "down" ? scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop : scroller.scrollTop;
+    if (room < 1) return false;
+    const r = to?.getBoundingClientRect();
+    if (dir === "down" ? r && r.top < innerHeight + step : from.getBoundingClientRect().bottom > 0 && r && r.bottom > -step) return false;
+    scroller.scrollBy({ top: dir === "down" ? step : -step });
+    return true;
+}
+
+/** Move the focus. False: there's nothing that way. */
+function move(dir: Dir): boolean {
+    const from = focused();
+    const within = scope();
+    if (!from || !within.contains(from)) return focusFirst(within);
+    const box = from.getBoundingClientRect();
+    const near: { item: HTMLElement; box: Box }[] = [];
+    const fixed: { item: HTMLElement; box: Box }[] = [];
+    const bar = from.closest(FIXED);
+    for (const item of controls(within)) {
+        if (item === from) continue;
+        const r = item.getBoundingClientRect();
+        if (r.width === 0 && r.height === 0) continue;
+        (item.closest(FIXED) ? fixed : near).push({ item, box: r });
+    }
+    // In a bar, sideways stays in it, and down goes to what's on screen.
+    const groups = bar ? (dir === "down" || dir === "up" ? [[...fixed, ...near]] : [fixed]) : [near, fixed];
+    for (const group of groups) {
+        const to = toward(box, group, dir).find(shown);
+        if (group === groups[0] && readOn(from, to, dir)) return true;
+        if (to) {
+            focusOn(to);
+            return true;
+        }
+    }
+    return false;
+}
+
+/** The first book on screen, else the first control. */
+function focusFirst(within: HTMLElement): boolean {
+    const all = controls(within).filter(shown);
+    const onScreen = all.filter((e) => {
+        const r = e.getBoundingClientRect();
+        return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+    });
+    const to = onScreen.find((e) => e.matches(".book-link")) ?? onScreen.find((e) => !e.closest(FIXED)) ?? onScreen[0] ?? all[0];
+    if (!to) return false;
+    focusOn(to);
+    return true;
+}
+
+document.addEventListener("focusin", (e) => {
+    const link = e.target instanceof HTMLElement && e.target.matches(".book-link") ? e.target : null;
+    if (!link) return;
+    remember(link);
+    if (starting) return;
+    link.scrollIntoView({ block: "center", inline: "nearest" });
+});
+
+// ---- where the focus was ---------------------------------------------------
+// Coming back to a page (from the reader, from an author) starts on the card
+// it was left from. Kept for this visit, per address.
+
+const PLACE_KEY = "cf-tv-focus";
+/** This page's address, without the grid's ?page, which follows the scrolling (app-htmx.ts). */
+function address(): string {
+    const q = new URLSearchParams(location.search);
+    q.delete("page");
+    return `${location.pathname}?${q}`;
+}
+let place: { card: string; row: string } | null = null;
+
+const cardId = (card: HTMLElement): string => card.dataset["uuid"] ?? card.dataset["placeholder"] ?? card.dataset["seriesKey"] ?? "";
+
+function remember(link: HTMLElement): void {
+    const card = link.closest<HTMLElement>(".book");
+    if (card) place = { card: cardId(card), row: card.closest("section[id]")?.id ?? "" };
+}
+
+addEventListener("pagehide", () => {
+    if (!place) return;
+    try {
+        sessionStorage.setItem(PLACE_KEY, JSON.stringify({ at: address(), ...place }));
+    } catch {
+        /* storage blocked: start at the top next time */
+    }
+});
+
+function savedPlace(): typeof place {
+    try {
+        const p = JSON.parse(sessionStorage.getItem(PLACE_KEY) ?? "null") as { at?: string; card?: string; row?: string } | null;
+        return p?.at === address() && p.card ? { card: p.card, row: p.row ?? "" } : null;
+    } catch {
+        return null;
+    }
+}
+
+function restore(p: NonNullable<typeof place>): boolean {
+    const cards = [...document.querySelectorAll<HTMLElement>(".book")].filter((c) => cardId(c) === p.card);
+    const card = cards.find((c) => (c.closest("section[id]")?.id ?? "") === p.row) ?? cards[0];
+    const link = card?.querySelector<HTMLElement>(".book-link") ?? null;
+    if (!shown(link)) return false;
+    focusOn(link);
+    return true;
+}
+
+/** The page is opening: its rows come one by one, and nothing has been pressed. */
+let starting = false;
+
+/**
+ * Something has the focus from the start, so the first press already moves:
+ * the card left from, else the first book. Rows above may still come in, so
+ * until a key is pressed (or two seconds pass) it follows the first one.
+ */
+function start(): void {
+    if (inReader()) return; // the page itself: arrows turn it
+    const saved = savedPlace();
+    const until = performance.now() + 2000;
+    let mine: HTMLElement | null = null;
+    starting = !saved;
+    addEventListener("keydown", () => (starting = false), { capture: true, once: true });
+    const tryNow = (): void => {
+        if (modalOpen() || (focused() && focused() !== mine)) starting = false;
+        else if (saved && restore(saved)) return;
+        else if (performance.now() > until) {
+            starting = false;
+            if (!focused()) focusFirst(document.body);
+        } else if (starting) {
+            const first = [...document.querySelectorAll<HTMLElement>(".spread-main a[href], .book-link")].find(shown);
+            if (first && first !== mine) {
+                mine = first;
+                first.focus({ preventScroll: true });
+                if (first.getBoundingClientRect().bottom > innerHeight) first.scrollIntoView({ block: "center" });
+            }
+        }
+        if (starting || (saved && !focused() && !modalOpen())) setTimeout(tryNow, 50);
+    };
+    tryNow();
+}
+
+// ---- the buttons -----------------------------------------------------------
+
+let sending = false;
+
+/** Escape, as a keyboard would press it. True if something said it took it. */
+function escape(): boolean {
+    const e = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    sending = true;
+    try {
+        (document.activeElement ?? document.body).dispatchEvent(e);
+    } finally {
+        sending = false;
+    }
+    return e.defaultPrevented;
+}
+
+const barsShown = (): boolean => !document.body.classList.contains("bars-hidden");
+
+/** The reader's own Escape: closes a panel, else shows or hides the bars. */
+function toggleBars(): void {
+    // The bars go inert: the focus back on the page now, not a frame later.
+    if (barsShown()) focused()?.blur();
+    escape();
+}
+
+function back(): void {
+    const dialog = last("dialog:modal") as HTMLDialogElement | null;
+    if (dialog) {
+        // As Escape does: whoever listens for cancel may refuse.
+        if (dialog.dispatchEvent(new Event("cancel", { cancelable: true }))) dialog.close();
+        return;
+    }
+    const popover = last("[popover]:popover-open");
+    if (popover) {
+        popover.hidePopover();
+        return;
+    }
+    if (inReader()) {
+        if (find(READER_PANEL) || barsShown()) toggleBars();
+        else find(".btn-back")?.click();
+        return;
+    }
+    const open = find('.modal-overlay.open, .site-bar [aria-expanded="true"], .page-head [aria-expanded="true"]');
+    if (escape() || open) return;
+    if (location.pathname === "/") {
+        if (inShell()) tellShell({ type: "exit" });
+    } else if (history.length > 1) history.back();
+    else location.assign("/");
+}
+
+function menu(): void {
+    if (inReader()) {
+        find("#toc-btn")?.click();
+        return;
+    }
+    if (modalOpen()) return;
+    const btn = find(".tb-menu-btn");
+    if (shown(btn)) btn.click();
+    const to = [...document.querySelectorAll(".tb-nav a")].find(shown);
+    if (to) focusOn(to as HTMLElement);
+    else if (btn) btn.focus();
+}
+
+const readingAloud = (): boolean => shown(find("#tts-bar"));
+
+function play(): void {
+    if (inReader()) find(readingAloud() ? "#tts-play" : "#tts-btn")?.click();
+    else find(".modal-overlay.open .cover-link, .book-view .cover-link")?.click();
+}
+
+/** Rewind (-1) and Fast Forward (1). */
+function skip(dir: 1 | -1): void {
+    if (inReader()) {
+        if (readingAloud()) find(dir > 0 ? "#tts-forward" : "#tts-back")?.click();
+        else document.dispatchEvent(new CustomEvent<1 | -1>("cf:chapter", { detail: dir }));
+        return;
+    }
+    if (find(".modal-overlay.open")) {
+        const beside = find(`.modal-overlay.open .modal-nav[data-step="${dir}"]`);
+        if (shown(beside)) beside.click();
+        return;
+    }
+    if (modalOpen()) return;
+    // A screen of books, and the focus on one of them once they're drawn.
+    scrollBy({ top: dir * innerHeight * 0.8, behavior: "auto" });
+    focused()?.blur();
+    let tries = 0;
+    const settle = (): void => {
+        if (focused() || modalOpen()) return;
+        const mid = innerHeight / 2;
+        const links = [...document.querySelectorAll<HTMLElement>(".book-link")].filter((e) => {
+            const r = e.getBoundingClientRect();
+            return r.top < innerHeight && r.bottom > 0 && shown(e);
+        });
+        const off = (e: HTMLElement): number => {
+            const r = e.getBoundingClientRect();
+            return Math.abs((r.top + r.bottom) / 2 - mid) * 10 + r.left;
+        };
+        const to = links.sort((a, b) => off(a) - off(b))[0];
+        if (to) focusOn(to);
+        else if (tries++ < 40) setTimeout(settle, 50);
+    };
+    requestAnimationFrame(settle);
+}
+
+function press(button: Button): void {
+    switch (button) {
+        case "back":
+            return back();
+        case "menu":
+            return menu();
+        case "play":
+            return play();
+        case "rewind":
+            return skip(-1);
+        case "forward":
+            return skip(1);
+    }
+}
+
+// ---- the keys --------------------------------------------------------------
+
+const TYPED = "input:not([type=checkbox], [type=radio], [type=range], [type=button], [type=submit]), textarea, [contenteditable=true]";
+
+/** Left or right in a text field: the caret's, unless it's at that end already. */
+function caretMoves(t: Element, dir: Dir): boolean {
+    if (!t.matches(TYPED) || (dir !== "left" && dir !== "right")) return false;
+    const f = t as HTMLInputElement;
+    let at: number | null = null;
+    try {
+        at = f.selectionStart;
+    } catch {
+        /* a kind of field with no caret to ask about */
+    }
+    return at !== null && (dir === "left" ? at > 0 : at < f.value.length);
+}
+
+/**
+ * The rating stars, while Select has them set by ← and →. Otherwise arrows
+ * only pass over them: their own keys rate the book at once (rating.ts).
+ */
+let adjusting: HTMLElement | null = null;
+
+function adjust(slider: HTMLElement | null): void {
+    adjusting?.removeAttribute("data-tv-adjusting");
+    adjusting = slider;
+    slider?.setAttribute("data-tv-adjusting", "");
+}
+
+document.addEventListener("focusout", (e) => {
+    if (e.target === adjusting) adjust(null);
+});
+
+const plain = (e: KeyboardEvent): boolean => !(e.altKey || e.ctrlKey || e.metaKey || e.shiftKey);
+
+function take(e: KeyboardEvent): void {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+}
+
+addEventListener(
+    "keydown",
+    (e) => {
+        if (sending || !plain(e)) return;
+        const button = BUTTONS[e.key];
+        if (button) {
+            take(e);
+            if (button === "back" && adjusting) return adjust(null);
+            if (!e.repeat || button === "rewind" || button === "forward") press(button);
+            return;
+        }
+        const t = e.target instanceof HTMLElement ? e.target : document.body;
+        const dir = ARROWS[e.key];
+        const onPage = !focused();
+
+        if (inReader() && onPage && !find(READER_PANEL) && !modalOpen()) {
+            if (e.key === "Enter") {
+                take(e);
+                toggleBars();
+            } else if (dir === "up" || dir === "down") {
+                take(e);
+                if (!barsShown()) toggleBars();
+                const to = dir === "up" ? find("#tts-btn") ?? find(".r-top button") : find(readingAloud() ? "#tts-play" : "#next-btn");
+                to?.focus();
+            }
+            return;
+        }
+        if (t.matches("[role=slider]:not(input)")) {
+            if (e.key === "Enter") {
+                take(e);
+                adjust(adjusting ? null : t);
+            } else if (dir && !(adjusting && (dir === "left" || dir === "right"))) {
+                take(e);
+                adjust(null);
+                move(dir);
+            }
+            return;
+        }
+        // Enter does nothing by itself on these.
+        if (e.key === "Enter" && t.matches("input[type=checkbox], input[type=radio]")) {
+            take(e);
+            t.click();
+        } else if (e.key === "Enter" && t instanceof HTMLSelectElement) {
+            take(e);
+            try {
+                t.showPicker();
+            } catch {
+                /* the browser opens it only its own way */
+            }
+        } else if ((dir === "left" || dir === "right") && last(".modal-overlay.open") === scope()) {
+            // The popup's own ← and → change the book; here they move in it.
+            if (caretMoves(t, dir) || t.closest("[role=radiogroup], [role=menu], [role=listbox]")) return;
+            take(e);
+            move(dir);
+        }
+    },
+    true,
+);
+
+addEventListener("keydown", (e) => {
+    const dir = ARROWS[e.key];
+    if (!dir || sending || e.defaultPrevented || !plain(e)) return;
+    const t = e.target instanceof HTMLElement ? e.target : document.body;
+    const across = dir === "left" || dir === "right";
+    if (caretMoves(t, dir)) return;
+    if (across && t.matches("input[type=range], [role=tab], [role=slider]")) return; // theirs
+    if (inReader() && !focused() && !find(READER_PANEL) && !modalOpen()) return; // the page turns
+    // Nothing that way: the page scrolls, as it always did.
+    if (move(dir) || t.matches("select, input")) e.preventDefault();
+});
+
+// The remote has no pointer to take the focus back out of a chapter's frame.
+addEventListener("blur", () => {
+    setTimeout(() => {
+        if (document.activeElement instanceof HTMLIFrameElement) document.activeElement.blur();
+    });
+});
+
+onShell("button", (m) => {
+    const button = String(m["button"]);
+    if (!Object.values(BUTTONS).includes(button as Button)) return;
+    tellShell({ type: "handled", id: m["id"] });
+    press(button as Button);
+});
+
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
+else start();

@@ -928,6 +928,18 @@ const turnSide = (side: 1 | -1, fromPage = true): void => turn(rtl ? (-side as 1
 byId("prev-btn").addEventListener("click", () => turn(-1, false));
 byId("next-btn").addEventListener("click", () => turn(1, false));
 
+// By chapter: the TV remote's Rewind and Fast Forward (tv.ts). Back goes to
+// this chapter's start first, then to the one before.
+document.addEventListener("cf:chapter", (e) => {
+    const dir = (e as CustomEvent<1 | -1>).detail;
+    if (!currentStart) return;
+    const restart = dir < 0 && chapterStart() === null;
+    const to = book.spine.get(restart ? currentStart.index : currentStart.index + dir)?.href;
+    if (!to) return;
+    chrome.hideBars();
+    void rendition.display(to);
+});
+
 // ---- blank pages (reader-blank.ts) -------------------------------------------
 // A blank page looks like a book that hasn't loaded, so it says it's blank.
 // Whole blank screens are turned past, whichever way the reader was going;

@@ -1,0 +1,108 @@
+/* ============================================
+   TV mode (web/tv.ts): seen from across the room and used by remote. Only
+   under <html data-tv>, so nothing here touches any other device. The
+   reader's part is at the end of web/reader.css.
+   ============================================ */
+:root[data-tv] {
+    /* A 1080p TV is 960 CSS pixels wide. Text sizes are in rem, so they all grow. */
+    font-size: 112.5%;
+    /* A TV may cut off its picture's edges. */
+    --page-padding: var(--space-32);
+    --focus-ring: 4px solid var(--accent);
+    --focus-offset: 3px;
+}
+
+/* No scrollbars: nothing here to drag one with. */
+:root[data-tv],
+[data-tv] * {
+    scrollbar-width: none;
+}
+
+[data-tv] {
+    scrollbar-gutter: auto;
+}
+
+/* The focus shows however it got there: a remote is always a keyboard. */
+[data-tv] :focus {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-offset);
+}
+
+/* A card clips what's in it, so the ring is the card's own. */
+[data-tv] .book .book-link:focus {
+    outline: none;
+}
+
+[data-tv] .book:has(.book-link:focus) {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-offset);
+}
+
+/* The popup's cover clips too. */
+[data-tv] .cover-link:focus {
+    outline-offset: calc(-1 * var(--space-4));
+}
+
+/* The rating stars, once Select has them: ← and → set them (tv.ts). */
+[data-tv] [data-tv-adjusting] {
+    background: var(--accent-soft);
+    border-radius: var(--radius-sm);
+}
+
+/* A scrolling row clips its cards' rings: room for them inside it. */
+[data-tv] .row-books {
+    margin: calc(-1 * var(--space-8));
+    padding: var(--space-8);
+    scroll-padding: var(--space-8);
+}
+
+/* Blur behind glass is slow on a TV's processor: solid instead. */
+[data-tv] :is(.top-bar, .modal-content, .cover-read-hint) {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+[data-tv] :is(.top-bar, .modal-content) {
+    background: var(--bg-secondary);
+}
+
+/* What a remote can't use, or a TV has no use for: editing, uploads and
+   downloads, selecting, the buttons on a cover (they're in the popup). The
+   pages behind them still open by address, and check who may use them. */
+[data-tv] :is(
+    .edit-toggle,
+    .tb-manage-btn,
+    .view-switch,
+    .row-x,
+    .cover-action:not(.is-on),
+    .book-quick-links,
+    .book-quick-row,
+    .book-admin,
+    .book-improve,
+    .book-offline,
+    .btn-action-download
+),
+[data-tv] .site-bar a:is([href="/upload"], [href="/import"]) {
+    display: none;
+}
+
+/* The popup takes the screen, with the cover small enough that Read is
+   under it without scrolling. */
+[data-tv] .modal-overlay {
+    padding: var(--space-16);
+}
+
+[data-tv] .modal-content .book-page-side {
+    padding: var(--space-24);
+}
+
+/* Without Download beside it, Read has the row. */
+[data-tv] .book-actions .btn-action-read {
+    grid-column: 1 / -1;
+    border-radius: var(--radius-lg);
+}
+
+[data-tv] .modal-content .book-page-cover {
+    width: 30vh;
+    margin-inline: auto;
+}
