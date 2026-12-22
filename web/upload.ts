@@ -13,6 +13,7 @@ import {
     type UploadProgress,
 } from "./chunked-upload.js";
 import { byId, el, errorMessage } from "./dom.js";
+import { placeholderPicker } from "./placeholder-choice.js";
 import type { PlaceholderChoice } from "./types.js";
 
 interface DuplicateBook {
@@ -310,19 +311,8 @@ function renderDuplicate(item: UploadResult, sent: File[]): HTMLElement {
 
 function renderPlaceholders(item: UploadResult, sent: File[]): HTMLElement {
     const phs = item.placeholders ?? [];
-    const rows = phs.map((p) => {
-        const link = el("a", { href: `/missing/${encodeURIComponent(p.uuid)}`, target: "_blank" }, p.title);
-        const where = p.series ? ` — ${p.series}${p.index ? " #" + p.index : ""}` : "";
-        return el(
-            "li",
-            {},
-            link,
-            p.authors ? " — " + p.authors : "",
-            where,
-            " ",
-            el("span", { className: "result-dup-why" }, p.why),
-        );
-    });
+    const btn = el("button", { type: "button", className: "result-override" });
+    const picker = placeholderPicker(phs, btn);
     const body = el(
         "div",
         { className: "result-body" },
@@ -331,9 +321,9 @@ function renderPlaceholders(item: UploadResult, sent: File[]): HTMLElement {
         el(
             "div",
             { className: "result-dup" },
-            `Not added yet: it matches ${phs.length} placeholders. Adding it replaces the ones you choose.`,
+            `Not added yet: it matches ${phs.length} placeholder${phs.length === 1 ? "" : "s"}. Tick the ones it replaces.`,
         ),
-        el("ul", { className: "result-dup-list" }, ...rows),
+        picker.list,
     );
     const div = el(
         "div",
@@ -348,41 +338,34 @@ function renderPlaceholders(item: UploadResult, sent: File[]): HTMLElement {
     if (!files.length) return div;
 
     const errLine = el("div", { className: "result-error", hidden: true });
-    const buttons: HTMLButtonElement[] = [];
-    const choice = (label: string, value: string): HTMLButtonElement => {
-        const btn = el("button", { type: "button", className: "result-override" }, label);
-        btn.addEventListener("click", async () => {
-            for (const b of buttons) b.disabled = true;
-            btn.textContent = "Uploading…";
-            errLine.hidden = true;
-            try {
-                const data = await uploadFiles<UploadResult[]>({
-                    url: "/upload",
-                    fieldName: "books",
-                    files,
-                    chunkBytes,
-                    fields: { placeholders: value, override: true },
-                    onProgress: (p) => {
-                        btn.textContent = formatRetryButtonText(p);
-                    },
-                });
-                div.replaceWith(...data.map((r) => renderItem(r, files)));
-            } catch (err) {
-                for (const b of buttons) b.disabled = false;
-                btn.textContent = label;
-                errLine.textContent = "Upload failed: " + errorMessage(err);
-                errLine.hidden = false;
-            }
-        });
-        buttons.push(btn);
-        return btn;
-    };
-    body.append(
-        choice(`Add, replacing all ${phs.length}`, "all"),
-        " ",
-        choice("Add, replacing none", "none"),
-        errLine,
-    );
+    const boxes = picker.list.querySelectorAll("input");
+    btn.addEventListener("click", async () => {
+        const label = btn.textContent;
+        btn.disabled = true;
+        for (const b of boxes) b.disabled = true;
+        btn.textContent = "Uploading…";
+        errLine.hidden = true;
+        try {
+            const data = await uploadFiles<UploadResult[]>({
+                url: "/upload",
+                fieldName: "books",
+                files,
+                chunkBytes,
+                fields: { placeholders: picker.value(), override: true },
+                onProgress: (p) => {
+                    btn.textContent = formatRetryButtonText(p);
+                },
+            });
+            div.replaceWith(...data.map((r) => renderItem(r, files)));
+        } catch (err) {
+            btn.disabled = false;
+            for (const b of boxes) b.disabled = false;
+            btn.textContent = label;
+            errLine.textContent = "Upload failed: " + errorMessage(err);
+            errLine.hidden = false;
+        }
+    });
+    body.append(btn, errLine);
     return div;
 }
 

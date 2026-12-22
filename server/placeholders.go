@@ -21,13 +21,13 @@ package main
 // by one of the same authors, or its series and number where the number
 // tells books apart (placeholderNumberMatch: not in a series whose books
 // aren't numbered). A book that matches more than one is added only once
-// an editor says whether it replaces them all or none
+// an editor says which of them it replaces
 // (placeholdersToReplace). Each removal says how it was matched and by whom,
 // is in the edit log, and is listed on /missing to restore one replaced in
 // error. A book uploaded or queued for import
 // with no series of its own takes the series and number of the placeholder
 // with its title and author first (fillFromPlaceholder): ebooks rarely say.
-// A library book edited to be a placeholder's book replaces it too
+// A library book edited to become a placeholder's book replaces it too
 // (placeholder_resolve.go).
 //
 // Signed-in users can Save one; they're told when it's replaced by a
@@ -465,7 +465,8 @@ func matchingPlaceholder(m *OPFMetadata) *placeholder {
 }
 
 // How an add treats the placeholders the book matches, when more than one
-// does (addOptions.Placeholders): the editor is asked first.
+// does (addOptions.Placeholders): the editor is asked first. Any other
+// choice is the uuids of the ones it replaces, comma-separated.
 const (
 	placeholdersAsk  = ""     // refuse the add: tooManyPlaceholdersError
 	placeholdersAll  = "all"  // replace them all
@@ -473,11 +474,11 @@ const (
 )
 
 // tooManyPlaceholdersError: a book wasn't added, as it matches more than
-// one placeholder and nobody said whether it replaces them all.
+// one placeholder and nobody said which it replaces.
 type tooManyPlaceholdersError struct{ Matches []placeholderMatch }
 
 func (e *tooManyPlaceholdersError) Error() string {
-	return fmt.Sprintf("this book matches %d placeholders: say whether it replaces them all", len(e.Matches))
+	return fmt.Sprintf("this book matches %d placeholders: say which it replaces", len(e.Matches))
 }
 
 // placeholderChoiceRow is a matched placeholder, for asking (JSON).
@@ -502,8 +503,10 @@ func (e *tooManyPlaceholdersError) Rows() []placeholderChoiceRow {
 // placeholdersToReplace: what adding the book m replaces. forID is the
 // placeholder its files were added for (from its page): only that one, if
 // it's still there. Else what it matches (placeholdersForBook); when that
-// is more than one, choice says which (placeholdersAll…), and with none
-// given the add is refused (tooManyPlaceholdersError), so it is asked.
+// is more than one, choice says which (placeholdersAll…, or their uuids),
+// and with none given the add is refused (tooManyPlaceholdersError), so it
+// is asked. It's asked again when none of the chosen ones match any more
+// (the title was changed since, say) but others do.
 func placeholdersToReplace(m *OPFMetadata, forID, choice string) ([]placeholderMatch, error) {
 	if forID != "" {
 		if p := placeholderByUUID(forID); p != nil {
@@ -511,13 +514,28 @@ func placeholdersToReplace(m *OPFMetadata, forID, choice string) ([]placeholderM
 		}
 	}
 	ms := placeholdersForBook(m)
-	if len(ms) <= 1 || choice == placeholdersAll {
+	switch choice {
+	case placeholdersAll:
 		return ms, nil
-	}
-	if choice == placeholdersNone {
+	case placeholdersNone:
 		return nil, nil
+	case placeholdersAsk:
+		if len(ms) <= 1 {
+			return ms, nil
+		}
+		return nil, &tooManyPlaceholdersError{ms}
 	}
-	return nil, &tooManyPlaceholdersError{ms}
+	chosen := strings.Split(choice, ",")
+	var picked []placeholderMatch
+	for _, m := range ms {
+		if slices.Contains(chosen, m.P.UUID) {
+			picked = append(picked, m)
+		}
+	}
+	if len(picked) == 0 && len(ms) > 0 {
+		return nil, &tooManyPlaceholdersError{ms}
+	}
+	return picked, nil
 }
 
 // placeholdersSettled: books just added, whose placeholders the add
@@ -564,6 +582,11 @@ func placeholderSource(p *placeholder) *UploadedBookMeta {
 // taken: the files' own metadata is kept. It returns the placeholder, or
 // nil when it changed nothing.
 func fillFromPlaceholder(m *OPFMetadata) *placeholder {
+	return fillFrom(m, placeholderForNewBook(m))
+}
+
+// fillFrom is fillFromPlaceholder with the placeholder p (nil: none).
+func fillFrom(m *OPFMetadata, p *placeholder) *placeholder {
 	if m == nil {
 		return nil
 	}
@@ -571,7 +594,6 @@ func fillFromPlaceholder(m *OPFMetadata) *placeholder {
 	if strings.TrimSpace(m.Series) != "" {
 		return nil
 	}
-	p := placeholderForNewBook(m)
 	if p == nil || strings.TrimSpace(p.Meta.Series) == "" {
 		return nil
 	}

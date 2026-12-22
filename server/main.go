@@ -1090,8 +1090,8 @@ type ApplyMetadataRequest struct {
 	// already in the library (duplicates.go).
 	Override bool `json:"override"`
 	// Placeholders: for a book from the import queue that matches more
-	// than one placeholder, whether it replaces them "all" or "none"
-	// (placeholders.go: placeholdersToReplace); "" asks first.
+	// than one placeholder, which it replaces: "all", "none" or their uuids,
+	// comma-separated (placeholders.go: placeholdersToReplace); "" asks first.
 	Placeholders string `json:"placeholders"`
 	// Modified: the book's last_modified when the editor was opened
 	// (EditBookPageData.Modified), or as the editor's own last change left

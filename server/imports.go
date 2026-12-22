@@ -432,8 +432,8 @@ func (b *importInbox) approve(id string, meta OPFMetadata, override bool) (bookU
 }
 
 // approveWith is approve, by user by, with placeholders saying what the
-// book replaces if it matches more than one placeholder (placeholdersAll…;
-// placeholdersAsk refuses the add with a tooManyPlaceholdersError). A
+// book replaces if it matches more than one placeholder (placeholdersAll…,
+// or their uuids; placeholdersAsk refuses the add with a tooManyPlaceholdersError). A
 // book whose files were added from a placeholder's page replaces only it.
 func (b *importInbox) approveWith(id string, meta OPFMetadata, override bool, placeholders string, by *User) (bookUUID string, err error) {
 	return b.approveTimed(id, meta, override, placeholders, by, nil)
@@ -504,6 +504,9 @@ func (b *importInbox) approveTimed(id string, meta OPFMetadata, override bool, p
 	}
 	// The placeholder it stands for, before adding it deletes it.
 	ph := importPlaceholder(it)
+	if len(replaces) == 1 {
+		ph = replaces[0].P // the one chosen, of several
+	}
 	bookUUID, _, err = addBook(book, entries, opts)
 	if err != nil {
 		b.put(it)

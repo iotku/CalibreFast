@@ -57,12 +57,17 @@ func TestPlaceholderResolvedByEdit(t *testing.T) {
 
 	// A book just added that matches: the add said what it replaces
 	// ("replace none" here), so the catalog's reading of it replaces
-	// nothing; an edit after that does.
+	// nothing, and nor does a later edit of something else.
 	mustExec(t, db, `UPDATE books SET title = 'Sourcery' WHERE uuid = ?`, d)
 	resolvePlaceholders(nil, d, nil)
 	flush(d)
 	if !there(kept) {
 		t.Fatal("a book just added (replacing none) replaced a placeholder")
+	}
+	mustExec(t, db, `UPDATE books SET has_cover = 1 WHERE uuid = ?`, d)
+	flush(d)
+	if !there(kept) {
+		t.Fatal("saving the added book's cover replaced a placeholder it was told to leave")
 	}
 	mustExec(t, db, `UPDATE books SET title = 'Other' WHERE uuid = ?`, d)
 	flush(d)

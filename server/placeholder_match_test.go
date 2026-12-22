@@ -76,8 +76,8 @@ func TestPlaceholdersToReplace(t *testing.T) {
 	}
 
 	// Two placeholders for one book: asked first.
-	mk("Twice", "Tess", "", "")
-	mk("Twice", "Tess", "Elsewhere", "2")
+	loose := mk("Twice", "Tess", "", "")
+	elsewhere := mk("Twice", "Tess", "Elsewhere", "2")
 	twice := OPFMetadata{Title: "Twice", Creators: []string{"Tess"}}
 	_, err := replaces(twice, "", placeholdersAsk)
 	var many *tooManyPlaceholdersError
@@ -89,6 +89,28 @@ func TestPlaceholdersToReplace(t *testing.T) {
 	}
 	if got, _ := replaces(twice, "", placeholdersNone); len(got) != 0 {
 		t.Errorf("none: %q", got)
+	}
+	// Only the ones chosen, by uuid.
+	for _, p := range []*placeholder{loose, elsewhere} {
+		ms, err := placeholdersToReplace(&twice, "", p.UUID)
+		if err != nil || len(ms) != 1 || ms[0].P.UUID != p.UUID {
+			t.Errorf("only %s chosen: %+v, %v", p.UUID, ms, err)
+		}
+	}
+	if got, err := replaces(twice, "", loose.UUID+","+elsewhere.UUID); err != nil || len(got) != 2 {
+		t.Errorf("both chosen: %q, %v", got, err)
+	}
+	// One it doesn't match is never replaced: asked again.
+	if got, err := replaces(twice, "", alpha.UUID); !errors.As(err, &many) || len(got) != 0 {
+		t.Errorf("another's uuid: %q, %v", got, err)
+	}
+	// None stays none, and a choice stays a choice, with one match left.
+	one := OPFMetadata{Title: "Alpha", Creators: []string{"Ann"}}
+	if got, err := replaces(one, "", placeholdersNone); err != nil || len(got) != 0 {
+		t.Errorf("none, of one: %q, %v", got, err)
+	}
+	if got, err := replaces(one, "", loose.UUID); !errors.As(err, &many) || len(got) != 0 {
+		t.Errorf("another chosen, of one: %q, %v", got, err)
 	}
 
 	// Replaced: on /missing's list of removed ones, how and by whom; restored

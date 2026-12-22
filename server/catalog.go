@@ -598,11 +598,11 @@ func catalogFlushTimed(t *stageTimes) error {
 	}
 	libraryCatalog.Store(next)
 	changed := slices.Concat(reread, removed)
-	t.time("table", func() { tableChanged(changed) })                           // the bulk editor's rows (table_journal.go)
-	t.time("gaps", func() { gapsCatalogChanged(old, next, changed) })           // only their series (series_gaps.go)
-	t.time("hcreviews", func() { hcReviewsCatalogChanged(old, next, changed) }) // series they could match (hardcover_reviews.go)
-	t.time("placeholders", func() { placeholdersCatalogChanged(next, reread) }) // a book edited to be a placeholder's (placeholder_resolve.go)
-	t.time("favorites", func() { favoritesCatalogChanged(old, next, reread) })  // news for those who starred its authors or series (aggregate_favorites_notify.go)
+	t.time("table", func() { tableChanged(changed) })                                // the bulk editor's rows (table_journal.go)
+	t.time("gaps", func() { gapsCatalogChanged(old, next, changed) })                // only their series (series_gaps.go)
+	t.time("hcreviews", func() { hcReviewsCatalogChanged(old, next, changed) })      // series they could match (hardcover_reviews.go)
+	t.time("placeholders", func() { placeholdersCatalogChanged(old, next, reread) }) // a book edited to be a placeholder's (placeholder_resolve.go)
+	t.time("favorites", func() { favoritesCatalogChanged(old, next, reread) })       // news for those who starred its authors or series (aggregate_favorites_notify.go)
 	scheduleCatalogSnapshot()
 	refreshDiscoverSoon() // featured shelves and tag rows, after answering
 	return nil

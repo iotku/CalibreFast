@@ -227,3 +227,29 @@
 .ph-actions-start {
     justify-content: flex-start;
 }
+
+/* Which of several placeholders a book being added replaces (placeholder-choice.ts) */
+.ph-pick {
+    margin: var(--space-6) 0 var(--space-10);
+    padding: 0;
+    list-style: none;
+}
+
+.ph-pick li {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-12);
+}
+
+.ph-pick label {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-8);
+    padding: var(--space-6) 0;
+    cursor: pointer;
+}
+
+.ph-pick a {
+    color: inherit;
+    text-decoration: underline;
+}

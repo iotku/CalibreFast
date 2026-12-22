@@ -7,6 +7,7 @@ import { mountTagCleanup } from "./tag-cleanup.js";
 import { closeOnBackdropClick, el as tag, errorMessage, maybeId } from "./dom.js";
 import { isbnDigits, mountIsbnTools, worldcatIsbnUrl, worldcatLink } from "./isbn-tools.js";
 import { parseInert } from "./trusted.js";
+import { placeholderPicker } from "./placeholder-choice.js";
 import { joinAuthors, splitAuthors, tidyAuthors } from "./authors.js";
 import { mountStarRating, ratingLabel } from "./rating.js";
 import type { DuplicateBook, DuplicateCheck, MetaSource, PlaceholderChoice, ValueSuggestion } from "./types.js";
@@ -901,8 +902,8 @@ export class DuplicateError extends Error {
 
 /**
  * Adding a waiting book was refused: it matches more than one placeholder
- * (Go: tooManyPlaceholdersError). Sending it again with placeholders "all"
- * or "none" says whether it replaces them.
+ * (Go: tooManyPlaceholdersError). Sending it again with placeholders "all",
+ * "none" or their uuids says which it replaces (placeholder-choice.ts).
  */
 export class PlaceholdersError extends Error {
   constructor(message: string, readonly placeholders: PlaceholderChoice[]) {
@@ -919,7 +920,7 @@ export class ChangedElsewhereError extends Error {}
 export async function applyValues(
   book: BookTarget,
   values: FormValues,
-  { override = false, placeholders = "" }: { override?: boolean; placeholders?: "" | "all" | "none" } = {},
+  { override = false, placeholders = "" }: { override?: boolean; placeholders?: string } = {},
 ): Promise<ApplyResult> {
   const res = await fetch(book.apply, {
     method: "POST",
@@ -1416,41 +1417,28 @@ export async function mountMetadataEditor(book: BookTarget, form: HTMLFormElemen
     }
 
     let overrideNext = false;
-    let placeholdersNext: "" | "all" | "none" = "";
-    /** The book matches several placeholders: which, and whether it replaces them all or none. */
+    let placeholdersNext = "";
+    /** The book matches several placeholders: a tick box for each, to say which it replaces. */
     const showPlaceholders = (err: PlaceholdersError, override: boolean) => {
       if (!statusEl) return;
       statusEl.className = "edit-status pending";
-      const list = document.createElement("ul");
-      for (const p of err.placeholders) {
-        const link = document.createElement("a");
-        link.href = `/missing/${encodeURIComponent(p.uuid)}`;
-        link.target = "_blank";
-        link.textContent = p.title;
-        const li = document.createElement("li");
-        const where = p.series ? ` — ${p.series}${p.index ? ` #${p.index}` : ""}` : "";
-        li.append(link, `${p.authors ? ` by ${p.authors}` : ""}${where} (${p.why})`);
-        list.append(li);
-      }
-      const choice = (label: string, value: "all" | "none") => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "btn-standard btn-override";
-        b.textContent = label;
-        b.addEventListener("click", () => {
-          placeholdersNext = value;
-          overrideNext = override; // past the duplicate check already, if it was
-          form.requestSubmit();
-        });
-        return b;
-      };
-      const box = document.createElement("div");
-      box.className = "ph-choice";
-      const buttons = document.createElement("div");
-      buttons.className = "ph-choice-buttons";
-      buttons.append(choice(`Add, replacing all ${err.placeholders.length}`, "all"), choice("Add, replacing none", "none"));
-      box.append(`⚠ Not added yet: it matches ${err.placeholders.length} placeholders. Adding it replaces the ones you choose.`, list, buttons);
-      statusEl.replaceChildren(box);
+      const add = tag("button", { type: "button", className: "btn-standard btn-override" });
+      const picker = placeholderPicker(err.placeholders, add);
+      add.addEventListener("click", () => {
+        placeholdersNext = picker.value();
+        overrideNext = override; // past the duplicate check already, if it was
+        form.requestSubmit();
+      });
+      // The form's own Add button goes by the ticks too.
+      picker.list.addEventListener("change", () => {
+        const value = picker.value();
+        placeholdersNext = value === "none" ? "" : value;
+        overrideNext = override && placeholdersNext !== "";
+      });
+      const n = err.placeholders.length;
+      statusEl.replaceChildren(
+        tag("div", { className: "ph-choice" }, `⚠ Not added yet: it matches ${n} placeholder${n === 1 ? "" : "s"}. Tick the ones it replaces.`, picker.list, add),
+      );
     };
     /** The book looks already in the library: say which, and offer to add it anyway. */
     const showDuplicate = (err: DuplicateError) => {

@@ -54,6 +54,12 @@ func titledEPUB(t *testing.T, title, author, extra string) []byte {
 // uploadFiles runs one upload group, as the upload page sends it.
 func uploadFiles(t *testing.T, name string, data []byte, override bool) UploadResult {
 	t.Helper()
+	return uploadFilesChoosing(t, name, data, override, placeholdersAsk)
+}
+
+// uploadFilesChoosing is uploadFiles with which placeholders it replaces.
+func uploadFilesChoosing(t *testing.T, name string, data []byte, override bool, placeholders string) UploadResult {
+	t.Helper()
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
 	fw, err := mw.CreateFormFile("books", name)
@@ -67,7 +73,7 @@ func uploadFiles(t *testing.T, name string, data []byte, override bool) UploadRe
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { form.RemoveAll() })
-	res := processUploadGroup(form.File["books"], override, placeholdersAsk, nil)
+	res := processUploadGroup(form.File["books"], override, placeholders, nil)
 	if res.Error != "" {
 		t.Fatalf("upload %s: %s", name, res.Error)
 	}
