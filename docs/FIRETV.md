@@ -94,7 +94,7 @@ A TV's web view has no voices of its own, so reading aloud there needs an AI voi
 
 `web/tv.ts` presses the page's own controls and doesn't do their work itself. Which control an arrow leads to is plain geometry (`web/tv-focus.ts`, tested in `web-tests/tv-focus.test.ts`); `e2e/tests/tv.spec.ts` uses the site by remote only. A new page works by remote if its controls are real links, buttons and fields.
 
-The app is a web view and little else: the page still decides what every button does. `web/shell.ts` lists the messages between the two; `android/shell` has the app's side (`Shell.kt`), the media session and the address, and `android/tv` the screens and buttons. If a page doesn't take Back within 0.8 seconds (it's loading, or stuck), the app goes back itself.
+The app is a web view and little else: the page still decides what every button does. `web/shell.ts` lists the messages between the two; `android/shell` has the app's side (`Shell.kt`), the media session and the address, and `android/tv` the screens and buttons. The app goes back itself if the page is still loading, or if it's stuck and hasn't taken Back after 4 seconds.
 
 **What the app allows:** only pages from your server's own address; links and forms to any other site aren't opened. A certificate that isn't trusted is never accepted. Only the page itself is listened to, not frames in it, and a book's chapters have no scripts anyway (see "Book content is untrusted" in [SECURITY.md](SECURITY.md)). The app has no access to files, and its data isn't backed up to a cloud.
 

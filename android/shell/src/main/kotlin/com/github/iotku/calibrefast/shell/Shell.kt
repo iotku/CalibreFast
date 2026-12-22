@@ -125,8 +125,10 @@ class Shell(context: Context, private val server: ServerAddress, userAgent: Stri
 
     /**
      * Sends a remote button (web/tv.ts names them) to the page. Back always
-     * does something: if the page doesn't take it soon (it's loading, stuck,
-     * or a signed-out one, which has no tv.ts), the web view goes back.
+     * does something: the web view goes back at once if no page takes buttons
+     * (it's loading, or a signed-out one, which has no tv.ts), and after a
+     * while if the page is stuck. Not soon: a page that's only busy would
+     * have closed its menu, and going back from the first page leaves the app.
      */
     fun press(button: String) {
         answered()
@@ -166,6 +168,7 @@ class Shell(context: Context, private val server: ServerAddress, userAgent: Stri
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+            page = null // the one before; the new one says when it's ready
             // A form can lead away without shouldOverrideUrlLoading being asked.
             if (!server.owns(url) && url != "about:blank") {
                 view.stopLoading()
@@ -192,7 +195,7 @@ class Shell(context: Context, private val server: ServerAddress, userAgent: Stri
     companion object {
         /** The oldest engine the web app works in (docs/FIRETV.md). */
         const val MIN_ENGINE = 114
-        private const val BACK_WAIT_MS = 800L
+        private const val BACK_WAIT_MS = 4000L
 
         /** The web view's Chrome version, or 0. */
         fun engine(): Int = WebView.getCurrentWebViewPackage()?.versionName?.substringBefore('.')?.toIntOrNull() ?: 0
