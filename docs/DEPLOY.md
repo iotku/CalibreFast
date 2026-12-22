@@ -18,7 +18,7 @@ cp calibrefast.conf.example calibrefast.conf
 
 Each line is `name = value`, with the same names as the [command-line flags](../README.md#getting-started). An on/off flag can be just its name (`allow-writes`). Lines starting with `#` are comments. An option given on the command line as well overrides the file's value. `calibrefast.conf` is in `.gitignore`, so your settings stay out of git and a `git pull` never touches them.
 
-The flags that run a one-off task and exit (`-create-user`, `-admin`, `-empty-recycle-bin`, `-build-thumbnails`, `-restore-backup`) only work on the command line. They do read the rest of the options from the file, so `-datadir` and `-basedir` match the server's:
+The flags that run a one-off task and exit (`-create-user`, `-admin`, `-empty-recycle-bin`, `-build-thumbnails`, `-restore-backup`), and `-supervise` and `-healthcheck`, only work on the command line. They do read the rest of the options from the file, so `-datadir` and `-basedir` match the server's:
 
 ```bash
 ./CalibreFast -config calibrefast.conf -create-user yourname -admin
@@ -26,13 +26,13 @@ The flags that run a one-off task and exit (`-create-user`, `-admin`, `-empty-re
 
 Secrets (OAuth client secrets, `CF_GOOGLE_BOOKS_KEY`) are environment variables, not options, so they don't show up in process lists. Copy `calibrefast.env.example` to `calibrefast.env` (also ignored by git) and fill in what you use. The systemd unit reads it.
 
-Options can be environment variables too: `CF_` and the option's name in capitals with `_` for `-` (`CF_BASEDIR`, `CF_ALLOW_WRITES=true`). The command line wins over the environment, and the environment over `calibrefast.conf`. So `calibrefast.env` can hold everything, as it does with Docker ([DOCKER.md](DOCKER.md)). **Put settings in `calibrefast.env` or `calibrefast.conf`, never in the unit file**: copying a newer unit from `deploy/systemd/` replaces it, and anything in it is gone.
+Options can be environment variables too: `CF_` and the option's name in capitals with `_` for `-` (`CF_BASEDIR`, `CF_ALLOW_WRITES=true`). The command line wins over the environment, and the environment over `calibrefast.conf`. So `calibrefast.env` can hold everything, as it does with Docker ([DOCKER.md](DOCKER.md)), but the unit still needs `calibrefast.conf` to exist, even if it's empty. Commands you type yourself don't read `calibrefast.env`: load it first (`set -a; . ./calibrefast.env; set +a`), or they use the default `datadir`. **Put settings in `calibrefast.env` or `calibrefast.conf`, never in the unit file**: copying a newer unit from `deploy/systemd/` replaces it, and anything in it is gone.
 
 ## Setting up the systemd service
 
 The steps below install into `/opt/calibrefast`, running as a `calibrefast` user. Change the paths in the unit file if yours differ.
 
-1. **Install Go** (1.26 or newer, see `go.mod`), for example to `/usr/local/go`. The service builds CalibreFast itself, so Go stays installed.
+1. **Install Go** (1.27 or newer), for example to `/usr/local/go`. The service builds CalibreFast itself, so Go stays installed.
 
 2. **Create the user and the checkout.** The checkout is used only to run CalibreFast: the update script resets the built files in `static/dist/` before pulling.
 
@@ -70,11 +70,11 @@ The steps below install into `/opt/calibrefast`, running as a `calibrefast` user
    sudo systemctl enable --now calibrefast.socket calibrefast
    ```
 
-   Watch it with `systemctl status calibrefast` and `journalctl -u calibrefast -f`. The first line it logs says where it listens: `msg=listening addr=[::]:8080 socket_from="systemd; -port is not used"` with the socket.
+   Watch it with `systemctl status calibrefast` and `journalctl -u calibrefast -f`. Once it's ready it logs where it listens: `msg=listening addr=[::]:8080 socket_from="systemd; -port is not used"` with the socket.
 
 ### How updates work
 
-The server reads its templates and static files from disk while it runs, so the binary and those files have to come from the same commit. [`deploy/update.sh`](../deploy/update.sh) keeps each build in a folder of its own:
+Each build gets a folder of its own, so one that fails or is half done never touches the one that runs. [`deploy/update.sh`](../deploy/update.sh) keeps them like this:
 
 ```
 /opt/calibrefast/                 the git checkout (the "home"): config, data, the script
@@ -139,7 +139,7 @@ sudo -u calibrefast /opt/calibrefast/deploy/update.sh && sudo systemctl restart 
 
 ## Updating and stopping from the web
 
-Admins have **Server** in the account menu (`/admin/server`). The page shows the version that's running and since when, and has **Update now** and **Stop server** buttons. Only admins can open the page or call them (`POST /api/admin/server/update`, `POST /api/admin/server/stop`): editors, users and visitors get a 404, as for any admin page.
+Admins have **Server** in the account menu (`/admin/server`). The page shows the version that's running and since when, and has **Update now** and **Stop server** buttons. Only admins can open the page or call them (`POST /api/admin/server/update`, `POST /api/admin/server/stop`): editors and users get a 404, as for any admin page, and visitors are asked to sign in.
 
 **Update now** runs `deploy/update.sh` while the server keeps serving, and shows its output as it goes (it's in the journal too, as `update: output` lines). If the build fails, nothing changes and the page says so. If it built something other than what's running, the server stops cleanly and systemd starts it on the new build; the page reloads once the new build answers. If the latest is what's running already, nothing restarts. It's offered only when systemd started the server and `deploy/update.sh` is beside it.
 
@@ -148,6 +148,7 @@ The **Health** card on the same page says how the server is doing, refreshed wit
 The page says whether systemd started the server:
 
 - **Started by systemd:** after **Stop server**, the page waits for the server to come back up (pulled and rebuilt) and reloads.
+- **Started with `-supervise`:** the server starts again, on the same binary, and connections wait meanwhile.
 - **Anything else:** stopping really stops it. Nothing starts it again until someone does so on the server, and the page warns about this before stopping.
 
 ## The log
@@ -169,11 +170,11 @@ The server backs itself up (`server/backup.go`), into `-backup-dir` (default `ba
 
 The newest 7 of each are kept (`-backup-keep`); `-backups=false` turns them off. Times are UTC. Each is a whole SQLite database made while the server runs (`VACUUM INTO`). An admin can make one now, or download one, under **Backups** on the Server page.
 
-Each new backup is then **checked**: opened read-only for SQLite's `PRAGMA quick_check`, and for an app backup, its `secrets.key` copy (below) must be there and match. The result is in the backup's `.json` (`"check"`), and the Server page shows it beside each one: **OK**, **Failed** with the error, or **Not checked** (made before checks, or still being checked). A failure is logged (`backup: CHECK FAILED`, with the backup's name and the error) and every admin gets a notification. When the copy itself is damaged, the live database it came from (`metadata.db` or `calibrefast.db`) is checked as well, and the error says which: "only this copy is damaged" (make another backup), or "the live … is damaged too". `VACUUM INTO` copies indexes as they are, so a damaged live file damages every backup until it is repaired. For an index fault (`wrong # of entries in index …`, `row … missing from index …`): stop the server and Calibre, copy the file aside, run `sqlite3 metadata.db "PRAGMA integrity_check"`, and if only indexes are named, `sqlite3 metadata.db "REINDEX; PRAGMA quick_check"`. A `UNIQUE` index won't rebuild while two rows clash; merge those first. Damage beyond indexes means restoring a backup that passed its check. Keep one writer per `metadata.db`: Calibre and CalibreFast writing to it at once over a network share, where file locks aren't reliable, is the usual cause. Pruning never removes the newest backup that passed its check, even when the newer ones all failed. The Storage card says how big `-backup-dir` and the Recycling Bin are, measured in the background every 10 minutes, and warns past 20 GB of backups (`-backup-dir-warn-gb`) or 50 GB in the bin (`-recycle-bin-warn-gb`; `0` turns a warning off).
+Each new backup is then **checked**: opened read-only for SQLite's `PRAGMA quick_check`, and for an app backup, its `secrets.key` copy (below) must be there and match. The result is in the backup's `.json` (`"check"`), and the Server page shows it beside each one: **OK**, **Failed** with the error, or **Not checked** (made before checks, or still being checked). A failure is logged (`backup: CHECK FAILED`, with the backup's name and the error) and every admin gets a notification. When the copy itself is damaged, the live database it came from (`metadata.db` or `calibrefast.db`) is checked as well, and the error says which: "only this copy is damaged" (make another backup), or "the live … is damaged too". `VACUUM INTO` copies indexes as they are, so a damaged live file damages every backup until it is repaired. For an index fault (`wrong # of entries in index …`, `row … missing from index …`): stop the server and Calibre, copy the file aside, run `sqlite3 metadata.db "PRAGMA integrity_check"`, and if only indexes are named, `sqlite3 metadata.db "REINDEX; PRAGMA quick_check"`. A `UNIQUE` index won't rebuild while two rows clash; merge those first. Damage beyond indexes means restoring a backup that passed its check. Keep one writer per `metadata.db`: Calibre and CalibreFast writing to it at once over a network share, where file locks aren't reliable, is the usual cause. Pruning never removes the newest backup that passed its check, even when the newer ones all failed. The Storage card says how big `-backup-dir` and the Recycling Bin are, measured in the background when the page is open and the last figure is over 10 minutes old, and warns past 20 GB of backups (`-backup-dir-warn-gb`) or 50 GB in the bin (`-recycle-bin-warn-gb`; `0` turns a warning off).
 
 `secrets.key` (the key users' Hardcover sign-ins are encrypted with) is never put in `-backup-dir` or a download: with the database it opens every linked sign-in ([SECURITY.md](SECURITY.md#where-data-is-stored)). It never changes, so only one copy is kept per key, in `secrets.key.d/` beside it in `-datadir`. Each app backup's `.json` says which key it was made with (`"key"`, the start of its SHA-256); without it, users only link Hardcover again.
 
-**Restoring** (`-restore-backup`): stop the server (and Calibre, for `metadata.db`), then, with the same options as the server (`-config`, or `-datadir`, `-backup-dir` and `-basedir`):
+**Restoring** (`-restore-backup`): stop the server (and Calibre, for `metadata.db`). Under systemd, stop the socket too, or the restore's own check starts the server again: `sudo systemctl stop calibrefast calibrefast.socket`. Run the restore as the server's user (`sudo -u calibrefast …`), or the server can't open the restored files. Then, with the same options as the server (`-config`, or `-datadir`, `-backup-dir` and `-basedir`):
 
 ```bash
 ./CalibreFast -config calibrefast.conf -restore-backup list
@@ -221,7 +222,7 @@ The update script and the config file work anywhere:
 
 (`./CalibreFast` is a link to `current/CalibreFast`, and the checkout is kept at the commit it was built from.) Any supervisor that restarts a process when it exits (launchd, runit, s6, supervisord, a container's restart policy) can take systemd's place. Have it run the line above, so that it restarts on exit status 0 too.
 
-**Planned:** a way for CalibreFast to restart itself after **Stop server** when no service manager runs it. That would let the button update a server started by hand. It isn't implemented yet: without a supervisor, **Stop server** only stops.
+Without one, `./CalibreFast -supervise -config calibrefast.conf` keeps the port open and starts the server again when it stops, after **Stop server** or a crash (it gives up after five failures in a row). It runs the same binary again, so **Update now** isn't offered: run `deploy/update.sh`, then stop and start it.
 
 ## Problems in the library
 

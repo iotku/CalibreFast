@@ -1,21 +1,8 @@
-There are various potential bottlenecks for performance given faster hardware.
+# Performance: measurements and decisions
 
-- Disk access speeds / concurrency (e.g. SSD vs HDD)
-  --> Testing is done on a USB 3.0 external HDD (slightly above average HDD speeds), with caching to a reasonably fast internal SSD.
-  ImageSym in server/covers.go is set to 8 but may have benefit in being increased on faster disks/flash storage, but needs investigation to see if it is worth it.
-  -- we should find good ways to profile this, it may not be anywhere near our bottleneck even on an HDD
+How performance is measured, the numbers, and what was tried and settled. The targets, and whether they're met, are in [GOALS.md](../GOALS.md).
 
-- Slow network access (e.g. 3G vs 5G)
-  --> Most testing is synthetic through dev tools network throttling, but some testing is done on a 4G LTE connection.
-  -- We try to aggressively stop loading images if they are not in the current viewport, but this is not always possible due to the way the browser handles image loading and often we end up overloading images which can result in contention with loading new pages when moving through the library quickly. Under http 1.1 (which is the main testing area) we believe the tcp concurrent connections are limited to about 6 per domain, so we may be overloading the browser with too many images to load at once. This is a potential area for improvement if we could use multiple domains to load images from.
-  -- We should also investgate a good pipeline for using http 2.0 or 3.0 to improve image loading and reduce contention with other requests while maintaining good performance on more limited http 1.1 connections.
-
-- Caching
-  --> The front-end should cache aggressively, but the back-end should also cache results where possible. The back-end is currently caching cover image paths, uuids, and modification times in memory and image thumbnails on disk. At this point it may be more sensible to just use the database directly (while I think there may be issues with contention or read/write locks, it might actually be more performant than the filesystem). The browser should cache thumbnails effectively, but the main images are cached only temporarily as they will take a considerable amount of space.
-  -- Currently Authors and tags are not cached, but this is a potential area for improvement. The back-end should cache these results in memory or on disk to avoid repeated database queries.
-  --> If we do not start using the sqliteDB directly for everything, we may be able to pre-cache the results of the authors and tags queries in memory or on disk to avoid repeated database queries. This would be a good area for improvement, especially if we can cache the results of the authors and tags queries in memory or on disk to avoid repeated database queries.
-  -- Also, the sqliteDB should be assumed to be on slow storage which may go to sleep (my external hard drive goes into standby mode which takes upwards of 15s to recover from). If possible it may be good to load the entire database into memory and work off of that, then sync the database over time back to disk.
-  -- Ideally we only query the database once to avoid issues with read/write locks to leave space for very specific search queries and metadata edits without blocking otherwise.
+What the numbers don't show: the library is often on a hard disk that has gone to sleep (15 s to wake is common) and visitors may be on a phone network or behind an HTTP/1.1 proxy, which allows about six requests at once. That's why the catalog is held in memory, thumbnails are kept in a cache folder that should be on an SSD (`-cachedir`), and covers that scroll out of view are cancelled.
 
 ## Large-library benchmarks
 
@@ -46,6 +33,35 @@ Run it before and after a change that could slow any of these, at the library si
 | Recommend/index+rank, rank | `rankRecs` for a user with ~40 marks: the first `/api/me/home` after a catalog change (index built), and later ones |
 | DuplicateCheck/build index, rebuild index, metadata.db, catalog index | `currentDupIndex` with no index before (a start); `buildDupIndex` after one book's title was edited (the last index's main titles taken for the rest); `findDuplicates` (uploads: a `LIKE` over every title); `libraryDuplicates` (approving from the queue) once the index is built |
 | Thumbnails/sem=N | 32 requests at a time to `coverThumbHandler` for 192 covers with no thumbnail yet, `imageSem` sized N |
+
+### Results, 2026-12-22
+
+The same machine, libraries and method as below, with nothing else running (load average about 4), at the commit that added this table. The largest changes since the 2026-12-18 table: the category lists are counted from the catalog, and the duplicate index is built without regular expressions. Loading the snapshot is slower because it now packs the catalog to save memory.
+
+| Benchmark | 10000 books | 100000 books | 2026-12-18, 100000 |
+|---|---:|---:|---:|
+| StartupCold/read catalog | 90 ms | 1038 ms | 1164 ms |
+| StartupCold/save snapshot | 5 ms | 55 ms | 98 ms |
+| StartupSnapshot/load snapshot | 9 ms | 108 ms | 87 ms |
+| StartupSnapshot/writeLibraryPages | 21 ms | 263 ms | 298 ms |
+| WritePages/from scratch | 9 ms | 122 ms | 186 ms |
+| WritePages/unchanged | 8 ms | 107 ms | 144 ms |
+| RefreshPagesFor | 1.3 ms | 11 ms | 13 ms |
+| EditorSave | 8.1 ms | 13 ms | 12 ms |
+| CategoryList/authors | 0.7 ms | 8.9 ms | 50 ms |
+| CategoryList/tags | 0.4 ms | 5.6 ms | 167 ms |
+| CategoryList/all | 1.6 ms | 20 ms | 246 ms |
+| CategoryList/sql/all (the old way, for comparison) | 11 ms | 213 ms | – |
+| Recommend/index+rank | 3.1 ms | 32 ms | 42 ms |
+| Recommend/rank | 1.3 ms | 1.5 ms | 1.5 ms |
+| DuplicateCheck/build index | 1.6 ms | 17 ms | 201 ms |
+| DuplicateCheck/rebuild index | 0.3 ms | 6.3 ms | – |
+| DuplicateCheck/catalog index | 0.1 ms | 0.3 ms | 0.3 ms |
+| Thumbnails/sem=1 | 23/s | 23/s | 21/s |
+| Thumbnails/sem=10 (`GOMAXPROCS`) | 138/s | 135/s | 116/s |
+| Thumbnails/sem=32 | 141/s | 138/s | 104/s |
+
+Five runs a row, so differences under about 20% are noise. EditorSave is from a separate run of the same day.
 
 ### Results, 2026-12-18
 
