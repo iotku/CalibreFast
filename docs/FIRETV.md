@@ -8,7 +8,7 @@ The Fire TV app (`android/`) shows the site full screen, in TV mode. It isn't in
 localStorage.setItem("cf-tv", "1"); // then reload; removeItem("cf-tv") turns it off
 ```
 
-A page 960×540 is what a 1080p Fire TV shows.
+Use a window of 1280×720, the size a TV shows a page at (`tvWidth` in `server/sw.go`; the app has to be from the same version or later to follow it).
 
 ## Installing the app
 
@@ -55,15 +55,15 @@ Build it with `CF_ANDROID_KEYSTORE` (the file's full path) and `CF_ANDROID_KEYST
 | Arrows | Move | Move, or scroll the description | ← → turn the page, ↑ ↓ show the bars and move into them | The same |
 | Select (Enter) | Open | Press | Show or hide the bars | The same |
 | Back (Escape) | Close a menu, then go back | Close | Close a panel, else the book | The same |
-| Menu, ☰ (Context menu) | ☰ | | Show or hide the bars | The same |
+| Menu, ☰ (Context menu) | To the top bar's links | | Show or hide the bars | The same |
 | Play/Pause | | Read | Read aloud | Play or pause |
-| Rewind, Fast Forward | A screen of books | The book before or after | The chapter before or after | The sentence before or after |
+| Rewind, Fast Forward | A screen of books | The book before or after | The page before or after | The sentence before or after |
 
 In a book, the bars go away with Menu, with Select on the page, or by moving off them onto the page (↓ from the top bar, ↑ from the bottom one).
 
 To rate a book, press Select on the stars, then ← →, then Select again. Without that, arrows only pass over them.
 
-Coming back to a page starts on the book it was left from.
+The home page starts on Resume, when a book is being read. Coming back to a page starts on the book it was left from.
 
 In the app, Back on the home page leaves it, and Home stops reading aloud. The screen stays on while reading aloud, and for 10 minutes after the last button in a book.
 
@@ -94,7 +94,7 @@ A TV's web view has no voices of its own, so reading aloud there needs an AI voi
 
 `web/tv.ts` presses the page's own controls and doesn't do their work itself. Which control an arrow leads to is plain geometry (`web/tv-focus.ts`, tested in `web-tests/tv-focus.test.ts`); `e2e/tests/tv.spec.ts` uses the site by remote only. A new page works by remote if its controls are real links, buttons and fields.
 
-The app is a web view and little else: the page still decides what every button does. `web/shell.ts` lists the messages between the two; `android/shell` has the app's side (`Shell.kt`), the media session and the address, and `android/tv` the screens and buttons. If a page doesn't take Back within 0.8 seconds (it's loading, or stuck), the app goes back itself.
+The app is a web view and little else: the page still decides what every button does. `web/shell.ts` lists the messages between the two; `android/shell` has the app's side (`Shell.kt`), the media session and the address, and `android/tv` the screens and buttons. The app goes back itself if the page is still loading, or if it's stuck and hasn't taken Back after 4 seconds.
 
 **What the app allows:** only pages from your server's own address; links and forms to any other site aren't opened. A certificate that isn't trusted is never accepted. Only the page itself is listened to, not frames in it, and a book's chapters have no scripts anyway (see "Book content is untrusted" in [SECURITY.md](SECURITY.md)). The app has no access to files, and its data isn't backed up to a cloud.
 

@@ -2148,6 +2148,12 @@ body:is([data-pdf-filter="dark"], [data-pdf-filter="black"])[data-pdf-light-only
     display: none;
 }
 
+/* Over the bottom bar and read aloud's, which would hide its last entries
+   and the focus on them. The focus stays in here while it's open. */
+[data-tv] .r-sidebar {
+    z-index: var(--z-reader-panel);
+}
+
 /* Hangs off the top bar, and comes and goes with it. */
 .tv-bars-hint {
     position: absolute;

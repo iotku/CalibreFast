@@ -120,18 +120,25 @@ const (
 const themeScript = `
     <script>(function(){var d=document.documentElement,q=matchMedia("(prefers-color-scheme: light)"),a=function(){var p=null;try{p=localStorage.getItem("cf-theme")}catch(x){}d.setAttribute("data-theme",p==="light"||p==="dark"?p:q.matches?"light":"dark");var m=document.querySelector('meta[name="theme-color"]'),b=getComputedStyle(d).getPropertyValue("--bg-primary").trim();if(m&&b)m.setAttribute("content",b)};a();q.addEventListener("change",a);addEventListener("storage",function(e){if(e.key==="cf-theme"||e.key===null)a()});document.addEventListener("DOMContentLoaded",a)})()</script>`
 
+// tvWidth is how many CSS pixels wide a page is on a TV. Its web view would
+// say 960, which makes everything too big for the few feet it's seen from.
+// The app must allow it (useWideViewPort, android/shell Shell.kt).
+const tvWidth = "1280"
+
 // tvScript turns on TV mode (web/tv.ts): <html data-tv> before the first
 // paint, for the styles, and the script, which no other device loads. It's
 // for the Fire TV app (android/), known by its user agent, or a browser with
 // localStorage "cf-tv" = "1". Decided in the browser, so pages stay the same
-// for everyone.
+// for everyone. It also lays the page out tvWidth wide, once the page's own
+// viewport tag, further on in the <head>, is there; a desktop browser
+// ignores that, so test there in a window of 1280×720.
 func tvScript() string {
 	src, err := assetURL("tv.js")
 	if err != nil {
 		return ""
 	}
 	return `
-    <script>(function(){var t=navigator.userAgent.indexOf("` + tvUserAgent + `")>=0;try{t=t||localStorage.getItem("cf-tv")==="1"}catch(x){}if(t){document.documentElement.setAttribute("data-tv","");import("` + src + `")}})()</script>`
+    <script>(function(){var t=navigator.userAgent.indexOf("` + tvUserAgent + `")>=0;try{t=t||localStorage.getItem("cf-tv")==="1"}catch(x){}if(t){document.documentElement.setAttribute("data-tv","");var o=new MutationObserver(function(){var v=document.querySelector("meta[name=viewport]");if(v){o.disconnect();v.setAttribute("content","width=` + tvWidth + `")}});o.observe(document.documentElement,{childList:true,subtree:true});import("` + src + `")}})()</script>`
 }
 
 // appHead is the template function appHead: what every signed-in page's

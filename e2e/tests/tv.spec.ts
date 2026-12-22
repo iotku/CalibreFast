@@ -1,9 +1,9 @@
 // TV mode (web/tv.ts) by remote: only arrows, Enter (Select) and Escape
-// (Back), at the size a 1080p Fire TV gives a page.
+// (Back), at the size a TV shows a page (tvWidth, server/sw.go).
 import { test, expect, type Page } from "@playwright/test";
 import { EPUB_TITLE, uuidOf } from "./helpers";
 
-test.use({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 2 });
+test.use({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1.5 });
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("cf-tv", "1"));
@@ -53,6 +53,7 @@ test("home: a book, its popup, the reader, and back to the same card", async ({ 
   // Read has the focus; sideways moves in the popup rather than changing the book.
   await expect.poll(() => at(page)).toMatch(/^Read/);
   const hash = await page.evaluate(() => location.hash);
+  expect(await page.locator(".modal-content").evaluate((m) => [m.getBoundingClientRect().x, m.getBoundingClientRect().y, m.offsetWidth, m.offsetHeight])).toEqual([0, 0, 1280, 720]);
   await page.screenshot({ path: info.outputPath("popup.png") });
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowRight");
@@ -178,12 +179,12 @@ test("the library's other buttons: Menu, Fast Forward, Play/Pause", async ({ pag
   await remote(page, "ContextMenu");
   expect(await page.evaluate(() => !!document.activeElement!.closest(".tb-nav"))).toBe(true);
   const top = await at(page);
-  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
   expect(await at(page)).not.toBe(top);
   expect(await page.evaluate(() => !!document.activeElement!.closest(".tb-nav"))).toBe(true);
   await page.screenshot({ path: info.outputPath("menu-dark.png") });
-  await page.keyboard.press("Escape");
-  await expect(page.locator(".site-bar.nav-open")).toHaveCount(0);
+  await page.keyboard.press("ArrowDown");
+  expect(await page.evaluate(() => !!document.activeElement!.closest(".tb-nav"))).toBe(false);
   expect(new URL(page.url()).pathname).toBe("/books");
 
   await page.keyboard.press("ArrowDown");
@@ -203,20 +204,18 @@ test("the library's other buttons: Menu, Fast Forward, Play/Pause", async ({ pag
   await page.waitForURL(/\/read/);
 });
 
-test("the reader's other buttons: chapters and the contents", async ({ page }, info) => {
+test("the reader's other buttons: pages and the contents", async ({ page }, info) => {
   const uuid = await uuidOf(page, EPUB_TITLE);
   await page.goto(`/read?uuid=${uuid}&preview=1`);
   await expect(page.locator("#toc-list a").first()).toBeAttached({ timeout: 15_000 });
-  const chapter = async (): Promise<string> => (await page.locator("#chapter-title").textContent())!.split(" · ")[0]!;
-  await expect(page.locator("#progress-label")).not.toHaveText("—"); // the cover, which no chapter names
-  const seen = [await chapter()];
-  for (let i = 0; i < 3; i++) {
-    await remote(page, "MediaFastForward");
-    await page.waitForTimeout(400);
-    seen.push(await chapter());
-  }
-  expect(new Set(seen).size).toBeGreaterThan(1);
-  await remote(page, "ContextMenu");
+  const place = page.locator("#progress-label");
+  await expect(place).not.toHaveText("—");
+  const start = (await place.textContent())!;
+  await remote(page, "MediaFastForward");
+  await expect(place).not.toHaveText(start);
+  await remote(page, "MediaRewind");
+  await expect(place).toHaveText(start);
+  await expect(page.locator("body.bars-hidden")).toHaveCount(0); // as it opened
   await page.locator("#toc-btn").focus();
   await page.keyboard.press("Enter");
   await expect(page.locator(".r-sidebar.open")).toBeVisible();
@@ -229,7 +228,27 @@ test("the reader's other buttons: chapters and the contents", async ({ page }, i
   expect(page.url()).toContain("/read"); // the panel, not the book
 });
 
+test("a TV's web view lays pages out 1280 wide, whatever it says its width is", async ({ browser, baseURL }, info) => {
+  // As a phone's, it follows the page's viewport. A 1080p Fire TV says 960×540.
+  const context = await browser.newContext({
+    storageState: info.project.use.storageState ?? `${process.env.CF_E2E_RUN_DIR}/storage.json`,
+    baseURL,
+    viewport: { width: 960, height: 540 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+  });
+  const page = await context.newPage();
+  await page.addInitScript(() => localStorage.setItem("cf-tv", "1"));
+  const uuid = await uuidOf(page, EPUB_TITLE);
+  for (const path of ["/", "/books", `/read?uuid=${uuid}&preview=1`]) {
+    await page.goto(path);
+    expect(await page.evaluate(() => [innerWidth, innerHeight, document.documentElement.scrollWidth])).toEqual([1280, 720, 1280]);
+  }
+  await context.close();
+});
+
 test("a menu longer than the screen scrolls with the focus", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 480 }); // shorter than the menu, whoever is signed in
   await page.goto("/books");
   await expect.poll(() => at(page)).toMatch(/^book /);
   await page.locator(".tb-user-name").evaluate((n) => n.closest("button")!.focus());
@@ -319,7 +338,46 @@ test("in the app: the remote's buttons by message, and the server's voice withou
   await expect(voice).toBeVisible();
   await page.waitForTimeout(300);
   await page.screenshot({ path: info.outputPath("app-reading.png") });
-  await button("menu");
+  // The contents, over read aloud's controls: every entry can be seen when it has the focus.
+  await page.locator("#toc-btn").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".r-sidebar.open")).toBeVisible();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: info.outputPath("app-contents.png") });
+  const last = await page.locator("#toc-list a").last().textContent();
+  for (let i = 0; i < 40; i++) {
+    const [name, seen] = await page.evaluate(() => {
+      const a = document.activeElement!;
+      const r = a.getBoundingClientRect();
+      const on = [r.top + 2, r.bottom - 2].map((y) => document.elementFromPoint((r.left + r.right) / 2, y));
+      return [a.textContent, on.every((o) => !!o && a.contains(o))] as const;
+    });
+    expect(seen, name ?? "").toBe(true);
+    if (name === last) break;
+    await page.keyboard.press("ArrowDown");
+  }
+  expect(await page.evaluate(() => document.activeElement!.textContent)).toBe(last);
+  await button("back"); // the contents, and the bars with it
+  await expect(page.locator(".r-sidebar.open")).toHaveCount(0);
+  await expect(hidden).toHaveCount(1);
+
+  // With the bars away: a sentence at a time, and Play/Pause pauses and goes on.
+  // The highlight on it, in the book's frame.
+  const sentence = () =>
+    page.evaluate(() => {
+      const frames = [...document.querySelectorAll("iframe")].map((f) => f.contentWindow as (Window & typeof globalThis) | null);
+      return frames.flatMap((w) => [...(w?.CSS.highlights.get("cf-tts") ?? [])].map(String)).join(" ");
+    });
+  await expect.poll(sentence).not.toBe("");
+  const first = await sentence();
+  await button("forward");
+  await expect.poll(sentence).not.toBe(first);
+  await button("rewind");
+  await expect.poll(sentence).toBe(first);
+  await button("play");
+  await expect.poll(async () => (await sent("media")).at(-1)?.state).toBe("paused");
+  await button("play");
+  await expect.poll(async () => (await sent("media")).at(-1)?.state).toBe("playing");
   await expect(hidden).toHaveCount(1);
 
   await fromApp({ type: "media", command: "pause", seconds: 0 });
@@ -329,4 +387,85 @@ test("in the app: the remote's buttons by message, and the server's voice withou
   await expect(hidden).toHaveCount(0);
   await button("back"); // the book, though the bars are up
   await page.waitForURL("**/books*");
+});
+
+test("home starts on Resume, and the title's ring isn't clipped", async ({ page }, info) => {
+  const uuid = await uuidOf(page, EPUB_TITLE);
+  await page.goto(`/read?uuid=${uuid}`);
+  const place = page.locator("#progress-label");
+  await expect(place).not.toHaveText("—", { timeout: 15_000 });
+  const start = (await place.textContent())!;
+  await remote(page, "MediaFastForward"); // a page read, so it's a book being read
+  await expect(place).not.toHaveText(start);
+  await page.waitForTimeout(1500); // saved
+
+  await page.goto("/");
+  await expect(page.locator(".spread-go")).toBeFocused();
+  await page.waitForTimeout(2500); // past the start, and what loads late
+  await expect(page.locator(".spread-go")).toBeFocused();
+  await page.screenshot({ path: info.outputPath("home-resume.png") });
+
+  // The title clips its link's own ring, so it has one itself.
+  await page.locator(".spread-title-link").focus();
+  await expect(page.locator(".spread-title")).toHaveCSS("outline-style", "solid");
+  await expect(page.locator(".spread-title-link")).toHaveCSS("outline-style", "none");
+  await page.screenshot({ path: info.outputPath("home-title.png") });
+});
+
+test("a cover's title shows only on the selected card, and the other books being read are as big as any", async ({ browser, baseURL }, info) => {
+  // As the TV's web view: no hover, like a phone.
+  const context = await browser.newContext({
+    storageState: info.project.use.storageState ?? `${process.env.CF_E2E_RUN_DIR}/storage.json`,
+    baseURL,
+    viewport: { width: 960, height: 540 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  await page.addInitScript(() => localStorage.setItem("cf-tv", "1"));
+
+  await page.goto("/books");
+  await expect.poll(() => at(page)).toMatch(/^book /);
+  expect(await page.evaluate(() => matchMedia("(hover: none)").matches)).toBe(true);
+  /** The books whose title shows, of those with a cover. */
+  const titled = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>(".book:has(.book-cover.loaded)")]
+        .filter((b) => getComputedStyle(b.querySelector(".book-info")!).opacity !== "0")
+        .map((b) => `book ${b.dataset["uuid"] ?? b.dataset["seriesKey"]}`),
+    );
+  await expect.poll(async () => JSON.stringify(await titled())).toBe(JSON.stringify([await at(page)]));
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(async () => JSON.stringify(await titled())).toBe(JSON.stringify([await at(page)]));
+  await page.screenshot({ path: info.outputPath("grid-selected.png") });
+
+  // Ten books being read.
+  const books = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>(".book[data-uuid]")]
+      .filter((b) => b.querySelector("img.loaded"))
+      .slice(0, 10)
+      .map((b) => ({ uuid: b.dataset["uuid"]!, name: b.querySelector(".book-link")!.getAttribute("aria-label") ?? "", authors: "Someone", cover: b.querySelector("img")!.getAttribute("src") })),
+  );
+  expect(books.length).toBe(10);
+  await page.route("**/api/me/home", async (r) => {
+    const res = await r.fetch();
+    const home = (await res.json()) as Record<string, unknown>;
+    await r.fulfill({
+      response: res,
+      json: {
+        ...home,
+        reading: books.map((b) => ({ ...b, title: b.name, has_cover: true })),
+        reading_count: books.length,
+        progress: Object.fromEntries(books.map((b, i) => [b.uuid, { percent: 0.9 - i * 0.08, at: Date.now() - i * 60_000, format: "EPUB" }])),
+      },
+    });
+  });
+  await page.goto("/");
+  const others = page.locator(".spread-also .book");
+  await expect(others).toHaveCount(9);
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: info.outputPath("home-reading.png") });
+  for (const w of await others.evaluateAll((all) => all.map((b) => b.getBoundingClientRect().width))) expect(w).toBeGreaterThanOrEqual(159);
+  await context.close();
 });
