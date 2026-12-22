@@ -40,12 +40,23 @@ for (const form of document.querySelectorAll<HTMLFormElement>(".shelf-create")) 
     });
 }
 
-/** Pin to home, or take off it. In place: the button says which. */
+/** Pin to home, or take off it. In place: the button says which at once, and goes back if the server refuses. */
 async function togglePin(btn: HTMLButtonElement, id: string): Promise<void> {
     const on = btn.getAttribute("aria-pressed") !== "true";
-    await api(on ? "PUT" : "DELETE", `/api/me/pins/${encodeURIComponent(id)}`);
-    btn.setAttribute("aria-pressed", String(on));
-    btn.textContent = on ? "On home" : "Pin to home";
+    const paint = (pinned: boolean): void => {
+        btn.setAttribute("aria-pressed", String(pinned));
+        btn.textContent = pinned ? "On home" : "Pin to home";
+    };
+    paint(on);
+    btn.disabled = true;
+    try {
+        await api(on ? "PUT" : "DELETE", `/api/me/pins/${encodeURIComponent(id)}`);
+    } catch (err) {
+        paint(!on);
+        throw err;
+    } finally {
+        btn.disabled = false;
+    }
 }
 
 document.addEventListener("click", async (e) => {

@@ -30,13 +30,17 @@ featureBtn?.addEventListener("click", async () => {
     const btn = featureBtn;
     const on = btn.getAttribute("aria-pressed") !== "true";
     const url = `/api/aggregates/${encodeURIComponent(btn.dataset["category"] ?? "")}/featured/${encodeURIComponent(btn.dataset["key"] ?? "")}`;
+    const paint = (featured: boolean): void => {
+        btn.setAttribute("aria-pressed", String(featured));
+        const label = btn.querySelector(".tb-label");
+        if (label) label.textContent = featured ? "Featured" : "Feature";
+    };
+    paint(on); // first; back again if the server refuses
     btn.disabled = true;
     try {
-        const res = await api<FeaturedResponse>(on ? "PUT" : "DELETE", url);
-        btn.setAttribute("aria-pressed", String(res.featured));
-        const label = btn.querySelector(".tb-label");
-        if (label) label.textContent = res.featured ? "Featured" : "Feature";
+        paint((await api<FeaturedResponse>(on ? "PUT" : "DELETE", url)).featured);
     } catch (err) {
+        paint(!on);
         showAnchoredNote(errorMessage(err), { anchor: btn });
     } finally {
         btn.disabled = false;

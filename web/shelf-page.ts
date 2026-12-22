@@ -52,16 +52,20 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>(".shelf-page-btn"
             return;
         }
         const on = btn.getAttribute("aria-pressed") !== "true";
+        const paint = (pressed: boolean): void => {
+            btn.setAttribute("aria-pressed", String(pressed));
+            const label = btn.querySelector(".tb-label");
+            if (label) label.textContent = LABELS[action]?.[pressed ? 1 : 0] ?? "";
+        };
+        paint(on); // first; back again if the server refuses
         btn.disabled = true;
         try {
             if (action === "pin") await api(on ? "PUT" : "DELETE", `/api/me/pins/${id}`);
             else if (action === "pin-tag") await api(on ? "PUT" : "DELETE", `/api/me/tag-pins/${encodeURIComponent(btn.dataset["tag"] ?? "")}`);
             else if (action === "pin-series") await api(on ? "PUT" : "DELETE", `/api/me/series-pins/${encodeURIComponent(btn.dataset["series"] ?? "")}`);
             else await api("PATCH", `/api/shelves/${id}`, { featured: on });
-            btn.setAttribute("aria-pressed", String(on));
-            const label = btn.querySelector(".tb-label");
-            if (label) label.textContent = LABELS[action]?.[on ? 1 : 0] ?? "";
         } catch (err) {
+            paint(!on);
             showAnchoredNote(errorMessage(err), { anchor: btn });
         } finally {
             btn.disabled = false;
