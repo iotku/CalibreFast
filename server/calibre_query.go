@@ -90,18 +90,23 @@ type cqToken struct {
 // strings ("a \"b\""), and words; a word ending in ":" takes the quoted
 // string after it as its value (tags:"=Science Fiction"). and, or and not
 // are operators unless quoted.
+//
+// As in Calibre, a backslash only escapes \\, \", \( and \); before anything
+// else it's itself, for regular expressions (title:"~\d{4}").
 func cqTokenize(q string) ([]cqToken, error) {
 	var toks []cqToken
 	i := 0
+	// escape: q[i] is a backslash that escapes the byte after it.
+	escape := func() bool { return i+1 < len(q) && strings.IndexByte(`\"()`, q[i+1]) >= 0 }
 	quoted := func() (string, error) { // q[i] == '"'
 		var b strings.Builder
 		for i++; i < len(q); i++ {
 			switch q[i] {
 			case '\\':
-				if i+1 < len(q) {
+				if escape() {
 					i++
-					b.WriteByte(q[i])
 				}
+				b.WriteByte(q[i])
 			case '"':
 				i++
 				return b.String(), nil
@@ -133,7 +138,7 @@ func cqTokenize(q string) ([]cqToken, error) {
 			start := i
 			var b strings.Builder
 			for i < len(q) && !strings.ContainsRune(" \t\n\r()\"", rune(q[i])) {
-				if q[i] == '\\' && i+1 < len(q) {
+				if q[i] == '\\' && escape() {
 					i++
 				}
 				b.WriteByte(q[i])
