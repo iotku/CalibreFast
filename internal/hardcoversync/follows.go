@@ -2,7 +2,7 @@ package hardcoversync
 
 // Importing the authors a user follows on Hardcover as starred authors
 // (aggregate_favorites.go), from the account page. Read-only on Hardcover;
-// see docs/notes/Hardcover-favorites.md for the API.
+// see docs/ARCHITECTURE.md for the API.
 //
 // Each followed author becomes one of:
 //

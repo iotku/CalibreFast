@@ -127,6 +127,13 @@ func TestSearchSorted(t *testing.T) {
 	if got := get("q=alpha&sort=title"); !slices.Equal(got, []string{"apple", "mango"}) {
 		t.Errorf("title: %v", got)
 	}
+	// Zebra Tales by its title, then The Apple by its author, which is newer.
+	if got := get("q=ze"); !slices.Equal(got, []string{"zebra", "apple"}) {
+		t.Errorf("best: %v", got)
+	}
+	if got := get("q=ze&sort=added"); !slices.Equal(got, []string{"apple", "zebra"}) {
+		t.Errorf("added: %v", got)
+	}
 	if got := get("q=alpha"); !slices.Equal(got, []string{"mango", "apple"}) { // relevance: the series in order
 		t.Errorf("best: %v", got)
 	}

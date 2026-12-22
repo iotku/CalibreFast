@@ -3,7 +3,7 @@ package main
 // The catalog's snapshot on fast local storage (<cachedir>/catalog.snap), so
 // a restart with an unchanged library doesn't read it all again: one stat
 // and a 28-byte header read of metadata.db instead of a pass over every table, on storage that may be
-// slow, networked or asleep (docs/notes/Discover.md, "Storage model").
+// slow, networked or asleep (docs/ARCHITECTURE.md).
 //
 // A snapshot is only trusted when it describes exactly the metadata.db on
 // disk:

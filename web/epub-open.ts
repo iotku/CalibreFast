@@ -7,6 +7,9 @@
  * blob before showing the first page. Instead, as each chapter is rendered,
  * its images, styles and fonts become blob: URLs, read when first needed.
  *
+ * Nothing outside the book is fetched, whatever a chapter names: see
+ * isolateChapter.
+ *
  * A damaged book still opens: a chapter that is missing or can't be read
  * shows a page saying so, and one that isn't well-formed is read as HTML.
  */
@@ -87,9 +90,41 @@ export function openEpub(source: EpubSource, uuid: string): OpenedBook {
         const doc = section.document;
         if (!doc) return;
         await links(doc, pathOf(section.url));
-        section.output = new XMLSerializer().serializeToString(doc);
+        section.output = isolateChapter(new XMLSerializer().serializeToString(doc));
     });
     return { book, pathOf };
+}
+
+/**
+ * What a chapter may load: only what the reader has made blob: URLs of, and
+ * data: URLs. The frame inherits the page's own policy as well (server/csp.go),
+ * but that one can't forbid every fetch: the page makes some itself.
+ */
+const CHAPTER_CSP = "default-src 'none'; img-src blob: data:; media-src blob: data:; font-src blob: data:; style-src blob: data: 'unsafe-inline'";
+
+/** The kinds of <link> that stay: a stylesheet, and one nothing is loaded for. */
+const KEPT_LINKS = new Set(["stylesheet", "alternate", "canonical"]);
+
+/**
+ * A chapter's markup as its frame gets it, made unable to contact another
+ * site (whoever made the book could see who opens it, and when). The policy
+ * goes before everything, so it holds for whatever the parser makes of the
+ * rest. It doesn't stop a <link> from opening a connection (preconnect), so
+ * links that aren't stylesheets lose their address, and scripts, which never
+ * run here, theirs. The elements stay: saved places count them.
+ *
+ * It's parsed as the frame will parse it (HTML, no scripts), not as the
+ * XHTML it was: a comment or CDATA section can end sooner in HTML and leave
+ * a tag behind.
+ */
+export function isolateChapter(html: string): string {
+    const doc = parseInert(html, "text/html");
+    for (const el of doc.querySelectorAll("link, script")) {
+        const rel = (el.getAttribute("rel") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+        if (el.localName === "link" && rel.length && rel.every((r) => KEPT_LINKS.has(r))) continue;
+        for (const name of ["href", "src", "imagesrcset", "xlink:href"]) el.removeAttribute(name);
+    }
+    return `<meta http-equiv="Content-Security-Policy" content="${CHAPTER_CSP}">${doc.documentElement.outerHTML}`;
 }
 
 /**

@@ -153,13 +153,14 @@ func koreaderImportHandler(w http.ResponseWriter, r *http.Request) {
 
 	// What is stored already: by id (tombstones too, so a highlight deleted
 	// here isn't brought back by the same file), and by place, so one that
-	// was made here, exported and comes back from KOReader isn't doubled.
+	// was made here, exported and comes back from KOReader isn't doubled, or
+	// back again if it was deleted here meanwhile.
 	type stored struct {
 		id        string
 		updatedAt int64
 		deleted   bool
 	}
-	byID, byAnchor := map[string]stored{}, map[string]stored{}
+	byID, byAnchor, deletedAt := map[string]stored{}, map[string]stored{}, map[string]int64{}
 	live := 0
 	rows, err := appDB.Query(`SELECT client_id, anchor, updated_at, deleted FROM annotations
 		WHERE user_id = ? AND book_uuid = ? AND format = ?`, u.ID, uuid, format)
@@ -175,6 +176,8 @@ func koreaderImportHandler(w http.ResponseWriter, r *http.Request) {
 			if !s.deleted {
 				byAnchor[anchor] = s
 				live++
+			} else {
+				deletedAt[anchor] = max(deletedAt[anchor], s.updatedAt)
 			}
 		}
 	}
@@ -186,6 +189,9 @@ func koreaderImportHandler(w http.ResponseWriter, r *http.Request) {
 			have, exists = byAnchor[a.Anchor]
 		}
 		switch {
+		case !exists && a.UpdatedAt <= deletedAt[a.Anchor]:
+			res.Unchanged++
+			continue
 		case !exists:
 			if live >= maxAnnotationsBook {
 				res.Skipped++

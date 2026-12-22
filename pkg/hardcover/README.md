@@ -26,7 +26,7 @@ d, err := c.SeriesBooks(ctx, found[0].ID)              // its books: position, t
 
 var wait *hardcover.WaitError
 if errors.As(err, &wait) {
-	// Over the plan's limits (or Hardcover answered 429): nothing was sent.
+	// Over the plan's limits (nothing was sent), or Hardcover answered 429.
 	// Hold the work until wait.Until and try again.
 }
 ```

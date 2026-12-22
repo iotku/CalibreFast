@@ -1,7 +1,7 @@
 package main
 
-// "Recommended for you" on the Discover page (docs/notes/Discover.md,
-// section 5), worked out in memory from the catalog and the user's marks;
+// "Recommended for you" on the Discover page (docs/ARCHITECTURE.md),
+// worked out in memory from the catalog and the user's marks;
 // nothing is read from the library.
 //
 //   - Seeds: the books the user is reading (weight 3), paused (2),

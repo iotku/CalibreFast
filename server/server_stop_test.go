@@ -16,18 +16,20 @@ func TestWaitForHandlers(t *testing.T) {
 	}
 
 	release := make(chan struct{})
-	started := make(chan struct{}, 2)
+	started := make(chan struct{}, 3)
 	h := trackHandlers(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		started <- struct{}{}
 		<-release
 	}))
 	go h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/api/upload", nil))
 	go h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/book/edit/1", nil))
+	go h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/account/export/t/SECRET", nil)) // goes in the log, without its token
+	<-started
 	<-started
 	<-started
 
 	left := waitForHandlers(time.Now().Add(50 * time.Millisecond))
-	if want := []string{"POST /api/upload", "POST /book/edit/1"}; !reflect.DeepEqual(left, want) {
+	if want := []string{"GET /account/export/t/…", "POST /api/upload", "POST /book/edit/1"}; !reflect.DeepEqual(left, want) {
 		t.Fatalf("still running: got %v, want %v", left, want)
 	}
 

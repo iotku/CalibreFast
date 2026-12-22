@@ -3,7 +3,7 @@ package main
 // The catalog: every book's grid entry and the ids of its tags, authors and
 // series, held in memory so pages can be served without reading the library
 // (metadata.db and the book folders may be on slow or network storage;
-// docs/notes/Discover.md, "Storage model").
+// docs/ARCHITECTURE.md).
 //
 //   - Built at startup from a few sequential reads of metadata.db
 //     (writeLibraryPages), in Latest order (books.timestamp DESC).
@@ -67,7 +67,7 @@ type catalog struct {
 	publisherSorts map[int32]string
 	customCols     []customColumn // the library's custom columns (custom_columns.go)
 	// shuffle: every slot of books in a random order, made at each start
-	// (Shuffle, docs/notes/Discover.md section 2). Books added while running
+	// (Shuffle, docs/ARCHITECTURE.md). Books added while running
 	// go at the end, so the shuffle page files before them don't change.
 	shuffle []int32
 }

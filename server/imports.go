@@ -674,6 +674,7 @@ func (w *folderWatcher) scan() int {
 	for i, j := range jobs {
 		if errs[i] != nil {
 			scanErr = fmt.Sprintf("couldn't take %s: %v", j.paths[0], errs[i])
+			slog.Info("watch folder: problem", "problem", logsafe.Text(scanErr)) // each one; the page shows the last
 			for _, p := range j.paths {
 				w.failed[p] = now[p].fileStamp
 			}
@@ -702,7 +703,7 @@ func (w *folderWatcher) scan() int {
 		}
 	}
 	w.seen, w.dirs, w.waiting, w.settling = now, dirs, len(now), settling
-	w.note(scanErr)
+	w.lastErr = scanErr // logged above
 	return taken
 }
 

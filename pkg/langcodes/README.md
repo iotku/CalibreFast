@@ -22,7 +22,7 @@ suitable for sending to a browser.
 
 ## Coverage and limits
 
-- About 100 languages (the most widely spoken, plus ones common in book
+- About 120 languages (the most widely spoken, plus ones common in book
   collections such as Latin, Ancient Greek and Esperanto), and the special
   codes `und`, `mul` and `zxx`. Unknown codes aren't errors: `DisplayName`
   returns the code itself with `ok == false`.

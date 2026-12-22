@@ -1,7 +1,7 @@
 package main
 
 // GET /api/me/home: what the Discover page shows a signed-in user that's
-// theirs (docs/notes/Discover.md, section 4), in one request:
+// theirs (docs/ARCHITECTURE.md), in one request:
 //   - marks: the same as /api/me/reading, for every card on the page;
 //   - reading: every book being read, most recently active first (the newer
 //     of the status change and the last position, from any device): the

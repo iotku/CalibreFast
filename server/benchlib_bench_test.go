@@ -268,6 +268,9 @@ func BenchmarkLibEditorSave(b *testing.B) {
 		body := fmt.Sprintf(`{"title": %q, "creators": %q, "subjects": "Fantasy, Edited %d", "publisher": "Bench Press",
 			"languages": "eng", "description": "<p>Edited %d</p>", "identifiers": [{"scheme": "isbn", "value": "9780261102217"}]}`,
 			bk.Title+fmt.Sprintf(" (edited %d)", i), bk.Authors, i%7, i)
+		b.StopTimer()
+		body = withToken(b, bk.UUID, body) // as the editor page was made
+		b.StartTimer()
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/metadata/"+bk.UUID+"/apply", strings.NewReader(body)))
 		if rec.Code != http.StatusOK {

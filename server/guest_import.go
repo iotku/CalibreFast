@@ -1,7 +1,7 @@
 package main
 
-// Bringing reading done signed out into an account (docs/notes/Discover.md,
-// section 5b). The browser keeps a guest's positions, highlights and
+// Bringing reading done signed out into an account (docs/ARCHITECTURE.md).
+// The browser keeps a guest's positions, highlights and
 // bookmarks under their own names (web/local-keys.ts); after signing in the
 // user can review them on /account/import and add them to the account.
 //

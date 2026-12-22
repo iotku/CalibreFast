@@ -63,7 +63,9 @@ func TestCalibreQueryMatches(t *testing.T) {
 		{`tags:"=.History"`, []string{"tolkienB", "emile"}},                               // hierarchy
 		{`tags:"=History"`, []string{"emile"}},
 		{`tags:History`, []string{"pct", "tolkienB", "emile"}},
-		{`authors:"~^terry"`, []string{"mort", "colour"}}, // regex
+		{`authors:"~^terry"`, []string{"mort", "colour"}},         // regex
+		{`authors:"~^terry\s\w{9}$"`, []string{"mort", "colour"}}, // a class keeps its backslash
+		{`title:~\bmor\w`, []string{"mort"}},
 		{`series:false`, []string{"pct", "tolkienB", "emile"}},
 		{`series:"=Discworld" and series_index:>1`, []string{"mort"}},
 		{`rating:>=4`, []string{"hobbit"}},
@@ -112,6 +114,7 @@ func TestCalibreQueryRefuses(t *testing.T) {
 		`(title:x`:                               "parenthesis",
 		`title:x or`:                             "ends too soon",
 		`title:"~(?=x)"`:                         "RE2",
+		`title:"~[a]\1"`:                         "RE2",
 		`rating:lots`:                            "number",
 		`date:last tuesday`:                      "date",
 		`date:someday`:                           "date",

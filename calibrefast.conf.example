@@ -6,11 +6,14 @@
 # The systemd unit in deploy/systemd/ does exactly that (docs/DEPLOY.md).
 #
 # One option per line: "name = value", the same names as the command-line
-# flags (./CalibreFast -help lists them all). A flag that's just on/off can
+# flags (./CalibreFast -help lists them all; README.md explains them), except
+# one-off tasks and how the process runs (-create-user, -admin,
+# -empty-recycle-bin, -build-thumbnails, -restore-backup, -supervise,
+# -healthcheck), which are command line only. A flag that's just on/off can
 # be a bare name ("allow-writes") or "name = true/false". Put a value in
 # double quotes if it starts or ends with spaces. Lines starting with # are
-# comments. An option also given on the command line uses the command
-# line's value.
+# comments; a comment can't follow a value. The command line and CF_
+# environment variables win over this file.
 #
 # Secrets (OAuth client secrets, CF_GOOGLE_BOOKS_KEY) are environment
 # variables, not options: see calibrefast.env.example.
@@ -57,6 +60,57 @@ port = 8080
 # Never look books up online.
 # no-lookups
 
-# Never ask Hardcover (series on Missing books, Try Hardcover in the metadata
-# editor), even with CF_HARDCOVER_TOKEN set.
+# Never contact Hardcover, even with CF_HARDCOVER_TOKEN set (metadata editor,
+# Missing books, author pages, users' own accounts).
 # no-hardcover
+
+# Where removed books are kept (default: recycle-bin in datadir).
+# recycle-bin = /srv/calibre/recycle-bin
+
+# Your reverse proxies. Without this, all visitors behind a proxy share one
+# limit on sign-in attempts.
+# trusted-proxies = 127.0.0.1
+# HTTP/1.1 only from the proxy (HTTP/2 without TLS is accepted too).
+# http2-cleartext = false
+
+# Check watch-dir every 30 seconds, for mounts that don't report changes.
+# watch-dir-force-polling
+# The largest part of a book upload in one request, in MB (1-95).
+# upload-chunk-mb = 20
+
+# Following changes Calibre makes to metadata.db (on by default).
+# watch-library = false
+# Also check this often, for a library on a network mount.
+# watch-library-poll = 1m
+
+# Let search engines in (only with public-read).
+# robots-allowed
+# Let anyone create an account. Trusted networks only: bots will try.
+# allow-registrations
+# Only GitHub/Google or an admin's sign-in link (docs/OAUTH.md).
+# disable-passwords
+
+# Don't let users link their own Hardcover accounts.
+# no-hardcover-sync
+# Never ask Google Books, even with CF_GOOGLE_BOOKS_KEY set.
+# no-google-books
+# Never send system notifications to users' devices.
+# no-web-push
+
+# Users moving their data between servers (both on: best left on).
+# account-export = false
+# account-import = false
+# account-import-part-mb = 95
+# account-import-max-mb = 250
+# account-import-max-placeholders = 20000
+# How long a deleted account can be restored (0: not at all).
+# account-delete-grace = 168h
+
+# The log as JSON, one object per line.
+# log-json
+# A Server-Timing header with every response, for looking into speed.
+# server-timing
+# Only report Trusted Types violations (a stopgap, docs/SECURITY.md).
+# trusted-types-report-only
+# For development: templates/ and static/ from this folder.
+# assets-dir = /path/to/CalibreFast

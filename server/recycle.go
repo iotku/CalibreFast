@@ -8,14 +8,14 @@ package main
 //
 // Each removal (one book or many) is a batch, a folder under the bin:
 //
-//	<bin>/<batch id>/metadata.db      the library's metadata.db just before the removal
+//	<bin>/<batch id>/metadata.db      the removed books' rows, and what they link to (backupBooksDB)
 //	<bin>/<batch id>/batch.json       who removed which books, from where (recycleBatch)
 //	<bin>/<batch id>/books/<book id>/ each book's folder, moved there as it was
 //
 // Restoring a book copies its rows back from the batch's metadata.db (so
 // whatever changed in the library since is kept) and moves its folder back.
-// The whole metadata.db is there for the server's owner to roll the library
-// back by hand.
+// It isn't a copy of the library's metadata.db and must never replace it: that
+// would drop every other book.
 
 import (
 	"context"
@@ -375,11 +375,26 @@ func dirSize(dir string) int64 {
 	return n
 }
 
-// moveDir moves a folder to dst, which must not exist. It renames when it
-// can, otherwise (another filesystem) copies and then removes the original.
-// If it fails, src is still whole and dst doesn't exist.
+// folderInUse reports whether dir exists and isn't an empty folder. A book's
+// empty folder can stay behind when its author's folder can't be written.
+func folderInUse(dir string) bool {
+	st, err := os.Lstat(dir)
+	if err != nil {
+		return !errors.Is(err, fs.ErrNotExist)
+	}
+	if !st.IsDir() {
+		return true
+	}
+	entries, err := os.ReadDir(dir)
+	return err != nil || len(entries) > 0
+}
+
+// moveDir moves a folder to dst, which must not exist or be empty. It renames
+// when it can, otherwise (another filesystem, or a parent folder that can't be
+// written) copies and then removes the original, of which an empty folder may
+// stay. If it fails, src is still whole.
 func moveDir(src, dst string) error {
-	if _, err := os.Lstat(dst); err == nil {
+	if folderInUse(dst) {
 		return fmt.Errorf("%s already exists", dst)
 	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
@@ -392,15 +407,22 @@ func moveDir(src, dst string) error {
 		_ = os.RemoveAll(dst)
 		return err
 	}
-	if err := os.RemoveAll(src); err != nil {
-		// Both copies may be partly there now; the new one is whole.
-		slog.Error("moved to but couldn't remove the original", "src", logsafe.Text(src), "dst", logsafe.Text(dst), "err", logsafe.Text(err))
+	if err := os.RemoveAll(src); err != nil && folderInUse(src) {
+		// Some of the original is left: put back what went, so there's one
+		// whole copy, where it was.
+		if backErr := copyTree(dst, src); backErr != nil {
+			slog.Error("couldn't remove a folder after copying it; the copy is whole", "src", logsafe.Text(src), "dst", logsafe.Text(dst), "err", logsafe.Text(err), "back_err", logsafe.Text(backErr))
+			return nil
+		}
+		_ = os.RemoveAll(dst)
+		return fmt.Errorf("couldn't remove the original: %w", err)
 	}
 	return nil
 }
 
 // copyTree copies a folder of regular files and folders, keeping
-// modification times (cover caching follows cover.jpg's).
+// modification times (cover caching follows cover.jpg's). Folders and files
+// already at dst stay as they are.
 func copyTree(src, dst string) error {
 	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -417,10 +439,13 @@ func copyTree(src, dst string) error {
 		}
 		switch {
 		case d.IsDir():
-			if err := os.Mkdir(target, info.Mode().Perm()|0o700); err != nil {
+			if err := os.Mkdir(target, info.Mode().Perm()|0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 				return err
 			}
 		case d.Type().IsRegular():
+			if _, err := os.Lstat(target); err == nil {
+				return nil
+			}
 			if err := copyFile(p, target); err != nil {
 				return err
 			}
@@ -467,7 +492,7 @@ type bookTable struct {
 }
 
 // buildWithFTS5 explains a build without SQLite's FTS5 module.
-const buildWithFTS5 = "CalibreFast was built without SQLite's FTS5 module, which Calibre's full-text tables (annotations_fts) need. Rebuild with: go build -tags sqlite_fts5 ."
+const buildWithFTS5 = "CalibreFast was built without SQLite's FTS5 module, which Calibre's full-text tables (annotations_fts) need. Rebuild with: go build -tags sqlite_fts5 -o CalibreFast ./server"
 
 // checkVirtualTables opens each of a database's virtual tables (Calibre's
 // full-text search over annotations), as removing or restoring a book
@@ -1020,7 +1045,7 @@ func (batch *recycleBatch) restoreOne(b *recycledBook, bakPath string) error {
 		return err
 	}
 	if !b.NoFiles {
-		if _, err := os.Lstat(dir); err == nil {
+		if folderInUse(dir) {
 			return fmt.Errorf("the library already has a folder %s", b.Path)
 		}
 	}

@@ -1158,6 +1158,17 @@ func openAppDB(dir string) (*sql.DB, error) {
 		return nil, fmt.Errorf("create data dir: %w", err)
 	}
 	path := filepath.Join(dir, appDBFile)
+	// The DB holds password hashes and session tokens: owner-only. Before
+	// SQLite opens it, since it gives the -wal and -shm files it makes the
+	// database's mode; a folder made by hand may let others in.
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("app database: %w", err)
+	}
+	f.Close()
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		_ = os.Chmod(path+suffix, 0o600) // ones made by an older version
+	}
 	dsn := sqliteFileURI(path, "_foreign_keys=on&_journal_mode=WAL&_busy_timeout=5000")
 	db, err := sql.Open("sqlite3", dsn)
 	if err != nil {
@@ -1168,8 +1179,6 @@ func openAppDB(dir string) (*sql.DB, error) {
 		db.Close()
 		return nil, err
 	}
-	// The DB holds password hashes and session tokens: owner-only.
-	_ = os.Chmod(path, 0o600)
 	return db, nil
 }
 

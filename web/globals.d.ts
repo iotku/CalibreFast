@@ -166,6 +166,8 @@ declare namespace EpubJS {
     }
     interface Book {
         ready: Promise<void>;
+        /** The package is read, and the hooks epub.js adds itself are in place. */
+        opened: Promise<unknown>;
         spine: Spine;
         navigation: { toc: NavItem[] };
         locations: {

@@ -45,6 +45,13 @@ func TestShelfPromote(t *testing.T) {
 	// One its owner keeps private isn't anyone else's to promote.
 	private := create(bob, "Bob's private")
 	do(bob, "PATCH", private, `{"private":true}`, http.StatusOK)
+	// Made private from the start, it's private too.
+	var s Shelf
+	_ = json.Unmarshal(do(bob, "POST", "/api/shelves", `{"name":"Born private","private":true}`, http.StatusCreated).Body.Bytes(), &s)
+	if !s.Private {
+		t.Error("\"private\" was ignored when making a shelf")
+	}
+	do(ed, "PATCH", "/api/shelves/"+itoa(s.ID), `{"name":"x"}`, http.StatusNotFound)
 	do(admin, "POST", private+"/promote", "", http.StatusForbidden)
 	// GET is not a way to promote.
 	do(admin, "GET", aPath+"/promote", "", http.StatusMethodNotAllowed)

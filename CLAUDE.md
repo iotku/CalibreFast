@@ -1,6 +1,6 @@
 # CalibreFast: notes for AI assistants
 
-Go server (`server/*.go`, one `package main`, run from the repository root; `html/template` in `templates/`) and TypeScript in `web/`, bundled into the committed `static/dist/` by `go generate`. Read `docs/ARCHITECTURE.md` before larger changes, `docs/SECURITY.md` before touching anything that handles user or book data, and `docs/DESIGN.md` before changing the interface.
+Go server (`server/*.go`, one `package main`, run from the repository root; `html/template` in `templates/`) and TypeScript in `web/`, bundled into the committed `static/dist/` by `go generate`. Read `docs/ARCHITECTURE.md` before larger changes, `docs/SECURITY.md` before touching anything that handles user or book data, and `docs/DESIGN.md` before changing the interface. `docs/GOALS.md` has the measured goals, the known shortcomings, and what was decided against.
 
 - Run `go generate ./...` after editing `web/`. `TestTypeScriptUpToDate` fails when `static/dist/` is stale. Never edit `static/dist/` by hand.
 - Tests: `go test -tags sqlite_fts5 ./...` (add `slow` to `-tags`, i.e. `-tags 'sqlite_fts5 slow'`, to include sleep/watch/supervisor/systemd tests that CI also runs). Opt-in browser smoke tests (not in `go test`; needs Chrome and `TestData/Library` or `CF_E2E_LIBRARY`): `cd e2e && bun install --frozen-lockfile && bun run test` (e2e/README.md).
@@ -11,7 +11,7 @@ Conflicts resolve as safety > perceived speed > fewer clicks > looks. The hard r
 
 - Every click or key responds within 100 ms; a throbber only after 100 ms. State changes are optimistic (paint first, send after, roll back with a message on failure). Reserve space so nothing jumps.
 - Motion explains a change and never blocks input. Animate `transform`/`opacity` only, with the duration tokens (`--duration-*`, `--transition-*`); `TestMotionUsesTokens` fails on a raw duration. A stylesheet that moves things has a `prefers-reduced-motion: reduce` block (`TestReducedMotionCovered`): movement off, fades may stay.
-- Frequent book actions are one click from the card or popup, never a page load. Single destructive actions act and offer Undo; a `.dialog--danger` confirm is for batches, other people's data, or what Undo can't restore.
+- Frequent book actions are one click from the card or popup, never a page load. Single destructive actions act and offer Undo; a `.dialog--danger` confirm is for batches, other people's data (a book leaving the library), or what Undo can't restore.
 - Shortcuts (hover, swipe, keys) need a visible, touch-friendly path too. No new vendored library or per-page request without asking.
 - UI PRs answer the checklist at the end of docs/DESIGN.md.
 
@@ -24,7 +24,7 @@ Conflicts resolve as safety > perceived speed > fewer clicks > looks. The hard r
 - Sizes come from the scales in `web/css/scales.css`, never magic numbers: `--space-*` (2–40px, named by px) for gap, padding and margin; `--font-size-*` (3xs … hero) or `em`; `--radius-*` (xs … xl, round), or `0`/`50%`; `--z-*` layers above the page (raw 0–10 only inside a component); `--shadow-1…4`, `--shadow-cover`; `--leading-*`, `--tracking-*`, `--opacity-disabled`, `--focus-ring`. Pick the nearest step; add a step with a comment only when none fits. `TestFontSizeUsesTokens`, `TestRadiusUsesTokens`, `TestZIndexUsesLayers` and `TestBreakpointsOnScale` enforce the first four.
 - Width: one `--layout-max` for every page; a fixed side piece (rail, panel, pane) is placed from `--gutter`, and page padding at the sides is `--page-inset`, never `--page-padding` alone. No per-block `max-width` caps on page content: the body bounds it.
 - Every `var(--x)` must be defined in what its page loads (`TestCSSVarsDefined`): `reader.css` imports only `scales.css`, not the app's colors.
-- New breakpoints: 480, 640, 768 (the book popup goes full screen), 900 or 1200px; one `@media` block per query per file, at its end.
+- New breakpoints: 480, 640, 768 (the book popup goes full screen), 900 or 1200px; one `@media` block per query per file, at the end of a new file (older ones have some in the middle). The style tests catch the common forms, not all: a named color, the `font:` shorthand or a raw padding passes them and is still wrong.
 
 ## Treat this data as hostile
 
@@ -58,7 +58,7 @@ This keeps coming back. Calibre stores a comma in an author's name as `|`: "Asht
 - Pages use `html/template`, which escapes by context. **Don't** convert data to `template.HTML`, `template.HTMLAttr`, `template.URL`, `template.JS` or `template.CSS` unless it has just been through a sanitizer (as with `descriptionPolicy`). Don't build HTML with `fmt.Sprintf` or `+` and write it out raw.
 - SQL: always `?` placeholders, never string concatenation of values. Identifiers (column names, sort orders) come from fixed allow-lists only.
 - File paths: a library path built from metadata must stay inside the library. Use the existing helpers and reject `..`, absolute paths and NUL bytes. When a single file name from data is joined onto a directory, join `filepath.Base(name)` (after rejecting `""`, `.` and `..`) rather than relying on a regex to rule out separators: it reads plainly, and CodeQL's `go/path-injection` recognizes it where it doesn't recognize a regex. Never serve a book's inner files (from inside an EPUB) from our origin as a page.
-- Every state-changing handler rejects GET (CSRF protection relies on it) and checks permissions server-side (`requireUser`, `requireEditor`, `requireWrites`, `requireAdminUser`). Routes and their guards are all in `server/routes.go`; add new ones there. Hiding a button is not access control.
+- Every state-changing handler rejects GET (CSRF protection relies on it) and checks permissions server-side (`requireUser`, `requireReader`, `requireReviewer`, `requireEditor`, `requireWrites`, `requireAdminUser`; `requireOPDS` and `kosyncAuth` for reading apps). Routes and their guards are all in `server/routes.go`; add new ones there. Hiding a button is not access control.
 - Responses that echo data as JSON use `encoding/json`, never hand-built JSON strings.
 - Don't log secrets: passwords, session tokens, sync keys, one-time links or OAuth codes.
 

@@ -104,3 +104,16 @@ func TestOptionEnvNamesDontClash(t *testing.T) {
 		}
 	}
 }
+
+// "-public false" would otherwise open the library and drop every option
+// after it.
+func TestStrayArgumentRefused(t *testing.T) {
+	fs := flag.NewFlagSet("test", flag.ContinueOnError)
+	public := fs.Bool("public", false, "")
+	if err := fs.Parse([]string{"-public", "false", "-no-lookups"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := applyOptions(fs, ""); err == nil || !strings.Contains(err.Error(), "false") {
+		t.Errorf("-public false (public %v): %v, want refused", *public, err)
+	}
+}

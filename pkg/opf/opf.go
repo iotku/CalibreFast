@@ -1,8 +1,12 @@
 package opf
 
 import (
+	"bytes"
 	"encoding/xml"
+	"errors"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -125,13 +129,52 @@ const uuidIdentifierID = "uuid_id"
 
 // Write writes opf to path. bookUUID is the book's uuid in metadata.db
 // ("" if unknown); see identifiersForWrite for what it does to identifiers.
+//
+// A file that's there is replaced whole, so a full disk or a crash leaves the
+// old one rather than half of the new one.
 func Write(opf *Package, path string, bookUUID string) error {
-	f, err := os.Create(path)
+	var buf bytes.Buffer
+	if err := encode(&buf, opf, bookUUID); err != nil {
+		return err
+	}
+	return replaceFile(path, buf.Bytes())
+}
+
+// replaceFile writes data beside path and renames it into place, keeping the
+// file's mode. A new file, a link, or a file in a folder that takes no new
+// ones is written directly.
+func replaceFile(path string, data []byte) error {
+	st, err := os.Lstat(path)
+	if err != nil || !st.Mode().IsRegular() {
+		return os.WriteFile(path, data, 0o666)
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".metadata-*.tmp")
+	if errors.Is(err, fs.ErrPermission) {
+		return os.WriteFile(path, data, 0o666)
+	}
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	_, err = tmp.Write(data)
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if cErr := tmp.Close(); err == nil {
+		err = cErr
+	}
+	if err == nil {
+		err = os.Chmod(tmp.Name(), st.Mode().Perm())
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp.Name())
+	}
+	return err
+}
 
+func encode(f *bytes.Buffer, opf *Package, bookUUID string) error {
 	f.WriteString(`<?xml version='1.0' encoding='utf-8'?>` + "\n")
 
 	enc := xml.NewEncoder(f)

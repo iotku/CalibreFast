@@ -52,7 +52,8 @@ import (
 )
 
 var (
-	// noLookups (-no-lookups) turns off every request to another site.
+	// noLookups (-no-lookups) turns off every lookup of a book online. Users'
+	// own Hardcover accounts are apart (-no-hardcover-sync).
 	noLookups bool
 	// noGoogleBooks (-no-google-books) turns off Google Books only.
 	noGoogleBooks bool
@@ -134,7 +135,7 @@ func configureLookups() {
 	}
 }
 
-// googleBooksEnabled: the editor offers Google Books (Try Google Books).
+// googleBooksEnabled: the editor's searches ask Google Books too.
 func googleBooksEnabled() bool {
 	return !noLookups && !noGoogleBooks && googleBooksKey != ""
 }

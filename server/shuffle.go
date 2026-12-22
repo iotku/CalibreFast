@@ -1,7 +1,7 @@
 package main
 
-// /shuffle: the whole library in a random order (docs/notes/Discover.md,
-// section 2), on the same grid as the library.
+// /shuffle: the whole library in a random order (docs/ARCHITECTURE.md),
+// on the same grid as the library.
 //   - Signed out (-public): the static pages/shuffle/*.json, written from
 //     the catalog's random order: the same files for everyone, cached for
 //     good.

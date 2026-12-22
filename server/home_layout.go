@@ -1,6 +1,6 @@
 package main
 
-// The Discover page's layout, per user (docs/notes/Discover.md):
+// The Discover page's layout, per user (docs/ARCHITECTURE.md):
 //
 //   - PUT /api/me/home-layout {"order": [...], "hidden": [...], "sections": {...}}:
 //     the order of the page's rows as the user arranged them ("k:shuffle" a

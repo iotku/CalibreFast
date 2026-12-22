@@ -26,6 +26,9 @@
 
 set -eu
 
+# sudo's PATH usually leaves out where docs/DEPLOY.md installs Go.
+command -v go >/dev/null 2>&1 || PATH=$PATH:/usr/local/go/bin
+
 say() { echo "update: $*"; }
 
 # The home is the main checkout, also when this runs from a release's copy

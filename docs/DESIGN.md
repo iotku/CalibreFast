@@ -22,7 +22,7 @@ So a faster flow beats a prettier one, and a one-click action beats a tidier scr
 These are budgets, not wishes. A change that misses one says so in its PR.
 
 - **Every click and key press shows a response within 100 ms**: a pressed state, the change itself, or (only for something slower) a throbber. Never show a spinner before 100 ms: a quick answer that flashes a spinner first feels slower than one that doesn't. The book popup is the model (`LOADING_DELAY_MS` in `web/modal.ts`).
-- **Optimistic by default.** Marking a book (star, Saved, status, shelves, reordering) changes the screen first and tells the server after. If the server refuses, put the screen back and say why, in words. User marks already work this way, queued so they survive going offline and shown by the sync icon (`noteMark` / `sendNoted` in `web/user.ts`); follow that pattern rather than awaiting the request before painting.
+- **Optimistic by default.** Marking a book (star, Saved, status, shelves, reordering) changes the screen first and tells the server after. If the server refuses, put the screen back and say why, in words. Star, Saved and status are also queued, so they survive going offline, and shown by the sync icon (`noteMark` in `web/pending-marks.ts`, `sendNoted` in `web/user.ts`); a shelf change is put back if the server can't be reached; follow that pattern rather than awaiting the request before painting.
 - **Nothing jumps.** Reserve the space before the content arrives: fixed cover aspect ratios, skeleton cards (the grid draws empty cards for rows it hasn't fetched), set heights for strips that load late. Content loading in must not push what the user is looking at.
 - **Fetch on intent.** When the next step is likely, start it: hover and focus preload the book popup, pointing at **Shuffle** fetches the next sets' covers, ←/→ fetch the neighbours. Cancel what scrolls away, and keep a limit on requests in flight so covers never starve the page's own data. The server may be on a sleeping HDD behind HTTP/1.1 (see [notes/Performance.md](notes/Performance.md)): spend requests where they count.
 - **Weight.** No new library in `static/vendor/`, and no shared bundle between entries, without asking first. One script per page, no import waterfalls (ARCHITECTURE.md, Frontend). Ask before adding a request to every page load.
@@ -43,6 +43,7 @@ Motion is for explaining a change (where a thing came from, where it went, what 
   | `--duration-slow` | 400 ms | a loaded image or answer replacing its placeholder |
   | `--duration-pulse` | 1.2 s | one cycle of a looping busy indicator |
   | `--duration-linger` | 2.2 s | a flash that draws the eye, then fades by itself |
+  | `--duration-wait` | 100 ms | the delay before a stand-in or throbber shows |
   | `--duration-recoil` | 260 ms | a dragged row springing back (kept in step with `RECOIL_MS`) |
   | `--ease-out` | | things settling into place |
 
@@ -55,15 +56,15 @@ Motion is for explaining a change (where a thing came from, where it went, what 
 - **Frequent actions are one click from the book**, wherever the book is: its card, its popup, its row. Read, download, star, Saved, status, add to a shelf. Never send someone to another page to do one of these.
 - **Inline before a popover, a popover before a dialog, a dialog before a new page.** Use `.popover` for menus and pickers; a `<dialog>` is for a decision that needs the user's full attention.
 - **Remember choices.** The last shelf, format, sort, view or column set is the next default (kept in the browser or on the account as the feature already does).
-- **Undo, not "Are you sure?"**, for a single item: act at once, then offer **Undo** (`web/book-files.ts`, `web/delete-books.ts`). Ask first, with `.dialog .dialog--danger`, only when the action touches many books at once, other people's data (a shared shelf, another user), or anything Undo can't bring back (emptying the Recycling Bin, deleting an account).
+- **Undo, not "Are you sure?"**, for a single item: act at once, then offer **Undo** (tags in `web/library-edit.ts`, **Not interested** in `web/discover.ts`). Ask first, with `.dialog .dialog--danger`, only when the action touches many books at once, other people's data (a shared shelf, another user, a book or format leaving the library, which also offers Undo), or anything Undo can't bring back (emptying the Recycling Bin, deleting an account).
 - **Bulk where it repeats.** If people do something to one book at a time again and again, give it to a selection (the bulk editor, removing selected books from a shelf).
 
 ## Accelerators and finding things
 
 - **Shortcuts are welcome when there's also a visible path.** Hover buttons on covers, swipes, Shift-click, drag-to-arrange: fine, as long as the same action has a visible control that works on a touch screen. Nothing is hover-only or gesture-only.
 - **Keyboard.** Everything works with Tab, Enter, Space, Esc and the arrows; focus is visible and lands somewhere sensible when a popup opens or closes. Single-key shortcuts only where they're natural (← and → in the popup, Home/End on the grid); never take a key while focus is in a text field.
-- **Screen readers.** Every control has a name (an icon-only button an `aria-label`, a field a label), and a popup is a named modal dialog that takes focus and gives it back (the book popup, `web/modal.ts`). A change that doesn't move focus (an optimistic mark, its rollback, a row moved) is said once through the page's one polite live region, `announce()` in `web/announce.ts`; don't add another. Say little: a reader announces a new chapter, not every page.
-- **Touch.** Targets are at least `--touch-target` (44 px). A press-and-hold or swipe must not steal a normal scroll.
+- **Screen readers.** Every control has a name (an icon-only button an `aria-label`, a field a label), and a popup is a named modal dialog that takes focus and gives it back (the book popup, `web/modal.ts`). A change that doesn't move focus (an optimistic mark, its rollback, a row moved) is said once through the shared polite live region, `announce()` in `web/announce.ts`. Only a form or a progress line with a status text of its own on the page has its own `aria-live`. Say little: a reader announces a new chapter, not every page.
+- **Touch.** The goal is at least `--touch-target` (44 px) for every target; where bars fall short today is in [GOALS.md](GOALS.md). A press-and-hold or swipe must not steal a normal scroll.
 
 ## Layout and density
 
@@ -109,8 +110,8 @@ State each in the PR (✓, ✗ with why, or n/a):
 
 - **Popup loading and prefetch:** `web/modal.ts` (hover preload, 100 ms throbber, neighbours on ←/→).
 - **Dialog focus and announcements:** `web/modal.ts` (focus in, Tab kept inside, back to the card by id), `web/announce.ts`; keyboard tests in `e2e/tests/a11y.spec.ts`.
-- **Optimistic marks:** `web/user.ts` (`noteMark`, `sendNoted`).
-- **Undo instead of confirm:** `web/book-files.ts`, `web/delete-books.ts`.
+- **Optimistic marks:** `web/pending-marks.ts` (`noteMark`), `web/user.ts` (`sendNoted`).
+- **Undo instead of confirm:** `web/library-edit.ts` (tags), `web/discover.ts` (Not interested).
 - **Never a blank grid:** the virtual grid's skeleton rows and nearest-first covers (FEATURES.md, Browsing).
 - **Direct manipulation:** `web/drag-scroll.ts` (flick, recoil, Shift-click for unsteady hands), `web/reorder.ts`.
 - **Prefetch on intent:** the Shuffle row in `web/discover.ts`.

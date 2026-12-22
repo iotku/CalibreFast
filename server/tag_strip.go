@@ -1,7 +1,7 @@
 package main
 
-// A tag's books a strip at a time, in the shuffle order (docs/notes/Discover.md,
-// section 3): what the Discover page's tag rows show and walk with their
+// A tag's books a strip at a time, in the shuffle order (docs/ARCHITECTURE.md):
+// what the Discover page's tag rows show and walk with their
 // Shuffle and Previous buttons, and where a pinned tag's row starts.
 //
 //   - The order is the catalog's shuffle order, kept to the tag's books (as

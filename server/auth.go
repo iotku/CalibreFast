@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/iotku/CalibreFast/internal/hardcoversync"
 	"github.com/iotku/CalibreFast/pkg/logsafe"
@@ -122,7 +123,7 @@ func getDummyHash() []byte {
 }
 
 func hashPassword(pw string) (string, error) {
-	if len(pw) < minPasswordLen {
+	if utf8.RuneCountInString(pw) < minPasswordLen {
 		return "", errWeakPassword
 	}
 	if len(pw) > 72 { // bcrypt only uses the first 72 bytes; refuse rather than silently truncate
@@ -1235,6 +1236,8 @@ func runCreateUser(name string, admin bool) error {
 		// back in for an admin who deleted their own.
 		if res, _ := appDB.Exec(`UPDATE users SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL`, id); res != nil {
 			if n, _ := res.RowsAffected(); n > 0 {
+				// The deletion's export link ends, as when an admin restores it.
+				logErr(execErr(appDB.Exec(`DELETE FROM account_export_tokens WHERE user_id = ?`, id)), "restore: drop export links")
 				fmt.Fprintf(os.Stderr, "Restored deleted account %s.\n", name)
 			}
 		}

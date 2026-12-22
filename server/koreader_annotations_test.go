@@ -127,6 +127,14 @@ func TestKOReaderExportImportEPUB(t *testing.T) {
 	if res := koImport(t, mux, other, b, "epub", file); res.Added != 0 || res.Updated != 0 {
 		t.Fatalf("a deleted highlight came back: %+v", res)
 	}
+	// So does one made in the web reader, whose id isn't the file's.
+	gone := web
+	gone.Deleted, gone.UpdatedAt = true, now
+	body, _ = json.Marshal(gone)
+	call(t, mux, u, "PUT", "/api/me/annotations/"+b+"/web-1", string(body))
+	if res := koImport(t, mux, u, b, "epub", file); res != (koreaderImport{Unchanged: 1}) {
+		t.Fatalf("a deleted web highlight came back: %+v", res)
+	}
 }
 
 func TestKOReaderImportEPUB(t *testing.T) {

@@ -4,7 +4,7 @@ package main
 // metadata.db (through the sqlite3_calibre driver) and the stat, open and
 // directory reads of the hot paths under -basedir. The library may be on
 // slow or network storage, so page loads should leave it at zero; tests
-// check that (docs/notes/Discover.md, "Storage model").
+// check that (docs/ARCHITECTURE.md).
 
 import (
 	"os"

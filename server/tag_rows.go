@@ -1,7 +1,6 @@
 package main
 
-// Tag rows on the Discover page ("More in Space Opera"; docs/notes/Discover.md,
-// section 3).
+// Tag rows on the Discover page ("More in Space Opera"; docs/ARCHITECTURE.md).
 //
 // From the catalog, the eligible tags' index goes into the Discover HTML; the
 // browser picks a few rows from it and fills each a strip at a time from

@@ -334,7 +334,9 @@ func addBook(meta *UploadedBookMeta, entries []formatEntry, opts addOptions) (bo
 			return fmt.Errorf("failed to write metadata.opf: %w", err)
 		}
 		if edit != nil {
-			edit.writeOPF(filepath.Join(staging, "metadata.opf"), uuid, &editMeta)
+			if err := edit.writeOPF(filepath.Join(staging, "metadata.opf"), uuid, &editMeta); err != nil {
+				return fmt.Errorf("failed to write metadata.opf: %w", err)
+			}
 		}
 		destDir := filepath.Join(baseDir, path) // NOTE: path is sanitized in insertBookIntoCalibreDB
 		if err := os.MkdirAll(filepath.Dir(destDir), 0o755); err != nil {

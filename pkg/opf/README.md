@@ -25,6 +25,8 @@ per-book `metadata.opf` and the package document inside an EPUB.
   `IsLibraryIdentifier`/`SplitLibraryIdentifiers` separate Calibre's
   bookkeeping identifiers (`calibre`, `uuid`, `urn:uuid:…`) from ISBNs and
   the like.
+- Ratings (`FillRating`, `SyncRatingMeta`) and Calibre's custom columns
+  (`UserMetadata`, `SetUserMetadata`).
 - XML 1.1 documents (via `pkg/xml11`).
 
 Helpers: `CleanLanguages`, `ParseLanguages`, `CleanSeries` (the editor's
@@ -44,7 +46,8 @@ pkg.Metadata.SyncSeriesMeta()
 err = opf.Write(pkg, "metadata.opf", bookUUID) // bookUUID may be ""
 ```
 
-`Metadata` has JSON tags (only `Series*` fields are named explicitly); the
+`Metadata` has JSON tags (empty `Series`, `SeriesIndex`, `Rating` and `Custom`
+are left out); the
 CalibreFast editor sends and receives it as is.
 
 ## Limits

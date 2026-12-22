@@ -46,7 +46,7 @@
             <li>
                 <span>{{ .Provider }} — {{ .Display }}</span>
                 {{ if or $.User.PasswordSignIn (gt (len $.Identities) 1) }}
-                <form method="post" action="/auth/{{ .Provider }}/unlink"><button class="btn-standard" type="submit">Unlink</button></form>
+                <form method="post" action="/auth/{{ .Provider }}/unlink"><input type="hidden" name="subject" value="{{ .Subject }}"><button class="btn-standard" type="submit">Unlink</button></form>
                 {{ end }}
             </li>
             {{ else }}
@@ -69,6 +69,7 @@
                 <li>Your books, shelves, progress and everything else stay in the account. Link {{ $id.Provider }} (or another) again once you're back in.</li>
             </ul>
             <form method="post" action="/auth/{{ $id.Provider }}/unlink" class="auth-form">
+                <input type="hidden" name="subject" value="{{ $id.Subject }}">
                 <label>Type your username, <b>{{ .User.Username }}</b>, to confirm <input name="confirm_username" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
                 <button type="submit" class="btn-standard btn-danger">Remove sign-in and lose access</button>
             </form>

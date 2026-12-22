@@ -40,7 +40,15 @@ var trustedTypesPolicyNames = []string{"cf-server-html", "cf-inert-parse", "cf-d
 // baselineCSP is always enforced, even when -trusted-types-report-only moves
 // Trusted Types into report-only mode. Same-origin framing stays allowed for
 // the metadata editor's book preview iframe; cross-origin framing is blocked.
-const baselineCSP = "frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
+//
+// The *-src directives keep a book from loading anything from another site: a
+// chapter (its iframe inherits this policy) or a description can name a
+// picture, stylesheet, font, sound or frame anywhere, which would tell that
+// site who opened the book and when. Our own pages load everything from here,
+// or from blob: and data: URLs they made.
+const baselineCSP = "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; " +
+	"img-src 'self' blob: data:; media-src 'self' blob: data:; font-src 'self' blob: data:; " +
+	"style-src 'self' blob: data: 'unsafe-inline'; frame-src 'self' blob:"
 
 var trustedTypesPolicy = "require-trusted-types-for 'script'; trusted-types " +
 	strings.Join(trustedTypesPolicyNames, " ") + " 'allow-duplicates'; report-uri " + cspReportPath
@@ -61,7 +69,11 @@ func securityHeaders(h http.Handler) http.Handler {
 			hd.Set("Content-Security-Policy", baselineCSP)
 			hd.Set("Content-Security-Policy-Report-Only", trustedTypesPolicy)
 		} else {
-			hd.Set("Content-Security-Policy", baselineCSP+"; "+trustedTypesPolicy)
+			// Two policies, both enforced: only Trusted Types violations are
+			// reported, so a book full of outside pictures can't use up the
+			// log's 500 distinct reports.
+			hd.Set("Content-Security-Policy", trustedTypesPolicy)
+			hd.Add("Content-Security-Policy", baselineCSP)
 		}
 		h.ServeHTTP(w, r)
 	})

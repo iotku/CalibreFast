@@ -1,6 +1,6 @@
 # End-to-end smoke tests (opt-in)
 
-A handful of Playwright tests that drive the real app in Chrome: the grid and
+About 45 Playwright tests that drive the real app in Chrome: the grid and
 the book popup (open, close, focus), a status change being optimistic, the
 EPUB reader turning a page and opening damaged books, the PDF reader (jumps,
 keeping the place, the wheel, a damaged page, reading aloud with silent voices), a title edit in the metadata editor, the popup on
@@ -16,7 +16,7 @@ or after a risky UI or performance change:
     bun install --frozen-lockfile   # once; installs @playwright/test only
     bun run test                    # or: bunx playwright test [file] [-g name]
 
-A run takes about 20 s, most of it the setup (build, library copy). Bun runs
+A run takes about a minute. Bun runs
 Playwright's test runner; Node isn't needed. The tests need:
 
 - **Go** (the setup builds `./server` with `-tags sqlite_fts5`; or set
@@ -39,6 +39,17 @@ Push off) on a free port, and signs in once, saving the session for every
 test. Afterwards the server is stopped and the folder removed;
 `CF_E2E_KEEP=1` keeps it (with `server.log`) to look at. `CF_E2E_HEADED=1`
 shows the browser.
+
+## Speed budgets (`bun run budgets`)
+
+`budgets/budgets.spec.ts` measures what docs/GOALS.md promises, on the same
+temporary server: how long the common clicks take to show a change (desktop,
+slow network, phone), and what a first visit to the main pages costs (requests,
+compressed weight, first paint, layout shift; desktop and phone, one visit each). It prints tables and
+fails nothing on speed. Close other programs first; `CF_BUDGET_RUNS` (5) sets
+the runs per action.
+
+## How the tests run
 
 Tests run one at a time against the one server. A test that changes data puts
 it back.

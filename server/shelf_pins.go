@@ -1,6 +1,6 @@
 package main
 
-// Shelves on the Discover page (docs/notes/Discover.md, section 4a).
+// Shelves on the Discover page (docs/ARCHITECTURE.md).
 //
 //   - Admins feature global shelves (shelves.featured_pos, which is also
 //     their order). Featured shelves are on every signed-in user's page
@@ -222,7 +222,7 @@ func moreShelves(u *User, limit int) ([]homeShelf, error) {
 		WHERE (s.owner_id IS NULL OR (s.owner_id != ?1 AND `+sharedVisibleSQL+`))
 		  AND NOT `+memberOfSQL+`
 		  AND p.shelf_id IS NULL AND s.featured_pos IS NULL
-		  AND EXISTS (SELECT 1 FROM shelf_books b WHERE b.shelf_id = s.id)
+		  AND (s.query IS NOT NULL OR EXISTS (SELECT 1 FROM shelf_books b WHERE b.shelf_id = s.id))
 		ORDER BY s.updated_at DESC, s.id DESC
 		LIMIT ?2`, u.ID, limit*2) // some may have no books left in the library
 	if err != nil {
