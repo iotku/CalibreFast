@@ -25,6 +25,10 @@ To rate a book, press Select on the stars, then ← →, then Select again. With
 
 Coming back to a page starts on the book it was left from.
 
+## Signing in
+
+The sign-in page has **Sign in with a code from another device**: open the address it shows on a phone or computer where you're signed in, type the code and approve. The Fire TV app will go straight there. See [SECURITY.md](SECURITY.md#signing-in-with-a-code-tvs).
+
 ## What's different
 
 - Bigger text, a strong focus ring, and margins for TVs that cut off the picture's edges. Books open at 140% text size until you change it (kept per device, as everywhere).

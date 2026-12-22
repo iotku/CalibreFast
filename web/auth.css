@@ -1,5 +1,6 @@
 /* The stylesheet of the pages people see before signing in: the sign-in
-   page (templates/login.html) and sign-in/invitation links (link.html).
+   page (templates/login.html), sign-in/invitation links (link.html) and
+   signing in with a code (pair.html, pair-approve.html).
 
    Someone without an account gets only this, never style.css: the full
    stylesheet names every part of the app (readers, shelves, admin pages,
@@ -39,4 +40,59 @@
 .auth-legal {
     text-align: center;
     font-size: var(--font-size-sm);
+}
+
+/* Signing in with a code (server/pair.go). The TV's page is read from across
+   the room: a big code, and all of it on a 540px high screen. */
+.auth-main.auth-bare:has(.pair-card) {
+    gap: var(--space-8);
+    margin: var(--space-16) auto 0;
+}
+.pair-card {
+    text-align: center;
+}
+.pair-card p {
+    margin: var(--space-8) 0;
+}
+.pair-address,
+.pair-code {
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+.pair-address {
+    font-size: var(--font-size-xl);
+}
+.pair-code,
+.pair-input {
+    font-family: var(--font-mono);
+    letter-spacing: var(--tracking-label);
+}
+.pair-code {
+    font-size: var(--font-size-monogram);
+    white-space: nowrap;
+}
+.auth-form .pair-input {
+    font-size: var(--font-size-xl);
+    text-transform: uppercase;
+}
+.pair-facts {
+    display: grid;
+    gap: var(--space-8);
+    margin: 0;
+}
+.pair-facts dt {
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
+}
+.pair-facts dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+@media (min-width: 640px) {
+    :root:has(.pair-card) {
+        font-size: 137.5%;
+    }
+    .auth-main.auth-bare:has(.pair-card) {
+        width: min(640px, calc(100vw - 32px));
+    }
 }

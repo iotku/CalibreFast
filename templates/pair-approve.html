@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Sign in another device — {{ .Title }}</title>
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="{{ asset "auth.css" }}">
+</head>
+<body class="auth-body">
+<main class="auth-main auth-bare">
+    <section class="auth-card">
+    {{ if eq .Done "approved" }}
+        <h1>Approved</h1>
+        <p class="auth-notice" role="status">{{ .Device }} is signing in as {{ .Username }}.</p>
+        <p class="auth-muted">To sign it out later, use Active sessions on <a class="meta-link" href="/account#active-sessions">your account page</a>.</p>
+        <a class="btn-standard auth-primary" href="/">Go to the library</a>
+    {{ else if eq .Done "denied" }}
+        <h1>Refused</h1>
+        <p role="status">The device was not signed in. Its code no longer works.</p>
+        <a class="btn-standard auth-primary" href="/">Go to the library</a>
+    {{ else if .Code }}
+        <h1>Sign in this device?</h1>
+        <dl class="pair-facts">
+            <div><dt>Device</dt><dd>{{ .Device }}</dd></div>
+            <div><dt>Its address</dt><dd>{{ .IP }}{{ if eq .IP .YourIP }} (the same as yours){{ else }} (yours is {{ .YourIP }}){{ end }}</dd></div>
+            <div><dt>Signs in as</dt><dd>{{ .Username }}</dd></div>
+        </dl>
+        <p><strong>Approve only if {{ .Code }} is on a screen in front of you.</strong> If someone sent you the code, refuse: approving gives them your account.</p>
+        <form method="post" action="/link" class="auth-form">
+            <input type="hidden" name="code" value="{{ .Code }}">
+            <button type="submit" name="answer" value="approve" class="btn-standard btn-primary auth-primary">Approve</button>
+            <button type="submit" name="answer" value="deny" class="btn-standard auth-primary">Refuse</button>
+        </form>
+    {{ else }}
+        <h1>Sign in another device</h1>
+        {{ if .Error }}<p class="auth-error" role="alert">{{ .Error }}</p>{{ end }}
+        <p class="auth-muted">Type the code on the TV's or other device's screen. It will be signed in as {{ .Username }}.</p>
+        <form method="post" action="/link" class="auth-form">
+            <label>Code <input name="code" type="text" class="pair-input" placeholder="XXXX-XXXX" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" required autofocus></label>
+            <button type="submit" class="btn-standard auth-primary">Continue</button>
+        </form>
+    {{ end }}
+    </section>
+</main>
+</body>
+</html>

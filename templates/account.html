@@ -111,6 +111,7 @@
             </li>
             {{ end }}
         </ul>
+        <p><a class="meta-link" href="/link">Sign in a TV or another device</a></p>
         {{ if .HasOtherSessions }}
         <form method="post" action="/account/sessions/revoke" class="auth-sessions-others">
             <input type="hidden" name="scope" value="others">

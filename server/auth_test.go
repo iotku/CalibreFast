@@ -273,8 +273,8 @@ func TestLoginPageRevealsNothing(t *testing.T) {
 }
 
 // auth.css styles the signed-out pages and nothing else: every class it
-// names, or a file it imports names, is one login.html, link.html or
-// about.html uses, so it can't grow a description of the rest of the app.
+// names, or a file it imports names, is one login.html, link.html,
+// about.html or the pairing pages use, so it can't grow a description of the rest of the app.
 // The exceptions are the generic classes of the shared base, button and
 // input files it imports (web/css/), which say nothing about the app.
 func TestAuthCSSOnlyNamesAuthPageClasses(t *testing.T) {
@@ -300,7 +300,7 @@ func TestAuthCSSOnlyNamesAuthPageClasses(t *testing.T) {
 	}
 	css := read("web/auth.css")
 	var pages []byte
-	for _, name := range []string{"login.html", "link.html", "about.html"} {
+	for _, name := range []string{"login.html", "link.html", "about.html", "pair.html", "pair-approve.html"} {
 		b, err := os.ReadFile("templates/" + name)
 		if err != nil {
 			t.Fatal(err)
