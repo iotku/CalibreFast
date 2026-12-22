@@ -14,15 +14,22 @@ interface MadePdf {
   lang?: string;
   /** Pages of another size than W × H. */
   sizes?: Record<number, [number, number]>;
+  /** Links over a page's first line, to the top of another page. */
+  links?: { from: number; to: number }[];
 }
 
 const W = 612;
 const H = 792;
 
-function makePdf({ pages, outline = [], lang, sizes = {} }: MadePdf): Buffer {
+function makePdf({ pages, outline = [], lang, sizes = {}, links = [] }: MadePdf): Buffer {
   const objects = new Map<number, string>();
   const pageId = (n: number) => 10 + n * 2; // its contents are the next id
   const outlineId = (i: number) => 1000 + i;
+  const annots = (page: number): string => {
+    const own = links.filter((l) => l.from === page);
+    const rect = `[72 ${H - 78} 300 ${H - 58}]`;
+    return own.length ? `/Annots [${own.map((l) => `<< /Type /Annot /Subtype /Link /Rect ${rect} /Dest [${pageId(l.to)} 0 R /XYZ 0 ${H} 0] >>`).join(" ")}]` : "";
+  };
   objects.set(1, `<< /Type /Catalog /Pages 2 0 R ${lang ? `/Lang (${lang})` : ""} ${outline.length ? "/Outlines 4 0 R" : ""} >>`);
   objects.set(2, `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((p, i) => `${p ? pageId(i + 1) : pageId(i + 1) + 1} 0 R`).join(" ")}] >>`);
   objects.set(3, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
@@ -35,7 +42,7 @@ function makePdf({ pages, outline = [], lang, sizes = {} }: MadePdf): Buffer {
     }
     const [w, h] = sizes[i + 1] ?? [W, H];
     const text = lines.map((l, n) => `BT /F1 14 Tf 72 ${h - 72 - n * 60} Td (${l}) Tj ET`).join("\n");
-    objects.set(id, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${id + 1} 0 R >>`);
+    objects.set(id, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${id + 1} 0 R ${annots(i + 1)} >>`);
     objects.set(id + 1, `<< /Length ${text.length} >>\nstream\n${text}\nendstream`);
   });
   if (outline.length) {
@@ -492,8 +499,8 @@ test("scrolling: a selection can be highlighted, and tapped again", async ({ pag
   await page.locator("#annot-tools .hl-color").first().click();
   const mark = page.locator('.pdf-page[data-page="3"] .pdf-marks div');
   await expect(mark).toHaveCount(1);
+  await page.waitForTimeout(400); // not a double click, and past the redraw once it's saved
   const box = (await mark.boundingBox())!;
-  await page.waitForTimeout(400); // not a double click
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.locator("#annot-delete").click();
   await expect(mark).toHaveCount(0);
@@ -515,3 +522,28 @@ test("scrolling: reading aloud scrolls on from page to page", async ({ page }) =
   // (Line 1 looks like a running header, the same on every page.)
   for (let i = 2; i <= 10; i++) expect(said.join(" ")).toContain(`Page2 line ${i} is`);
 });
+
+test("scrolling: a link inside the document goes to its page, and Back returns", async ({ page }) => {
+  await openScrolling(page, { ...MANY, links: [{ from: 1, to: 30 }] });
+  await page.locator('.pdf-page[data-page="1"] .pdf-links a').click();
+  await expect(position(page)).toHaveText("Page 30 of 300");
+  await page.goBack();
+  await expect(position(page)).toHaveText("Page 1 of 300");
+});
+
+for (const flow of ["pages", "scrolling"]) {
+  test(`${flow}: Look up offers the selected word, and searches the book for it`, async ({ page }) => {
+    await (flow === "pages" ? openPdf : openScrolling)(page, { pages: MANY.pages.slice(0, 20) });
+    const line = page.locator('.pdf-page[data-page="1"] .textLayer span').first();
+    await line.dblclick({ position: { x: 12, y: 8 } }); // on a word
+    const word = await page.evaluate(() => getSelection()!.toString().trim());
+    expect(word).not.toBe("");
+    await page.getByRole("button", { name: "Look up" }).click();
+    const dictionary = page.getByRole("link", { name: "Dictionary" });
+    await page.waitForTimeout(500); // the selection is offered again after a press: the links stay
+    await expect(dictionary).toHaveAttribute("href", new RegExp(`search=${word}$`));
+    await page.getByRole("button", { name: "In this book", exact: true }).click();
+    await expect(page.locator("#search-input")).toHaveValue(word);
+    await expect(page.locator("#search-results li").first()).toBeVisible();
+  });
+}
