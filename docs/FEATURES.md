@@ -330,7 +330,7 @@ Admins on a server with `-allow-writes` can remove books from the library. Nothi
   - **Themes:** light, sepia, dark and black, or the system's light/dark setting (the default). Dark themes recolour an EPUB's text and backgrounds and leave its images alone. PDF pages have a colour filter of their own (below).
   - **Sidebar:** Contents (the current chapter is marked), Bookmarks, and Search (EPUB and PDF).
   - **Settings are per device** (a phone and a desktop want different sizes).
-- **EPUB settings:** font (the book's own, serif, sans-serif, monospace: fonts already on the device, nothing is downloaded), size, line spacing, margins, alignment, hyphenation, and pages or continuous scrolling within a chapter.
+- **EPUB settings:** font (the book's own, serif, sans-serif, monospace: fonts already on the device, nothing is downloaded), size, line spacing, margins, alignment, hyphenation (on by default; never in headings or code), and pages or continuous scrolling within a chapter. Two pages show side by side when each is wide enough to read well at the chosen text size; otherwise one page, centered.
 - **EPUB search** (the magnifier, or Ctrl/⌘+F) goes through the book a chapter at a time and lists matches with their chapter and page. Choosing one goes there and highlights it; Back returns. PDFs with text are searched the same way, a page at a time.
 - **PDF reader:**
   - **Page color** (for each book, in the settings; `I` switches it on and off): **Auto** follows the reader's theme, or choose **Off**, **Sepia**, **Dark** or **Black**. **Only on light pages** leaves dark pages as they are. The default for new books is in the preferences.

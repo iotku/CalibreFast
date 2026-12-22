@@ -144,8 +144,9 @@ test("contents go to the place on the page, and Back returns to where the reader
   await page.locator("#settings-btn").click();
   await page.locator('[data-setting="pdfZoom"][data-value="width"]').click();
   await page.setViewportSize({ width: 700, height: 400 }); // much shorter than a page
-  await expect(position(page)).toHaveText("Page 1 of 6");
-  await page.locator('[data-setting="pdfDual"]').setChecked(false); // on by itself in a wide window
+  // Two pages come on by themselves in a wide window: wait for that, then turn them off.
+  await expect(page.locator('[data-setting="pdfDual"]')).toBeChecked();
+  await page.locator('[data-setting="pdfDual"]').setChecked(false);
   await page.locator("#toc-btn").click();
   await page.locator("#pdf-container").evaluate((c) => (c.scrollTop = 150));
   await page.locator("#toc-list a", { hasText: "Two" }).click();

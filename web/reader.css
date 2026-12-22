@@ -1312,15 +1312,28 @@ body[data-preview] #tab-notes {
     left: calc(var(--safe-left) + var(--r-margin));
     right: calc(var(--safe-right) + var(--r-margin));
     --r-margin: max(14px, 6vw);
+    --r-page-max: 700px;
     color: var(--page-fg);
+}
+
+/* A page on its own is no wider than reads well (--r-page-max at the default
+   text size). With room for two (--r-min-spread, from web/reader.ts), the text
+   takes it all: the difference times a big number is then wider than anything,
+   and negative otherwise. Scrolled text and fixed pages keep the full width. */
+body:not([data-flow="scrolled"], [data-fixed-pages]) #reader-container {
+    --r-room: calc(100vw - var(--safe-left) - var(--safe-right) - 2 * var(--r-margin));
+    width: min(var(--r-room), max(var(--r-page-max) * var(--r-text-scale, 1), (var(--r-room) - var(--r-min-spread, 1080px)) * 9999));
+    margin-inline: auto;
 }
 
 body[data-margin="narrow"] #reader-container {
     --r-margin: max(6px, 1.5vw);
+    --r-page-max: 840px;
 }
 
 body[data-margin="wide"] #reader-container {
     --r-margin: max(22px, 13vw);
+    --r-page-max: 600px;
 }
 
 /* Touch: no hover reveals the bars by accident, and a phone (in landscape

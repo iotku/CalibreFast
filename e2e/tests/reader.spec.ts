@@ -153,3 +153,90 @@ test("the scrolling layout stays at the top of a chapter as the text size change
   await resizeText(page, "Larger text", 3);
   expect(await scroller.evaluate((s) => s.scrollTop)).toBe(0);
 });
+
+test("justified text is hyphenated unless that's turned off; headings and code never are", async ({ page }, info) => {
+  await page.setViewportSize({ width: 420, height: 800 });
+  const words = "Extraordinarily complicated international communications notwithstanding, understanding characteristically requires considerable concentration. ".repeat(4);
+  await openEpub(
+    page,
+    await makeEpub([[`Start</p><h2>Incomprehensibilities internationalization</h2><p id="t" style="text-align: justify">${words}<code>internationalization</code>`]]),
+  );
+  const text = page.frameLocator("iframe").first().locator("#t");
+  await expect(text).toBeVisible({ timeout: 15_000 });
+
+  /** How many words are split across two lines. */
+  const split = (): Promise<number> =>
+    text.evaluate((p) => {
+      const node = p.firstChild as Text;
+      return [...node.data.matchAll(/\S+/g)].filter((m) => {
+        const r = p.ownerDocument.createRange();
+        r.setStart(node, m.index);
+        r.setEnd(node, m.index + m[0].length);
+        return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size > 1;
+      }).length;
+    });
+  const hyphens = (selector: string): Promise<string> =>
+    page.frameLocator("iframe").first().locator(selector).evaluate((e) => getComputedStyle(e).hyphens);
+
+  await expect.poll(split).toBeGreaterThan(0);
+  expect(await hyphens("h2")).toBe("manual");
+  expect(await hyphens("#t code")).toBe("manual");
+  await page.screenshot({ path: info.outputPath("hyphenated.png") });
+
+  await page.evaluate(() => localStorage.setItem("cf-reader-settings", JSON.stringify({ hyphens: false })));
+  await page.reload();
+  await expect(text).toBeVisible({ timeout: 15_000 });
+  await expect.poll(split).toBe(0);
+  await page.screenshot({ path: info.outputPath("not-hyphenated.png") });
+});
+
+test("two pages show only when each is wide enough for the text size", async ({ page }, info) => {
+  const words = "The quick brown fox jumps over the lazy dog while everybody considers something else. ".repeat(60);
+  const epub = await makeEpub([[`<span id="t">${words}</span>`, "Last"]]);
+  const text = page.frameLocator("iframe").first().locator("#t");
+  /** Pages on screen, and how wide the text on each is. */
+  const pages = async (): Promise<{ count: number; width: number; centered: boolean }> => {
+    const box = (await page.locator("#reader-container").boundingBox())!;
+    const width = await text.evaluate((e) => e.parentElement!.getClientRects()[0]?.width ?? 0);
+    const view = page.viewportSize()!.width;
+    return { count: Math.floor(box.width / width), width, centered: Math.abs(box.x + box.width / 2 - view / 2) < 1 };
+  };
+  const at = async (width: number): Promise<{ count: number; width: number; centered: boolean }> => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.waitForTimeout(600); // the relayout waits for the window to settle
+    return pages();
+  };
+
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await openEpub(page, epub);
+  await expect(text).toBeVisible({ timeout: 15_000 });
+  await page.screenshot({ path: info.outputPath("one-page-1024.png") });
+  for (const width of [390, 768, 930, 1024, 1200, 1280, 1920]) {
+    const p = await at(width);
+    expect(p, `at ${width}`).toMatchObject({ count: width < 1228 ? 1 : 2, centered: true });
+    if (width >= 768) expect(p.width, `at ${width}`).toBeGreaterThanOrEqual(449);
+    if (width < 1228) expect(p.width, `at ${width}`).toBeLessThanOrEqual(645);
+  }
+
+  // Larger text needs wider pages: back to one, and to two again.
+  expect((await at(1280)).count).toBe(2);
+  await page.locator("#next-btn").click();
+  const place = page.locator("#progress-label");
+  await page.locator("#settings-btn").click();
+  await page.locator(".r-big-a").click();
+  await page.locator(".r-big-a").click();
+  await expect.poll(async () => (await pages()).count).toBe(1);
+  await expect(place).not.toHaveText(/^p\. 1 /);
+  await page.locator(".r-small-a").click();
+  await page.locator(".r-small-a").click();
+  await expect.poll(async () => (await pages()).count).toBe(2);
+  await expect(place).not.toHaveText(/^p\. 1 /);
+
+  // Scrolling has no pages: the text takes the window, and paged text is capped again after it.
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await page.locator('[data-setting="flow"][data-value="scrolled"]').click();
+  await expect.poll(async () => (await page.locator("#reader-container").boundingBox())!.width).toBeGreaterThan(850);
+  await page.locator('[data-setting="flow"][data-value="paginated"]').click();
+  await expect.poll(async () => Math.round((await pages()).width)).toBeLessThanOrEqual(645);
+  expect((await pages()).count).toBe(1);
+});

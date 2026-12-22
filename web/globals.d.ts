@@ -98,7 +98,9 @@ declare namespace EpubJS {
         flow(flow: string): void;
         getContents(): Contents[];
         /** epub.js internal: divisor is columns per screen (2 in a spread); displayed pages count columns. delta: px from one screen to the next. */
-        _layout?: { divisor?: number; delta?: number };
+        _layout?: { divisor?: number; delta?: number; spread(spread: string | undefined, minWidth: number): void };
+        /** epub.js internal: minSpreadWidth is the narrowest screen (px) shown as two pages. */
+        settings: { minSpreadWidth: number };
         /** epub.js internal: the queue next()/prev() run on. A task runs whole within one frame. */
         q: { enqueue<T>(task: () => T): Promise<Awaited<T>> };
         /** epub.js internal: the view manager behind next()/prev() (unqueued, no "relocated"). */
@@ -131,8 +133,8 @@ declare namespace EpubJS {
         };
         /** Print page numbers, when the book has a page list. */
         pageList?: { pages: string[]; lastPage: number; pageFromCfi(cfi: string): number };
-        packaging?: { navPath?: string; ncxPath?: string; metadata?: { title?: string; creator?: string; language?: string; direction?: string } };
-        renderTo(element: string | Element, options: { width: string; height: string; flow: string }): Rendition;
+        packaging?: { navPath?: string; ncxPath?: string; metadata?: { title?: string; creator?: string; language?: string; direction?: string; layout?: string } };
+        renderTo(element: string | Element, options: { width: string; height: string; flow: string; minSpreadWidth?: number }): Rendition;
         coverUrl(): Promise<string | null>;
         load(path: string): Promise<unknown>;
         /** The URL of a file named in the package. */
