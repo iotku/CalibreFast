@@ -581,7 +581,8 @@ func shelfCreateHandler(w http.ResponseWriter, r *http.Request) {
 		Name        string          `json:"name"`
 		Description string          `json:"description"`
 		Global      bool            `json:"global"`
-		Query       json.RawMessage `json:"query"` // a dynamic shelf's search
+		Private     bool            `json:"private"` // not for admins' and editors' eyes either
+		Query       json.RawMessage `json:"query"`   // a dynamic shelf's search
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
 		http.Error(w, "invalid JSON", http.StatusBadRequest)
@@ -590,6 +591,10 @@ func shelfCreateHandler(w http.ResponseWriter, r *http.Request) {
 	name, desc, err := cleanShelfFields(req.Name, req.Description)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if req.Private && req.Global {
+		http.Error(w, "a global shelf can't be private", http.StatusBadRequest)
 		return
 	}
 	var owner any = u.ID
@@ -624,8 +629,8 @@ func shelfCreateHandler(w http.ResponseWriter, r *http.Request) {
 		query = clean
 	}
 	now := nowUnix()
-	res, err := appDB.Exec(`INSERT INTO shelves (owner_id, name, description, query, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		owner, name, desc, query, now, now)
+	res, err := appDB.Exec(`INSERT INTO shelves (owner_id, name, description, query, private, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		owner, name, desc, query, req.Private, now, now)
 	if err != nil {
 		http.Error(w, "could not create shelf", http.StatusInternalServerError)
 		return
