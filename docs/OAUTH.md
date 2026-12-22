@@ -75,8 +75,8 @@ export CF_GOOGLE_CLIENT_SECRET=your-google-client-secret
 On startup the log confirms each provider and the exact callback URL it expects:
 
 ```
-oauth: github sign-in enabled (callback https://books.example.com/auth/github/callback)
-oauth: google sign-in enabled (callback https://books.example.com/auth/google/callback)
+level=INFO msg="oauth: sign-in enabled" provider=github callback_url=https://books.example.com/auth/github/callback
+level=INFO msg="oauth: sign-in enabled" provider=google callback_url=https://books.example.com/auth/google/callback
 ```
 
 Check these match what you registered. A **Continue with GitHub/Google** button then appears on the sign-in page.
@@ -94,7 +94,7 @@ Accounts are matched by GitHub's or Google's permanent user ID, never by email a
 - **Invite links:** someone with an [invite link](SECURITY.md#one-time-links) can create their account with **Create account with GitHub/Google** directly. This works even with registration closed.
 - **`-allow-registrations`:** anyone who can reach the server and signs in with GitHub/Google gets a new, regular (non-admin) account. Only do this on a trusted network; see [SECURITY.md](SECURITY.md).
 
-People can unlink a provider from their account page, but CalibreFast won't let them remove their only way to sign in.
+People can link up to 3 accounts of each provider, and unlink them on their account page. For their only way to sign in, they must type their username to confirm.
 
 ## Turning passwords off
 
@@ -118,7 +118,7 @@ People can unlink a provider from their account page, but CalibreFast won't let 
 | Back on CalibreFast with "Sign-in expired or was started in another browser" | Sign-in has to start and finish in the same browser within 10 minutes, at the same address as `-public-url`. Opening CalibreFast at `localhost` while `-public-url` says something else causes this. |
 | "No account is linked to that sign-in…" | Registration is closed and this GitHub/Google account isn't linked yet; see [above](#who-can-sign-in-with-githubgoogle). |
 | "That sign-in is already linked to a different account" | That GitHub/Google account is linked to another CalibreFast user. Unlink it there first. |
-| "Sign-in failed. Please try again." | The secret is wrong or was regenerated. The server log has a line starting `oauth github: token exchange:` with details. |
+| "Sign-in failed. Please try again." | The secret is wrong or was regenerated. The server log has a line with `oauth: token exchange` and the details. |
 
 ## Rotating or removing credentials
 

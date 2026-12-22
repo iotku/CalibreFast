@@ -5,7 +5,9 @@ The EPUB and PDF readers can read aloud (the speaker button in the top bar). By 
 - **The server's voice**, set up by an admin in **Server → Read-aloud voice**. Everyone signed in can choose it. The server passes each sentence on to the engine, so the engine only has to be reachable from the server.
 - **Your own voice**, set up by each user in **Preferences → My read-aloud voice**, such as an engine running on your own computer. It's saved in that browser only, and the browser calls the engine directly.
 
-Both appear under their own headings in the reader's voice menu, below the browser's voices. If an AI voice stops answering, the browser's voice reads on and the AI voice is tried again a minute later.
+Both appear under their own headings in the reader's voice menu, above the browser's voices. If an AI voice stops answering, the browser's voice reads on and the AI voice is tried again a minute later.
+
+Each user may ask for 240 sentences a minute; an admin can change that (10 to 2000). One request holds at most 1,000 characters. The read-aloud bar has a sleep timer: 5 to 60 minutes, or the end of the chapter.
 
 ## Engines
 

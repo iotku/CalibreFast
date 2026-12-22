@@ -21,7 +21,7 @@ To get books onto the device, browse and download them from KOReader itself with
 
 Repeat step 2 on each device, using the same key. You can't create accounts from KOReader: Register answers with a message pointing you to Login.
 
-**The sync key is not your password.** It only lets a device read and write your reading positions; it can't sign in to CalibreFast. **Replace** it to stop all devices using the old one, or **Revoke** it to turn device sync off. Positions already synced are kept either way.
+**The sync key is not your password.** It lets a device read and write your reading positions, and browse and download the books you can read here through the [OPDS catalog](OPDS.md). It can't sign in to CalibreFast or change the library. **Replace** it to stop all devices using the old one, or **Revoke** it to turn device sync off. Positions already synced are kept either way.
 
 ## Which books are matched
 
@@ -62,7 +62,7 @@ Both directions are in the web reader's sidebar, under **Notes → KOReader**, w
 
 - Highlights keep their text, note, colour, chapter, page and dates. Underlines and strike-throughs become highlights.
 - **Nothing is removed.** A highlight missing from the file stays; one you deleted in CalibreFast doesn't come back from the same file.
-- Importing a file again adds nothing twice. A note or colour changed on the device since is updated, if that change is the newer one.
+- Importing a file again adds nothing twice. A note or colour changed on the device since is updated, if that change is the newer one. KOReader writes its dates without a time zone and CalibreFast reads them in the server's. If the two differ, a fresh change made on the device can be left out.
 - Page bookmarks aren't highlights and are left out.
 - **EPUB:** the highlight is placed by KOReader's position. If the text there isn't the highlighted text, the text is looked for near it; a highlight whose text isn't in CalibreFast's copy of the book is skipped, and the count is shown.
 - **PDF:** highlights of text are placed by their boxes on the page.
@@ -84,7 +84,7 @@ KOReader sends your username and an MD5 of the sync key with every request.
 - On your home network, plain HTTP is fine.
 - **Anywhere else, use HTTPS:** serve CalibreFast through a reverse proxy with a certificate, set `-public-url https://…`, and enter the `https://` address in KOReader. Without `-public-url`, the sync page (`/me/sync`) still shows `https://` when the proxy sends `X-Forwarded-Proto` (or `Forwarded`), or when you open the page over HTTPS.
 
-Over plain HTTP, anyone who can watch the traffic can copy the key and change your reading positions. They still can't sign in or reach the library. If that may have happened, replace the key.
+Over plain HTTP, anyone who can watch the traffic can copy what Progress sync sends and change your reading positions. If the device also uses the OPDS catalog, they can copy the key itself and download books. They still can't sign in. If that may have happened, replace the key.
 
 Behind a reverse proxy with its own login, let `/kosync/` and `/opds` through: KOReader can only send its own credentials.
 
