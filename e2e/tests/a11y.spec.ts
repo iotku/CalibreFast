@@ -158,9 +158,9 @@ test("the reader's contents work from the keyboard, and a new chapter is announc
 
     // The page-turn keys still turn pages.
     const label = page.locator("#progress-label");
-    const before = await label.innerText();
+    const before = (await label.textContent())!; // innerText is empty once the bars are away
     await page.keyboard.press("ArrowRight");
-    await expect.poll(() => label.innerText()).not.toBe(before);
+    await expect(label).not.toHaveText(before);
 });
 
 test("the list view is one tab stop: a listbox the arrows move through, and back to it after the popup", async ({ page, context, baseURL }) => {

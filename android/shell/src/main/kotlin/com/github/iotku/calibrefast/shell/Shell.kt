@@ -66,6 +66,9 @@ class Shell(context: Context, private val server: ServerAddress, userAgent: Stri
             allowFileAccess = false
             allowContentAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            // The page says how wide it is (tvWidth, server/sw.go), and is shown whole.
+            useWideViewPort = true
+            loadWithOverviewMode = true
             // Read aloud goes on to the next chapter, or resumes for Alexa, with no key pressed.
             mediaPlaybackRequiresUserGesture = false
             userAgentString = "$userAgentString $userAgent"

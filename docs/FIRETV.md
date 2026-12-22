@@ -8,7 +8,7 @@ The Fire TV app (`android/`) shows the site full screen, in TV mode. It isn't in
 localStorage.setItem("cf-tv", "1"); // then reload; removeItem("cf-tv") turns it off
 ```
 
-A page 960×540 is what a 1080p Fire TV shows.
+Use a window of 1280×720, the size a TV shows a page at (`tvWidth` in `server/sw.go`; the app has to be from the same version or later to follow it).
 
 ## Installing the app
 
@@ -55,9 +55,9 @@ Build it with `CF_ANDROID_KEYSTORE` (the file's full path) and `CF_ANDROID_KEYST
 | Arrows | Move | Move, or scroll the description | ← → turn the page, ↑ ↓ show the bars and move into them | The same |
 | Select (Enter) | Open | Press | Show or hide the bars | The same |
 | Back (Escape) | Close a menu, then go back | Close | Close a panel, else the book | The same |
-| Menu, ☰ (Context menu) | ☰ | | Show or hide the bars | The same |
+| Menu, ☰ (Context menu) | To the top bar's links | | Show or hide the bars | The same |
 | Play/Pause | | Read | Read aloud | Play or pause |
-| Rewind, Fast Forward | A screen of books | The book before or after | The chapter before or after | The sentence before or after |
+| Rewind, Fast Forward | A screen of books | The book before or after | The page before or after | The sentence before or after |
 
 In a book, the bars go away with Menu, with Select on the page, or by moving off them onto the page (↓ from the top bar, ↑ from the bottom one).
 

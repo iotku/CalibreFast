@@ -4,7 +4,7 @@
    reader's part is at the end of web/reader.css.
    ============================================ */
 :root[data-tv] {
-    /* A 1080p TV is 960 CSS pixels wide. Text sizes are in rem, so they all grow. */
+    /* A page is 1280 pixels wide on a TV (tvWidth, server/sw.go). Text sizes are in rem, so they all grow. */
     font-size: 112.5%;
     /* A TV may cut off its picture's edges. */
     --page-padding: var(--space-32);

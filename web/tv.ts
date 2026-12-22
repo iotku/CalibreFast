@@ -8,7 +8,7 @@
 //   Menu            ☰, or a book's bars
 //   Play/Pause      read the open book, read aloud, pause
 //   Rewind, Fast Forward   a screen of books, the book beside this one, a
-//                   chapter, or a sentence while reading aloud
+//                   page, or a sentence while reading aloud
 //
 // It presses the page's own controls and never does their work itself, so
 // what the buttons do is the web app's business. The keys the page's parts
@@ -317,7 +317,8 @@ function menu(): void {
     else if (btn) btn.focus();
 }
 
-const readingAloud = (): boolean => shown(find("#tts-bar"));
+/** Read aloud is open, playing or paused. Its controls hide with the bars, so not whether they show. */
+const readingAloud = (): boolean => find("#tts-bar")?.hidden === false;
 
 function play(): void {
     if (inReader()) find(readingAloud() ? "#tts-play" : "#tts-btn")?.click();
@@ -328,7 +329,7 @@ function play(): void {
 function skip(dir: 1 | -1): void {
     if (inReader()) {
         if (readingAloud()) find(dir > 0 ? "#tts-forward" : "#tts-back")?.click();
-        else document.dispatchEvent(new CustomEvent<1 | -1>("cf:chapter", { detail: dir }));
+        else find(dir > 0 ? "#next-btn" : "#prev-btn")?.click();
         return;
     }
     if (find(".modal-overlay.open")) {
