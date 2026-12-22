@@ -64,7 +64,7 @@ func trackHandlers(h http.Handler) http.Handler {
 		running.Lock()
 		running.next++
 		id := running.next
-		running.reqs[id] = r.Method + " " + r.URL.Path
+		running.reqs[id] = r.Method + " " + loggedPath(r.URL.Path)
 		running.Unlock()
 		defer func() {
 			running.Lock()
