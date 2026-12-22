@@ -78,6 +78,8 @@ export interface Report {
     files_changed_at: number;
     created_at: number;
     reviewed_at: number;
+    /** A cover report's book cover now (a path the server built); absent when it has none. */
+    cover?: string;
 }
 
 export interface BookRequest {

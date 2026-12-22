@@ -61,8 +61,11 @@ type bookReport struct {
 	FilesChangedAt int64 `json:"files_changed_at"`
 	CreatedAt      int64 `json:"created_at"`
 	ReviewedAt     int64 `json:"reviewed_at"`
-	userID         int64
-	reviewerID     int64
+	// Cover: for a cover report, the book's cover as it is now (a path we
+	// built, stamped so a new cover shows); "" when it has none or is gone.
+	Cover      string `json:"cover,omitempty"`
+	userID     int64
+	reviewerID int64
 }
 
 // queryReports: reports matching where (a fixed string from this file,
@@ -88,6 +91,9 @@ func queryReports(where string, args ...any) ([]bookReport, error) {
 		rp.userID = nullInt64(uid)
 		rp.Book = bookForContribution(uuid)
 		rp.Label = reportReasons[rp.Reason]
+		if rp.Reason == "cover" {
+			rp.Cover = reportCoverURL(uuid)
+		}
 		if rp.userID != 0 {
 			ids = append(ids, rp.userID)
 		}
@@ -262,4 +268,13 @@ func reviewReportHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, reports[0])
+}
+
+// reportCoverURL: the book's cover for the staff to judge a cover report
+// by, or "" when the book has none or isn't in the library.
+func reportCoverURL(uuid string) string {
+	if b, ok := currentCatalog().lookup(uuid); ok && !b.Removed && b.HasCover {
+		return bookCoverURL(uuid)
+	}
+	return ""
 }
