@@ -336,6 +336,9 @@ func bookHandler(w http.ResponseWriter, r *http.Request) {
 	if t, err := opf.ParseAnyDate(opfDoc.Metadata.Date); err == nil {
 		formattedDate = t.Format("January 2, 2006")
 	}
+	if strings.HasPrefix(opfDoc.Metadata.Date, "0101-01-01") { // Calibre's "no date"
+		formattedDate = ""
+	}
 
 	data := BookPageData{
 		UUID:       uuid,
