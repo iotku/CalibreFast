@@ -2,7 +2,7 @@
 
 A handful of Playwright tests that drive the real app in Chrome: the grid and
 the book popup (open, close, focus), a status change being optimistic, the
-EPUB reader turning a page, a title edit in the metadata editor, the popup on
+EPUB reader turning a page and opening damaged books, a title edit in the metadata editor, the popup on
 a phone-sized screen, layout shift on the grid and the popup, and the
 keyboard and screen-reader paths (the popup as a modal dialog, focus coming
 back to its card, the live region's announcements, the arrow keys between

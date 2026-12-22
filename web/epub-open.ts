@@ -6,9 +6,12 @@
  * resource replacement is off: it would turn every image in the book into a
  * blob before showing the first page. Instead, as each chapter is rendered,
  * its images, styles and fonts become blob: URLs, read when first needed.
+ *
+ * A damaged book still opens: a chapter that is missing or can't be read
+ * shows a page saying so, and one that isn't well-formed is read as HTML.
  */
 
-import { mediaType, type EpubSource } from "./epub-source.js";
+import { FetchError, mediaType, type EpubSource } from "./epub-source.js";
 import { parseInert } from "./trusted.js";
 
 const XLINK = "http://www.w3.org/1999/xlink";
@@ -33,11 +36,22 @@ export function openEpub(source: EpubSource, uuid: string): OpenedBook {
 
     const requestMethod = async (url: string, type?: string | null): Promise<unknown> => {
         const path = pathOf(url);
-        const bytes = await source.read(path);
+        let bytes: Uint8Array;
+        try {
+            bytes = await source.read(path);
+        } catch (err) {
+            if (err instanceof FetchError) throw err;
+            const chapter = isChapter(path);
+            if (!chapter && !isContents(path)) throw err;
+            console.warn("a file in the book can't be read:", err);
+            // Without any contents, book.ready would never resolve.
+            return chapter ? brokenChapter(path) : document.implementation.createHTMLDocument("");
+        }
         const kind = (type || path.slice(path.lastIndexOf(".") + 1)).toLowerCase();
         if (kind === "blob") return new Blob([bytes as BlobPart], { type: mediaType(path) });
         if (kind === "binary") return bytes.slice().buffer;
         const text = new TextDecoder().decode(bytes);
+        if (!type && kind !== "html" && kind !== "htm" && isChapter(path)) return parseChapter(text);
         switch (kind) {
             case "json":
                 return JSON.parse(text);
@@ -56,6 +70,18 @@ export function openEpub(source: EpubSource, uuid: string): OpenedBook {
     };
 
     const book = ePub(root, { requestMethod, replacements: "none" });
+    const isChapter = (path: string): boolean => {
+        for (let i = 0; i < (book.spine.length ?? 0); i++) {
+            const url = book.spine.get(i)?.url;
+            if (url && pathOf(url) === path) return true;
+        }
+        return false;
+    };
+    /** The file epub.js reads the table of contents from. */
+    const isContents = (path: string): boolean => {
+        const contents = book.packaging?.navPath || book.packaging?.ncxPath;
+        return !!contents && pathOf(book.resolve(contents)) === path;
+    };
     const links = resourceLinker(source);
     book.spine.hooks.serialize.register(async (_output, section) => {
         const doc = section.document;
@@ -64,6 +90,34 @@ export function openEpub(source: EpubSource, uuid: string): OpenedBook {
         section.output = new XMLSerializer().serializeToString(doc);
     });
     return { book, pathOf };
+}
+
+/**
+ * A chapter's document. XHTML that isn't well-formed (a bare "&", a tag left
+ * open) is read again as HTML, which takes anything, instead of showing the
+ * browser's error and what came before it.
+ */
+function parseChapter(text: string): Document {
+    const doc = parseInert(text, "application/xhtml+xml");
+    if (!doc.getElementsByTagNameNS("*", "parsererror").length) return doc;
+    // HTML doesn't know <title/> or <a id="x"/>: it would take the rest of
+    // the chapter as being inside.
+    const spelledOut = text.replace(/<([a-z][\w:-]*)([^<>]*)\/>/gi, (tag, name: string, attrs: string) =>
+        VOID.has(name.toLowerCase()) ? tag : `<${name}${attrs}></${name}>`,
+    );
+    return parseInert(spelledOut, "text/html");
+}
+
+/** HTML's elements with no end tag. */
+const VOID = new Set("area base br col embed hr img input link meta param source track wbr".split(" "));
+
+/** Stands in for a chapter whose file is missing or damaged. */
+function brokenChapter(path: string): Document {
+    const doc = document.implementation.createHTMLDocument("");
+    const p = doc.createElement("p");
+    p.textContent = `This part of the book can't be shown: its file (${path}) is missing or damaged.`;
+    doc.body.append(p);
+    return doc;
 }
 
 /**
