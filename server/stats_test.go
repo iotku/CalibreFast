@@ -166,7 +166,7 @@ func TestStatusEvents(t *testing.T) {
 		t.Fatalf("started %d finished %d", events("started"), events("finished"))
 	}
 	_ = setStatus(u.ID, b, "finished", "auto")
-	time.Sleep(1100 * time.Millisecond) // events are to the second
+	mustExecApp(t, `UPDATE reading_events SET at = at - 2 WHERE book_uuid = ?`, b) // events are to the second
 	if _, err := setManualStatus(u.ID, b, "reading", nowMilli()); err != nil {
 		t.Fatal(err)
 	}

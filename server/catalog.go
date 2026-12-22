@@ -472,7 +472,7 @@ var catalogQueue struct {
 // catalogFlush from tests and full builds).
 var catalogApplyMu sync.Mutex
 
-const catalogCoalesce = 250 * time.Millisecond
+var catalogCoalesce = 250 * time.Millisecond
 
 // catalogChanged re-reads these books from metadata.db (added, edited, a new
 // cover, restored from the Recycling Bin). A uuid no longer in the library

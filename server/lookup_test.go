@@ -326,7 +326,7 @@ func TestLookupHandlerWaits(t *testing.T) {
 		HTTPClient: &http.Client{Timeout: 5 * time.Second},
 		UserAgent:  lookupUserAgent, OpenLibraryURL: f.olURL, CoversURL: f.olURL,
 		Cache:  metalookup.NewCache(0, 100), // every lookup asks again
-		Limits: map[string]*metalookup.Limiter{openLibraryName: metalookup.NewLimiter(50, 5, 1000)},
+		Limits: map[string]*metalookup.Limiter{openLibraryName: metalookup.NewLimiter(500, 5, 1000)},
 	})
 	bookLookups = f.lookup
 	lookupCovers = newCoverCache(1<<20, time.Hour)

@@ -108,7 +108,18 @@ var (
 
 // dummyHash is compared against when a username doesn't exist, so a failed
 // login takes the same time either way (no username enumeration by timing).
-var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("calibrefast-timing-dummy"), bcryptCost)
+// Computed lazily so tests can lower bcryptCost in init() first.
+var (
+	dummyHashOnce sync.Once
+	dummyHash     []byte
+)
+
+func getDummyHash() []byte {
+	dummyHashOnce.Do(func() {
+		dummyHash, _ = bcrypt.GenerateFromPassword([]byte("calibrefast-timing-dummy"), bcryptCost)
+	})
+	return dummyHash
+}
 
 func hashPassword(pw string) (string, error) {
 	if len(pw) < minPasswordLen {
@@ -201,7 +212,7 @@ func authenticate(username, password string) (*User, error) {
 	err := appDB.QueryRow(`SELECT `+userCols+` FROM users WHERE username = ?`, strings.TrimSpace(username)).
 		Scan(&u.ID, &u.Username, &hash, &u.IsAdmin, &u.IsEditor, &u.Disabled, &deleted)
 	if err != nil || !hash.Valid || hash.String == "" || passwordsDisabled {
-		_ = bcrypt.CompareHashAndPassword(dummyHash, []byte(password))
+		_ = bcrypt.CompareHashAndPassword(getDummyHash(), []byte(password))
 		return nil, errBadCredentials
 	}
 	u.DeletedAt = deleted.Int64

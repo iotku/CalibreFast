@@ -3,7 +3,6 @@ package main
 import (
 	"strconv"
 	"testing"
-	"time"
 )
 
 // Edits patch only the pages holding the books, and end exactly where a
@@ -71,9 +70,12 @@ func TestRefreshPagesFor(t *testing.T) {
 	}
 
 	// A new cover changes the book's stamp in the page files.
-	stamp := books[0].LastModified
 	cover := books[0].UUID
-	time.Sleep(1100 * time.Millisecond) // the stamp has whole seconds
+	mustExec(t, db, `UPDATE books SET last_modified = '2020-01-01 00:00:00+00:00' WHERE uuid = ?`, cover)
+	catalogChanged(cover)
+	refreshPagesFor(cover)
+	books, _ = readPage(3)
+	stamp := books[0].LastModified
 	coverChanged(cover)
 	books, _ = readPage(3)
 	if books[0].UUID != cover || books[0].LastModified == stamp {
