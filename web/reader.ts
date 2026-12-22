@@ -417,6 +417,13 @@ const placeMarks = (): void => {
 };
 /** Told after each relayout: read aloud keeps the sentence being read on screen. */
 const relayoutListeners: (() => void)[] = [];
+/** A place to go back to after a relayout. */
+interface LayoutAnchor {
+    /** What to display: a CFI, or a chapter's href for its very start. */
+    target: string;
+    /** The picture at the top of the screen, as its number among the chapter's: a CFI only finds text. */
+    picture?: number;
+}
 /**
  * Where the reader was when a layout setting started changing: the start of
  * the page then on screen. Text reflows under a fixed scroll offset, so
@@ -424,13 +431,65 @@ const relayoutListeners: (() => void)[] = [];
  * further step drifts further. Going back shows the page holding that word,
  * which seldom starts with it: the next change starts again from the same
  * word, not from the new page's start (that would creep back a little each
- * step), for as long as the reader stays on the page it led to.
+ * step), until the reader leaves the page it led to. A chapter's first screen
+ * is the exception: whatever led there, it stays the chapter's first screen.
  */
-let layoutAnchor: string | null = null;
-let keptAnchor: { cfi: string; page: string | null } | null = null;
+let layoutAnchor: LayoutAnchor | null = null;
+let keptAnchor: { anchor: LayoutAnchor; page: string | null } | null = null;
+const PICTURES = "img, svg, video";
 const anchorLayout = (): void => {
-    layoutAnchor ??= keptAnchor && keptAnchor.page === currentCfi ? keptAnchor.cfi : currentCfi;
+    if (layoutAnchor || !currentCfi) return;
+    const start = chapterStart();
+    layoutAnchor = start ? { target: start } : (keptAnchor?.anchor ?? screenAnchor(currentCfi));
 };
+/** The chapter's href when its first screen is the one showing. */
+function chapterStart(): string | null {
+    if (!currentStart) return null;
+    const scroller = container.querySelector(".epub-container");
+    const first = settings().flow === "scrolled" ? !!scroller && scroller.scrollTop <= 2 : currentStart.displayed?.page === 1;
+    return first ? (book.spine.get(currentStart.index)?.href ?? null) : null;
+}
+/** What the screen starts with. cfi: epub.js's idea of it, which is about text only, and sometimes early. */
+function screenAnchor(cfi: string): LayoutAnchor {
+    const contents = rendition.getContents()[0];
+    const range = rendition.getRange(cfi);
+    if (!contents || !range) return { target: cfi };
+    let target = cfi;
+    const node = range.startContainer;
+    if (node.nodeType === Node.TEXT_NODE) {
+        // epub.js counts from the first letter, not from the white space
+        // before it, so the place is that much too early: maybe a page.
+        const text = node.textContent ?? "";
+        const lead = text.length - text.trimStart().length;
+        if (lead && range.startOffset + lead < text.length) {
+            range.setStart(node, range.startOffset + lead);
+            range.collapse(true);
+            target = contents.cfiFromRange(range);
+        }
+    }
+    // moveTo (below) has no right-to-left form: those go by the text.
+    const frame = contents.window.frameElement;
+    if (rtl || !frame) return { target };
+    const box = container.getBoundingClientRect();
+    const at = frame.getBoundingClientRect();
+    const picture = Array.from(contents.document.querySelectorAll(PICTURES)).findIndex((p) => {
+        const r = p.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) return false;
+        const left = at.left + r.left;
+        const top = at.top + r.top;
+        return left >= box.left - 1 && left < box.right && top >= box.top - 1 && top < box.bottom && range.comparePoint(p, 0) < 0;
+    });
+    return picture < 0 ? { target } : { target, picture };
+}
+async function showAnchor({ target, picture }: LayoutAnchor): Promise<void> {
+    await rendition.display(target);
+    if (picture !== undefined) {
+        const p = rendition.getContents()[0]?.document.querySelectorAll(PICTURES)[picture];
+        const r = p?.getBoundingClientRect();
+        if (r?.width) rendition.moveTo({ left: r.left, top: r.top });
+    }
+    await rendition.reportLocation();
+}
 const relayout = async (): Promise<void> => {
     rendition.resize();
     const anchor = layoutAnchor;
@@ -438,9 +497,9 @@ const relayout = async (): Promise<void> => {
     // Before the listeners: read aloud then follows its sentence from here.
     if (anchor) {
         try {
-            await rendition.display(anchor);
-            await rendition.reportLocation();
-            keptAnchor = { cfi: anchor, page: currentCfi };
+            keptAnchor = null;
+            await showAnchor(anchor);
+            keptAnchor = { anchor, page: currentCfi };
         } catch (e) {
             console.error(e);
         }
@@ -515,6 +574,8 @@ if (!sync.signedIn && !preview) {
 
 let locationsReady = false;
 let currentCfi: string | null = null;
+/** Where the screen starts, as epub.js reported it: the chapter, and the screen within it. */
+let currentStart: EpubJS.Location["start"] | null = null;
 /** The last place on screen: with currentCfi, the pages the screen shows. */
 let currentEndCfi: string | null = null;
 /** This screen within its chapter ("3 of 12"); "" when scrolled or the chapter is one screen. */
@@ -618,6 +679,9 @@ function countPages(cfi: string, endCfi: string | null, atEnd: boolean): void {
 rendition.on("relocated", (loc) => {
     if (!loc?.start?.cfi) return;
     currentCfi = loc.start.cfi;
+    currentStart = loc.start;
+    // Turned away: coming back to this page later, the word that led to it no longer counts.
+    if (keptAnchor && keptAnchor.page !== currentCfi) keptAnchor = null;
     currentEndCfi = loc.end?.cfi ?? null;
     currentScreen = screenInChapter(loc);
     currentPercent = percentFor(loc);
