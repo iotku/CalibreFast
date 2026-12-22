@@ -1,3 +1,5 @@
+import { onTV } from "./shell.js";
+
 /**
  * Reading settings for every reader, kept per device in localStorage
  * (a phone and a desktop want different sizes and margins).
@@ -80,10 +82,12 @@ function defaults(): ReaderSettings {
             return null;
         }
     };
+    // Read from across the room.
+    const size = onTV() ? 140 : 100;
     return {
         theme: "auto",
         font: "publisher",
-        fontSize: parseInt(old("reader-fontsize") || "", 10) || 100,
+        fontSize: parseInt(old("reader-fontsize") || "", 10) || size,
         lineHeight: 0,
         margin: "medium",
         align: "publisher",
