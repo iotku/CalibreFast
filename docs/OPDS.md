@@ -15,7 +15,7 @@ Use your CalibreFast **username** and your **sync key** as the password, the sam
   - The catalog only reads.
 - **Replace** or **Revoke** the key on the same page if a device is lost or the key may have leaked. Every device using it is cut off, from both Progress sync and the catalog, at once.
 - Apps send the username and key with every request, so **use HTTPS** anywhere but your home network (see [HTTPS](KOREADER.md#https)).
-- With `-public-read`, anyone can browse and download without signing in, as on the web.
+- With `-public-read`, anyone can browse and download without signing in, as on the web. `-public` alone still asks for the key.
 
 ## KOReader
 
@@ -31,9 +31,9 @@ Leave Progress sync's **Document matching method** on **Binary** (the default): 
 ## What's in it
 
 - **Recently added:** the whole library, newest first.
-- **Continue reading:** the books you're partway through, here or on a device, last read first.
-- **Shelves:** your shelves, shelves you help with, and global ones.
+- **Continue reading:** the books you're partway through, here or on a device, last read first, without those you marked finished or dropped. Only when signed in.
+- **Shelves:** your shelves, shelves you help with, and global ones. Not other readers' shared shelves.
 - **Authors** and **Series**, A–Z; a series lists its books in order.
 - **Search:** the same search as the web, including `author:`, `tag:`, `series:` and the rest.
 
-Each book has its cover, description, tags, series and every format the library holds. Feeds show 50 books a page (100 authors or series), with links to the next page.
+Books that aren't in the library yet (placeholders) are left out. Each book has its cover, description, tags, series and every format the library holds. Feeds show 50 books a page (100 authors or series), with links to the next page.
