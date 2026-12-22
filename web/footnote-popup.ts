@@ -30,8 +30,8 @@ export interface NoteLink {
     load(): Document | Promise<Document | null>;
     /** Opened with the keyboard: the focus goes back to the link. */
     keyboard: boolean;
-    /** Follow the link. byKey: asked for with the keyboard. */
-    go(byKey: boolean): void;
+    /** Follow the link. byKey: asked for with the keyboard. toNote: from the note shown ("Go to note"). */
+    go(byKey: boolean, toNote?: boolean): void;
     /** Follow a link in the note, as the book wrote it. */
     follow(href: string): void;
 }
@@ -83,7 +83,7 @@ export function setupFootnotes(resolve: Resolve): Footnotes {
         hide();
         if (link) then(link);
     };
-    goBtn.addEventListener("click", (e) => leave((link) => link.go(e.detail === 0)));
+    goBtn.addEventListener("click", (e) => leave((link) => link.go(e.detail === 0, true)));
 
     /** By the marker: over or under it, wherever there's more room. */
     const place = (at: DOMRect): void => {

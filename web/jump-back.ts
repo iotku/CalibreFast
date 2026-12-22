@@ -1,12 +1,12 @@
 /**
- * "Go back": a pill at the bottom of a reader after following a link inside
- * the book, back to where the reader was. It goes when it's used, dismissed,
+ * "Go back": a pill below a reader's top bar after following a link inside
+ * the book, back to where the reader was. It stays put as the bars come and
+ * go (reader.css). It goes away when it's used, dismissed,
  * or the reader has read on. It knows nothing of the book: the reader says
  * how to go back, and tells it about each move.
  */
 import { announce } from "./announce.js";
 import { el, icon, lineIcon } from "./dom.js";
-import { measureReaderChrome } from "./pdf-scroll.js";
 
 /** This many moves after the jump, the reader is reading there. */
 const READ_ON = 3;
@@ -35,20 +35,10 @@ export function setupJumpBack(): JumpBack {
     let last: string | null = null;
     let moves = 0;
 
-    // Clear of the bottom bar and the read-aloud controls over it, as they come and go.
-    const place = (): void => {
-        if (!pill.hidden) pill.style.setProperty("--jump-clear", `${measureReaderChrome().bottom}px`);
-    };
-    const watch = new MutationObserver(place);
-    const bar = document.querySelector<HTMLElement>(".r-bar.r-bottom");
-    bar?.addEventListener("transitionend", place);
-    window.addEventListener("resize", place);
-
     const hide = (): void => {
         if (pill.hidden) return;
         pill.hidden = true;
         goBack = null;
-        watch.disconnect();
     };
     back.addEventListener("click", () => {
         const go = goBack;
@@ -63,11 +53,8 @@ export function setupJumpBack(): JumpBack {
             last = null;
             moves = 0;
             pill.hidden = false;
-            watch.observe(document.body, { attributes: true, attributeFilter: ["class"] });
-            if (bar) watch.observe(bar, { attributes: true, subtree: true, attributeFilter: ["class", "style", "hidden"] });
-            place();
             if (focus) back.focus({ preventScroll: true });
-            else announce("Go back is at the bottom of the page");
+            else announce("Go back is near the top of the page");
         },
         hide,
         at(where) {

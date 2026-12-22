@@ -1157,13 +1157,13 @@ body[data-preview] #tab-notes {
     display: none;
 }
 
-/* "Go back" after a jump (web/jump-back.ts): over the bottom bar, or in its
-   place (above the position line) while it's away. --jump-clear is the height
-   of the bars there now, set by the script. */
+/* "Go back" after a jump (web/jump-back.ts): just below where the top bar is
+   when it's out (and its handle), and there still when it isn't, so it never
+   moves. The bottom is taken: the bar, with read aloud's controls over it. */
 .r-jump-back {
     position: fixed;
     left: 50%;
-    bottom: calc(max(var(--jump-clear, 0px), var(--safe-bottom) + 24px) + var(--space-6));
+    top: calc(var(--bar-top, calc(var(--bar-h) + var(--safe-top))) + 22px);
     z-index: var(--z-reader-loupe);
     transform: translateX(-50%);
     display: flex;

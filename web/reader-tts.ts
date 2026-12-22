@@ -144,8 +144,29 @@ export interface ReadAloud {
     startFromRange(range: Range): void;
     /** Open TTS (if closed) and start reading from an EPUB CFI (e.g. an existing highlight). */
     startFromCfi(cfi: string): void;
+    /** Where reading aloud is, to come back to after a jump; null when it isn't reading. */
+    mark(): ReadingMark | null;
+    /**
+     * Goes to a note (show) and, if reading aloud, reads only that, then
+     * stops. index: its chapter; find: its elements there.
+     */
+    toNote(show: () => Promise<unknown>, index: number, find: (doc: Document) => Element[] | null): Promise<void>;
+    /**
+     * Goes back (show) and carries on from the sentence marked. Paused by hand
+     * since, it stays paused there; closed since, only the page goes back.
+     */
+    backTo(mark: ReadingMark, show: () => Promise<unknown>): Promise<void>;
     /** Forward a keydown event (including from chapter iframes) to TTS shortcuts; true if consumed. */
     handleKey(e: KeyboardEvent): boolean;
+}
+
+/** A sentence being read, found again by its text and place in its chapter. */
+export interface ReadingMark {
+    chapter: number;
+    sentences: Chunk[];
+    at: number;
+    /** Which opening of the read-aloud bar it's from. */
+    session: number;
 }
 
 /** First sentence whose range ends at or after `range`'s start point; 0 on document mismatch. */
@@ -168,6 +189,19 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
     let detached: EpubJS.Section | null = null;
     let fallbackCfi: string | null = null; // the epub.js highlight, where CSS highlights aren't supported
 
+    /** Reading only this note: its chapter, and its elements there. */
+    let note: { chapter: number; find: (doc: Document) => Element[] | null } | null = null;
+    /** Counts the times the bar was closed. */
+    let session = 0;
+    /** A jump to a note or back from one: the page is on its way, and what to read there comes with it. */
+    let travel: Promise<void> | null = null;
+
+    /** The sentences of the note being read, of all its chapter's. */
+    function ofNote(all: Sentence[], doc: Document): Sentence[] {
+        const blocks = note?.find(doc) ?? [];
+        return all.filter((s) => blocks.some((b) => s.range.intersectsNode(b)));
+    }
+
     const lang = (): string => deps.lang() || contents?.document.documentElement.lang || "";
 
     /** A chapter that's laid out, by its place in the spine. Two can share a screen (reader-run.ts). */
@@ -184,6 +218,8 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
         dropDetached(index);
         chapter = index;
         sentences = sentencesOf(contents.document, lang());
+        if (note && note.chapter !== index) note = null;
+        if (note) sentences = ofNote(sentences, contents.document);
         return true;
     }
 
@@ -341,7 +377,7 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
 
     async function bringOnScreen(s: Sentence): Promise<void> {
         // Not while the page is following the sentence after a relayout: it's going there.
-        if (following || stale()) return;
+        if (following || travel || stale()) return;
         if (scrollSentence(s)) return;
         await toStart(s);
         if (!deps.scrolled?.() && narrator?.current === s) pages.watch(s);
@@ -349,12 +385,12 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
 
     /** The page s starts on. */
     async function toStart(s: Sentence): Promise<void> {
-        for (let i = 0; i < 5 && !following && !stale() && where(s) > 0; i++) {
+        for (let i = 0; i < 5 && !following && !travel && !stale() && where(s) > 0; i++) {
             const moved = waitRelocated();
             deps.turnForward();
             if (!(await moved)) return;
         }
-        if (following || stale() || startShows(s)) return;
+        if (following || travel || stale() || startShows(s)) return;
         const cfi = cfiOf(s);
         if (!cfi) return;
         const moved = waitRelocated();
@@ -364,7 +400,7 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
 
     /** Turns the page as the voice gets to the end of it, in a sentence that goes on. */
     const pages = setupPageFollow<Sentence>({
-        progress: () => (document.hidden || detached || following || deps.scrolled?.() || stale() ? null : (narrator?.progress ?? null)),
+        progress: () => (document.hidden || detached || following || travel || deps.scrolled?.() || stale() ? null : (narrator?.progress ?? null)),
         cut: pageEnd,
         turn: async () => {
             const moved = waitRelocated();
@@ -473,6 +509,7 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
     let following = false;
     let pending: boolean | null = null; // asked again meanwhile (show or not)
     async function follow(n: Narrator<Sentence>, show: boolean): Promise<void> {
+        if (travel) return; // it says what to read once it's there
         if (following) {
             pending = (pending ?? false) || show;
             return;
@@ -515,7 +552,7 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
                 return;
             }
             const cfi = cfiOf(cur);
-            if (!cfi) return;
+            if (!cfi || travel) return;
             const moved = waitRelocated();
             await rendition.display(cfi);
             await moved;
@@ -539,6 +576,7 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
     /** turnedTo: the reader went to this page while it was reading. */
     const startHere = (n: Narrator<Sentence>, turnedTo = false): boolean | "loading" => {
         if (!deps.location() || !rendition.getContents()[0]) return "loading";
+        note = null;
         if (!loadChapter()) return false;
         n.load(sentences, turnedTo ? firstBegun() : firstOnPage());
         return true;
@@ -559,13 +597,15 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
                 }
             }
             // Hidden, or the page is following: it moves when it's shown.
-            if (offScreen || following) return;
+            if (offScreen || following || travel) return;
             // Rendered again since (resumed after a resize): this sentence in the chapter as it is now.
             if (stale() && narrator) return follow(narrator, false);
             highlight(s);
             await bringOnScreen(s);
         },
+        excerpt: () => !!note,
         onStart: async (n) => {
+            if (note) return false; // its first sentence again
             if (document.hidden || detached) return prevHidden(n);
             for (let i = chapter - 1; i >= 0; i--) {
                 const prev = book.spine.get(i);
@@ -583,6 +623,11 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
         onEnd: async (n) => {
             pages.stop();
             await pages.settled();
+            if (travel) {
+                await travel;
+                return !!n.current;
+            }
+            if (note) return false; // read: that was all
             if (document.hidden || detached) return nextHidden(n);
             const loc = deps.location();
             if (!loc) return false;
@@ -624,6 +669,8 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
             return true;
         },
         onClose: () => {
+            session++;
+            note = null;
             pages.stop();
             clearHighlight();
             clearOwnScroll();
@@ -639,6 +686,9 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
         return {
             startFromRange() {},
             startFromCfi() {},
+            mark: () => null,
+            toNote: async (show) => void (await show()),
+            backTo: async (_, show) => void (await show()),
             handleKey: () => false,
         };
     }
@@ -646,6 +696,7 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
     deps.onRelocated((loc) => {
         const ours = waiters.length > 0;
         for (const w of [...waiters]) w(loc);
+        if (travel) return;
         // The chapter rendered again (a new size, another flow): the same
         // sentence, in the new document, and the page goes to it if it's off.
         if (narrator.current && shows(loc) && stale()) {
@@ -672,9 +723,68 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
         if (narrator.playing && !document.hidden && !detached) void follow(narrator, true);
     });
 
+    /** Shows a place, holding everything else that moves the page or picks what to read; then does what's to be done there. */
+    async function go(show: () => Promise<unknown>, there: () => void): Promise<void> {
+        pages.stop();
+        let arrived!: () => void;
+        const mine = new Promise<void>((resolve) => (arrived = resolve));
+        travel = mine;
+        try {
+            await pages.settled();
+            const moved = waitRelocated();
+            await show();
+            await moved;
+        } finally {
+            // Another jump since: that one's to say.
+            const last = travel === mine;
+            if (last) travel = null;
+            try {
+                if (last) there();
+            } finally {
+                arrived();
+            }
+        }
+    }
+
     return {
+        mark() {
+            const at = narrator.current ? sentences.indexOf(narrator.current) : -1;
+            return narrator.playing && at >= 0 ? { chapter, sentences, at, session } : null;
+        },
+        async toNote(show, index, find) {
+            if (!narrator.playing) return void (await show());
+            const from = session;
+            await go(show, () => {
+                if (!narrator.playing || session !== from) return;
+                clearHighlight();
+                note = { chapter: index, find };
+                if (loadChapter(index) && sentences.length) narrator.load(sentences, 0);
+                else startHere(narrator, true);
+            });
+        },
+        async backTo(mark, show) {
+            if (mark.session !== session) return void (await show());
+            await go(show, () => {
+                if (mark.session !== session) return;
+                // Stopped by itself at the note's end, or still reading: it goes on.
+                const goOn = narrator.playing || (!!note && !narrator.current);
+                clearHighlight();
+                note = null;
+                if (!loadChapter(mark.chapter)) {
+                    if (narrator.playing) startHere(narrator, true);
+                    return;
+                }
+                narrator.load(sentences, matching(mark.sentences, mark.at, sentences));
+                if (goOn) narrator.play();
+                else if (narrator.current) {
+                    highlight(narrator.current);
+                    void bringOnScreen(narrator.current);
+                }
+            });
+        },
         startFromRange(range) {
             controls.startFrom((n) => {
+                note = null;
                 if (!deps.location() || !rendition.getContents()[0]) return "loading";
                 const doc = range.startContainer.ownerDocument;
                 if (!loadChapter(rendition.getContents().find((c) => c.document === doc)?.sectionIndex)) return false;
@@ -685,6 +795,7 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
         },
         startFromCfi(cfi) {
             controls.startFrom(async (n) => {
+                note = null;
                 let range: Range | undefined;
                 try {
                     range = rendition.getRange(cfi);

@@ -53,3 +53,33 @@ export async function watchLayoutShift(page: Page): Promise<void> {
 export async function layoutShift(page: Page): Promise<{ value: number; sources: string[] }> {
   return page.evaluate(() => (window as unknown as { __cls: { value: number; sources: string[] } }).__cls);
 }
+
+/** A silent voice that stays in each sentence until window.finish(). window.said: the sentences so far. */
+export async function heldSpeech(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    // A voice that "speaks" each sentence for as long as the test says.
+    const said: string[] = [];
+    const w = window as unknown as { said: string[]; finish: () => void; sayTo: (part: number) => void };
+    w.said = said;
+    const voice = { name: "Test", lang: "en-US", voiceURI: "test", localService: true, default: true };
+    let now: SpeechSynthesisUtterance | null = null;
+    w.finish = () => {
+      const u = now;
+      now = null;
+      u?.onend?.(new Event("end") as SpeechSynthesisEvent);
+    };
+    // The voice is this far into the sentence (0 to 1).
+    w.sayTo = (part) => now?.onboundary?.({ name: "word", charIndex: Math.floor(now.text.length * part) } as SpeechSynthesisEvent);
+    const synth = Object.assign(new EventTarget(), {
+      paused: false, pending: false, speaking: false,
+      getVoices: () => [voice], pause() {}, resume() {}, cancel() { now = null; },
+      speak(u: SpeechSynthesisUtterance) {
+        now = u;
+        said.push(u.text);
+        setTimeout(() => u.onstart?.(new Event("start") as SpeechSynthesisEvent));
+      },
+    });
+    Object.defineProperty(window, "speechSynthesis", { value: synth });
+    Object.defineProperty(window, "SpeechSynthesisUtterance", { value: class extends EventTarget { constructor(public text: string) { super(); } } });
+  });
+}

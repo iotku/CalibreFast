@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import { test, expect, type Page } from "@playwright/test";
 import { isItsNote, leadingMarker, markerOf, refKind, type RefFacts, type TargetFacts } from "../../web/footnote-ref";
 import { worthZooming } from "../../web/zoom-marks";
-import { EPUB_TITLE, uuidOf } from "./helpers";
+import { EPUB_TITLE, heldSpeech, uuidOf } from "./helpers";
 
 // Footnote popovers, the way back after a link, and the zoom viewer, on books made here.
 
@@ -201,6 +201,81 @@ test("scrolling: Go back returns to the same scroll offset", async ({ page }) =>
   await expect.poll(top).toBe(before);
 });
 
+for (const [how, query, flow] of [["a preview", "&preview=1", "paginated"], ["with history", "", "paginated"], ["scrolling", "&preview=1", "scrolled"]] as const) {
+  test(`read aloud: Go to note reads only the note, and Go back carries on where it was (${how})`, async ({ page }) => {
+    await heldSpeech(page);
+    if (flow === "scrolled") await page.addInitScript(() => localStorage.setItem("cf-reader-settings", JSON.stringify({ flow: "scrolled" })));
+    await page.setViewportSize(ONE_PAGE);
+    const text = (n: number) => `<p id="p${n}">Before ${n} comes first here, said at some length. The middle of ${n} is the second sentence of it. After ${n} comes the last of the three.</p>`;
+    const many = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => text(a + i)).join("");
+    await openEpub(
+      page,
+      await makeEpub([
+        `<p id="p1">The opening sentence is a long enough one to stand alone here.</p><p id="p2">This one has a note<a id="r1" epub:type="noteref" href="c1.xhtml#n1">1</a> in it and is long enough too.</p>` + many(3, 30),
+        many(41, 60) + `<aside id="n1" style="display: block" epub:type="footnote"><p>The note itself is this one sentence, and it is long enough.</p></aside><p id="p99">The paragraph after the note is not to be read out loud at all.</p>`,
+      ]),
+      query,
+    );
+    await page.waitForTimeout(1000); // the opening relayout
+    const said = () => page.evaluate(() => (window as unknown as { said: string[] }).said);
+    const last = async () => (await said()).at(-1) ?? "";
+    const finish = () => page.evaluate(() => (window as unknown as { finish: () => void }).finish());
+    const play = page.locator("#tts-play");
+    const toNote = async () => {
+      await link(page, "r1").click();
+      await note(page).getByRole("button", { name: "Go to note" }).click();
+    };
+    await page.locator("#tts-btn").evaluate((b: HTMLElement) => b.click());
+    await expect.poll(last).toContain("opening sentence");
+    await finish();
+    await expect.poll(last).toContain("has a note"); // the second on the page, not its top
+
+    // Back once the note has been read: it had stopped, and goes on.
+    await toNote();
+    await expect.poll(last).toContain("The note itself");
+    await expect.poll(() => onScreen(page)).toContain("n1");
+    await finish();
+    await expect(play).toHaveAttribute("aria-label", "Read aloud");
+    await page.waitForTimeout(300);
+    expect(await last()).toContain("The note itself");
+    await goBack(page).click();
+    await expect.poll(last).toContain("has a note");
+    await expect.poll(() => onScreen(page)).toContain("p2");
+    await expect(play).toHaveAttribute("aria-label", "Pause");
+
+    // Back in the middle of the note.
+    await toNote();
+    await expect.poll(last).toContain("The note itself");
+    await goBack(page).click();
+    await expect.poll(last).toContain("has a note");
+    await expect.poll(() => onScreen(page)).toContain("p2");
+    await finish();
+    await expect.poll(last).toContain("Before 3"); // and on through the chapter
+
+    // Paused by hand at the note: back, but still paused.
+    await toNote();
+    await expect.poll(last).toContain("The note itself");
+    await play.evaluate((b: HTMLElement) => b.click());
+    const count = (await said()).length;
+    await goBack(page).click();
+    await expect.poll(() => onScreen(page)).toContain("p2");
+    await page.waitForTimeout(500);
+    expect((await said()).length).toBe(count);
+    await play.evaluate((b: HTMLElement) => b.click());
+    await expect.poll(last).toContain("Before 3");
+
+    // Closed at the note: only the page goes back.
+    await toNote();
+    await expect.poll(last).toContain("The note itself");
+    await page.locator("#tts-close").evaluate((b: HTMLElement) => b.click());
+    const closed = (await said()).length;
+    await goBack(page).click();
+    await expect.poll(() => onScreen(page)).toContain("p2");
+    await page.waitForTimeout(500);
+    expect((await said()).length).toBe(closed);
+  });
+}
+
 test("a hostile note is only text", async ({ page }) => {
   await page.setViewportSize(ONE_PAGE);
   const asked: string[] = [];
@@ -337,15 +412,19 @@ test("by touch: a pinch zooms, a double tap toggles, and Go back is clear of the
 
   await link(page, "linked").tap();
   await expect(goBack(page)).toBeVisible();
-  const clear = () =>
-    page.evaluate(() => {
-      const pill = document.querySelector(".r-jump-back")!.getBoundingClientRect();
-      const tops = [".r-bottom", "#tts-bar:not([hidden])"].map((s) => document.querySelector(s)?.getBoundingClientRect().top ?? Infinity);
-      return pill.bottom <= Math.min(...tops) && pill.bottom <= innerHeight;
-    });
-  expect(await clear()).toBe(true);
+  // Below the top bar, and in the same place whatever the bars do.
+  const box = () => page.locator(".r-jump-back").evaluate((e) => e.getBoundingClientRect().top);
+  const at = await box();
+  expect(at).toBeGreaterThanOrEqual(await page.locator(".r-top").evaluate((e: HTMLElement) => e.offsetHeight));
+  expect(at).toBeLessThan(150);
   await page.evaluate(() => (document.getElementById("tts-bar")!.hidden = false));
-  await expect.poll(clear).toBe(true);
+  for (let i = 0; i < 2; i++) {
+    await page.evaluate(() => document.body.classList.toggle("bars-hidden"));
+    for (let k = 0; k < 6; k++) {
+      expect(await box()).toBe(at);
+      await page.waitForTimeout(50);
+    }
+  }
   await page.screenshot({ path: info.outputPath("go-back.png") });
   await context.close();
 });
