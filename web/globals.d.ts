@@ -234,6 +234,8 @@ declare namespace PdfJS {
         getTextContent(): Promise<{ items: (TextItem | { type: string })[] }>;
         streamTextContent(): ReadableStream;
         getAnnotations(): Promise<Annotation[]>;
+        /** Frees what drawing it left in memory (its images above all); it can be drawn again. */
+        cleanup(): boolean;
     }
     interface TextItem {
         str: string;

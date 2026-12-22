@@ -28,7 +28,7 @@ import { readAloudPlace } from "./tts-place.js";
 import { offerSignIn, setupChrome } from "./reader-chrome.js";
 import { keepsHistory, leaveReader, previewSync, readerBook, type ReaderBook } from "./reader-preview.js";
 import { getSettings } from "./reader-settings.js";
-import { measureReaderChrome } from "./pdf-scroll.js";
+import { measureReaderChrome, scrollSentenceIntoView } from "./pdf-scroll.js";
 import { createActivityTracker } from "./activity.js";
 import { setupPdfReadAloud } from "./reader-pdf-tts.js";
 import { createReadingSync, pageAtPercent, renderBookmarks, type Bookmark, type BookmarkHandlers } from "./reading-sync.js";
@@ -124,6 +124,11 @@ if (!sync.signedIn && !preview) {
     offerSignIn();
 }
 
+/** The scrolling layout: every page in one strip (scroll-view.ts). */
+function scrolls(): boolean {
+    return getSettings().pdfFlow === "scrolled";
+}
+
 // ---- layout, turning, zoom, the magnifier, taps and keys (paged-reader.ts) ----
 
 const reader = setupPagedReader({
@@ -131,7 +136,8 @@ const reader = setupPagedReader({
     chrome,
     view: () => view,
     keys: { dual: "pdfDual", cover: "pdfCover", zoom: "pdfZoom" },
-    rtl: () => getSettings().pdfRtl,
+    rtl: () => !scrolls() && getSettings().pdfRtl,
+    scrolling: { on: () => scrolls(), change: changeFlow },
     actualSize: ACTUAL_SIZE,
     onTurn(to) {
         turning = !!to;
@@ -173,7 +179,8 @@ let turning = false;
 /** Pages further on than this weren't turned to one after another. */
 const MOST_TURNED = 5;
 
-function countPages(first: number, last: number): void {
+function countPages(first: number, last: number, byHand: boolean): void {
+    if (byHand) turning = true; // scrolled there
     // Forward by a turn: the pages now on screen that come after those before
     // (each counts once, however often it's turned to). Not when the wheel was
     // spun past more pages than were shown.
@@ -183,10 +190,15 @@ function countPages(first: number, last: number): void {
     turning = false;
 }
 
-function onShown(first: number, last: number): void {
-    countPages(first, last);
+function showPosition(first: number, last: number): void {
     const n = numPages();
     chrome.setPosition(last > first ? `Pages ${first}–${last} of ${n}` : `Page ${first} of ${n}`, n > 1 ? (first - 1) / (n - 1) : 0);
+}
+
+function onShown(first: number, last: number, byHand = false): void {
+    countPages(first, last, byHand);
+    const n = numPages();
+    showPosition(first, last);
     reader.showZoom();
     markCurrentChapter(first);
     loupe.refresh();
@@ -532,6 +544,16 @@ async function openBook(): Promise<PdfJS.Document> {
 /** Set by openBook when the file is still to be fetched whole: done once the first page is shown. */
 let afterFirstPage: (() => void) | null = null;
 
+let makeView: (() => PdfView) | null = null;
+
+/** Pages or Scrolling was chosen: the other kind of view, at the same place. */
+async function changeFlow(): Promise<void> {
+    if (!view || !makeView) return; // still opening: it opens in the new one
+    const { page, at } = view.close();
+    view = makeView();
+    await view.show(page, at);
+}
+
 async function init(): Promise<void> {
     let pdf: PdfJS.Document;
     try {
@@ -551,15 +573,25 @@ async function init(): Promise<void> {
             bookLang ||= languageTag(m?.info?.Language);
         })
         .catch(() => {});
-    view = createPdfView({
-        container,
-        pdf,
-        lib: await loadPdfJs(),
-        layout: reader.layout(),
-        onShown,
-        onZoom: reader.onZoom,
-        onDest: (dest) => void followDest(dest, pdf),
-    });
+    const lib = await loadPdfJs();
+    makeView = () =>
+        createPdfView({
+            container,
+            pdf,
+            lib,
+            layout: reader.layout(),
+            scrolls: scrolls(),
+            onShown,
+            onPassing: (page) => showPosition(page, page),
+            onPage(page) {
+                drawMarks([page]);
+                if (shownHit?.page === page) drawSearchHit();
+                readAloud.redraw(page);
+            },
+            onZoom: reader.onZoom,
+            onDest: (dest) => void followDest(dest, pdf),
+        });
+    view = makeView();
     chrome.setScrubbable(pdf.numPages > 1);
     // A reload returns to where this tab was, which may be newer than what was saved.
     const start = state().page || parseInt(saved?.position || "", 10) || pageAtPercent(saved?.percent, pdf.numPages);
@@ -582,10 +614,10 @@ function anchorOf(a: Annotation): PdfAnchor | null {
 /** The highlights to show: none in a preview. */
 const marks = (): Annotation[] => (preview ? [] : store.list());
 
-function drawMarks(): void {
+function drawMarks(pages = view?.pages() ?? []): void {
     if (!view) return;
     const all = marks();
-    for (let page = view.first; page <= view.last; page++) {
+    for (const page of pages) {
         const pageEl = view.pageElement(page);
         const size = view.pageSize(page);
         if (!pageEl || !size) continue;
@@ -735,6 +767,17 @@ function offerSelection(): void {
 }
 document.addEventListener("selectionchange", offerSelection);
 container.addEventListener("pointerdown", () => (selecting = true));
+// The toolbar stays where it opened, so it goes when the strip scrolls from
+// under it; for a selection it's offered again once that stops.
+container.addEventListener(
+    "scroll",
+    () => {
+        if (!view?.scrolls) return;
+        notesUI.hide();
+        offerSelection();
+    },
+    { passive: true },
+);
 document.addEventListener("pointerup", () => {
     selecting = false;
     offerSelection();
@@ -807,7 +850,6 @@ function clearSearchHit(): void {
 function drawSearchHit(scroll = false): void {
     for (const layer of document.querySelectorAll(".pdf-search-hit")) layer.remove();
     if (!shownHit || !view) return;
-    if (shownHit.page < view.first || shownHit.page > view.last) return;
     const pageEl = view.pageElement(shownHit.page);
     const size = view.pageSize(shownHit.page);
     if (!pageEl || !size || !shownHit.rects.length) return;
@@ -827,7 +869,8 @@ function drawSearchHit(scroll = false): void {
 
     if (scroll) {
         const o = view.overflows();
-        if (o.x || o.y) layer.firstElementChild?.scrollIntoView({ block: "nearest", inline: "nearest" });
+        if (view.scrolls) scrollSentenceIntoView(container, layer.children, o); // clear of the bars
+        else if (o.x || o.y) layer.firstElementChild?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
 }
 
@@ -865,8 +908,12 @@ function hitItem(hit: PdfSearchHit): HTMLLIElement {
         if (view && hit.page >= view.first && hit.page <= view.last) {
             drawSearchHit(true);
         } else {
+            // In the strip straight to the match, with some of what's before it.
+            const y = view?.scrolls ? hit.rects[0]?.[1] : undefined;
             pushJump();
-            void view?.show(hit.page).then(() => drawSearchHit(true));
+            void view
+                ?.show(hit.page, y === undefined ? undefined : { y, pad: { x: 0, y: container.clientHeight / 3 } })
+                .then(() => drawSearchHit(true));
         }
         // On a phone the sidebar covers the page.
         if (window.innerWidth < 700) chrome.sidebar.close();

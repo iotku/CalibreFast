@@ -23,6 +23,8 @@ export interface ReaderSettings {
     flow: "paginated" | "scrolled";
 
     // ---- PDF ----
+    /** "scrolled": all the pages in one strip (the settings for pairs of pages don't apply). */
+    pdfFlow: "paginated" | "scrolled";
     /**
      * Two pages side by side. The PDF reader sets this from the window's
      * shape when it opens (wide: two), so what is stored is only the last visit's.
@@ -62,6 +64,7 @@ const CHOICES: Partial<Record<keyof ReaderSettings, readonly string[]>> = {
     margin: ["narrow", "medium", "wide"],
     align: ["publisher", "left", "justify"],
     flow: ["paginated", "scrolled"],
+    pdfFlow: ["paginated", "scrolled"],
     pdfZoom: ["page", "width"],
     comicZoom: ["page", "width"],
 };
@@ -87,6 +90,7 @@ function defaults(): ReaderSettings {
         // Justified books (most of them) get wide gaps between words without it.
         hyphens: true,
         flow: "paginated",
+        pdfFlow: "paginated",
         pdfDual: old("pdf-dual") === "true",
         pdfRtl: false,
         pdfCover: true,

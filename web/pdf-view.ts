@@ -1,6 +1,7 @@
 /**
- * Shows a PDF one page (or two, side by side) at a time, sharp at any zoom:
- * the pages of the paged view (paged-view.ts, which does layout and zoom).
+ * Shows a PDF one page (or two, side by side) at a time, or all of it in one
+ * strip that scrolls, sharp at any zoom: the pages of the paged view
+ * (paged-view.ts) and of the strip (scroll-view.ts), which do layout and zoom.
  *
  * Each page's box (`scale` = CSS pixels per PDF point) holds:
  *   - a base canvas: the whole page at scale × devicePixelRatio, so one
@@ -13,8 +14,9 @@
  *     Both are placed in percentages, so zooming never rebuilds them.
  */
 
-import { createPagedView, pairSpread, type Page, type PagedView, type ViewContext, type ViewLayout } from "./paged-view.js";
+import { createPagedView, pairSpread, type Page, type PagedView, type PageSource, type ViewContext, type ViewLayout } from "./paged-view.js";
 import { isLightCanvas } from "./pdf-filter.js";
+import { createScrollView } from "./scroll-view.js";
 
 export type { Anchor, PagePoint, ViewLayout, ZoomMode } from "./paged-view.js";
 export type PdfView = PagedView;
@@ -31,8 +33,14 @@ export interface PdfViewOptions {
     pdf: PdfJS.Document;
     lib: PdfJS.Lib;
     layout: ViewLayout;
-    /** A spread is on screen (its text and links may still be loading). */
-    onShown(first: number, last: number): void;
+    /** All the pages in one strip, scrolled, rather than a spread at a time. */
+    scrolls: boolean;
+    /** A spread is on screen (its text and links may still be loading). byHand: the reader scrolled there. */
+    onShown(first: number, last: number, byHand?: boolean): void;
+    /** Scrolling: another page is the one being read, while the strip still moves. */
+    onPassing(page: number): void;
+    /** Scrolling: a page got its element (highlights are drawn into it). */
+    onPage(page: number): void;
     /** The reader zoomed by hand: the scale to remember. */
     onZoom(scale: number): void;
     /** A link to a place in the document was clicked. */
@@ -50,7 +58,7 @@ export function createPdfView(opts: PdfViewOptions): PdfView {
     const { pdf, lib } = opts;
     /** The size of the last page read, for one that can't be. */
     let usual = { w: 612, h: 792 };
-    return createPagedView({
+    const view = {
         container: opts.container,
         layout: opts.layout,
         maxScale: MAX_SCALE,
@@ -73,8 +81,10 @@ export function createPdfView(opts: PdfViewOptions): PdfView {
             prefetch(num) {
                 void pdf.getPage(num).catch(() => {});
             },
-        },
-    });
+        } satisfies PageSource,
+    };
+    if (!opts.scrolls) return createPagedView(view);
+    return createScrollView({ ...view, maxPageArea: MAX_BASE_AREA, onPassing: opts.onPassing, onPage: opts.onPage });
 }
 
 const brokenText = (num: number): string => `Page ${num} couldn't be shown. It may be damaged, or the connection was lost.`;
@@ -321,10 +331,15 @@ function pdfPage(num: number, page: PdfJS.Page, ctx: ViewContext, lib: PdfJS.Lib
                 transform: [1, 0, 0, canvas.height / region.h / s, -region.x * s, -region.y * (canvas.height / region.h)],
             });
         },
-        discard() {
+        rest: dropDetail,
+        discard(forget = false) {
             baseTask?.cancel();
             detailTask?.cancel();
             textLayer?.cancel();
+            if (!forget) return;
+            dropDetail();
+            base.width = base.height = 0; // Safari keeps a canvas's memory until it's collected
+            page.cleanup();
         },
     };
     return self;

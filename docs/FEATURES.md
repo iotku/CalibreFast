@@ -342,6 +342,12 @@ Editors and admins on a server with `-allow-writes` can remove books from the li
   - **Magnifier** (mouse only; the button in the top bar, or `M`): a lens follows the pointer and shows what's under it, drawn from the PDF at 2.5× (the wheel changes that, from 1.5× to 8×), so a scan's small print is readable without zooming the page. Esc or `M` turns it off.
   - **Text** can be selected and copied. **Links** work: web links open in a new tab, links within the document go to the place on the page they point at, and Back returns to where you were.
   - **Two pages side by side:** on when the reader opens in a window wider than tall, off in a taller one, and following the window as it turns until you tick or untick it yourself (which then holds for that visit, in either shape). **First page on its own** (on by default) keeps a cover from pushing every later pair off by one. **Right to left (manga)** puts the first page of a pair on the right and reverses what "forward" means for taps, swipes, the arrow keys, the bottom bar's buttons and the scrubber; it applies to single pages too.
+  - **Pages or scrolling** (**Layout** in the settings, per device). Scrolling puts every page in one strip, fitted to the window's width to start with (Fit page and zooming work too), and switching keeps your place.
+    - The wheel and touch only scroll. Space and PageUp/PageDown move most of a screen, ↑/↓ a little; ←/→ and the bottom bar's buttons go to the page before or after.
+    - A tap anywhere shows or hides the bars, and scrolling on hides them.
+    - The page filling most of the window is the one you're on. It's saved when scrolling stops.
+    - Reading aloud starts at the first sentence on screen and scrolls along.
+    - A page wider than the others is shrunk to their width. Two pages side by side, First page on its own and Right to left are for the pages layout, and off here.
   - **Contents** marks the current chapter, and the top bar says how far through it you are ("3 of 12"). An entry opens at the place on the page where it starts. Bookmarks are named after the chapter.
   - **A page that can't be read** says so in its place; the rest of the book still opens.
   - Scanned and CJK PDFs get the fonts and character maps they need from the server.

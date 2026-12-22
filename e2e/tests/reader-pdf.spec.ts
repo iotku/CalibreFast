@@ -12,12 +12,14 @@ interface MadePdf {
   /** Contents: a title, its page (from 1) and how far down that page it points. */
   outline?: { title: string; page: number; top: number }[];
   lang?: string;
+  /** Pages of another size than W × H. */
+  sizes?: Record<number, [number, number]>;
 }
 
 const W = 612;
 const H = 792;
 
-function makePdf({ pages, outline = [], lang }: MadePdf): Buffer {
+function makePdf({ pages, outline = [], lang, sizes = {} }: MadePdf): Buffer {
   const objects = new Map<number, string>();
   const pageId = (n: number) => 10 + n * 2; // its contents are the next id
   const outlineId = (i: number) => 1000 + i;
@@ -31,8 +33,9 @@ function makePdf({ pages, outline = [], lang }: MadePdf): Buffer {
       objects.set(id + 1, `<< /Type /Pages /Parent 2 0 R /Count 1 /Kids [${id} 0 R] >>`);
       return;
     }
-    const text = lines.map((l, n) => `BT /F1 14 Tf 72 ${H - 72 - n * 60} Td (${l}) Tj ET`).join("\n");
-    objects.set(id, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${id + 1} 0 R >>`);
+    const [w, h] = sizes[i + 1] ?? [W, H];
+    const text = lines.map((l, n) => `BT /F1 14 Tf 72 ${h - 72 - n * 60} Td (${l}) Tj ET`).join("\n");
+    objects.set(id, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${id + 1} 0 R >>`);
     objects.set(id + 1, `<< /Length ${text.length} >>\nstream\n${text}\nendstream`);
   });
   if (outline.length) {
@@ -259,4 +262,256 @@ test("reading aloud uses the library's language for the book", async ({ page }) 
   test.skip(!lang, "the test book has no language");
   await page.locator("#tts-btn").click();
   await expect.poll(async () => (await spoken(page))[0]?.lang).toBe(await page.evaluate((l) => Intl.getCanonicalLocales(l!)[0], lang));
+});
+
+// ---- the scrolling layout ----------------------------------------------------
+
+const MANY: MadePdf = {
+  pages: Array.from({ length: 300 }, (_, i) => lines(`Page${i + 1}`)),
+  outline: [
+    { title: "Start", page: 2, top: 50 },
+    { title: "Middle", page: 150, top: 350 },
+  ],
+};
+
+/** Opens a PDF in the scrolling layout, chosen on an earlier visit. */
+async function openScrolling(page: Page, pdf: MadePdf): Promise<void> {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("cf-reader-settings")) localStorage.setItem("cf-reader-settings", JSON.stringify({ pdfFlow: "scrolled", pdfZoom: "width" }));
+  });
+  await openPdf(page, pdf);
+}
+const scrollBy = (page: Page, by: number) => page.locator("#pdf-container").evaluate((c, y) => c.scrollBy({ top: y, behavior: "instant" }), by);
+/** The pages with a picture, by number. */
+const drawnPages = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>(".pdf-strip .pdf-page")].filter((p) => (p.querySelector("canvas")?.width ?? 300) !== 300).map((p) => Number(p.dataset.page)).sort((a, b) => a - b),
+  );
+/** How far down a page the window's top is, as a fraction of the page. */
+const downPage = (page: Page, n: number) =>
+  page.evaluate((num) => {
+    const r = document.querySelector(`.pdf-page[data-page="${num}"]`)?.getBoundingClientRect();
+    return r ? -r.top / r.height : NaN;
+  }, n);
+
+test("scrolling: the page on screen follows, is saved once it stops, and opens there again", async ({ page }) => {
+  await openScrolling(page, MANY);
+  const saves: unknown[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/api/me/progress/") && r.method() !== "GET") saves.push(r.postDataJSON());
+  });
+  const h = (await page.locator('.pdf-page[data-page="1"]').boundingBox())!.height;
+  for (let i = 0; i < 30; i++) {
+    await scrollBy(page, h / 10);
+    await page.waitForTimeout(16);
+  }
+  await expect(position(page)).toHaveText("Page 4 of 300");
+  await expect.poll(() => saves.length).toBe(1); // not one for each scroll event
+  expect(JSON.stringify(saves[0])).toContain('"4"');
+  await expect(chapterTitle(page)).toHaveText("Start · 3 of 148");
+  await page.reload();
+  await expect(position(page)).toHaveText("Page 4 of 300");
+  await expect.poll(() => scrollTop(page)).toBeGreaterThan(2 * h);
+});
+
+test("scrolling: contents go to the place on the page, and Back returns", async ({ page }) => {
+  await openScrolling(page, MANY);
+  await scrollBy(page, 300);
+  const before = await scrollTop(page);
+  await page.locator("#toc-btn").click();
+  await page.locator("#toc-list a", { hasText: "Middle" }).click();
+  await expect(position(page)).toHaveText("Page 150 of 300");
+  const box = (await page.locator('.pdf-page[data-page="150"]').boundingBox())!;
+  const y = box.y + (350 / H) * box.height;
+  expect(y).toBeGreaterThan(0);
+  expect(y).toBeLessThan(200);
+  await expect(page.locator('.pdf-page[data-page="150"] .textLayer')).toContainText("Page150 line 1");
+  await page.goBack();
+  await expect(position(page)).toHaveText("Page 1 of 300");
+  await expect.poll(async () => Math.abs((await scrollTop(page)) - before)).toBeLessThan(3);
+});
+
+test("scrolling: switching layouts keeps the place, and turns off what is for pairs of pages", async ({ page }) => {
+  await openPdf(page, MANY);
+  await page.locator("#next-btn").click();
+  await page.locator("#next-btn").click();
+  await expect(position(page)).toHaveText("Page 3 of 300");
+  await page.locator("#settings-btn").click();
+  await page.locator('[data-setting="pdfFlow"][data-value="scrolled"]').click();
+  await expect(page.locator(".pdf-strip")).toBeVisible();
+  await expect(position(page)).toHaveText("Page 3 of 300");
+  await expect(page.locator('[data-setting="pdfZoom"][data-value="width"]')).toHaveAttribute("aria-pressed", "true");
+  for (const s of ["pdfDual", "pdfCover", "pdfRtl"]) await expect(page.locator(`[data-setting="${s}"]`)).toBeDisabled();
+  await expect.poll(() => downPage(page, 3)).toBeCloseTo(0, 2);
+  // Fit page in the strip, then on to a place in the middle of a page.
+  await page.locator('[data-setting="pdfZoom"][data-value="page"]').click();
+  await expect.poll(async () => (await page.locator('.pdf-page[data-page="3"]').boundingBox())!.height).toBeLessThan(901);
+  await page.locator('[data-setting="pdfZoom"][data-value="width"]').click();
+  await scrollBy(page, 1100);
+  await expect(position(page)).toHaveText("Page 4 of 300");
+  await page.locator('[data-setting="pdfFlow"][data-value="paginated"]').click();
+  await expect(page.locator(".pdf-spread .pdf-page")).toHaveCount(1);
+  await expect(position(page)).toHaveText("Page 4 of 300");
+  await expect(page.locator('[data-setting="pdfZoom"][data-value="page"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('[data-setting="pdfDual"]')).toBeEnabled();
+});
+
+test("scrolling: only the pages near the window are drawn, and far ones are dropped", async ({ page }) => {
+  await openScrolling(page, MANY);
+  await expect.poll(() => drawnPages(page)).toEqual([1, 2]);
+  await page.keyboard.press("End");
+  await expect(position(page)).toHaveText("Page 300 of 300");
+  await expect.poll(() => drawnPages(page)).toContain(300);
+  expect(Math.min(...(await drawnPages(page)))).toBeGreaterThan(290);
+  await expect(page.locator(".pdf-strip .pdf-page")).not.toHaveCount(0);
+  expect(await page.locator(".pdf-strip .pdf-page").count()).toBeLessThan(8);
+  // Thrown back over the whole book: the pages passed are left alone.
+  await page.evaluate(() => {
+    const w = window as unknown as { __seen: Set<string> };
+    w.__seen = new Set();
+    new MutationObserver(() => {
+      for (const p of document.querySelectorAll<HTMLElement>(".pdf-strip .pdf-page[data-page]")) w.__seen.add(p.dataset.page!);
+    }).observe(document.querySelector(".pdf-strip")!, { childList: true, subtree: true });
+  });
+  for (let i = 0; i < 60; i++) {
+    await scrollBy(page, -4500);
+    await page.waitForTimeout(16);
+  }
+  await expect.poll(async () => (await drawnPages(page)).length).toBeGreaterThan(1);
+  expect(Math.max(...(await drawnPages(page)))).toBeLessThan(10);
+  const seen = await page.evaluate(() => (window as unknown as { __seen: Set<string> }).__seen.size);
+  expect(seen).toBeLessThan(30);
+});
+
+test("scrolling: pages of other sizes don't move what's on screen", async ({ page }) => {
+  const sizes = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [i + 1, i % 3 ? [W, H] : i % 2 ? [W, 400] : [1224, 792]])) as Record<number, [number, number]>;
+  await openScrolling(page, { pages: MANY.pages.slice(0, 40), sizes });
+  await page.locator("#scrubber").evaluate((s: HTMLInputElement) => {
+    s.value = "500";
+    s.dispatchEvent(new Event("input", { bubbles: true }));
+    s.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(position(page)).toContainText("Page 2");
+  // Up a little at a time: each step moves the page on screen by just that much.
+  for (let i = 0; i < 40; i++) {
+    const moved = await page.evaluate(async () => {
+      const c = document.getElementById("pdf-container")!;
+      const el = document.elementFromPoint(350, 450)!.closest<HTMLElement>(".pdf-page");
+      const before = el?.getBoundingClientRect().top ?? 0;
+      c.scrollBy({ top: -150, behavior: "instant" });
+      await new Promise((r) => setTimeout(r, 120));
+      return el?.isConnected && el.dataset.page ? el.getBoundingClientRect().top - before : 150;
+    });
+    expect(Math.abs(moved - 150)).toBeLessThan(2);
+  }
+  // No page is wider than the window.
+  expect(await page.evaluate(() => { const c = document.getElementById("pdf-container")!; return c.scrollWidth - c.clientWidth; })).toBe(0);
+});
+
+test("scrolling: the wheel, keys and taps scroll and never turn", async ({ page }) => {
+  await openScrolling(page, MANY);
+  const bars = () => page.evaluate(() => !document.body.classList.contains("bars-hidden"));
+  expect(await bars()).toBe(true);
+  await page.mouse.move(350, 400);
+  await page.mouse.wheel(0, 120);
+  await expect.poll(() => scrollTop(page)).toBe(120);
+  await expect.poll(bars).toBe(false);
+  for (const x of [40, 660]) {
+    const was = await bars();
+    await page.mouse.click(x, 450);
+    await expect.poll(bars).toBe(!was);
+  }
+  expect(await scrollTop(page)).toBe(120);
+  await page.keyboard.press("Space");
+  await expect.poll(() => scrollTop(page)).toBe(120 + 810);
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(() => scrollTop(page)).toBe(120 + 870);
+  await page.keyboard.press("Shift+Space");
+  await expect.poll(() => scrollTop(page)).toBe(120 + 60);
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => downPage(page, 2)).toBeCloseTo(0, 2);
+  await page.keyboard.press("ArrowRight");
+  await expect(position(page)).toHaveText("Page 3 of 300");
+  await page.keyboard.press("ArrowLeft");
+  await expect(position(page)).toHaveText("Page 2 of 300");
+  await expect.poll(() => downPage(page, 2)).toBeCloseTo(0, 2);
+});
+
+test("scrolling: zooming keeps the point under the pointer", async ({ page }) => {
+  await openScrolling(page, MANY);
+  await scrollBy(page, 5000);
+  await expect(position(page)).toHaveText("Page 6 of 300");
+  await expect(page.locator('.pdf-page[data-page="7"] .textLayer')).toContainText("line 1");
+  const under = () =>
+    page.evaluate(() => {
+      const el = document.elementFromPoint(200, 600)!.closest<HTMLElement>(".pdf-page")!;
+      const r = el.getBoundingClientRect();
+      return { page: el.dataset.page, x: (200 - r.left) / r.width, y: (600 - r.top) / r.height, w: r.width };
+    });
+  const before = await under();
+  await page.mouse.move(200, 600);
+  await page.keyboard.down("Control");
+  for (let i = 0; i < 8; i++) await page.mouse.wheel(0, -50);
+  await page.keyboard.up("Control");
+  await expect.poll(async () => (await under()).w).toBeGreaterThan(before.w * 3);
+  const after = await under();
+  expect(after.page).toBe(before.page);
+  expect(after.x).toBeCloseTo(before.x, 2);
+  expect(after.y).toBeCloseTo(before.y, 2);
+  // Sharp once it stops: the part on screen is drawn over the stretched page.
+  await expect(page.locator(`.pdf-page[data-page="${before.page}"] .pdf-detail`)).toHaveCount(1);
+  await page.keyboard.press("0");
+  await expect.poll(async () => (await under()).w).toBeCloseTo(before.w, 0);
+});
+
+test("scrolling: a search match is gone to and highlighted, and highlights are drawn on every page near", async ({ page }) => {
+  await openScrolling(page, { pages: MANY.pages.slice(0, 60) });
+  await page.locator("#search-btn").click();
+  await page.locator("#search-input").fill("Page42 line 9");
+  await page.keyboard.press("Enter");
+  await page.locator("#search-results a").first().click();
+  await expect(position(page)).toContainText(/Page 4[23]/);
+  const mark = page.locator('.pdf-page[data-page="42"] .pdf-search-hit div').first();
+  await expect(mark).toBeInViewport();
+  await page.keyboard.press("Escape");
+  // Off to the end and back: the page is made again, with the highlight.
+  await page.locator("body").evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  const at = await scrollTop(page);
+  await scrollBy(page, 9000);
+  await expect(page.locator('.pdf-page[data-page="42"]')).toHaveCount(0);
+  await page.locator("#pdf-container").evaluate((c, y) => (c.scrollTop = y), at);
+  await expect(mark).toBeInViewport();
+});
+
+test("scrolling: a selection can be highlighted, and tapped again", async ({ page }) => {
+  await openScrolling(page, { pages: MANY.pages.slice(0, 20) });
+  await scrollBy(page, 2000);
+  await expect(position(page)).toHaveText("Page 3 of 20");
+  const line = page.locator('.pdf-page[data-page="3"] .textLayer span', { hasText: "line 6" });
+  await line.dblclick({ position: { x: 12, y: 8 } }); // on a word
+  await page.locator("#annot-tools .hl-color").first().click();
+  const mark = page.locator('.pdf-page[data-page="3"] .pdf-marks div');
+  await expect(mark).toHaveCount(1);
+  const box = (await mark.boundingBox())!;
+  await page.waitForTimeout(400); // not a double click
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.locator("#annot-delete").click();
+  await expect(mark).toHaveCount(0);
+});
+
+test("scrolling: reading aloud scrolls on from page to page", async ({ page }) => {
+  await fakeSpeech(page);
+  await openScrolling(page, { pages: MANY.pages.slice(0, 20) });
+  await scrollBy(page, 420);
+  await page.waitForTimeout(300);
+  await page.locator("#tts-btn").click();
+  await expect.poll(async () => (await spoken(page)).length).toBeGreaterThan(0);
+  expect((await spoken(page))[0]!.text).toMatch(/Page1 line [67]/); // the first on screen, not the page's
+  await expect(position(page)).toHaveText("Page 3 of 20", { timeout: 15_000 });
+  await expect(page.locator(".pdf-tts div").first()).toBeInViewport();
+  await page.locator("#tts-play").click();
+  const said = (await spoken(page)).map((s) => s.text);
+  expect(new Set(said).size).toBe(said.length); // each sentence once
+  // (Line 1 looks like a running header, the same on every page.)
+  for (let i = 2; i <= 10; i++) expect(said.join(" ")).toContain(`Page2 line ${i} is`);
 });
