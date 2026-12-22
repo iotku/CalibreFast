@@ -752,6 +752,8 @@ body[data-preview] #tab-notes {
 .r-annot {
     position: fixed;
     z-index: var(--z-reader-annot);
+    box-sizing: border-box;
+    max-width: calc(100vw - 16px);
     padding: var(--space-4) var(--space-6);
     background: var(--chrome-bg);
     border: 1px solid var(--chrome-border);
@@ -765,8 +767,51 @@ body[data-preview] #tab-notes {
 
 .r-annot-tools {
     display: flex;
+    flex-wrap: wrap; /* a narrow phone: more tools than fit in a row */
     align-items: center;
+    justify-content: center;
     gap: var(--space-2);
+}
+
+/* .r-btn's display would show them all the same. */
+.r-annot-tools .r-btn[hidden] {
+    display: none;
+}
+
+/* Where to look the text up, under the tools (web/lookup.ts). Sized to the
+   tools' width, as the note is. */
+.r-annot-lookup {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 0;
+    min-width: 100%;
+    margin-top: var(--space-4);
+    border-top: 1px solid var(--chrome-border);
+}
+
+.r-annot-lookup[hidden] {
+    display: none;
+}
+
+.r-annot-lookup > * {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap);
+    padding: 0 var(--space-10);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    font-size: var(--font-size-md);
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.r-annot-lookup > :hover {
+    background: var(--chrome-hover);
 }
 
 /* An existing highlight's note, above its tools. Sized to the tools' width
@@ -884,10 +929,10 @@ body[data-preview] #tab-notes {
     font-weight: 600;
 }
 
-/* A code block too wide for its page (web/code-viewer.ts): the whole
-   screen, unwrapped, to pan and zoom. Pinches are ours (touch-action), so
-   they zoom the text, not the page. */
-.code-viewer {
+/* A picture, or a code block too wide for its page (unwrapped), over the
+   whole screen to pan and zoom (web/zoom-viewer.ts). Pinches are ours
+   (touch-action), so they zoom what's shown, not the page. */
+.zoom-viewer {
     width: 100vw;
     max-width: none;
     height: 100dvh;
@@ -899,16 +944,16 @@ body[data-preview] #tab-notes {
     color: var(--page-fg);
 }
 
-.code-viewer[open] {
+.zoom-viewer[open] {
     display: flex;
     flex-direction: column;
 }
 
-.code-viewer::backdrop {
+.zoom-viewer::backdrop {
     background: var(--page-bg);
 }
 
-.code-viewer-bar {
+.zoom-viewer-bar {
     display: flex;
     align-items: center;
     gap: var(--space-4);
@@ -918,17 +963,17 @@ body[data-preview] #tab-notes {
     color: var(--chrome-fg);
 }
 
-.code-viewer-zoom {
+.zoom-viewer-zoom {
     min-width: 4em;
     text-align: center;
     font-variant-numeric: tabular-nums;
 }
 
-.code-viewer-close {
+.zoom-viewer-close {
     margin-left: auto;
 }
 
-.code-viewer-scroll {
+.zoom-viewer-scroll {
     --code-zoom: 1;
     flex: 1;
     overflow: auto;
@@ -937,16 +982,238 @@ body[data-preview] #tab-notes {
     padding: var(--space-12) var(--space-16) calc(var(--space-12) + env(safe-area-inset-bottom));
 }
 
-.code-viewer-scroll:focus {
+.zoom-viewer-scroll:focus {
     outline: none; /* focused on opening only so the arrow keys scroll it */
 }
 
-.code-viewer-scroll pre {
+.zoom-viewer-scroll pre {
     width: max-content;
     margin: 0;
     white-space: pre;
     font-family: var(--font-mono);
     font-size: calc(var(--font-size-sm) * var(--code-zoom));
+}
+
+/* A picture, centred, but scrollable to every edge when larger than the
+   screen (zoom-viewer.ts sizes it). It takes no pointer events itself, so the
+   browser's menu doesn't offer to open the book's file (an SVG, maybe) as a
+   page of its own. */
+.zoom-viewer-scroll[data-kind="picture"] {
+    display: flex;
+    padding: 0 0 env(safe-area-inset-bottom);
+    cursor: grab;
+}
+
+.zoom-viewer-scroll[data-kind="picture"]:active {
+    cursor: grabbing;
+}
+
+.zoom-viewer-scroll img {
+    flex: none;
+    max-width: none;
+    margin: auto;
+    pointer-events: none;
+}
+
+.zoom-viewer-scroll [hidden] {
+    display: none;
+}
+
+/* The magnifier on each picture and clipped code block (web/zoom-marks.ts), in
+   a layer over the chapter's frame (and Safari's input surface). The circle is
+   small, the button round it touch-sized. */
+.r-zoom-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+}
+
+.r-zoom-btn {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: var(--tap);
+    height: var(--tap);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--chrome-fg);
+    cursor: zoom-in;
+    pointer-events: auto;
+}
+
+.r-zoom-btn span {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border: 1px solid var(--chrome-border);
+    border-radius: 50%;
+    background: var(--chrome-bg);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.r-zoom-btn:hover span {
+    color: var(--accent);
+}
+
+/* A note by its marker (web/footnote-popup.ts): modal, so a tap beside it only
+   closes it, but without a scrim. */
+.r-note {
+    position: fixed;
+    margin: 0;
+    width: min(420px, calc(100vw - 16px));
+    max-width: none;
+    box-sizing: border-box;
+    padding: 0;
+    border: 1px solid var(--chrome-border);
+    border-radius: var(--radius-lg);
+    background: var(--chrome-bg);
+    color: var(--chrome-fg);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+    overflow: hidden;
+}
+
+.r-note[open] {
+    display: flex;
+    flex-direction: column;
+}
+
+.r-note::backdrop {
+    background: transparent;
+}
+
+.r-note-text {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--space-12) var(--space-16) var(--space-4);
+    font-size: var(--font-size-base);
+    line-height: var(--leading-relaxed);
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+    user-select: text;
+}
+
+.r-note-text:focus-visible {
+    outline-offset: -2px;
+}
+
+.r-note-text p {
+    margin: 0 0 var(--space-8);
+}
+
+.r-note-text code {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+}
+
+.r-note-loading {
+    color: var(--chrome-muted);
+}
+
+.r-note-link {
+    display: inline;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    text-align: start;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.r-note-actions {
+    flex: none;
+    display: flex;
+    align-items: center;
+    padding: 0 var(--space-4) 0 var(--space-8);
+}
+
+.r-note-actions .r-btn {
+    margin-left: auto;
+}
+
+.r-note-go {
+    min-height: var(--tap);
+    padding: 0 var(--space-8);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--accent);
+    font-size: var(--font-size-md);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.r-note-go:hover {
+    background: var(--chrome-hover);
+}
+
+.r-note-go[hidden] {
+    display: none;
+}
+
+/* "Go back" after a jump (web/jump-back.ts): over the bottom bar, or in its
+   place (above the position line) while it's away. --jump-clear is the height
+   of the bars there now, set by the script. */
+.r-jump-back {
+    position: fixed;
+    left: 50%;
+    bottom: calc(max(var(--jump-clear, 0px), var(--safe-bottom) + 24px) + var(--space-6));
+    z-index: var(--z-reader-loupe);
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    border: 1px solid var(--chrome-border);
+    border-radius: var(--radius-round);
+    background: var(--chrome-bg);
+    color: var(--chrome-fg);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+    animation: r-arrive var(--duration-normal) ease-out;
+}
+
+.r-jump-back[hidden] {
+    display: none;
+}
+
+.r-jump-back button {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+    height: var(--tap);
+    border: 0;
+    border-radius: var(--radius-round);
+    background: none;
+    cursor: pointer;
+}
+
+.r-jump-back button:hover {
+    background: var(--chrome-hover);
+}
+
+.r-jump-back-go {
+    padding: 0 var(--space-8) 0 var(--space-16);
+    font-size: var(--font-size-md);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.r-jump-back-close {
+    justify-content: center;
+    width: var(--tap);
+    padding: 0;
+    color: var(--chrome-muted);
+}
+
+/* Fades in; no movement, so it stays with reduced motion. */
+@keyframes r-arrive {
+    from {
+        opacity: 0;
+    }
 }
 
 /* The Notes tab: each entry carries its colour on the left. */
@@ -1476,6 +1743,31 @@ body[data-flow="scrolled"] #reader-container .epub-view iframe {
 /* Right to left: the first page of a pair is on the right. */
 .pdf-spread.rtl {
     flex-direction: row-reverse;
+}
+
+/* The scrolling layout (web/scroll-view.ts): every page's place in one strip,
+   with elements only for those near the window. The script keeps what's on
+   screen in place when a page's real size is known, so the browser mustn't too. */
+#pdf-container.pdf-scrolls {
+    overflow-y: scroll;
+    overflow-anchor: none;
+}
+
+.pdf-strip {
+    position: relative;
+    flex: none;
+    margin: auto;
+}
+
+.pdf-strip .pdf-page {
+    position: absolute;
+    box-sizing: border-box; /* a page that can't be read has padding */
+    contain: strict;
+}
+
+/* Whether it's a light page isn't known until it's drawn: no flash of white before a dark one. */
+body[data-pdf-filter][data-pdf-light-only="1"] .pdf-strip .pdf-page:not([data-pdf-light]) {
+    background: var(--surround);
 }
 
 /* Sized in CSS pixels by the script; everything inside is placed in

@@ -28,6 +28,13 @@ export interface PagedReaderOptions {
     rtl(): boolean;
     /** The scale shown as 100%, and set by the 100% button. */
     actualSize: number;
+    /** The scrolling layout (scroll-view.ts), for a reader that has it. */
+    scrolling?: {
+        /** Whether it's chosen: nothing but the buttons and ←/→ then goes page by page. */
+        on(): boolean;
+        /** The layout was changed: the view is replaced by the other kind. */
+        change(): Promise<void>;
+    };
     /** A turn by hand is starting: to (a page), or null at either end. */
     onTurn?(to: number | null): void;
     /** A press on the page: true when it only closed something (it does nothing else). */
@@ -52,9 +59,13 @@ export interface PagedReader {
     readonly loupe: Loupe;
 }
 
+/** CSS pixels ↑ and ↓ scroll a strip by, about what browsers do. */
+const LINE = 60;
+
 export function setupPagedReader(opts: PagedReaderOptions): PagedReader {
     const { container, chrome, keys } = opts;
     const view = opts.view;
+    const scrolls = (): boolean => opts.scrolling?.on() ?? false;
     const ours = new Set<keyof ReaderSettings>([keys.dual, keys.cover, keys.zoom]);
 
     // ---- layout from the settings -------------------------------------------
@@ -117,9 +128,28 @@ export function setupPagedReader(opts: PagedReaderOptions): PagedReader {
         label("next-btn", rtl ? "Previous page" : "Next page");
         byId("scrubber").dir = rtl ? "rtl" : "ltr";
         const cover = document.querySelector<HTMLInputElement>(`[data-setting="${keys.cover}"]`);
-        if (cover) cover.disabled = !getSettings()[keys.dual];
+        if (cover) cover.disabled = scrolls() || !getSettings()[keys.dual];
+        // One strip has no pairs of pages, nor a direction across.
+        if (opts.scrolling) {
+            for (const box of document.querySelectorAll<HTMLInputElement>(`[data-setting="${keys.dual}"], [data-setting="pdfRtl"]`)) box.disabled = scrolls();
+        }
     }
     showDirection();
+
+    /** The fit in the pages layout, for going back to it. */
+    let pagesZoom: "page" | "width" = "page";
+    let changingFlow = false;
+    /** Scrolling starts out fitted to the width, the pages layout as it was (or to the page). */
+    function onFlowChange(): void {
+        handZoom = null;
+        const was = getSettings()[keys.zoom];
+        if (scrolls()) pagesZoom = was;
+        changingFlow = true;
+        setSettings({ [keys.zoom]: scrolls() ? "width" : pagesZoom });
+        changingFlow = false;
+        showDirection();
+        void opts.scrolling?.change().then(showZoom);
+    }
 
     function onLayoutChange(s: ReaderSettings, changed: (keyof ReaderSettings)[]): void {
         // One page's zoom doesn't suit two (or the other way round): fit the new spread.
@@ -138,8 +168,12 @@ export function setupPagedReader(opts: PagedReaderOptions): PagedReader {
             });
     }
     onSettingsChange((s, changed) => {
+        if (changingFlow) return; // onFlowChange sees to it
+        if (opts.scrolling && changed.includes("pdfFlow")) return onFlowChange();
         showDirection();
-        if (changed.some((k) => ours.has(k) || k === "pdfRtl")) onLayoutChange(s, changed);
+        // Of the layout's settings only the fit means anything to a strip (the others follow the window all the same).
+        if (scrolls() && !changed.includes(keys.zoom)) showZoom();
+        else if (changed.some((k) => ours.has(k) || k === "pdfRtl")) onLayoutChange(s, changed);
         else showZoom();
     });
 
@@ -155,7 +189,9 @@ export function setupPagedReader(opts: PagedReaderOptions): PagedReader {
 
     // ---- gestures, taps and keys ----------------------------------------------
 
-    const gestures = setupPdfGestures(container, view, (side) => turnSide(side));
+    const gestures = setupPdfGestures(container, view, (side) => {
+        if (!scrolls()) turnSide(side);
+    });
     const loupeBtn = maybeId("loupe-btn");
     const loupe = setupLoupe(container, view, (on) => {
         loupeBtn?.setAttribute("aria-pressed", String(on));
@@ -167,18 +203,20 @@ export function setupPagedReader(opts: PagedReaderOptions): PagedReader {
         const v = view();
         v?.setScale(v.scale * factor);
     }
+    /** What zooming out by a double tap or 0 goes back to: the page, or in a strip the fit chosen for it. */
+    const homeFit = (): "page" | "width" => (scrolls() ? getSettings()[keys.zoom] : "page");
     function doubleTap(x: number, y: number): void {
         const v = view();
         if (!v) return;
-        const fitted = v.fitScale("page");
-        if (v.scale > fitted * 1.05) fit("page");
+        const fitted = v.fitScale(homeFit());
+        if (v.scale > fitted * 1.05) fit(homeFit());
         else v.setScale(fitted * 2.5, v.anchorAt(x, y));
     }
 
     // A tap on the left or right third turns the page; in the middle it shows or
     // hides the bars, and two taps zoom in on that spot (or back out). A page
     // zoomed wider than the window has no turning zones: taps there would mostly
-    // be mistakes.
+    // be mistakes. Nor has a strip: scrolling is how it moves.
     let pendingTap: { x: number; y: number; t: number; timer: ReturnType<typeof setTimeout> } | null = null;
     let pressDismissed = false;
     container.addEventListener("pointerdown", () => {
@@ -190,7 +228,7 @@ export function setupPagedReader(opts: PagedReaderOptions): PagedReader {
         const t = e.target instanceof Element ? e.target : null;
         if (t?.closest("a") || window.getSelection()?.toString()) return;
         if (opts.onTap?.(e)) return;
-        if (!v.overflows().x) {
+        if (!v.scrolls && !v.overflows().x) {
             if (e.clientX < window.innerWidth * 0.3) return turnSide(-1);
             if (e.clientX > window.innerWidth * 0.7) return turnSide(1);
         }
@@ -217,7 +255,7 @@ export function setupPagedReader(opts: PagedReaderOptions): PagedReader {
         "wheel",
         (e) => {
             const v = view();
-            if (!v || e.ctrlKey || e.metaKey) return; // zooming: web/pdf-gestures.ts
+            if (!v || v.scrolls || e.ctrlKey || e.metaKey) return; // zooming: web/pdf-gestures.ts
             const over = v.overflows();
             const since = e.timeStamp - wheelAt;
             wheelAt = e.timeStamp;
@@ -237,6 +275,33 @@ export function setupPagedReader(opts: PagedReaderOptions): PagedReader {
         { passive: false },
     );
 
+    // Scrolling on by hand is reading: the bars get out of the way, as when a
+    // page is turned. Not scrolling back, nor what the reader does by itself
+    // (following read aloud, a zoom).
+    if (opts.scrolling) {
+        let handAt = -Infinity;
+        let lastTop = 0;
+        const byHand = (): void => void (handAt = performance.now());
+        container.addEventListener("wheel", (e) => !e.ctrlKey && !e.metaKey && byHand(), { passive: true });
+        container.addEventListener("touchmove", (e) => e.touches.length === 1 && byHand(), { passive: true });
+        container.addEventListener(
+            "scroll",
+            () => {
+                const down = container.scrollTop - lastTop;
+                lastTop = container.scrollTop;
+                if (scrolls() && down > 0 && performance.now() - handAt < 500 && !chrome.barsHidden()) chrome.hideBars();
+            },
+            { passive: true },
+        );
+    }
+
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+    /** Scrolls a strip by a key. A held key's steps are too quick to ease each one. */
+    function scrollStrip(by: number, held: boolean): void {
+        if (by > 0) chrome.hideBars();
+        container.scrollBy({ top: by, behavior: held || reducedMotion.matches ? "instant" : "smooth" });
+    }
+
     window.addEventListener(
         "keydown",
         (e) => {
@@ -252,6 +317,7 @@ export function setupPagedReader(opts: PagedReaderOptions): PagedReader {
             // Keys belong to the control that has focus (the scrubber, a tab).
             if (e.target instanceof Element && e.target.closest(".r-bar, .r-sidebar, .r-sheet")) return;
             const page = (dir: 1 | -1): void => {
+                if (v.scrolls) return scrollStrip(dir * container.clientHeight * 0.9, e.repeat);
                 // Most of a screen first, when the page is taller than the window.
                 const max = container.scrollHeight - container.clientHeight;
                 const atEdge = dir > 0 ? container.scrollTop >= max - 1 : container.scrollTop <= 0;
@@ -264,6 +330,11 @@ export function setupPagedReader(opts: PagedReaderOptions): PagedReader {
                     break;
                 case "ArrowLeft":
                     turnSide(-1);
+                    break;
+                case "ArrowDown":
+                case "ArrowUp":
+                    if (!v.scrolls) return;
+                    scrollStrip((e.key === "ArrowDown" ? 1 : -1) * LINE, e.repeat);
                     break;
                 case "PageDown":
                     page(1);
@@ -288,7 +359,7 @@ export function setupPagedReader(opts: PagedReaderOptions): PagedReader {
                     zoomBy(0.8);
                     break;
                 case "0":
-                    fit("page");
+                    fit(homeFit());
                     break;
                 case "m":
                 case "M":

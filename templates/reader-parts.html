@@ -163,6 +163,9 @@
     <button id="annot-copy" class="r-btn" type="button" title="Copy" aria-label="Copy the text">
         <svg class="r-icon"><use href="#i-copy"/></svg>
     </button>
+    <button id="annot-lookup" class="r-btn" type="button" title="Look up" aria-label="Look up" aria-controls="annot-lookup-links" aria-expanded="false">
+        <svg class="r-icon"><use href="#i-search"/></svg>
+    </button>
     <button id="annot-speak" class="r-btn" type="button" title="Read aloud from here" aria-label="Read aloud from here" hidden>
         <svg class="r-icon"><use href="#i-speak"/></svg>
     </button>
@@ -170,6 +173,8 @@
         <svg class="r-icon"><use href="#i-trash"/></svg>
     </button>
     </div>
+    {{/* Filled by the script for the text chosen (web/lookup.ts). */}}
+    <div id="annot-lookup-links" class="r-annot-lookup" role="group" aria-label="Look up" hidden></div>
 </div>
 <dialog id="note-dialog" class="r-dialog" aria-label="Note">
     <form method="dialog">

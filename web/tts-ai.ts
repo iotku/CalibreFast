@@ -307,6 +307,11 @@ export function audioEngine(fetchAudio: FetchAudio, listVoices: () => Promise<Vo
             audio.pause();
             gap();
         },
+        progress() {
+            // Not this chunk's audio yet (being fetched), or its length isn't known.
+            if (!settle || !Number.isFinite(audio.duration) || audio.duration <= 0) return 0;
+            return Math.min(1, audio.currentTime / audio.duration);
+        },
         setRate(rate) {
             if (!settle || audio.paused || audio.ended) return false;
             applyRate(rate);
@@ -581,6 +586,9 @@ export function voiceRouter(onFallback: (err: unknown) => void, deps: VoiceRoute
         },
         setRate(rate) {
             return holder ? (engines[holder]?.setRate?.(rate) ?? false) : false;
+        },
+        progress() {
+            return holder ? (engines[holder]?.progress?.() ?? 0) : 0;
         },
         async voices() {
             return (await router.voicesResult!()).voices;

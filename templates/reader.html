@@ -74,15 +74,15 @@
 
 <main id="reader-container"></main>
 
-<!-- A code block too wide for its page, to pan and zoom (web/code-viewer.ts). -->
-<dialog id="code-viewer" class="code-viewer" aria-label="Code block">
-    <div class="code-viewer-bar">
-        <button id="code-viewer-out" class="r-btn" type="button" title="Zoom out (−)" aria-label="Zoom out"><svg class="r-icon"><use href="#i-minus"/></svg></button>
-        <output id="code-viewer-zoom" class="code-viewer-zoom">100%</output>
-        <button id="code-viewer-in" class="r-btn" type="button" title="Zoom in (+)" aria-label="Zoom in"><svg class="r-icon"><use href="#i-plus"/></svg></button>
-        <button id="code-viewer-close" class="r-btn code-viewer-close" type="button" title="Close" aria-label="Close"><svg class="r-icon"><use href="#i-close"/></svg></button>
+<!-- A picture, or a code block too wide for its page, to pan and zoom (web/zoom-viewer.ts). -->
+<dialog id="zoom-viewer" class="zoom-viewer" aria-label="Picture">
+    <div class="zoom-viewer-bar">
+        <button id="zoom-viewer-out" class="r-btn" type="button" title="Zoom out (−)" aria-label="Zoom out"><svg class="r-icon"><use href="#i-minus"/></svg></button>
+        <output id="zoom-viewer-zoom" class="zoom-viewer-zoom">100%</output>
+        <button id="zoom-viewer-in" class="r-btn" type="button" title="Zoom in (+)" aria-label="Zoom in"><svg class="r-icon"><use href="#i-plus"/></svg></button>
+        <button id="zoom-viewer-close" class="r-btn zoom-viewer-close" type="button" title="Close" aria-label="Close"><svg class="r-icon"><use href="#i-close"/></svg></button>
     </div>
-    <div id="code-viewer-scroll" class="code-viewer-scroll" tabindex="0"><pre id="code-viewer-text"></pre></div>
+    <div id="zoom-viewer-scroll" class="zoom-viewer-scroll" tabindex="0"><pre id="zoom-viewer-text"></pre><img id="zoom-viewer-picture" alt="" hidden></div>
 </dialog>
 
 {{ template "reader-bottom" . }}

@@ -8,6 +8,9 @@
  * (a PageSource's Page): a canvas, a picture. Whatever it puts inside is
  * placed in percentages, so a zoom only changes the box.
  *
+ * The PDF reader's scrolling layout is the same interface over the same
+ * pages in one long strip: scroll-view.ts.
+ *
  * While a zoom gesture is under way only CSS sizes change (pictures
  * stretch); pages draw again when it settles.
  */
@@ -29,6 +32,8 @@ export interface ViewLayout {
 
 /** A point of the spread, as fractions of it, and where on screen it should be. */
 export interface Anchor {
+    /** In a strip (scroll-view.ts): the page fx and fy are fractions of. */
+    page?: number;
     fx: number;
     fy: number;
     x: number;
@@ -60,7 +65,9 @@ export interface Drawing {
 export interface PagedView {
     readonly container: HTMLElement;
     readonly numPages: number;
-    /** Pages on screen (last === first for a single page). */
+    /** All the pages are in one strip that scrolls (scroll-view.ts). */
+    readonly scrolls: boolean;
+    /** Pages on screen (last === first for a single page). In a strip: the one being read. */
     readonly first: number;
     readonly last: number;
     readonly scale: number;
@@ -84,6 +91,10 @@ export interface PagedView {
     /** The element of a page on screen (annotations are drawn into it). */
     pageElement(page: number): HTMLElement | null;
     pageSize(page: number): { w: number; h: number } | null;
+    /** The pages that have an element now: the spread, or in a strip those near the window. */
+    pages(): number[];
+    /** Takes the view off the container for good. Returns the place it was at, for the view after it. */
+    close(): { page: number; at?: PagePlace };
 }
 
 /** What a page can ask of the view. */
@@ -116,8 +127,10 @@ export interface Page {
     /** Its box was resized for a scale. */
     resized?(scale: number): void;
     renderRegion(region: { x: number; y: number; w: number; h: number }, canvas: HTMLCanvasElement): Drawing | null;
-    /** Off screen for good: stop anything under way. */
-    discard(): void;
+    /** In a strip: out of the window but kept. Drops what only suits the part on screen. */
+    rest?(): void;
+    /** Off screen for good: stop anything under way. forget: and free the memory it holds (a strip passes many pages). */
+    discard(forget?: boolean): void;
 }
 
 export interface PageSource {
@@ -136,8 +149,8 @@ export interface PagedViewOptions {
     maxScale: number;
     /** Classes of the element holding a spread. */
     spreadClass: string;
-    /** A spread is on screen (a PDF's text and links may still be loading). */
-    onShown(first: number, last: number): void;
+    /** A spread is on screen (a PDF's text and links may still be loading). byHand: scrolled there, in a strip. */
+    onShown(first: number, last: number, byHand?: boolean): void;
     /** The reader zoomed by hand: the scale to remember. */
     onZoom(scale: number): void;
 }
@@ -215,7 +228,8 @@ export function createPagedView(opts: PagedViewOptions): PagedView {
             for (const v of views) void v.draw().then(() => v.refine?.());
         }, SETTLE_MS);
     }
-    container.addEventListener("scroll", settleSoon, { passive: true });
+    const closed = new AbortController();
+    container.addEventListener("scroll", settleSoon, { passive: true, signal: closed.signal });
 
     const discard = (old: Page[]): void => old.forEach((v) => v.discard());
 
@@ -326,7 +340,7 @@ export function createPagedView(opts: PagedViewOptions): PagedView {
 
     // The window changed size: fit again.
     let lastSize = "";
-    new ResizeObserver(() => {
+    const resized = new ResizeObserver(() => {
         const size = `${container.clientWidth}x${container.clientHeight}`;
         const before = lastSize;
         lastSize = size;
@@ -334,13 +348,15 @@ export function createPagedView(opts: PagedViewOptions): PagedView {
         // A scale set by hand stays, unless the window grew past it.
         rescale();
         settleSoon();
-    }).observe(container);
+    });
+    resized.observe(container);
 
     const viewOf = (page: number): Page | undefined => views.find((v) => v.num === page);
 
     return {
         container,
         numPages: source.numPages,
+        scrolls: false,
         get first() {
             return first;
         },
@@ -391,6 +407,20 @@ export function createPagedView(opts: PagedViewOptions): PagedView {
         pageSize(page) {
             const v = viewOf(page);
             return v ? { w: v.w, h: v.h } : null;
+        },
+        pages: () => views.map((v) => v.num),
+        close() {
+            const at = coming ? null : place();
+            const page = coming?.[0] ?? at?.page ?? first;
+            showing++; // whatever is on its way is dropped
+            closed.abort();
+            resized.disconnect();
+            clearTimeout(settleTimer);
+            discard(views);
+            views = [];
+            spread.remove();
+            container.classList.remove("pdf-overflows-y");
+            return { page, at: at ?? undefined };
         },
     };
 }

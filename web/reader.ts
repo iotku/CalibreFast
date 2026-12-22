@@ -8,7 +8,10 @@ import { keepCover } from "./offline-books.js";
 import { byId, el, errorMessage, maybeId, modalOpen } from "./dom.js";
 import { isolateChapter, openEpub } from "./epub-open.js";
 import { chapterInput } from "./chapter-input.js";
-import { markWide, setupCodeViewer, WIDE_ATTR } from "./code-viewer.js";
+import { setupFootnotes } from "./footnote-popup.js";
+import { setupJumpBack } from "./jump-back.js";
+import { markWide, PICTURE_ATTR, setupZoomMarks, WIDE_ATTR, zoomedAt } from "./zoom-marks.js";
+import { setupZoomViewer } from "./zoom-viewer.js";
 import { allowEpubChapters } from "./trusted.js";
 import { canInflate, FetchError, openBuffer, openRemote, type EpubSource } from "./epub-source.js";
 import { syncGuestBook } from "./guest-sync.js";
@@ -310,9 +313,10 @@ function contentCss(): string {
         "img, svg, video { max-width: 100% !important; max-height: 100vh !important; object-fit: contain; break-inside: avoid; }",
         // A code block wider than its page is clipped to it rather than
         // running into the next page; a flagged one (markWide) fades out at
-        // the cut and opens in the code viewer when tapped.
+        // the cut and opens in the zoom viewer when tapped, as pictures do.
         "pre { max-width: 100% !important; box-sizing: border-box !important; overflow-x: clip !important; }",
         `pre[${WIDE_ATTR}] { cursor: zoom-in; mask-image: linear-gradient(to left, transparent, #000 3em); -webkit-mask-image: linear-gradient(to left, transparent, #000 3em); }`,
+        `[${PICTURE_ATTR}] { cursor: zoom-in; }`,
         // The sentence being read aloud (reader-tts.ts).
         `::highlight(cf-tts) { background-color: color-mix(in srgb, ${c.link} 28%, transparent); }`,
     ];
@@ -459,9 +463,13 @@ let relayoutTimer: ReturnType<typeof setTimeout> | undefined;
 const placeMarks = (): void => {
     requestAnimationFrame(() => {
         const views = rendition.views();
-        for (const v of Array.isArray(views) ? views : views.all()) v.pane?.render();
+        const all = Array.isArray(views) ? views : views.all();
+        for (const v of all) v.pane?.render();
+        zoomMarks.place(all); // the magnifiers on pictures and code blocks
     });
 };
+const zoomViewer = setupZoomViewer();
+const zoomMarks = setupZoomMarks({ container, scrolled: () => settings().flow === "scrolled", open: (what) => zoomViewer.open(what) });
 /** Told after each relayout: read aloud keeps the sentence being read on screen. */
 const relayoutListeners: (() => void)[] = [];
 /** A place to go back to after a relayout. */
@@ -484,16 +492,20 @@ interface LayoutAnchor {
 let layoutAnchor: LayoutAnchor | null = null;
 let keptAnchor: { anchor: LayoutAnchor; page: string | null } | null = null;
 const PICTURES = "img, svg, video";
-const anchorLayout = (): void => {
-    if (layoutAnchor || !currentCfi) return;
+const anchorNow = (cfi: string): LayoutAnchor => {
     const start = chapterStart();
-    layoutAnchor = start ? { target: start } : (keptAnchor?.anchor ?? screenAnchor(currentCfi));
+    return start ? { target: start } : (keptAnchor?.anchor ?? screenAnchor(cfi));
 };
+const anchorLayout = (): void => {
+    if (!layoutAnchor && currentCfi) layoutAnchor = anchorNow(currentCfi);
+};
+/** The box epub.js scrolls (or, in pages, moves a screen at a time). */
+const scroller = (): HTMLElement | null => container.querySelector<HTMLElement>(".epub-container");
 /** The chapter's href when its first screen is the one showing. */
 function chapterStart(): string | null {
     if (!currentStart) return null;
-    const scroller = container.querySelector(".epub-container");
-    const first = settings().flow === "scrolled" ? !!scroller && scroller.scrollTop <= 2 : currentStart.displayed?.page === 1;
+    const sc = scroller();
+    const first = settings().flow === "scrolled" ? !!sc && sc.scrollTop <= 2 : currentStart.displayed?.page === 1;
     return first ? (book.spine.get(currentStart.index)?.href ?? null) : null;
 }
 /** What the screen starts with. cfi: epub.js's idea of it, which is about text only, and sometimes early. */
@@ -772,16 +784,66 @@ rendition.on("relocated", (loc) => {
     if (loc?.start?.cfi) history.replaceState({ depth: state().depth ?? 0, cfi: loc.start.cfi } satisfies ReaderState, "");
 });
 
-/** Call before an in-book jump: the current spot stays behind as a Back entry. */
-function pushJump(): void {
-    if (!keepsHistory(target)) return;
-    history.pushState({ depth: (state().depth ?? 0) + 1 } satisfies ReaderState, "");
+/** Exactly what was on screen before a jump: an entry's cfi alone can be a little early (screenAnchor). */
+interface Place {
+    cfi: string;
+    anchor: LayoutAnchor;
+    /** The chapter the strip of pages started with (reader-run.ts): it decides which pages share a spread. */
+    first: number | null;
+    /** Scrolling: how far, and in how long a chapter (it no longer holds once that changes). */
+    scroll: { top: number; height: number } | null;
+}
+/** Where each jump left from, by its entry's depth. Gone after a reload: the entry's cfi does then. */
+const places = new Map<number, Place>();
+async function returnTo({ anchor, first, scroll }: Place): Promise<void> {
+    run.startWith(first);
+    await showAnchor(anchor);
+    const sc = scroller();
+    if (scroll && sc && settings().flow === "scrolled" && Math.abs(sc.scrollHeight - scroll.height) <= 1) sc.scrollTop = scroll.top;
+}
+
+/** Offers the way back after following a link (jump-back.ts). */
+const jumpBack = setupJumpBack();
+/** The depth of the entry the last link led to. */
+let jumpDepth = 0;
+rendition.on("relocated", (loc) => {
+    if (!loc?.start?.cfi) return;
+    // Scrolling reports every stop: a screen's worth of it counts as a move.
+    const sc = settings().flow === "scrolled" ? scroller() : null;
+    jumpBack.at(sc ? `${loc.start.index}:${Math.round(sc.scrollTop / Math.max(1, sc.clientHeight))}` : loc.start.cfi);
+});
+
+/** Call before an in-book jump: the current spot stays behind as a Back entry. Returns it. */
+function pushJump(): Place | null {
+    jumpBack.hide();
+    const cfi = state().cfi ?? currentCfi;
+    const sc = scroller();
+    const place = currentCfi && cfi ? { cfi, anchor: anchorNow(currentCfi), first: run.first(), scroll: sc && { top: sc.scrollTop, height: sc.scrollHeight } } : null;
+    if (!keepsHistory(target)) return place;
+    const depth = state().depth ?? 0;
+    if (place) places.set(depth, place);
+    history.pushState({ depth: depth + 1 } satisfies ReaderState, "");
+    return place;
+}
+
+/** Follows a link inside the book, and offers the way back. byKey: the focus goes to that. */
+function jumpByLink(to: string, byKey: boolean): void {
+    const place = pushJump();
+    void rendition.display(to);
+    if (!place) return;
+    jumpDepth = state().depth ?? 0;
+    // The entry left behind is where Back goes, so using it leaves none too many.
+    jumpBack.show(() => (keepsHistory(target) ? history.back() : void returnTo(place)), { focus: byKey });
 }
 
 window.addEventListener("popstate", () => {
+    const { cfi, depth = 0 } = state();
+    if (depth !== jumpDepth) jumpBack.hide();
+    const place = places.get(depth);
+    places.delete(depth);
+    if (place && place.cfi === cfi) void returnTo(place);
     // Back out of the note editor lands on the entry for where we already are.
-    const cfi = state().cfi;
-    if (cfi && cfi !== currentCfi) void rendition.display(cfi);
+    else if (cfi && cfi !== currentCfi) void rendition.display(cfi);
 });
 
 // The top-bar Back leaves the reader, skipping the in-book jumps.
@@ -977,6 +1039,7 @@ function onKey(e: KeyboardEvent): void {
     // Keys belong to the control that has focus (the scrubber, a tab, the search box).
     const t = e.target as Element | null;
     if (t?.ownerDocument === document && t.closest?.(".r-bar, .r-sidebar, .r-sheet")) return;
+    if (e.key === " " && t?.closest?.(".r-zoom-btn, .r-jump-back")) return; // presses it
     switch (e.key) {
         case "ArrowRight":
             turnSide(1);
@@ -1016,10 +1079,10 @@ container.addEventListener("wheel", onWheel, { passive: false });
  * it: see chapter-input.ts. A tap on the left or right third turns the
  * page; in the middle it shows or hides the bars.
  */
-const codeViewer = setupCodeViewer();
 // Column widths follow the window, and with them which code blocks are clipped.
 rendition.on("resized", () => {
     for (const c of rendition.getContents()) markWide(c.document);
+    placeMarks();
 });
 
 rendition.on("rendered", (section, view) => {
@@ -1027,6 +1090,9 @@ rendition.on("rendered", (section, view) => {
     if (sc) snapScrollLeft(sc);
     const doc = view.document;
     markWide(doc);
+    placeMarks();
+    // The chapter's box follows its text: a new size is a new layout.
+    new ResizeObserver(placeMarks).observe(view.element);
     const input = chapterInput(view);
     const on = input.target;
     // Using the chapter itself is reading too.
@@ -1068,8 +1134,8 @@ rendition.on("rendered", (section, view) => {
                 swallow = false;
                 return;
             }
-            if (href) {
-                followLink(href, section);
+            if (a && href) {
+                openLink(a, href, section, e.detail === 0);
                 return;
             }
             const p = input.toChapter(e);
@@ -1083,9 +1149,9 @@ rendition.on("rendered", (section, view) => {
             if (x < window.innerWidth * 0.3) turnSide(-1);
             else if (x > window.innerWidth * 0.7) turnSide(1);
             else {
-                // The middle of a clipped code block opens it whole; the sides still turn.
-                const wide = t?.closest(`pre[${WIDE_ATTR}]`);
-                if (wide) codeViewer.open(wide.textContent ?? "");
+                // The middle of a picture or a clipped code block opens it; the sides still turn.
+                const zoomed = zoomedAt(t);
+                if (zoomed) zoomViewer.open(zoomed);
                 else chrome.toggleBars();
             }
         },
@@ -1233,22 +1299,63 @@ function swipeToTurn(on: EventTarget, doc: Document): void {
     on.addEventListener("touchcancel", (e) => end(e as TouchEvent), { passive: true });
 }
 
-function followLink(href: string, section: EpubJS.Section): void {
-    const url = new URL(href, `epub:/${pathOf(section.url)}`);
-    if (url.protocol !== "epub:") {
-        if (/^(https?|mailto):$/.test(url.protocol)) window.open(url.href, "_blank", "noopener,noreferrer");
-        return;
+/** The book's file and #id a link in the file at `path` leads to; null: out of the book. */
+function resolveLink(href: string, path: string): { path: string; id: string; hash: string } | null {
+    try {
+        const url = new URL(href, `epub:/${path}`);
+        if (url.protocol !== "epub:") return null;
+        const id = url.hash.slice(1);
+        return { path: pathOf(url.pathname), id: /%(?![0-9a-f]{2})/i.test(id) ? id : decodeURIComponent(id), hash: url.hash };
+    } catch {
+        return null; // not a URL
     }
-    // Same-book target: find its spine item (by path), keep the #anchor.
-    const path = pathOf(url.pathname);
+}
+/** The chapter that is this file of the book. */
+function sectionAt(path: string): EpubJS.Section | null {
     for (let i = 0; i < (book.spine.length ?? 0); i++) {
         const item = book.spine.get(i);
-        if (item && pathOf(item.url) === path) {
-            pushJump();
-            void rendition.display(item.href + url.hash);
-            return;
-        }
+        if (item && pathOf(item.url) === path) return item;
     }
+    return null;
+}
+
+/** A link was tapped: a note reference shows its note (footnote-popup.ts), anything else is followed. */
+function openLink(a: Element, href: string, section: EpubJS.Section, keyboard: boolean): void {
+    const from = pathOf(section.url);
+    const to = resolveLink(href, from);
+    const item = to && sectionAt(to.path);
+    const doc = a.ownerDocument;
+    if (!item) {
+        followLink(href, section, keyboard);
+        return;
+    }
+    footnotes.open({
+        a,
+        at: toScreen(doc, a.getClientRects()[0] ?? a.getBoundingClientRect()),
+        from,
+        path: to.path,
+        id: to.id,
+        // Another file is parsed again, into a document that is never shown.
+        load: () => (to.path === from ? doc : book.load(item.url).then((d) => d as Document)),
+        keyboard,
+        go: (byKey) => jumpByLink(item.href + to.hash, byKey),
+        follow: (inNote) => followLink(inNote, item, false),
+    });
+}
+const footnotes = setupFootnotes(resolveLink);
+rendition.on("relocated", footnotes.hide);
+
+function followLink(href: string, section: EpubJS.Section, byKey: boolean): void {
+    const to = resolveLink(href, pathOf(section.url));
+    if (to) {
+        // Same-book target: its spine item (by path), and the #anchor.
+        const item = sectionAt(to.path);
+        if (item) jumpByLink(item.href + to.hash, byKey);
+        return;
+    }
+    if (!URL.canParse(href)) return;
+    const url = new URL(href);
+    if (/^(https?|mailto):$/.test(url.protocol)) window.open(url.href, "_blank", "noopener,noreferrer");
 }
 
 // Taps in the margins around the chapter count too, out to the window's

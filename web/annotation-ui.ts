@@ -2,7 +2,7 @@
  * What the reader sees of highlights and notes, shared by both readers
  * (markup in templates/reader-parts.html):
  *   - a small toolbar by a text selection (highlight in a colour, add a
- *     note, copy) or by a highlight that was tapped (recolour, edit the
+ *     note, copy, look up) or by a highlight that was tapped (recolour, edit the
  *     note, delete);
  *   - the note editor;
  *   - the Notes tab of the sidebar.
@@ -14,6 +14,7 @@
 
 import { COLORS, type Annotation, type AnnotationStore } from "./annotations.js";
 import { byId, el, errorMessage, maybeId } from "./dom.js";
+import { lookupLinks, plainText } from "./lookup.js";
 
 export interface AnnotationUI {
     /**
@@ -72,6 +73,9 @@ export const COLOR_VALUES: Record<string, string> = {
     gray: "#a0a0a0",
 };
 export const colorValue = (name: string): string => COLOR_VALUES[name] ?? "#ffd60a";
+
+/** The longest text offered as a search inside the book. */
+const FIND_CHARS = 100;
 
 const LAST_COLOR_KEY = "cf-highlight-color";
 
@@ -134,12 +138,15 @@ export function setupAnnotationUI(opts: AnnotationUIOptions): AnnotationUI {
     const barNote = byId("annot-bar-note");
     const noteBtn = byId("annot-note");
     const copyBtn = byId("annot-copy");
+    const lookupBtn = byId("annot-lookup");
+    const lookupRow = byId("annot-lookup-links");
     const speakBtn = maybeId("annot-speak");
     const deleteBtn = byId("annot-delete");
     const dialog = byId("note-dialog", HTMLDialogElement);
     const noteText = byId("note-text", HTMLTextAreaElement);
     const noteQuote = byId("note-quote");
     const list = byId("annotation-list");
+    const searchInput = maybeId("search-input", HTMLInputElement);
 
     /** What the toolbar is for: a selection to turn into an annotation, or an existing one. */
     let target: { make: (color: string) => Annotation | null; text: string; onSpeak?: () => void } | { existing: Annotation } | null = null;
@@ -171,7 +178,14 @@ export function setupAnnotationUI(opts: AnnotationUIOptions): AnnotationUI {
     function hide(): void {
         bar.hidden = true;
         target = null;
+        closeLookup();
     }
+    function closeLookup(): void {
+        lookupRow.hidden = true;
+        lookupRow.replaceChildren();
+        lookupBtn.setAttribute("aria-expanded", "false");
+    }
+    const targetText = (): string => (target && "existing" in target ? target.existing.text : (target?.text ?? ""));
 
     // A touch selection gets the system's own menu (copy, select all, web
     // search) right beside it, above or below, with drag handles under it;
@@ -188,13 +202,21 @@ export function setupAnnotationUI(opts: AnnotationUIOptions): AnnotationUI {
      * screen instead, clear of the system's menu.
      */
     function show(at: DOMRect, current: string | null, awaySelection = false): void {
+        place = () => position(at, awaySelection);
         bar.hidden = false;
         const existing = target && "existing" in target ? target.existing : null;
         deleteBtn.hidden = !existing;
         if (speakBtn) speakBtn.hidden = !speakAction();
         barNote.textContent = existing?.note ?? "";
         barNote.hidden = !existing?.note;
+        lookupBtn.hidden = !lookupLinks(targetText(), navigator.language).length;
         COLORS.forEach((c, i) => colorButtons[i]?.setAttribute("aria-pressed", String(c === current)));
+        place();
+    }
+    /** Puts the bar where show() was asked to, for the size it has now. */
+    let place = (): void => {};
+    function position(at: DOMRect, awaySelection: boolean): void {
+        bar.style.left = "0"; // measured with the whole window to fit in
         const w = bar.offsetWidth;
         const h = bar.offsetHeight;
         const vh = window.innerHeight;
@@ -283,12 +305,39 @@ export function setupAnnotationUI(opts: AnnotationUIOptions): AnnotationUI {
         if (a) editNote(a, isNew);
     });
     copyBtn.addEventListener("click", () => {
-        const text = target && "existing" in target ? target.existing.text : (target?.text ?? "");
+        const text = targetText();
         hide();
         void navigator.clipboard?.writeText(text).then(
             () => opts.toast("Copied"),
             () => opts.toast("Couldn't copy"),
         );
+    });
+    lookupBtn.addEventListener("click", () => {
+        if (!lookupRow.hidden) {
+            closeLookup();
+            place();
+            return;
+        }
+        const text = targetText();
+        for (const l of lookupLinks(text, navigator.language)) {
+            const a = el("a", { href: l.url, target: "_blank", rel: "noopener noreferrer", title: `${l.label} (${l.site}, in a new tab)`, textContent: l.label });
+            a.addEventListener("click", () => setTimeout(hide)); // after the link has been followed
+            lookupRow.append(a);
+        }
+        if (searchInput && plainText(text).length <= FIND_CHARS) {
+            const find = el("button", { type: "button", title: "Search for this in the book", textContent: "In this book" });
+            find.addEventListener("click", () => {
+                hide();
+                // As if typed into the sidebar's Search tab, which each reader answers itself.
+                byId("search-btn").click();
+                searchInput.value = plainText(text);
+                searchInput.form?.requestSubmit();
+            });
+            lookupRow.append(find);
+        }
+        lookupRow.hidden = false;
+        lookupBtn.setAttribute("aria-expanded", "true");
+        place();
     });
     speakBtn?.addEventListener("click", () => {
         const t = target;
@@ -341,10 +390,13 @@ export function setupAnnotationUI(opts: AnnotationUIOptions): AnnotationUI {
 
     return {
         offerNew(at, text, make, onSpeak) {
+            // The PDF reader offers a selection again after every press, this toolbar's too.
+            if (!target || "existing" in target || target.text !== text) closeLookup();
             target = { make, text, onSpeak };
             show(at, null, true);
         },
         offerExisting(at, a) {
+            closeLookup();
             target = { existing: a };
             show(at, a.color);
         },

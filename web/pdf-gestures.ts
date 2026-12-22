@@ -126,7 +126,9 @@ export function setupPdfGestures(container: HTMLElement, getView: () => PagedVie
     container.addEventListener("pointerdown", (e) => {
         const view = getView();
         const over = view?.overflows();
-        if (e.pointerType !== "mouse" || e.button !== 0 || !over || !(over.x || over.y)) return;
+        if (e.pointerType !== "mouse" || e.button !== 0 || !view || !over || !(over.x || over.y)) return;
+        // The strip's scrollbar, where the browser gives it room of its own.
+        if (view.scrolls && e.target === container && e.clientX >= container.getBoundingClientRect().left + container.clientWidth) return;
         // Text is for selecting and links for clicking.
         if (e.target instanceof Element && e.target.closest(".textLayer span, .textLayer br, a")) return;
         e.preventDefault();

@@ -24,6 +24,10 @@ Any engine with the OpenAI-compatible speech API works: `POST {address}/audio/sp
 
 The address is the API's base, the part before `/audio/speech`: usually ending in `/v1`. The model is whatever the engine expects (`tts-1` when blank, which most engines accept). An API key, if set, is sent as `Authorization: Bearer …`.
 
+## Sentences that run over the page
+
+The page shown is the one the sentence starts on, and it turns when the voice gets to about the first word of the next page. An AI voice's place in the sentence comes from how much of its audio has played. The browser's own voices say which word they're at; for those that don't, it's estimated from how fast the voice has been reading. Pressing Play on a page that begins in the middle of a sentence therefore goes back a page to where that sentence starts, in EPUBs (PDFs start at the first sentence that begins on the page). Turning the page yourself is left alone.
+
 ## With the screen locked
 
 On a phone, reading aloud goes on with the screen locked or the app in the background, through chapters and pages. The lock screen (and the system's media controls) shows the book with play/pause and previous/next sentence. When you come back, the page turns to the sentence being read. To keep the page running, the reader plays silence (at 48 kHz, so the voice isn't mixed down to phone quality) the whole time it reads, under the voice, so the system treats it like any audio app (Chrome on Android keeps a hidden page running only for audio at least five seconds long, which a single sentence usually isn't). Some phones stop the browser's own voice with the screen locked anyway; an AI voice keeps going because it is ordinary audio.
