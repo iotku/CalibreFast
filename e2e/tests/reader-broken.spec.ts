@@ -110,3 +110,27 @@ test("a chapter the server doesn't send says the book couldn't be loaded", async
   await page.goto(`/read?uuid=${encodeURIComponent(uuid)}&preview=1`);
   await expect(page.locator(".reader-message")).toContainText("Couldn't load this book");
 });
+
+test("a book can't load anything from another site, its own pictures still show", async ({ page }) => {
+  const asked: string[] = [];
+  await page.route("http://elsewhere.test/**", (route) => {
+    asked.push(route.request().url());
+    return route.fulfill({ status: 200, contentType: "image/svg+xml", body: "<svg xmlns='http://www.w3.org/2000/svg'/>" });
+  });
+  const own = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+  await read(
+    page,
+    epub(
+      `<html ${XHTML}><head><title>T</title><link rel="stylesheet" href="http://elsewhere.test/a.css"/><style>@font-face { font-family: X; src: url(http://elsewhere.test/x.woff2); }</style></head>` +
+        `<body><p style="font-family: X; background: url(http://elsewhere.test/bg.png)">Title words.</p><img id="own" src="${own}"/><img id="other" src="http://elsewhere.test/x.png"/><iframe src="http://elsewhere.test/f.html"></iframe></body></html>`,
+    ),
+  );
+  const picture = (id: string) =>
+    page.evaluate((id) => {
+      const img = document.querySelector<HTMLIFrameElement>(".epub-container iframe")?.contentDocument?.querySelector<HTMLImageElement>(id);
+      return img?.complete ? img.naturalWidth : -1;
+    }, id);
+  await expect.poll(() => picture("#own")).toBe(1);
+  await expect.poll(() => picture("#other")).toBe(0);
+  expect(asked).toEqual([]);
+});
