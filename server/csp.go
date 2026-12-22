@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/iotku/CalibreFast/pkg/logsafe"
 )
@@ -71,7 +72,7 @@ func securityHeaders(h http.Handler) http.Handler {
 		} else {
 			// Two policies, both enforced: only Trusted Types violations are
 			// reported, so a book full of outside pictures can't use up the
-			// log's 500 distinct reports.
+			// log's distinct reports.
 			hd.Set("Content-Security-Policy", trustedTypesPolicy)
 			hd.Add("Content-Security-Policy", baselineCSP)
 		}
@@ -80,15 +81,40 @@ func securityHeaders(h http.Handler) http.Handler {
 }
 
 const (
-	cspReportMaxBody = 16 << 10 // a report is well under 2 KB
-	cspReportMaxSeen = 500      // distinct violations logged before going quiet
+	cspReportMaxBody = 16 << 10       // a report is well under 2 KB
+	cspReportMaxUser = 50             // distinct violations logged per user and window
+	cspReportMaxSeen = 500            // and for everyone together
+	cspReportWindow  = 24 * time.Hour // then the counts start again
+	cspReportMaxAttr = 300            // bytes of a value from the report in the log
 )
 
-var cspSeen = struct {
-	sync.Mutex
-	keys map[string]bool
-	full bool
-}{keys: map[string]bool{}}
+// cspLog remembers which violations were logged in the current window. Each
+// user has a share of their own, so one can't keep the others' from the log.
+type cspLog struct {
+	mu     sync.Mutex
+	start  time.Time
+	keys   map[string]bool
+	byUser map[int64]int
+	now    func() time.Time
+}
+
+var cspSeen = &cspLog{now: time.Now}
+
+// add reports whether to log the violation key that userID sent, and whether
+// it's the last one logged for them, or for anyone, in this window.
+func (l *cspLog) add(userID int64, key string) (log, last bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if now := l.now(); l.keys == nil || now.Sub(l.start) >= cspReportWindow {
+		l.start, l.keys, l.byUser = now, map[string]bool{}, map[int64]int{}
+	}
+	if l.keys[key] || l.byUser[userID] >= cspReportMaxUser || len(l.keys) >= cspReportMaxSeen {
+		return false, false
+	}
+	l.keys[key] = true
+	l.byUser[userID]++
+	return true, l.byUser[userID] == cspReportMaxUser || len(l.keys) == cspReportMaxSeen
+}
 
 // cspReport is the report-uri body: {"csp-report": {...}}.
 type cspReport struct {
@@ -106,7 +132,7 @@ type cspReport struct {
 
 // cspReportHandler logs each distinct violation once (by sink, source file
 // and position), so a page reloaded a hundred times is one line. Signed-in
-// users only, and size- and count-capped, so it can't be used to fill the log.
+// users only, and capped in size, per user and in all, so it can't be used to fill the log.
 func cspReportHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
@@ -138,25 +164,20 @@ func cspReportHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	key := directive + " " + sink + " " + place
 
-	cspSeen.Lock()
-	seen := cspSeen.keys[key]
-	full := cspSeen.full
-	if !seen && !full {
-		cspSeen.keys[key] = true
-		if len(cspSeen.keys) >= cspReportMaxSeen {
-			cspSeen.full = true
-		}
+	var userID int64
+	var username string
+	if u := currentUser(r); u != nil {
+		userID, username = u.ID, u.Username
 	}
-	cspSeen.Unlock()
-
-	if !seen && !full {
+	if logIt, last := cspSeen.add(userID, key); logIt {
 		what := "refused"
 		if v.Disposition == "report" {
 			what = "report-only"
 		}
-		slog.InfoContext(r.Context(), "csp "+what, "directive", logsafe.Text(directive), "sample", logsafe.Text(truncate(v.Sample, 120)), "source_file", logsafe.Text(v.SourceFile), "line", logsafe.Text(v.Line), "column", logsafe.Text(v.Column), "page", logsafe.Text(pathOnly(v.DocumentURI)))
-		if cspSeen.full {
-			slog.InfoContext(r.Context(), "csp: distinct reports logged; not logging more until restart", "reports", cspReportMaxSeen)
+		attr := func(s string) string { return logsafe.Text(truncate(s, cspReportMaxAttr)) }
+		slog.InfoContext(r.Context(), "csp "+what, "directive", attr(directive), "sample", logsafe.Text(truncate(v.Sample, 120)), "source_file", attr(v.SourceFile), "line", logsafe.Text(v.Line), "column", logsafe.Text(v.Column), "page", attr(pathOnly(v.DocumentURI)))
+		if last {
+			slog.InfoContext(r.Context(), "csp: limit of distinct reports reached; not logging more from this user, or anyone at the total, until the window ends", "user", logsafe.Text(username), "per_user", cspReportMaxUser, "total", cspReportMaxSeen, "window", cspReportWindow)
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)

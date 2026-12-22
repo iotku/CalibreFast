@@ -98,11 +98,20 @@ func syncKeyUser(username, authKey string) *User {
 
 const kosyncBadCredentials = "Wrong username or sync key. Use your CalibreFast username, and the sync key from your account page as the password."
 
+// logDeviceSignInFailed logs a wrong username or sync key once per window: a
+// device with a stale key sends it with every page turn.
+func logDeviceSignInFailed(r *http.Request, name, authKey string) {
+	if signInLogOnce.allow("device " + clientIP(r) + "\x00" + strings.ToLower(name) + "\x00" + kosync.KeyHash(authKey)) {
+		logSignInFailed(r, "sync key", name)
+	}
+}
+
 // kosyncAuth checks a device's x-auth-user / x-auth-key headers.
 func kosyncAuth(h func(http.ResponseWriter, *http.Request, *User)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		addr := clientIP(r)
 		if kosyncGuesses.Blocked(addr) {
+			logSignInBlocked(r, "device-ip:"+addr, r.Header.Get("x-auth-user"))
 			// Not 401: KOReader keeps a push that failed this way and retries it.
 			kosyncError(w, http.StatusTooManyRequests, kosync.ErrUnauthorized, "Too many failed sign-ins. Try again in a few minutes.")
 			return
@@ -112,6 +121,7 @@ func kosyncAuth(h func(http.ResponseWriter, *http.Request, *User)) http.HandlerF
 		u := syncKeyUser(name, key)
 		if u == nil {
 			kosyncGuesses.Fail(addr, strings.ToLower(name)+"\x00"+kosync.KeyHash(key))
+			logDeviceSignInFailed(r, name, key)
 			kosyncError(w, http.StatusUnauthorized, kosync.ErrUnauthorized, kosyncBadCredentials)
 			return
 		}

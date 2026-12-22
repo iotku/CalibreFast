@@ -43,12 +43,8 @@ func deleteOwnAccountHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if u.PasswordSignIn() {
-		if !loginLimiter.allow("user:" + strings.ToLower(u.Username)) {
-			fail("Too many attempts. Try again in a few minutes.", http.StatusTooManyRequests)
-			return
-		}
-		if _, err := authenticate(u.Username, r.FormValue("current")); err != nil {
-			fail("Your password is wrong.", http.StatusBadRequest)
+		if status, msg := confirmPassword(r, u); status != 0 {
+			fail(msg, status)
 			return
 		}
 	}
@@ -85,8 +81,8 @@ func deleteOwnAccountHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 // markAccountDeleted starts the restore window and signs the account out
-// everywhere: sessions end, one-time sign-in links are dropped and in-progress
-// Hardcover sign-ins stop. Sync keys, reading data and a linked Hardcover
+// everywhere: sessions end, one-time links for it or made by it are dropped and
+// in-progress Hardcover sign-ins stop. Sync keys, reading data and a linked Hardcover
 // account are kept for a restore, but nothing uses them meanwhile (Locked,
 // and hcSyncStep skips deleted users). token: the key of a link to export
 // the account until it's purged ("" with exports off); only its hash is kept.
@@ -104,6 +100,9 @@ func markAccountDeleted(id int64) (at int64, token string, err error) {
 		return 0, "", err
 	}
 	if _, err := tx.Exec(`DELETE FROM login_links WHERE user_id = ? AND used_at IS NULL`, id); err != nil {
+		return 0, "", err
+	}
+	if err := dropLinksBy(tx, id); err != nil {
 		return 0, "", err
 	}
 	if accountMove.Export {
