@@ -6,6 +6,10 @@
  * that runs onto the next page is read whole. Pages with no text (scans)
  * are passed over; a PDF that is only scans has nothing to read.
  *
+ * In the scrolling layout (scroll-view.ts) nothing is turned: the strip
+ * scrolls to each sentence, and the reader can look elsewhere while the page
+ * being read stays in the window.
+ *
  * With the page hidden (the screen locked), pages aren't turned: reading goes
  * on through the next pages' text, and the reader goes to the page being
  * read when it's shown again.
@@ -63,6 +67,8 @@ export interface PdfReadAloud {
     shown(first: number, last: number): void;
     /** Open TTS (if closed) and start reading from a PDF selection/highlight anchor. */
     startFromAnchor(anchor: PdfAnchor): void;
+    /** reader-pdf.ts: page n got its element (the scrolling layout): the sentence is highlighted there too. */
+    redraw(page: number): void;
     /** A key pressed on the page: true when read aloud took it (Space, [ and ] while its bar is open). */
     handleKey(e: KeyboardEvent): boolean;
 }
@@ -164,12 +170,12 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
         return out;
     }
 
-    async function highlight(s: Sentence): Promise<void> {
+    async function highlight(s: Sentence, follow = true): Promise<void> {
         shownChunk = s;
         const view = deps.view();
         if (!view) return;
         const drawn: { page: number; layer: HTMLElement }[] = [];
-        for (let n = view.first; n <= view.last; n++) {
+        for (const n of view.pages()) {
             const pageEl = view.pageElement(n);
             const size = view.pageSize(n);
             if (!pageEl || !size) continue;
@@ -191,6 +197,7 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
         }
         const drawnEls = new Set(drawn.map((d) => d.layer));
         for (const el of document.querySelectorAll(".pdf-tts")) if (!drawnEls.has(el as HTMLElement)) el.remove();
+        if (!follow) return;
         // Zoomed in: keep the full sentence in sight, clear of reader chrome.
         const view2 = deps.view();
         const o = view2?.overflows();
@@ -263,7 +270,7 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
                 offScreen = true;
             } else {
                 const view = deps.view();
-                if (view && (p < view.first || p > view.last)) {
+                if (view && !view.scrolls && (p < view.first || p > view.last)) {
                     const shown = waitShown();
                     deps.goTo(p);
                     await shown;
@@ -277,13 +284,31 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
         return false;
     }
 
-    /** Hidden: the next page with text, by number, without turning. */
+    /** Whether a page has its element, so a sentence on it can be highlighted and scrolled to. */
+    const drawnPage = (view: PdfView, n: number): boolean => (view.scrolls ? view.pages().includes(n) : n >= view.first && n <= view.last);
+
+    /** Whether any of a page is in the window (the scrolling layout). */
+    function inWindow(view: PdfView, n: number): boolean {
+        const r = view.pageElement(n)?.getBoundingClientRect();
+        const c = view.container.getBoundingClientRect();
+        return !!r && r.bottom > c.top && r.top < c.bottom;
+    }
+
+    /** Where reading starts in the scrolling layout: the first sentence that begins on screen. */
+    function firstInWindow(view: PdfView, sentences: Sentence[]): number {
+        const at = view.place();
+        if (!at || at.page !== view.first) return 0;
+        const i = sentences.findIndex((s) => s.page > at.page || s.top >= at.y - 2);
+        return i < 0 ? Math.max(0, sentences.length - 1) : i;
+    }
+
+    /** Hidden or scrolling: the next page with text, by number, without turning. */
     async function nextHidden(n: Narrator<Sentence>): Promise<boolean> {
         const count = deps.pdf()?.numPages ?? 0;
         for (let p = readTo + 1, empty = 0; p <= count && empty < MAX_EMPTY_PAGES; p++, empty++) {
             const sentences = await sentencesFor(p, p, lang());
             if (!sentences.length) continue;
-            offScreen = true;
+            if (document.hidden) offScreen = true;
             readFrom = p;
             readTo = p;
             n.load(sentences, 0);
@@ -300,7 +325,7 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
         try {
             const cur = n.current;
             const view = deps.view();
-            if (cur && view && (cur.page < view.first || cur.page > view.last)) {
+            if (cur && view && !drawnPage(view, cur.page)) {
                 const shown = waitShown();
                 deps.goTo(cur.page);
                 await shown;
@@ -326,7 +351,7 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
             offScreen = false;
             readFrom = view.first;
             readTo = view.last;
-            n.load(sentences, 0);
+            n.load(sentences, view.scrolls ? firstInWindow(view, sentences) : 0);
             return true;
         },
         onChunk: async (s) => {
@@ -338,12 +363,18 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
             // Hidden, or the page is catching up: it moves when it's shown.
             if (hidden || catchingUp) return;
             const view = deps.view();
-            if (view && s.page > view.last) await turn();
+            if (view?.scrolls) {
+                if (!drawnPage(view, s.page)) {
+                    const shown = waitShown();
+                    deps.goTo(s.page);
+                    await shown;
+                }
+            } else if (view && s.page > view.last) await turn();
             await highlight(s);
         },
         chapterOf: (s) => deps.chapterAt(s.page, s.top),
         onStart: (n) => loadPrevious(n),
-        onEnd: (n) => (document.hidden || offScreen ? nextHidden(n) : loadFrom(n, true)),
+        onEnd: (n) => (document.hidden || offScreen || deps.view()?.scrolls ? nextHidden(n) : loadFrom(n, true)),
         onClose: () => {
             shownChunk = null;
             clearHighlight();
@@ -389,6 +420,11 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
             for (const w of [...waiters]) w();
             if (!narrator || offScreen || catchingUp) return; // catchUp sees to it
             const cur = narrator.current;
+            const view = deps.view();
+            if (view?.scrolls) {
+                // Scrolled about near the sentence: it's read on, and scrolled back to at the next.
+                if (ours || !narrator.playing || (cur && inWindow(view, cur.page))) return;
+            }
             if (!ours && narrator.playing && (!cur || cur.page < first || cur.page > last)) {
                 // The reader went somewhere else: read from there.
                 void sentencesFor(first, last, lang()).then((s) => {
@@ -396,7 +432,10 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
                     if (s.length) {
                         readFrom = first;
                         readTo = last;
-                        narrator?.load(s, 0);
+                        narrator?.load(s, view?.scrolls ? firstInWindow(view, s) : 0);
+                    } else if (view?.scrolls) {
+                        readTo = last;
+                        void nextHidden(narrator as Narrator<Sentence>);
                     } else void loadFrom(narrator as Narrator<Sentence>, false);
                 });
                 return;
@@ -404,10 +443,22 @@ export function setupPdfReadAloud(deps: PdfReadAloudDeps): PdfReadAloud {
             // The page was drawn again (zoom, layout): so is the highlight.
             if (shownChunk) void highlight(shownChunk);
         },
+        redraw(page) {
+            if (shownChunk?.chars.some((c) => c.page === page)) void highlight(shownChunk, false);
+        },
         startFromAnchor(anchor) {
             controls?.startFrom(async (n) => {
                 let view = deps.view();
                 if (!view || !deps.pdf()) return "loading";
+                if (view.scrolls) {
+                    // No need to go there first: the sentence is scrolled to as it's read.
+                    const sentences = await sentencesFor(anchor.page, anchor.page, lang());
+                    if (!sentences.length) return false;
+                    offScreen = false;
+                    readFrom = readTo = anchor.page;
+                    n.load(sentences, await sentenceIndexForAnchor(sentences, anchor));
+                    return true;
+                }
                 if (anchor.page < view.first || anchor.page > view.last) {
                     const shown = waitShown();
                     deps.goTo(anchor.page);

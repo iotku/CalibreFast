@@ -1478,6 +1478,31 @@ body[data-flow="scrolled"] #reader-container .epub-view iframe {
     flex-direction: row-reverse;
 }
 
+/* The scrolling layout (web/scroll-view.ts): every page's place in one strip,
+   with elements only for those near the window. The script keeps what's on
+   screen in place when a page's real size is known, so the browser mustn't too. */
+#pdf-container.pdf-scrolls {
+    overflow-y: scroll;
+    overflow-anchor: none;
+}
+
+.pdf-strip {
+    position: relative;
+    flex: none;
+    margin: auto;
+}
+
+.pdf-strip .pdf-page {
+    position: absolute;
+    box-sizing: border-box; /* a page that can't be read has padding */
+    contain: strict;
+}
+
+/* Whether it's a light page isn't known until it's drawn: no flash of white before a dark one. */
+body[data-pdf-filter][data-pdf-light-only="1"] .pdf-strip .pdf-page:not([data-pdf-light]) {
+    background: var(--surround);
+}
+
 /* Sized in CSS pixels by the script; everything inside is placed in
    percentages, so a zoom only changes this box. */
 .pdf-page {
