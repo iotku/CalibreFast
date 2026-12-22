@@ -11,7 +11,7 @@ ISBN comes first.
 isbn.Normalize("ISBN 0-306-40615-2")     // "9780306406157"
 isbn.Normalize("urn:isbn:978-0306406157") // "9780306406157"
 isbn.Normalize("0-306-40615-3")           // "" (bad check digit)
-isbn.Valid10("030640615X")                // check digit only
+isbn.Valid10("0306406152")                // true: check digit only
 isbn.Valid13("9780306406157")             // 978/979 prefix + EAN check digit
 isbn.To13("0306406152")                   // "9780306406157"
 isbn.FromIdentifier("isbn", "0306406152") // typed or bare ISBNs; skips ASINs etc.

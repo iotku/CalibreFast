@@ -28,6 +28,8 @@ page, err := imageutil.PDFFirstPageImage(ctx, "book.pdf", 32<<20)
 
 ## Limits
 
+- PDFs over 64 MiB are refused by `PDFFirstPageImage`, and images over 64
+  megapixels everywhere (`MaxDecodePixels`, `ErrTooManyPixels`).
 - `PDFFirstPageImage` doesn't render pages: a first page drawn with text and
   vectors is an error. Images Go can't decode (JPEG 2000, CMYK TIFF, …) are
   skipped.

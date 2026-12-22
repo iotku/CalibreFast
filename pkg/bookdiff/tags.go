@@ -29,7 +29,7 @@ const (
 
 // Tags are the tags for each of two EPUBs, named la and lb, compared.
 // forB describes B against A: everything that differs. forA only what A
-// has or holds more of (Calibre's bookmarks, a cover, more words), so that
+// has or holds more of (Calibre's bookmarks, a cover) and its word count, so that
 // A, compared with several others, isn't given the same "Different cover"
 // once for each.
 func (d *EPUBDiff) Tags(la, lb string) (forA, forB []Tag) {
