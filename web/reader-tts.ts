@@ -577,7 +577,8 @@ export function setupReadAloud(deps: ReadAloudDeps): ReadAloud {
     const startHere = (n: Narrator<Sentence>, turnedTo = false): boolean | "loading" => {
         if (!deps.location() || !rendition.getContents()[0]) return "loading";
         note = null;
-        if (!loadChapter()) return false;
+        // Between chapters: the place is in one that isn't drawn yet.
+        if (!loadChapter()) return "loading";
         n.load(sentences, turnedTo ? firstBegun() : firstOnPage());
         return true;
     };
