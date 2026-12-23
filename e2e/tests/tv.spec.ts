@@ -603,7 +603,8 @@ test("a big cloud: off-screen lines are skipped, and it looks and orders as it d
   await expect(page.locator(".agg-letter").last()).toBeInViewport();
 });
 
-test("read aloud: holding Fast Forward moves on without asking for each sentence, and the voice goes on after", async ({ page }) => {
+/** An AI voice that answers at once, three seconds a sentence, and as the server's limit does past 60 requests. */
+async function withVoice(page: Page): Promise<() => number> {
   const samples = 8000 * 3;
   const wav = Buffer.alloc(44 + samples * 2);
   wav.write("RIFF", 0);
@@ -625,14 +626,18 @@ test("read aloud: holding Fast Forward moves on without asking for each sentence
   await page.addInitScript(() => localStorage.setItem("tts-voice", "server:af_heart"));
   // A TV's web view has no voices of its own.
   await page.addInitScript(() => delete (window as unknown as Record<string, unknown>)["speechSynthesis"]);
+  return () => asked;
+}
 
+test("read aloud: holding Fast Forward moves on without asking for each sentence, and the voice goes on after", async ({ page }) => {
+  const asked = await withVoice(page);
   await page.goto(`/read?uuid=${await uuidOf(page, EPUB_TITLE)}`);
   await expect(page.locator("#progress-label")).not.toHaveText("—", { timeout: 15_000 });
   for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
   await page.evaluate(() => dispatchEvent(new KeyboardEvent("keydown", { key: "MediaPlayPause", cancelable: true })));
   const play = page.locator("#tts-play");
   await expect(play).toHaveAttribute("aria-label", "Pause");
-  await expect.poll(() => asked).toBeGreaterThan(0);
+  await expect.poll(asked).toBeGreaterThan(0);
   // Held for three seconds.
   await page.evaluate(async () => {
     for (let i = 0; i < 60; i++) {
@@ -640,13 +645,38 @@ test("read aloud: holding Fast Forward moves on without asking for each sentence
       await new Promise((go) => setTimeout(go, 50));
     }
   });
-  const held = asked;
+  const held = asked();
   expect(held).toBeLessThan(30);
-  await expect.poll(() => asked).toBeGreaterThan(held);
+  await expect.poll(asked).toBeGreaterThan(held);
   await page.waitForTimeout(2500);
   await expect(play).toHaveAttribute("aria-label", "Pause");
   await page.evaluate(() => dispatchEvent(new KeyboardEvent("keydown", { key: "MediaPlayPause", cancelable: true })));
   await expect(play).toHaveAttribute("aria-label", "Read aloud");
+});
+
+test("read aloud: Play pressed between two chapters starts once the next is drawn", async ({ page }) => {
+  await withVoice(page);
+  await page.goto(`/read?uuid=${await uuidOf(page, EPUB_TITLE)}`);
+  await expect(page.locator("#progress-label")).not.toHaveText("—", { timeout: 15_000 });
+  // The moment the chapter before is gone, and the next one's frame is still empty.
+  await page.evaluate(() => {
+    const seen = new MutationObserver(() => {
+      const drawn = [...document.querySelectorAll("iframe")].some((f) => f.contentDocument?.body?.childElementCount);
+      if (drawn) return;
+      seen.disconnect();
+      document.documentElement.dataset["pressed"] = "";
+      dispatchEvent(new KeyboardEvent("keydown", { key: "MediaPlayPause", cancelable: true }));
+    });
+    seen.observe(document.body, { subtree: true, childList: true });
+  });
+  // Far from here (it opens where it was left), so not drawn ahead.
+  await expect(page.locator("#toc-list a").nth(8)).toBeAttached();
+  await page.evaluate(() => {
+    const at = Number(/(\d+)%/.exec(document.querySelector("#progress-label")!.textContent!)?.[1]);
+    document.querySelectorAll<HTMLAnchorElement>("#toc-list a")[at > 20 ? 3 : 8]!.click();
+  });
+  await expect(page.locator("html[data-pressed]")).toHaveCount(1);
+  await expect(page.locator("#tts-play")).toHaveAttribute("aria-label", "Pause");
 });
 
 test("in the app: the account menu leads to Who's reading?, and has nothing of an admin's", async ({ page, browser, baseURL }, info) => {

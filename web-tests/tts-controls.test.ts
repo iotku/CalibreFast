@@ -287,13 +287,17 @@ describe("setupReadAloudControls", () => {
         expect(speakCalls).toBe(0);
     });
 
-    test("shows loading message instead of no-text error when book is still loading", async () => {
-        const { btn } = setupDom();
+    test("Play waits for a page that isn't drawn yet, unless it's closed meanwhile", async () => {
+        const { btn, bar, play } = setupDom();
         const setupReadAloudControls = await loadSetupReadAloudControls();
         const toasts: string[] = [];
+        const spoken: string[] = [];
+        const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+        let drawn = false;
         const engine: SpeechEngine = {
-            async speak() {
-                return "done";
+            speak(text) {
+                spoken.push(text);
+                return new Promise(() => {});
             },
             cancel() {},
             async voices() {
@@ -306,7 +310,11 @@ describe("setupReadAloudControls", () => {
 
         setupReadAloudControls<Chunk>({
             lang: () => "en",
-            startHere: () => "loading",
+            startHere: (n) => {
+                if (!drawn) return "loading";
+                n.load([{ text: "One." }], 0);
+                return true;
+            },
             onChunk() {},
             onEnd: async () => false,
             onClose() {},
@@ -316,9 +324,26 @@ describe("setupReadAloudControls", () => {
             engine,
         });
 
+        // Closed while it waits: nothing starts.
         btn.click();
-        await new Promise((r) => setTimeout(r, 15));
-        expect(toasts).toEqual(["Still loading the book…"]);
+        await wait(15);
+        btn.click();
+        drawn = true;
+        await wait(120);
+        expect(bar.hidden).toBe(true);
+        expect(spoken).toEqual([]);
+        expect(toasts).toEqual([]);
+
+        // It says so once it takes a moment, and starts by itself.
+        drawn = false;
+        btn.click();
+        await wait(250);
+        expect(spoken).toEqual([]);
+        expect(toasts).toEqual(["Loading the book…"]);
+        drawn = true;
+        await wait(120);
+        expect(spoken).toEqual(["One."]);
+        expect(play.getAttribute("aria-label")).toBe("Pause");
     });
 
     test("delays buffering indicator by 100ms, honors end-of-chapter sleep timer, startFrom(), and keyboard shortcuts", async () => {

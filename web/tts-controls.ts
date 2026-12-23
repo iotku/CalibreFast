@@ -67,6 +67,9 @@ export interface ReadAloudControls<C extends Chunk> {
 
 /** Delay before showing the buffering pulse on Play (--duration-wait: 100ms in scales.css). */
 const BUFFER_DELAY_MS = 100;
+/** Play pressed before the page is drawn (between two chapters, a book just opened): how long it waits, and how often it looks. */
+const LOAD_WAIT_MS = 10_000;
+const LOAD_CHECK_MS = 50;
 
 /** Wires up the controls; null when the page has none. */
 export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<C>): ReadAloudControls<C> | null {
@@ -296,10 +299,23 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
 
     // ---- open, close, play ----
 
-    async function start(loader: (n: Narrator<C>) => Promise<StartHereResult> | StartHereResult = source.startHere): Promise<boolean> {
-        const res = await loader(narrator);
+    /** Loads what to read, waiting for the page if it isn't drawn yet. False if there's nothing, or gen is over (closed, or pressed again). */
+    async function start(gen: number, loader: (n: Narrator<C>) => Promise<StartHereResult> | StartHereResult = source.startHere): Promise<boolean> {
+        const began = performance.now();
+        let said = false;
+        let res = await loader(narrator);
+        while (res === "loading" && performance.now() - began < LOAD_WAIT_MS) {
+            await new Promise((go) => setTimeout(go, LOAD_CHECK_MS));
+            if (gen !== barGen || bar.hidden) return false;
+            res = await loader(narrator);
+            if (res === "loading" && !said && performance.now() - began >= BUFFER_DELAY_MS) {
+                said = true;
+                source.toast("Loading the book…");
+            }
+        }
+        if (gen !== barGen || bar.hidden) return false;
         if (res === true) return true;
-        source.toast(res === "loading" ? "Still loading the book…" : "There's no text to read here.");
+        source.toast(res === "loading" ? "The book is still loading. Try again in a moment." : "There's no text to read here.");
         if (!narrator.playing) engine.hold?.(false, options()); // primed for nothing
         return false;
     }
@@ -313,7 +329,7 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
         showAIOnly();
         engine.clearFailures?.();
         void fillVoices();
-        if ((await start(loader)) && gen === barGen && !bar.hidden) narrator.play();
+        if (await start(gen, loader)) narrator.play();
     }
 
     function startFrom(loader: (n: Narrator<C>) => Promise<StartHereResult> | StartHereResult): void {
@@ -343,8 +359,8 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
             narrator.play();
         } else {
             const gen = ++barGen;
-            void start().then((ok) => {
-                if (ok && gen === barGen && !bar.hidden) narrator.play();
+            void start(gen).then((ok) => {
+                if (ok) narrator.play();
             });
         }
     }
