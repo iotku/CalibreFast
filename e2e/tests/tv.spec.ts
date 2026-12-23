@@ -602,3 +602,49 @@ test("a big cloud: off-screen lines are skipped, and it looks and orders as it d
   await expect(letter).toHaveAttribute("aria-current", "true");
   await expect(page.locator(".agg-letter").last()).toBeInViewport();
 });
+
+test("read aloud: holding Fast Forward moves on without asking for each sentence, and the voice goes on after", async ({ page }) => {
+  const samples = 8000 * 3;
+  const wav = Buffer.alloc(44 + samples * 2);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(36 + samples * 2, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(16000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(samples * 2, 40);
+  // As the server's limit does: so many a minute, cancelled ones too.
+  let asked = 0;
+  await page.route("**/api/tts/voices", (r) => r.fulfill({ json: { on: true, ok: true, voices: ["af_heart"] } }));
+  await page.route("**/api/tts", (r) => (++asked > 60 ? r.fulfill({ status: 429, body: "too many requests; try again in a minute" }) : r.fulfill({ contentType: "audio/wav", body: wav })));
+  await page.addInitScript(() => localStorage.setItem("tts-voice", "server:af_heart"));
+  // A TV's web view has no voices of its own.
+  await page.addInitScript(() => delete (window as unknown as Record<string, unknown>)["speechSynthesis"]);
+
+  await page.goto(`/read?uuid=${await uuidOf(page, EPUB_TITLE)}`);
+  await expect(page.locator("#progress-label")).not.toHaveText("—", { timeout: 15_000 });
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
+  await page.evaluate(() => dispatchEvent(new KeyboardEvent("keydown", { key: "MediaPlayPause", cancelable: true })));
+  const play = page.locator("#tts-play");
+  await expect(play).toHaveAttribute("aria-label", "Pause");
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  // Held for three seconds.
+  await page.evaluate(async () => {
+    for (let i = 0; i < 60; i++) {
+      dispatchEvent(new KeyboardEvent("keydown", { key: "MediaFastForward", cancelable: true, repeat: i > 0 }));
+      await new Promise((go) => setTimeout(go, 50));
+    }
+  });
+  const held = asked;
+  expect(held).toBeLessThan(30);
+  await expect.poll(() => asked).toBeGreaterThan(held);
+  await page.waitForTimeout(2500);
+  await expect(play).toHaveAttribute("aria-label", "Pause");
+  await page.evaluate(() => dispatchEvent(new KeyboardEvent("keydown", { key: "MediaPlayPause", cancelable: true })));
+  await expect(play).toHaveAttribute("aria-label", "Read aloud");
+});
