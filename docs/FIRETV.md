@@ -18,10 +18,56 @@ You need a Mac, Linux or Windows computer with JDK 17 to 27, Gradle 9.6 or later
 sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
 ```
 
-On the TV, open Settings → My Fire TV → About, press the device's name 7 times, then turn on **ADB Debugging** in Developer Options. The TV's address is under About → Network. Then, with `ANDROID_HOME` set to the Android tools' folder:
+On the TV, open Settings → My Fire TV → About, press the device's name 7 times, then turn on **ADB Debugging** in Developer Options. The TV's address is under About → Network. Then, from a checkout of `master`:
 
 ```bash
-cd android && gradle :tv:assembleDebug
+android/deploy.sh TV_ADDRESS
+```
+
+It builds the app, signs it, installs it and opens it. The first time, the TV asks whether to allow the computer: accept, and run it again. The app is then under Your Apps. Turn ADB Debugging off afterwards.
+
+**To update the app**, run it again; it remembers the address (in `android/.tv-address`, which Git ignores), and the app keeps its sign-ins. That's only needed when something in `android/` changed: everything else comes from the server, so update that and reopen the app.
+
+| | |
+|---|---|
+| `android/deploy.sh` | Install on the same TV as last time |
+| `android/deploy.sh --debug` | Install the debug build, beside the release one |
+| `android/deploy.sh --build-only` | Build and sign, install nothing |
+
+The script looks for the Android tools in their usual folders; set `ANDROID_HOME` if yours are elsewhere. If the `gradle` on your `PATH` is too old, it uses a newer one that another project's Gradle wrapper downloaded, if there is one. It's a bash script: on Windows, run it in Git Bash or WSL, or take the steps by hand.
+
+The app asks for your server's address once. Hold **Menu** to change it.
+
+**Fire TVs with Vega OS** don't run Android apps, so not this one either.
+
+### The signing key
+
+A TV takes an update only when it's signed with the same key as the app it has. With another key, the app has to be removed first, which signs the TV out.
+
+By default the script signs with this computer's Android debug key, `~/.android/debug.keystore`. **Back that file up**: another computer has a different one. Its password is publicly known, so it's fine for your own TV, but not for an app you give to others.
+
+For that, make a key of your own, kept outside the repository and backed up:
+
+```bash
+keytool -genkeypair -keystore ~/calibrefast-tv.jks -alias calibrefast -keyalg RSA -keysize 4096 -validity 10000
+```
+
+The script uses it when `CF_ANDROID_KEYSTORE` (the file's full path) and `CF_ANDROID_KEYSTORE_PASSWORD` are set.
+
+### Debug and release
+
+The release build needs an `https://` server. The debug build also opens plain `http://` addresses, and lets a computer connected with adb look into its pages. The two install side by side, each with its own sign-ins.
+
+### By hand
+
+What the script does, with `ANDROID_HOME` set to the Android tools' folder:
+
+```bash
+cd android && gradle :tv:assembleRelease
+```
+
+```bash
+$ANDROID_HOME/build-tools/36.0.0/apksigner sign --ks ~/.android/debug.keystore --ks-pass pass:android --out tv/build/calibrefast-tv.apk tv/build/outputs/apk/release/tv-release-unsigned.apk
 ```
 
 ```bash
@@ -29,24 +75,10 @@ adb connect TV_ADDRESS:5555
 ```
 
 ```bash
-adb install -r tv/build/outputs/apk/debug/tv-debug.apk
+adb -s TV_ADDRESS:5555 install -r tv/build/calibrefast-tv.apk
 ```
 
-Accept the prompt on the TV the first time. The app is then under Your Apps. The same steps update it. Turn ADB Debugging off afterwards.
-
-The app asks for your server's address once. Hold **Menu** to change it.
-
-**Fire TVs with Vega OS** don't run Android apps, so not this one either.
-
-### Debug and release
-
-The debug build above also opens plain `http://` addresses, and lets a computer connected with adb look into its pages. A release build does neither: it needs `https://`. It must be signed with a key of your own, kept outside the repository and backed up, since only the same key can sign its updates:
-
-```bash
-keytool -genkeypair -keystore ~/calibrefast-tv.jks -alias calibrefast -keyalg RSA -keysize 4096 -validity 10000
-```
-
-Build it with `CF_ANDROID_KEYSTORE` (the file's full path) and `CF_ANDROID_KEYSTORE_PASSWORD` set, using `gradle :tv:assembleRelease`. Without them the release build is unsigned and won't install. The two builds install side by side.
+With a key of your own set, Gradle signs the app itself: skip the second step, and install `tv/build/outputs/apk/release/tv-release.apk`.
 
 ## The remote
 
