@@ -783,3 +783,26 @@ test("the page glides to the selection: never back, and a held arrow doesn't lea
   expect(jump.moved).toBeGreaterThan(100);
   expect(Math.abs(jump.after)).toBeLessThan(2);
 });
+
+test("at the end of a row or the page, an arrow isn't left to the browser", async ({ page }) => {
+  // Android's WebView moves the focus itself with a key the page doesn't take. Chrome doesn't, so: is it taken?
+  await page.goto("/");
+  await expect.poll(() => at(page)).not.toBe("page"); // a book, or Resume
+  await page.evaluate(() => {
+    const w = window as unknown as { left: string[] };
+    w.left = [];
+    addEventListener("keydown", (e) => setTimeout(() => e.defaultPrevented || w.left.push(e.key)), true);
+  });
+  const row = page.locator("#row-latest .book-link");
+  await row.first().focus();
+  const first = await at(page);
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowLeft");
+  expect(await at(page)).toBe(first);
+  const top = page.locator(".site-bar a").first();
+  await top.focus();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowLeft");
+  await expect(top).toBeFocused();
+  await page.waitForTimeout(50);
+  expect(await page.evaluate(() => (window as unknown as { left: string[] }).left)).toEqual([]);
+});
