@@ -269,8 +269,8 @@ func TestCalibreVLImportExport(t *testing.T) {
 		t.Fatalf("export of a personal shelf: %d", rec.Code)
 	}
 	// No copy of metadata.db, no write.
-	origDir := backupDir
-	t.Cleanup(func() { backupDir = origDir })
+	useTestBackups(t) // puts backupDir back, once the exports' checks are done
+	backupKeep = 10   // more than are made here: none is pruned before its check
 	backupDir = filepath.Join(t.TempDir(), "not-a-dir")
 	if err := os.WriteFile(backupDir, nil, 0o600); err != nil {
 		t.Fatal(err)

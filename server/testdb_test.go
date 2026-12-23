@@ -77,6 +77,9 @@ func setupTestAppDB(t testing.TB) {
 		// later test.
 		logErr(catalogFlush(), "test cleanup: catalog")
 		favNotifyWG.Wait()
+		// So are the backup checks it left running: one that fails tells the
+		// admins, and with no appDB that crashed the whole test run.
+		backupsChecking.Wait()
 		db.Close()
 		appDB, hcSync, hcLinks, hcAuthors = orig, origSync, origLinks, origAuthors
 	})
