@@ -492,3 +492,100 @@ test("the greeting shows the whole name, and the quote beside it gives way", asy
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1280);
   expect(await cut("#greeting-hello")).toBe(true);
 });
+
+test("the Authors page: every link is reached, and passing over one asks the server nothing", async ({ page }) => {
+  const asked: string[] = [];
+  page.on("request", (r) => r.url().includes("api=1") && asked.push(r.url()));
+  await page.goto("/authors");
+  // Many more authors than the test library has, in lines of differing size.
+  await page.locator("#aggregate-grid").evaluate((grid) => {
+    const some = [...grid.querySelectorAll("a")];
+    for (let i = 0; i < 1500; i++) {
+      const a = some[i % some.length]!.cloneNode(true) as HTMLElement;
+      a.className = `agg-item agg-t${1 + ((i * 7) % 5)}`;
+      grid.append(a, " ");
+    }
+    grid.querySelectorAll("a").forEach((a, i) => (a.id = `n${i}`));
+    grid.querySelector<HTMLElement>("#n300")!.focus();
+  });
+  const box = () =>
+    page.evaluate(() => {
+      const r = document.activeElement!.getBoundingClientRect();
+      return { n: Number(document.activeElement!.id.slice(1)), top: r.top, bottom: r.bottom, y: r.top + scrollY, height: innerHeight };
+    });
+  // Right goes along the line one by one, and stops at its end.
+  let last = await box();
+  for (let i = 0; i < 30; i++) {
+    await page.keyboard.press("ArrowRight");
+    const now = await box();
+    if (now.n === last.n) break;
+    expect(now.n).toBe(last.n + 1);
+    last = now;
+  }
+  // Down and up go a line at a time, and stay on screen.
+  for (const [key, sign] of [["ArrowDown", 1], ["ArrowUp", -1]] as const) {
+    for (let i = 0; i < 25; i++) {
+      await page.keyboard.press(key);
+      const now = await box();
+      expect((now.y - last.y) * sign).toBeGreaterThan(5);
+      expect((now.y - last.y) * sign).toBeLessThan(90);
+      expect(now.top).toBeGreaterThan(100); // clear of the bars
+      expect(now.bottom).toBeLessThanOrEqual(now.height);
+      last = now;
+    }
+  }
+  expect(asked).toEqual([]);
+  // Resting on one shows its books.
+  await expect(page.locator("#agg-preview")).toBeVisible();
+  expect(asked).toHaveLength(1);
+});
+
+test("a big cloud: off-screen lines are skipped, and it looks and orders as it did", async ({ page }) => {
+  // A big library's page: its first entries, then the rest as the server sends them.
+  await page.route(/\/authors(\?part=rest)?$/, async (route) => {
+    const res = await route.fetch({ url: route.request().url().replace("?part=rest", "") });
+    const html = await res.text();
+    const start = html.indexOf('id="aggregate-grid"');
+    const open = html.indexOf(">", start) + 1;
+    const close = html.indexOf("</div>", open);
+    const some = html.slice(open, close).match(/<a [\s\S]*?<\/a>/g)!;
+    const entries = (n: number) => Array.from({ length: n }, (_, i) => some[i % some.length]!.replace(/agg-t\d/, `agg-t${1 + ((i * 7) % 5)}`)).join("\n");
+    if (route.request().url().includes("part=rest")) return route.fulfill({ contentType: "text/html", body: entries(1200) });
+    // The test library is too small to be offered an order.
+    const head = html.slice(0, start).replace(/(<div id="agg-order"[^>]*) hidden>/, '$1><button type="button" class="agg-pill" data-order="count">Most books</button><button type="button" class="agg-pill" data-order="az">A–Z</button>');
+    return route.fulfill({ response: res, body: `${head}id="aggregate-grid" class="agg-cloud" data-rest="">${entries(300)}${html.slice(close)}` });
+  });
+  /** Where each link is, from the cloud's top, with nothing skipped. */
+  const places = () =>
+    page.evaluate(() => {
+      const grid = document.querySelector("#aggregate-grid")!;
+      grid.querySelectorAll<HTMLElement>(".agg-lines").forEach((g) => (g.style.contentVisibility = "visible"));
+      const top = grid.getBoundingClientRect().top;
+      const all = [...grid.querySelectorAll("a")].map((a) => [a.textContent, Math.round(a.getBoundingClientRect().left), Math.round(a.getBoundingClientRect().top - top)].join());
+      grid.querySelectorAll<HTMLElement>(".agg-lines").forEach((g) => (g.style.contentVisibility = ""));
+      return all;
+    });
+  const groups = page.locator("#aggregate-grid > .agg-lines");
+  const plain = () =>
+    page.evaluate(() => {
+      const grid = document.querySelector("#aggregate-grid")!;
+      grid.replaceChildren(...[...grid.children].flatMap((g) => (g.classList.contains("agg-lines") ? [...g.children] : [g])));
+    });
+
+  await page.goto("/authors");
+  await expect.poll(() => groups.count()).toBeGreaterThan(5);
+  const height = await page.locator("#aggregate-grid").evaluate((g) => g.getBoundingClientRect().height);
+  const grouped = await places();
+  expect(grouped).toHaveLength(1500);
+  await plain();
+  expect(grouped).toEqual(await places());
+  expect(Math.abs((await page.locator("#aggregate-grid").evaluate((g) => g.getBoundingClientRect().height)) - height)).toBeLessThan(2);
+
+  // A–Z puts the letters in, and the bar still jumps to one far down.
+  await page.locator('#agg-order [data-order="az"]').click();
+  await expect.poll(() => groups.count()).toBeGreaterThan(5);
+  const letter = page.locator("#agg-letters a").last();
+  await letter.click();
+  await expect(letter).toHaveAttribute("aria-current", "true");
+  await expect(page.locator(".agg-letter").last()).toBeInViewport();
+});

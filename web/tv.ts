@@ -18,7 +18,7 @@
 
 import { el, modalOpen } from "./dom.js";
 import { inShell, onShell, tellShell } from "./shell.js";
-import { toward, type Box, type Dir } from "./tv-focus.js";
+import { distance, toward, type Box, type Dir } from "./tv-focus.js";
 
 type Button = "back" | "menu" | "play" | "rewind" | "forward";
 
@@ -48,6 +48,9 @@ function focused(): HTMLElement | null {
 // ---- moving the focus ------------------------------------------------------
 
 const CONTROLS = "a[href], button, input, select, textarea, summary, [tabindex]";
+/** The links of an aggregate page, in reading order, and its groups of lines (aggregate.ts groupLines). */
+const CLOUD = ".agg-cloud";
+const LINES = "agg-lines";
 /** Bars that stay on screen: reached only when the page has nothing more that way. */
 const FIXED = ".site-bar, .page-head";
 const READER_PANEL = ".r-sidebar.open, .r-sheet.open";
@@ -58,19 +61,74 @@ function scope(): HTMLElement {
     return over ?? focused()?.closest<HTMLElement>(".nav-open .tb-nav, .tb-menu-list") ?? document.body;
 }
 
-function controls(within: HTMLElement): HTMLElement[] {
-    return [...within.querySelectorAll<HTMLElement>(CONTROLS)].filter((e) => {
-        if ((e as HTMLButtonElement).disabled || (e.tabIndex < 0 && e.getAttribute("role") !== "tab")) return false;
-        // A card is one stop: what its small buttons do is in the popup.
-        const card = e.closest(".book");
-        if (card && !e.classList.contains("book-link") && card.querySelector(".book-link")) return false;
-        // The popup's arrows: Rewind and Fast Forward press them.
-        return !e.matches(".r-handle, .modal-nav");
-    });
+function isStop(e: HTMLElement): boolean {
+    if ((e as HTMLButtonElement).disabled || (e.tabIndex < 0 && e.getAttribute("role") !== "tab")) return false;
+    // A card is one stop: what its small buttons do is in the popup.
+    const card = e.closest(".book");
+    if (card && !e.classList.contains("book-link") && card.querySelector(".book-link")) return false;
+    // The popup's arrows: Rewind and Fast Forward press them.
+    return !e.matches(".r-handle, .modal-nav");
+}
+
+interface Stop {
+    item: HTMLElement;
+    box: DOMRect;
+}
+
+/** The controls at least partly between two heights on screen. */
+function controls(within: HTMLElement, top: number, bottom: number): Stop[] {
+    const found: Stop[] = [];
+    const add = (item: HTMLElement): void => {
+        const box = item.getBoundingClientRect();
+        if ((box.width > 0 || box.height > 0) && box.bottom >= top && box.top <= bottom && isStop(item)) found.push({ item, box });
+    };
+    const look = (part: Element): void => {
+        if (part.matches(CLOUD)) {
+            if (part.getClientRects().length) cloudRun(part, top, bottom).forEach(add);
+        } else if (part.querySelector(CLOUD)) {
+            for (const child of part.children) {
+                if (child instanceof HTMLElement && child.matches(CONTROLS)) add(child);
+                look(child);
+            }
+        } else {
+            part.querySelectorAll<HTMLElement>(CONTROLS).forEach(add);
+        }
+    };
+    look(within);
+    return found;
+}
+
+/**
+ * The links of a cloud (the Authors page has thousands) around those heights,
+ * found by halving, as they're in reading order: asking each one where it is
+ * at every press is slow on a TV.
+ */
+function cloudRun(cloud: Element, top: number, bottom: number): HTMLElement[] {
+    const kids = cloud.children;
+    // A line's links differ in size, so their edges aren't quite in order.
+    const line = 80;
+    let from = 0;
+    for (let to = kids.length; from < to; ) {
+        const mid = (from + to) >> 1;
+        if (kids[mid]!.getBoundingClientRect().bottom < top - line) from = mid + 1;
+        else to = mid;
+    }
+    const run: HTMLElement[] = [];
+    for (let k: Element | null = kids[from] ?? null; k && k.getBoundingClientRect().top <= bottom + line; k = k.nextElementSibling) {
+        if (k.classList.contains(LINES)) run.push(...cloudRun(k, top, bottom));
+        else if (k instanceof HTMLElement && k.matches(CONTROLS)) run.push(k);
+    }
+    return run;
 }
 
 function focusOn(e: HTMLElement): void {
     e.focus({ preventScroll: true });
+    // A cloud's lines are short and many, and scrolling a long page is slow
+    // on a TV: only once the focus gets near the edge of the screen.
+    if (e.closest(CLOUD)) {
+        const r = e.getBoundingClientRect();
+        if (r.top > innerHeight / 4 && r.bottom < innerHeight * 0.8) return;
+    }
     // Cards are centred by the focusin listener below, whoever focused them.
     // A bar itself never scrolls, but the menus that hang off it do.
     if (e.closest(".tb-nav, .tb-menu-list")) e.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -101,20 +159,28 @@ function move(dir: Dir): boolean {
     const from = focused();
     const within = scope();
     if (!from || !within.contains(from)) return focusFirst(within);
+    // Sideways stays in the line, so nothing above or below it counts. Up and
+    // down look a little way first, then everywhere.
+    if (dir === "left" || dir === "right") return moveWithin(0, true, from, within, dir) === true;
+    return moveWithin(innerHeight / 4, false, from, within, dir) ?? moveWithin(Infinity, true, from, within, dir) === true;
+}
+
+/**
+ * Move to the nearest control no further than reach above or below. Null,
+ * with nothing done: one further off could be nearer (never when last).
+ */
+function moveWithin(reach: number, last: boolean, from: HTMLElement, within: HTMLElement, dir: Dir): boolean | null {
     const box = from.getBoundingClientRect();
     const near: { item: HTMLElement; box: Box }[] = [];
     const fixed: { item: HTMLElement; box: Box }[] = [];
-    const bar = from.closest(FIXED);
-    for (const item of controls(within)) {
-        if (item === from) continue;
-        const r = item.getBoundingClientRect();
-        if (r.width === 0 && r.height === 0) continue;
-        (item.closest(FIXED) ? fixed : near).push({ item, box: r });
+    for (const c of controls(within, box.top - reach, box.bottom + reach)) {
+        if (c.item !== from) (c.item.closest(FIXED) ? fixed : near).push(c);
     }
     // In a bar, sideways stays in it, and down goes to what's on screen.
-    const groups = bar ? (dir === "down" || dir === "up" ? [[...fixed, ...near]] : [fixed]) : [near, fixed];
+    const groups = from.closest(FIXED) ? (dir === "down" || dir === "up" ? [[...fixed, ...near]] : [fixed]) : [near, fixed];
     for (const group of groups) {
         const to = toward(box, group, dir).find(shown);
+        if (!last && (!to || (distance(box, to.getBoundingClientRect(), dir) ?? Infinity) > reach)) return null;
         if (group === groups[0] && readOn(from, to, dir)) return true;
         if (to) {
             focusOn(to);
@@ -126,12 +192,14 @@ function move(dir: Dir): boolean {
 
 /** The first book on screen, else the first control. */
 function focusFirst(within: HTMLElement): boolean {
-    const all = controls(within).filter(shown);
-    const onScreen = all.filter((e) => {
-        const r = e.getBoundingClientRect();
-        return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
-    });
-    const to = onScreen.find((e) => e.matches(".book-link")) ?? onScreen.find((e) => !e.closest(FIXED)) ?? onScreen[0] ?? all[0];
+    const onScreen = controls(within, 1, innerHeight - 1)
+        .filter((c) => c.box.right > 0 && c.box.left < innerWidth && shown(c.item))
+        .map((c) => c.item);
+    const to =
+        onScreen.find((e) => e.matches(".book-link")) ??
+        onScreen.find((e) => !e.closest(FIXED)) ??
+        onScreen[0] ??
+        controls(within, -Infinity, Infinity).find((c) => shown(c.item))?.item;
     if (!to) return false;
     focusOn(to);
     return true;
@@ -276,8 +344,7 @@ function offTheBars(from: HTMLElement, dir: Dir): boolean {
     };
     const top = middle(from) < innerHeight / 2;
     if (dir !== (top ? "down" : "up")) return false;
-    const same = controls(document.body).filter((e) => e !== from && shown(e) && middle(e) < innerHeight / 2 === top);
-    const group = same.map((item) => ({ item, box: item.getBoundingClientRect() }));
+    const group = controls(document.body, -Infinity, Infinity).filter(({ item }) => item !== from && shown(item) && middle(item) < innerHeight / 2 === top);
     if (toward(from.getBoundingClientRect(), group, dir).length) return false;
     toggleBars();
     return true;

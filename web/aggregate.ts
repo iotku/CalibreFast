@@ -297,6 +297,7 @@ function setOrder(order: Order): void {
         nodes.push(a);
     }
     grid.replaceChildren(...nodes);
+    groupLines();
     letters.replaceChildren(...jump);
     letters.hidden = order !== "az" || jump.length < 2;
     queueSpy();
@@ -308,6 +309,45 @@ function setOrder(order: Order): void {
     } catch {
         // private window or blocked storage: the order just isn't remembered
     }
+}
+
+/** Lines in a group: about a screen on a TV. */
+const GROUP_LINES = 12;
+
+/**
+ * On a TV, a big cloud's lines go into groups the browser leaves out of its
+ * work while they're off screen (.agg-lines): thousands of links otherwise
+ * slow down every move of the focus. Whole lines, so it looks the same; a
+ * TV's page has one width, so they stay whole.
+ */
+function groupLines(): void {
+    if (document.documentElement.dataset["tv"] === undefined || items.length < 200 || browse.hidden) return;
+    const entries = [...grid.children];
+    const boxes = entries.map((e) => e.getBoundingClientRect());
+    const groups: { entries: Element[]; top: number; bottom: number }[] = [];
+    let lines = GROUP_LINES;
+    let right = Infinity;
+    entries.forEach((e, i) => {
+        const box = boxes[i]!;
+        // Back at the left: a new line.
+        if (box.left < right && ++lines > GROUP_LINES) {
+            groups.push({ entries: [], top: box.top, bottom: box.bottom });
+            lines = 1;
+        }
+        right = box.right;
+        const group = groups[groups.length - 1]!;
+        group.entries.push(e);
+        group.top = Math.min(group.top, box.top);
+        group.bottom = Math.max(group.bottom, box.bottom);
+    });
+    grid.replaceChildren(
+        ...groups.map((g) => {
+            const group = el("div", { className: "agg-lines" }, ...g.entries);
+            // Its height until it's first drawn.
+            group.style.setProperty("contain-intrinsic-height", `auto ${g.bottom - g.top}px`);
+            return group;
+        }),
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -347,7 +387,10 @@ function spy(): void {
     const line = barBottom() + 8; // jumpTo leaves a heading 4px below the bar: that counts as passed
     let current = 0;
     for (const [i, h] of heads().entries()) {
-        if (h.getBoundingClientRect().top > line) break;
+        // Its group first: asking about what's in one off screen makes the browser lay it out.
+        const group = h.closest(".agg-lines")?.getBoundingClientRect();
+        if (group && group.top > line) break;
+        if (!(group && group.bottom <= line) && h.getBoundingClientRect().top > line) break;
         current = i;
     }
     markCurrent(current);
@@ -483,6 +526,7 @@ if ("rest" in grid.dataset) {
                     // as above
                 }
                 if (!orderBar.hidden && (saved === "az" || saved === "shuffle")) setOrder(saved);
+                else groupLines();
                 grid.classList.remove("agg-pending");
             });
         }, 0),
@@ -562,7 +606,21 @@ async function showPreview(a: HTMLAnchorElement): Promise<void> {
 function hidePreview(): void {
     clearTimeout(hoverTimer);
     previewFor = null;
+    resting = null;
     preview.hidden = true;
+}
+
+/** The entry the focus has just reached, until its preview is due. */
+let resting: HTMLAnchorElement | null = null;
+
+/** Preview the focused entry once the focus rests on it: passing over one asks the server nothing. */
+function previewAtRest(a: HTMLAnchorElement): void {
+    hidePreview();
+    resting = a;
+    hoverTimer = window.setTimeout(() => {
+        resting = null;
+        void showPreview(a);
+    }, HOVER_DELAY);
 }
 
 const ENTRY = "a.agg-item, a.agg-chip";
@@ -583,13 +641,14 @@ if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
 // From the keyboard: preview what has focus.
 page.addEventListener("focusin", (e) => {
     const a = (e.target as Element).closest<HTMLAnchorElement>(ENTRY);
-    if (a?.matches(":focus-visible")) void showPreview(a);
+    if (a?.matches(":focus-visible")) previewAtRest(a);
 });
 page.addEventListener("focusout", hidePreview);
 document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") hidePreview();
 });
-window.addEventListener("scroll", hidePreview, { passive: true });
+// Reaching an entry may scroll the page to it: that isn't leaving it.
+window.addEventListener("scroll", () => (resting ? previewAtRest(resting) : hidePreview()), { passive: true });
 
 // A library page: books for offline reading that this device is missing (book-sync.ts).
 /*
