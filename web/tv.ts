@@ -18,7 +18,7 @@
 
 import { el, modalOpen } from "./dom.js";
 import { inShell, onShell, tellShell } from "./shell.js";
-import { glideBy, glideIntoView, gliding, readyToSlide, toGo } from "./tv-glide.js";
+import { followClosely, glideBy, glideIntoView, gliding, readyToSlide, toGo } from "./tv-glide.js";
 import { beside, columnOf, nextLine, type Box, type Dir, type Stop } from "./tv-focus.js";
 
 type Button = "back" | "menu" | "play" | "rewind" | "forward";
@@ -136,6 +136,28 @@ function ahead(): boolean {
     const r = gliding() ? focused()?.getBoundingClientRect() : undefined;
     return !!r && (r.bottom > innerHeight || r.top < 0 || r.right > innerWidth || r.left < 0);
 }
+
+/**
+ * ↑ and ↓ held go a line of books this often (ms). A remote sends 20 presses
+ * a second, more than a TV can draw lines for: they'd pile up, run to the
+ * last line drawn, and stop there until the next ones are.
+ */
+const LINE_EVERY = 100;
+/** The arrow that's down, and when it last moved. */
+let down = { key: "", at: -Infinity };
+
+/** An arrow held down is to wait. Not by e.repeat alone: a Fire TV's remote doesn't set it. */
+function tooSoon(e: KeyboardEvent): boolean {
+    const held = e.repeat || e.key === down.key;
+    const now = performance.now();
+    const lines = (e.key === "ArrowUp" || e.key === "ArrowDown") && !!focused()?.closest(".book") && !modalOpen();
+    if (lines ? held && now - down.at < LINE_EVERY : e.repeat && ahead()) return true;
+    down = { key: e.key, at: now };
+    followClosely(held && lines);
+    return false;
+}
+addEventListener("keyup", () => (down.key = ""), true);
+addEventListener("blur", () => (down.key = "")); // the window's: capturing, it would be every control's
 
 function focusOn(e: HTMLElement): void {
     e.focus({ preventScroll: true });
@@ -549,7 +571,7 @@ addEventListener(
         // ↑ and ↓ after each other keep the column they started in, whoever moves the focus.
         if (e.key !== "ArrowUp" && e.key !== "ArrowDown") column = null;
         else if (column === null && focused()) column = columnOf(focused()!.getBoundingClientRect());
-        if (e.repeat && ARROWS[e.key] && ahead()) return take(e);
+        if (ARROWS[e.key] && tooSoon(e)) return take(e);
         const button = BUTTONS[e.key];
         if (button) {
             take(e);

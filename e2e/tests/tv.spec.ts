@@ -806,3 +806,41 @@ test("at the end of a row or the page, an arrow isn't left to the browser", asyn
   await page.waitForTimeout(50);
   expect(await page.evaluate(() => (window as unknown as { left: string[] }).left)).toEqual([]);
 });
+
+test("All books: a held arrow goes at a pace the grid keeps up with, and the books come well ahead", async ({ page }) => {
+  // A library of many pages, whose later ones are only asked for.
+  const asked: number[] = [];
+  await page.route("**/books", async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, body: (await res.text()).replace(/data-total-books="\d+"/, 'data-total-books="6000"') });
+  });
+  await page.route(/\/pages\/.*page\d+\.json/, async (route) => {
+    const n = Number(/page(\d+)\.json/.exec(route.request().url())![1]);
+    asked.push(n);
+    if (n === 1) await route.continue();
+    else await route.fulfill({ json: [] });
+  });
+  await page.goto("/books");
+  await expect.poll(() => at(page)).toMatch(/^book /);
+  await expect.poll(() => asked).toContain(3);
+
+  // A Fire TV's remote doesn't mark a held key's presses as repeats: only no keyup comes between them.
+  const lines = (presses: number, held: boolean) =>
+    page.evaluate(
+      ([presses, held]) => {
+        const top = () => (document.activeElement!.closest(".book") as HTMLElement).offsetTop;
+        const send = (type: string) => document.activeElement!.dispatchEvent(new KeyboardEvent(type, { key: "ArrowDown", bubbles: true, cancelable: true }));
+        const seen = new Set([top()]);
+        for (let i = 0; i < presses; i++) {
+          send("keydown");
+          if (!held) send("keyup");
+          seen.add(top());
+        }
+        send("keyup");
+        return seen.size - 1;
+      },
+      [presses, held] as const,
+    );
+  expect(await lines(3, true)).toBe(1);
+  expect(await lines(3, false)).toBe(3); // pressed three times: none is lost
+});
