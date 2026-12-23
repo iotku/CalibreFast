@@ -469,3 +469,26 @@ test("a cover's title shows only on the selected card, and the other books being
   for (const w of await others.evaluateAll((all) => all.map((b) => b.getBoundingClientRect().width))) expect(w).toBeGreaterThanOrEqual(159);
   await context.close();
 });
+
+test("the greeting shows the whole name, and the quote beside it gives way", async ({ page }, info) => {
+  await page.goto("/");
+  const hello = page.locator("#greeting-hello");
+  await expect(hello).toContainText(",");
+  await expect(page.locator("#greeting-quote")).toBeVisible();
+  // A quote longer than the row, whichever is today's.
+  await page.locator("#greeting-quote q").evaluate((q) => (q.textContent = "A long line about books. ".repeat(20)));
+  // To a fraction of a pixel, which is all it takes (scrollWidth is rounded).
+  const cut = (id: string) =>
+    page.locator(id).evaluate((e) => {
+      const text = document.createRange();
+      text.selectNodeContents(e);
+      return text.getBoundingClientRect().width > e.getBoundingClientRect().width + 0.02;
+    });
+  expect(await cut("#greeting-hello")).toBe(false);
+  expect(await cut("#greeting-quote")).toBe(true);
+  await page.screenshot({ path: info.outputPath("greeting.png") });
+  // A name too long for the row is cut short, inside it.
+  await hello.evaluate((h) => (h.textContent = "Good afternoon, " + "x".repeat(200)));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1280);
+  expect(await cut("#greeting-hello")).toBe(true);
+});
