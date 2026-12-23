@@ -16,8 +16,10 @@
    cut short with its whole text in the tooltip (discover.ts showQuote). */
 .head-quote {
     display: none;
-    /* It gives way first: the greeting stays whole while it can. */
-    flex: 0 1000 auto;
+    /* Only the room left over: shrinking along with the greeting, however
+       much more, still took a hair off that, and with it the name's end. */
+    flex: 1 1 0;
+    max-width: max-content;
     min-width: 0;
     margin: 0;
     color: var(--text-secondary);
