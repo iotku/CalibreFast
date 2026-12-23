@@ -672,7 +672,7 @@ test("in the app: the account menu leads to Who's reading?, and has nothing of a
   await tv.goto("/books");
   await expect.poll(() => tv.evaluate(() => (window as unknown as { told: { type: string; name?: string }[] }).told.find((m) => m.type === "me")?.name)).toBeTruthy();
   const items = await menu(tv);
-  expect(items).toContain("Who's reading?");
+  expect(items[0]).toBe("Who's reading?");
   for (const gone of ["Manage users", "Server", "Upload books", "Bulk edit", "Device and Hardcover sync"]) expect(items).not.toContain(gone);
   await tv.getByRole("button", { name: "Who's reading?" }).click();
   expect(await tv.evaluate(() => (window as unknown as { told: { type: string }[] }).told.some((m) => m.type === "people"))).toBe(true);

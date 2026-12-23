@@ -79,7 +79,7 @@ The sign-in page has **Sign in with a code from another device**: open the addre
 
 ## Who's reading?
 
-Each person on the TV has a login of their own, so their own place in every book, shelves, voice and reading settings. **Who's reading?** is in the account menu, and the app starts there once there's a second person or a PIN; with one person and no PIN it opens the library directly. It also asks again when you come back after 5 minutes away.
+Each person on the TV has a login of their own, so their own place in every book, shelves, voice and reading settings. **Who's reading?** is at the top of the account menu, and the app starts there once there's a second person or a PIN; with one person and no PIN it opens the library directly. It also asks again when you come back after 5 minutes away.
 
 - **Add person** shows a sign-in code. That person approves it on their own phone or computer. They're on the list from then on.
 - **PINs and people** adds, changes or removes a PIN of four digits, and removes a person from the TV. A person's own PIN is asked first.
