@@ -12,7 +12,7 @@ Use a window of 1280×720, the size a TV shows a page at (`tvWidth` in `server/s
 
 ## Installing the app
 
-You need a Mac, Linux or Windows computer with JDK 17 to 24, Gradle 8.14, and Google's Android command-line tools:
+You need a Mac, Linux or Windows computer with JDK 17 to 27, Gradle 9.6 or later, and Google's Android command-line tools:
 
 ```bash
 sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
