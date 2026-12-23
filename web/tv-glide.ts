@@ -13,6 +13,8 @@
 
 /** How eagerly it follows: higher is quicker. At 12 a line of books takes about 0.4 s, most of it in the first half. */
 const PULL = 12;
+/** While an arrow is held: the selection would be off the screen before the page got there. */
+const PULL_HELD = 24;
 
 export interface Motion {
     at: number;
@@ -20,11 +22,11 @@ export interface Motion {
 }
 
 /** Where a glide to target is after secs: a critically damped spring, which never swings past. */
-export function follow({ at, speed }: Motion, target: number, secs: number): Motion {
+export function follow({ at, speed }: Motion, target: number, secs: number, pull = PULL): Motion {
     const off = at - target;
-    const drive = (speed + PULL * off) * secs;
-    const fade = Math.exp(-PULL * secs);
-    return { at: target + (off + drive) * fade, speed: (speed - PULL * drive) * fade };
+    const drive = (speed + pull * off) * secs;
+    const fade = Math.exp(-pull * secs);
+    return { at: target + (off + drive) * fade, speed: (speed - pull * drive) * fade };
 }
 
 type Axis = "scrollTop" | "scrollLeft";
@@ -50,7 +52,13 @@ const STEP_MS = 25;
 const SOON_MS = 25;
 
 /** What slides, and how far from its place it was at the start (px down, px per second). */
-let slide: { from: Motion; animations: Animation[] } | null = null;
+let slide: { from: Motion; pull: number; animations: Animation[] } | null = null;
+let pull = PULL;
+
+/** Whether the page's next slides keep closer to the selection. */
+export function followClosely(on: boolean): void {
+    pull = on ? PULL_HELD : PULL;
+}
 
 const page = (): Element => document.scrollingElement ?? document.documentElement;
 
@@ -70,7 +78,7 @@ export function readyToSlide(): void {
 function slidAt(time: number): Motion {
     if (!slide) return { at: 0, speed: 0 };
     const began = slide.animations[0]?.startTime;
-    return typeof began === "number" ? follow(slide.from, 0, Math.max(0, time - began) / 1000) : slide.from;
+    return typeof began === "number" ? follow(slide.from, 0, Math.max(0, time - began) / 1000, slide.pull) : slide.from;
 }
 
 /** Scrolls the page with set, and lets what's in it slide there. */
@@ -90,7 +98,7 @@ function slidePage(set: () => void): void {
     let m = from;
     while (Math.abs(m.at) >= 0.5 || Math.abs(m.speed) >= 20) {
         frames.push(`0 ${m.at.toFixed(2)}px`);
-        m = follow(m, 0, STEP_MS / 1000);
+        m = follow(m, 0, STEP_MS / 1000, pull);
     }
     frames.push("0 0px");
     const animations = content().map((e) => {
@@ -99,7 +107,7 @@ function slidePage(set: () => void): void {
         if (going) a.startTime = at; // carries on from the one before, at that moment
         return a;
     });
-    const mine = (slide = { from, animations });
+    const mine = (slide = { from, pull, animations });
     animations[0]?.finished.then(
         () => {
             if (slide === mine) slide = null;

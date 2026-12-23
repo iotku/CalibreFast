@@ -122,7 +122,8 @@ What to keep to:
 - **Don't change a variable or a class on a large element while scrolling:** all that's in it is styled again at each frame.
 - **Read positions before changing the page, not in between** (`holding`, `web/app-htmx.ts`).
 - **The page slides, and isn't scrolled frame by frame** (`web/tv-glide.ts`): it's at its new place at once, and what's in it slides there apart from the page's scripts, so drawing books doesn't hold it up. Don't use `behavior: "smooth"`: aimed anew on the way, it steps back. What has something fixed or sticky inside the page's content (the Authors page) jumps instead, as does everything with reduced motion set.
-- **A held arrow waits** while the selection is off the screen.
+- **Held ↑ and ↓ go one line of books per 100 ms** (`LINE_EVERY`, `web/tv.ts`), about what a TV can draw. The remote sends some 20 presses a second. All taken, they ran to the last line drawn and stood there for half a second, every 60 books. The pages of books are fetched two ahead for the same reason (`FETCH_AHEAD`, `web/app-htmx.ts`).
+- **Test a held button with the remote itself, or without `repeat` set:** the remote's presses aren't marked as repeats. What tells is that no `keyup` comes between them.
 - **Look at the screen, not only at the page:** its scripts saw none of those steps back. `adb shell screenrecord` shows them, and `adb shell dumpsys gfxinfo <app> framestats` the frames missed.
 
 ## How it works

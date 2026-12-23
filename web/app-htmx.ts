@@ -46,7 +46,7 @@ import { onTV } from "./shell.js";
 const RENDER_AHEAD = 1; // screens of rows in the DOM past the viewport, in the scroll direction
 const TV = onTV();
 const RENDER_BEHIND = TV ? 1 : 0.5; // ...and the other way (a TV still shows what it's sliding away from)
-const FETCH_AHEAD = 2; // screens of book data fetched ahead, at least
+const FETCH_AHEAD = TV ? 8 : 2; // screens of book data fetched ahead, at least (a held arrow on a TV goes 6 lines a second or more, and its scrolling has no speed to go by)
 const FETCH_LEAD = 2; // ...and at speed, how many fetch-times of scrolling ahead
 const MAX_PAGE_FETCHES = 2; // concurrent page-JSON requests
 const RETRY_FAILED_MS = 5000; // a page that failed isn't asked for again sooner
