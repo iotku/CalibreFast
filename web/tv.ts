@@ -2,7 +2,7 @@
 // (appHead's inline script, sw.go): in the Fire TV app, or in any browser
 // with localStorage "cf-tv" = "1", for testing with a keyboard.
 //
-//   arrows          move the focus to the nearest control that way
+//   arrows          ← → along a line, ↑ ↓ to the next one (tv-focus.ts)
 //   Select (Enter)  press it; on a book's page, show or hide the bars
 //   Back (Escape)   close what's open, then go back, then leave the app
 //   Menu            ☰, or a book's bars
@@ -18,7 +18,7 @@
 
 import { el, modalOpen } from "./dom.js";
 import { inShell, onShell, tellShell } from "./shell.js";
-import { distance, toward, type Box, type Dir } from "./tv-focus.js";
+import { beside, columnOf, nextLine, type Box, type Dir, type Stop } from "./tv-focus.js";
 
 type Button = "back" | "menu" | "play" | "rewind" | "forward";
 
@@ -53,6 +53,8 @@ const CLOUD = ".agg-cloud";
 const LINES = "agg-lines";
 /** Bars that stay on screen: reached only when the page has nothing more that way. */
 const FIXED = ".site-bar, .page-head";
+/** A panel that stays on screen beside the page: from the page, sideways only. */
+const RAIL = ".filter-rail";
 const READER_PANEL = ".r-sidebar.open, .r-sheet.open";
 
 /** The part of the page the focus stays in: the topmost thing that's open. */
@@ -70,7 +72,7 @@ function isStop(e: HTMLElement): boolean {
     return !e.matches(".r-handle, .modal-nav");
 }
 
-interface Stop {
+interface Found {
     item: HTMLElement;
     box: DOMRect;
 }
@@ -80,8 +82,8 @@ interface Stop {
  * going up or down from there: of each cloud, only the lines nearest to it,
  * however far off they are, as none behind those can be nearer.
  */
-function controls(within: HTMLElement, top: number, bottom: number, from?: Box): Stop[] {
-    const found: Stop[] = [];
+function controls(within: HTMLElement, top: number, bottom: number, from?: Box): Found[] {
+    const found: Found[] = [];
     const add = (item: HTMLElement): void => {
         const box = item.getBoundingClientRect();
         if ((box.width > 0 || box.height > 0) && box.bottom >= top && box.top <= bottom && isStop(item)) found.push({ item, box });
@@ -161,40 +163,56 @@ function readOn(from: HTMLElement, to: HTMLElement | undefined, dir: Dir): boole
     return true;
 }
 
+/** The column ↑ and ↓ keep to (columnOf): a line that has nothing in it doesn't change it. */
+let column: number | null = null;
+
+/** What of a control's surroundings tv-focus.ts needs: the elements it's in, from within down. */
+function placed({ item, box }: Found, within: HTMLElement): Stop<HTMLElement> {
+    const path: HTMLElement[] = [];
+    for (let e: HTMLElement | null = item; e && e !== within; e = e.parentElement) path.push(e);
+    return { item, box, path: path.reverse() };
+}
+
 /** Move the focus. False: there's nothing that way. */
 function move(dir: Dir): boolean {
     const from = focused();
     const within = scope();
     if (!from || !within.contains(from)) return focusFirst(within);
-    // Sideways stays in the line, so nothing above or below it counts. Up and
-    // down look a little way first, then everywhere.
-    if (dir === "left" || dir === "right") return moveWithin(0, true, from, within, dir) === true;
-    return moveWithin(innerHeight / 4, false, from, within, dir) ?? moveWithin(Infinity, true, from, within, dir) === true;
-}
-
-/**
- * Move to the nearest control no further than reach above or below. Null,
- * with nothing done: one further off could be nearer (never when last).
- */
-function moveWithin(reach: number, last: boolean, from: HTMLElement, within: HTMLElement, dir: Dir): boolean | null {
-    const box = from.getBoundingClientRect();
-    const near: { item: HTMLElement; box: Box }[] = [];
-    const fixed: { item: HTMLElement; box: Box }[] = [];
-    for (const c of controls(within, box.top - reach, box.bottom + reach, box)) {
-        if (c.item !== from) (c.item.closest(FIXED) ? fixed : near).push(c);
+    const here = placed({ item: from, box: from.getBoundingClientRect() }, within);
+    // Sideways, only what's on screen: a line, or the column beside it.
+    const across = dir === "left" || dir === "right";
+    const page: Stop<HTMLElement>[] = [];
+    const bars: Stop<HTMLElement>[] = [];
+    const rail: Stop<HTMLElement>[] = [];
+    for (const c of controls(within, across ? 0 : -Infinity, across ? innerHeight : Infinity, across ? undefined : here.box)) {
+        if (c.item === from) continue;
+        (c.item.closest(FIXED) ? bars : c.item.closest(RAIL) ? rail : page).push(placed(c, within));
     }
-    // In a bar, sideways stays in it, and down goes to what's on screen.
-    const groups = from.closest(FIXED) ? (dir === "down" || dir === "up" ? [[...fixed, ...near]] : [fixed]) : [near, fixed];
+    const inBar = !!from.closest(FIXED);
+    const inRail = !!from.closest(RAIL);
+    if (across) {
+        // In a bar, sideways stays in it.
+        for (const group of inBar ? [bars] : inRail ? [rail, page] : [page, rail]) {
+            const to = beside(here, group.filter((s) => shown(s.item)), dir, (part) => (part as Element).getBoundingClientRect());
+            if (to) {
+                focusOn(to);
+                return true;
+            }
+        }
+        return false;
+    }
+    column ??= columnOf(here.box);
+    // Up from the page's top, or the rail's, are the bars; down from those, whatever is on screen.
+    const groups = inBar ? (dir === "up" ? [bars] : [[...bars, ...rail, ...page]]) : dir === "up" ? [inRail ? rail : page, bars] : [inRail ? rail : page];
     for (const group of groups) {
-        const to = toward(box, group, dir).find(shown);
-        if (!last && (!to || (distance(box, to.getBoundingClientRect(), dir) ?? Infinity) > reach)) return null;
-        if (group === groups[0] && readOn(from, to, dir)) return true;
+        const to = nextLine(here, group.filter((s) => shown(s.item)), dir, column);
+        if (group === groups[0] && !inRail && readOn(from, to, dir)) return true;
         if (to) {
             focusOn(to);
             return true;
         }
     }
-    return false;
+    return inRail; // its end: the page behind it stays where it is
 }
 
 /** The first book on screen, else the first control. */
@@ -352,7 +370,8 @@ function offTheBars(from: HTMLElement, dir: Dir): boolean {
     const top = middle(from) < innerHeight / 2;
     if (dir !== (top ? "down" : "up")) return false;
     const group = controls(document.body, -Infinity, Infinity).filter(({ item }) => item !== from && shown(item) && middle(item) < innerHeight / 2 === top);
-    if (toward(from.getBoundingClientRect(), group, dir).length) return false;
+    const here = placed({ item: from, box: from.getBoundingClientRect() }, document.body);
+    if (nextLine(here, group.map((c) => placed(c, document.body)), dir, 0)) return false;
     toggleBars();
     return true;
 }
@@ -507,6 +526,9 @@ addEventListener(
     "keydown",
     (e) => {
         if (sending || !plain(e)) return;
+        // ↑ and ↓ after each other keep the column they started in, whoever moves the focus.
+        if (e.key !== "ArrowUp" && e.key !== "ArrowDown") column = null;
+        else if (column === null && focused()) column = columnOf(focused()!.getBoundingClientRect());
         const button = BUTTONS[e.key];
         if (button) {
             take(e);
