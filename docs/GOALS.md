@@ -96,7 +96,6 @@ These work as far as the code and stand-ins can show, but weren't checked agains
 - **The first search after an edit rebuilds the search index**, which is noticeable at 100,000 books.
 - **Discover's data has no `ETag` and holds every Reading and Saved book**, so it's sent whole on every visit.
 - **A cover that can't be read is tried again on every view.**
-- **Flicking fast through All books** can keep the grid drifting for several seconds in a slow window.
 
 ### Reading and accounts
 

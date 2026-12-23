@@ -43,9 +43,9 @@ const FLICK_MIN = 0.35; // slower than this at release: no flick
 const FLICK_MAX = 6;
 const FLICK_WINDOW = 80; // ms of movement the release speed is taken over
 const FLICK_STILL = 50; // ms without movement before release: no flick
-const FRICTION = 0.995; // speed kept per ms (a phone's feel)
+const FRICTION = 0.9975; // speed kept per ms: a flick at 1 px/ms goes about 400px (a phone's feel)
 const OVER_FRICTION = 0.96; // per ms, past an end
-const FLICK_STOP = 0.02;
+const FLICK_STOP = 0.05; // under a pixel a frame: slower than this only creeps
 
 /** What a drag scrolls: a row (sideways), or the page (down). */
 interface Scroller {
@@ -155,18 +155,37 @@ function stopFlick(s: Scroller): void {
     flicks.delete(s.el);
 }
 
-/** Carry on from want at speed (px/ms, in scroll terms) until it stops; then done. */
-function flick(s: Scroller, want: number, speed: number, runway: number, done: () => void): void {
-    let last = performance.now();
+/**
+ * A flick's next frame, ms after the last: how far it moves, and its speed
+ * after. A stalled tab doesn't jump, but the time still counts, or a slow
+ * window would drift on for as long as its frames are late. A frame can be
+ * stamped before the last movement: it doesn't go back.
+ */
+export function flickFrame(speed: number, ms: number, friction = FRICTION): { by: number; speed: number } {
+    ms = Math.max(0, ms);
+    return { by: speed * Math.min(32, ms), speed: speed * Math.pow(friction, ms) };
+}
+
+/** Too slow to go on. */
+export const flickOver = (speed: number): boolean => Math.abs(speed) < FLICK_STOP;
+
+/**
+ * Carry on from want at speed (px/ms, in scroll terms) until it stops; then
+ * done. moved: the last movement's timeStamp. The first frame goes on from
+ * there, or from the last frame if that has shown it: from the release it
+ * would go only part of its way (a hitch), and from an older movement too far.
+ */
+function flick(s: Scroller, want: number, speed: number, moved: number, runway: number, done: () => void): void {
+    let last = Math.max(moved, Number(document.timeline.currentTime ?? 0));
     const step = (now: number): void => {
-        const dt = Math.min(32, now - last); // a stalled tab doesn't jump
+        const ms = now - last;
         last = now;
-        want += speed * dt;
+        want += flickFrame(speed, ms).by;
         const over = place(s, want, runway);
         // Past an end: much more friction, and never past the runway.
-        speed *= Math.pow(over === 0 ? FRICTION : OVER_FRICTION, dt);
+        speed = flickFrame(speed, ms, over === 0 ? FRICTION : OVER_FRICTION).speed;
         if (over !== 0 && Math.abs(over) >= runway) speed = 0;
-        if (Math.abs(speed) < FLICK_STOP) {
+        if (flickOver(speed)) {
             flicks.delete(s.el);
             recoil(s, done);
             return;
@@ -300,7 +319,7 @@ function press(e: PointerEvent, ...choices: Scroller[]): void {
             return;
         }
         speed = Math.max(-FLICK_MAX, Math.min(FLICK_MAX, speed));
-        flick(s, start - (lastMove.at - from), -speed, runway, markUnder);
+        flick(s, start - (lastMove.at - from), -speed, lastMove.t, runway, markUnder);
     };
 
     window.addEventListener("pointermove", move);
