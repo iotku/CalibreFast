@@ -257,24 +257,18 @@ func TestFolderSizesWarn(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "x.db"), make([]byte, 3000), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if v := folderSizeViews(nil); v[0].Size != "" || v[0].Warn != "" {
-		t.Errorf("before measuring: %+v", v)
+	if w := folderWarnings(nil); w != nil {
+		t.Errorf("before measuring: %q", w)
 	}
-	origRecycle := recycleDir
-	recycleDir = t.TempDir()
-	t.Cleanup(func() { recycleDir = origRecycle })
-	measureFolderSizes()
-	folderSizes.Lock()
-	sizes := folderSizes.bytes
-	folderSizes.Unlock()
-	if sizes[0] != 3000 {
-		t.Errorf("backups measured %d", sizes[0])
+	folders := measureFolders()
+	if folders[0].Label != backupsLabel || folders[0].Bytes != 3000 {
+		t.Errorf("backups measured %+v", folders[0])
 	}
-	if v := folderSizeViews(sizes); v[0].Warn != "" {
-		t.Errorf("warned under the limit: %+v", v[0])
+	if w := folderWarnings(folders[:1]); w != nil {
+		t.Errorf("warned under the limit: %q", w)
 	}
-	if v := folderSizeViews([]int64{21 << 30, 0}); v[0].Warn == "" || v[1].Warn != "" {
-		t.Errorf("no warning past 20 GB: %+v", v)
+	if w := folderWarnings([]folderSize{{Label: backupsLabel, Bytes: 21 << 30}, {Label: recycleBinLabel}}); len(w) != 1 || !strings.HasPrefix(w[0], "Backups holds") {
+		t.Errorf("past 20 GB: %q", w)
 	}
 }
 

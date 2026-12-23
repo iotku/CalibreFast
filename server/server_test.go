@@ -158,7 +158,7 @@ func TestServerStorage(t *testing.T) {
 	write(filepath.Join(baseDir, "metadata.db"), 10)
 	disks[realPath(dataDir)] = diskInfo{ID: 1, Total: 100 << 30, Free: 40 << 30}
 	disks[realPath(baseDir)] = diskInfo{ID: 2, Total: 1000 << 30, Free: 50 << 30}
-	ms := measureStorage()
+	ms := measureStorage(nil)
 	if len(ms) != 2 {
 		t.Fatalf("got %d bars, want 2 (data disk, library disk)", len(ms))
 	}
@@ -182,14 +182,35 @@ func TestServerStorage(t *testing.T) {
 	// A recycle bin elsewhere (not made yet) gets its own disk's bar.
 	recycleDir = filepath.Join(t.TempDir(), "bin")
 	disks[filepath.Dir(realPath(recycleDir))] = diskInfo{ID: 3, Total: 10 << 30, Free: 512 << 20}
-	ms = measureStorage()
+	ms = measureStorage(nil)
 	if len(ms) != 3 || !strings.HasPrefix(ms[1].Title, "Recycle bin: ") || ms[1].Low == "" {
 		t.Fatalf("recycle bin elsewhere: %+v", ms)
 	}
 
+	// The backups and the bin, each on the disk it's on. The bin's size is
+	// what its batches recorded, less what was restored.
+	write(filepath.Join(dataDir, "backups", "x.db"), 300)
+	batch := &recycleBatch{
+		ID:      newRecycleBatchID(time.Now()),
+		Books:   []recycledBook{{ID: 1, Size: 70}, {ID: 2, Size: 1000, RestoredAt: "2026-01-01T00:00:00Z"}},
+		Formats: []recycledFormat{{Size: 5}, {Size: 1000, RestoredAt: "2026-01-01T00:00:00Z"}},
+	}
+	write(filepath.Join(batch.dir(), recycleDBFile), 20)
+	if err := batch.save(); err != nil {
+		t.Fatal(err)
+	}
+	ms = measureStorage(measureFolders())
+	want = map[string]int64{"Database": 1200, "Backups": 300, "Other files": 60<<30 - 1500, "Free": 40 << 30}
+	if got := bytesOf(ms[0]); !reflect.DeepEqual(got, want) {
+		t.Errorf("data disk with backups: got %v, want %v", got, want)
+	}
+	if got := bytesOf(ms[1])[recycleBinLabel]; got != 95 {
+		t.Errorf("recycle bin's disk: %d in the bin, want 95", got)
+	}
+
 	// Without disk information: the folders, no free space.
 	diskOf = func(string) (diskInfo, bool) { return diskInfo{}, false }
-	ms = measureStorage()
+	ms = measureStorage(nil)
 	if len(ms) != 1 || bytesOf(ms[0])["Free"] != 0 || !strings.Contains(ms[0].Title, "free space unknown") {
 		t.Errorf("unknown disks: %+v", ms)
 	}

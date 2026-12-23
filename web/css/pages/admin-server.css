@@ -114,11 +114,6 @@
     color: var(--danger-text);
 }
 
-/* How big the backups and the Recycling Bin are (folder_sizes.go). */
-.server-folders {
-    margin-top: var(--space-12);
-}
-
 /* Read-aloud voice (admin-server.ts): whether the engine answers, beside its
    address: a dot, grey when off, pulsing while asking, green or red after. */
 .tts-conn {

@@ -33,7 +33,6 @@
     <section class="auth-card">
         <h2>Storage</h2>
         {{ template "server-storage" . }}
-        {{ template "server-folders" . }}
     </section>
     </div>
 
@@ -127,7 +126,7 @@
 </html>
 {{/* The live parts, each in its own card on the page; all of them in
      /admin/server/live (server-live-all), where only [data-live][id] counts. */}}
-{{ define "server-live" }}{{ template "server-facts" . }}{{ template "server-health" . }}{{ template "server-budgets" . }}{{ template "server-storage" . }}{{ template "server-folders" . }}{{ template "server-tts-usage" . }}{{ end }}
+{{ define "server-live" }}{{ template "server-facts" . }}{{ template "server-health" . }}{{ template "server-budgets" . }}{{ template "server-storage" . }}{{ template "server-tts-usage" . }}{{ end }}
 
 {{ define "server-facts" }}
         <dl class="sync-facts" id="server-facts" data-live>
@@ -185,8 +184,13 @@
         </div>
 {{ end }}
 
+{{/* The disks (storage.go). The backups and the Recycling Bin are
+     measured in the background (folder_sizes.go), so a note stands in until the first time. */}}
 {{ define "server-storage" }}
         <div class="prefs-storage server-storage" id="server-storage" data-live>
+            {{- range .FolderWarnings }}
+            <p class="auth-error" role="alert">{{ . }}</p>
+            {{- end }}
             {{- range .Storage }}
             <div class="prefs-meter">
                 {{ with .Low }}<p class="auth-error" role="alert">{{ . }}</p>{{ end }}
@@ -204,21 +208,9 @@
                 {{- end }}
             </div>
             {{- end }}
-        </div>
-{{ end }}
-
-{{/* How big the backups and the Recycling Bin are (folder_sizes.go):
-     measured in the background, so "measuring…" until the first time. */}}
-{{ define "server-folders" }}
-        <div class="server-folders" id="server-folders" data-live>
-            {{- range .Folders }}
-            {{ with .Warn }}<p class="auth-error" role="alert">{{ . }}</p>{{ end }}
+            {{- if .Measuring }}
+            <p class="auth-muted">Measuring the backups and the Recycling Bin…</p>
             {{- end }}
-            <dl class="sync-facts">
-                {{- range .Folders }}
-                <dt>{{ .Name }}</dt><dd>{{ with .Size }}{{ . }}{{ else }}<span class="auth-muted">measuring…</span>{{ end }}</dd>
-                {{- end }}
-            </dl>
         </div>
 {{ end }}
 

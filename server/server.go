@@ -297,20 +297,21 @@ func buildRevision() string {
 }
 
 type serverPageData struct {
-	Title     string
-	Revision  string
-	Started   string
-	Uptime    string
-	Manager   string // what starts the server again when it stops: "systemd", "supervisor" or ""
-	GoVersion string
-	Storage   []storageMeter
-	Folders   []folderSize // -backup-dir and the Recycling Bin (folder_sizes.go)
-	Budgets   []apiBudget
-	TTSUsage  ttsUsageView
-	Backups   backupView
-	Health    healthView // health.go
-	RefreshMS int64      // how often the page asks for serverLive
-	NoUpdate  string     // why Update isn't offered (server_update.go), or ""
+	Title          string
+	Revision       string
+	Started        string
+	Uptime         string
+	Manager        string // what starts the server again when it stops: "systemd", "supervisor" or ""
+	GoVersion      string
+	Storage        []storageMeter
+	Measuring      bool     // the backups and the Recycling Bin aren't measured yet (folder_sizes.go)
+	FolderWarnings []string // the backups or the Recycling Bin past their limit
+	Budgets        []apiBudget
+	TTSUsage       ttsUsageView
+	Backups        backupView
+	Health         healthView // health.go
+	RefreshMS      int64      // how often the page asks for serverLive
+	NoUpdate       string     // why Update isn't offered (server_update.go), or ""
 }
 
 // serverData is what the Server page shows. Cheap enough to build every
@@ -325,21 +326,24 @@ func serverData() serverPageData {
 		goVersion = info.GoVersion
 	}
 	backups := backupData()
+	checkFolderSizes()
+	folders := lastFolderSizes()
 	return serverPageData{
-		Title:     SiteTitle,
-		Revision:  buildRevision(),
-		Started:   started.Format("2006-01-02 15:04:05"),
-		Uptime:    now.Sub(started).Round(time.Second).String(),
-		Manager:   restartManager(),
-		GoVersion: goVersion,
-		Storage:   serverStorage(),
-		Folders:   serverFolderSizes(),
-		Budgets:   apiBudgets(now),
-		TTSUsage:  ttsUsage.snapshot(loadTTSConfig()),
-		Backups:   backups,
-		Health:    healthData(now, backups),
-		RefreshMS: serverRefresh.Milliseconds(),
-		NoUpdate:  updateAvailable(),
+		Title:          SiteTitle,
+		Revision:       buildRevision(),
+		Started:        started.Format("2006-01-02 15:04:05"),
+		Uptime:         now.Sub(started).Round(time.Second).String(),
+		Manager:        restartManager(),
+		GoVersion:      goVersion,
+		Storage:        serverStorage(),
+		Measuring:      folders == nil,
+		FolderWarnings: folderWarnings(folders),
+		Budgets:        apiBudgets(now),
+		TTSUsage:       ttsUsage.snapshot(loadTTSConfig()),
+		Backups:        backups,
+		Health:         healthData(now, backups),
+		RefreshMS:      serverRefresh.Milliseconds(),
+		NoUpdate:       updateAvailable(),
 	}
 }
 
