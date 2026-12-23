@@ -1,6 +1,5 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
 }
 
 // Releases are signed with a key kept outside the repository (docs/FIRETV.md).
@@ -36,7 +35,5 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
-
-kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
 
 dependencies { implementation(project(":shell")) }

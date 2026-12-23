@@ -24,13 +24,18 @@ updates:
     cooldown:
       default-days: 7
 
-  # The Fire TV app's build tools and libraries.
+  # The Fire TV app's build tools and libraries. The Android plugins share a
+  # version, so they're updated together. A new one may need a newer Gradle:
+  # that's gradle-version in workflows/android.yml, which isn't updated here.
   - package-ecosystem: "gradle"
     directory: "/android"
     schedule:
       interval: "weekly"
     cooldown:
       default-days: 7
+    groups:
+      android-plugins:
+        patterns: ["com.android.*"]
 
   # Actions used by the workflows, pinned by commit SHA; Dependabot updates
   # the SHA and the version comment together.
