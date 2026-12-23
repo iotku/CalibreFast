@@ -326,9 +326,6 @@ func (s thumbSize) width() int {
 	return thumbWidth
 }
 
-// thumbCacheDir is where the thumbnails are.
-func thumbCacheDir() string { return filepath.Join(cacheDir, "covers", "thumb") }
-
 // thumbCachePath is the cached thumbnail for a book. Once we're production ready,
 // consider changing the path name (e.g. thumb-v2) to ensure fresh generation
 func thumbCachePath(uuid, stamp string, size thumbSize) string {
@@ -336,7 +333,7 @@ func thumbCachePath(uuid, stamp string, size thumbSize) string {
 	if size == thumb2x {
 		name += "@2x"
 	}
-	return filepath.Join(thumbCacheDir(), name+".jpg")
+	return filepath.Join(cacheDir, "covers", "thumb", name+".jpg")
 }
 
 // thumb2xCookie is set ("1") by web/utils.ts on a screen where coverUrl asks

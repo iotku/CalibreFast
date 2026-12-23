@@ -260,8 +260,7 @@ func TestFolderSizesWarn(t *testing.T) {
 	if w := folderWarnings(nil); w != nil {
 		t.Errorf("before measuring: %q", w)
 	}
-	folders, skip := measuredFolders()
-	walkFolderSizes(folders, skip)
+	folders := measureFolders()
 	if folders[0].Label != backupsLabel || folders[0].Bytes != 3000 {
 		t.Errorf("backups measured %+v", folders[0])
 	}

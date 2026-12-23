@@ -362,19 +362,9 @@ func forgetBook(uuid string) {
 	noCover.Delete(uuid)
 }
 
-func dirSize(dir string) int64 { return dirSizeSkipping(dir, nil) }
-
-// dirSizeSkipping is dirSize without the files and folders in skip (paths
-// spelled as the walk from dir does); dir itself is always measured.
-func dirSizeSkipping(dir string, skip map[string]bool) int64 {
+func dirSize(dir string) int64 {
 	var n int64
-	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if p != dir && skip[p] {
-			if d.IsDir() {
-				return fs.SkipDir
-			}
-			return nil
-		}
+	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
 		if err == nil && d.Type().IsRegular() {
 			if info, err := d.Info(); err == nil {
 				n += info.Size()

@@ -304,7 +304,7 @@ type serverPageData struct {
 	Manager        string // what starts the server again when it stops: "systemd", "supervisor" or ""
 	GoVersion      string
 	Storage        []storageMeter
-	Measuring      bool     // CalibreFast's folders aren't measured yet (folder_sizes.go)
+	Measuring      bool     // the backups and the Recycling Bin aren't measured yet (folder_sizes.go)
 	FolderWarnings []string // the backups or the Recycling Bin past their limit
 	Budgets        []apiBudget
 	TTSUsage       ttsUsageView

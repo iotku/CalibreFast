@@ -17,9 +17,6 @@ var appDB *sql.DB
 
 const appDBFile = "calibrefast.db"
 
-// appDBSuffixes: the database's own files, after appDBFile.
-var appDBSuffixes = []string{"", "-wal", "-shm"}
-
 // migrations are applied in order; each runs once, recorded in schema_version.
 // Never edit or reorder an applied migration — add a new one at the end.
 var migrations = []string{

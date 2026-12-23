@@ -184,8 +184,8 @@
         </div>
 {{ end }}
 
-{{/* The disks (storage.go). CalibreFast's folders are measured in the
-     background (folder_sizes.go), so a note stands in until the first time. */}}
+{{/* The disks (storage.go). The backups and the Recycling Bin are
+     measured in the background (folder_sizes.go), so a note stands in until the first time. */}}
 {{ define "server-storage" }}
         <div class="prefs-storage server-storage" id="server-storage" data-live>
             {{- range .FolderWarnings }}
@@ -209,7 +209,7 @@
             </div>
             {{- end }}
             {{- if .Measuring }}
-            <p class="auth-muted">Measuring CalibreFast’s folders…</p>
+            <p class="auth-muted">Measuring the backups and the Recycling Bin…</p>
             {{- end }}
         </div>
 {{ end }}

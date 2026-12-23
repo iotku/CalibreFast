@@ -1,15 +1,18 @@
 package main
 
-// How big each of CalibreFast's own folders is (backups, the Recycling Bin,
-// the import queue, the caches…), for the Server page's storage bars
-// (storage.go), with a warning past -backup-dir-warn-gb or
+// How big the backups and the Recycling Bin are, for the Server page's
+// storage bars (storage.go), with a warning past -backup-dir-warn-gb or
 // -recycle-bin-warn-gb (docs/SECURITY.md: removing and restoring books over
-// and over could fill the disk). Measuring walks the folders, so it never
-// runs on a request: a page view reads the last measurement, and starts a
-// new one in the background when it's older than folderSizeTTL.
+// and over could fill the disk). No folder is walked: backups are a handful
+// of files in one folder, and the bin's batches record their books' sizes.
+// That still reads a small file per batch, so it never runs on a request: a
+// page view reads the last figures, and gets new ones in the background when
+// they're older than folderSizeTTL. The caches and the import queue aren't
+// measured: that would take a stat of every file in them.
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"sync"
 	"time"
@@ -26,15 +29,13 @@ const folderSizeTTL = 10 * time.Minute
 const (
 	backupsLabel    = "Backups"
 	recycleBinLabel = "Recycling Bin"
-	otherOursLabel  = "Other CalibreFast files"
 )
 
-// folderSize is one folder and what it holds. Folders with the same Label
-// are one part of a storage bar.
+// folderSize is one folder and what it holds.
 type folderSize struct {
 	Label string
 	Class string // its color (preferences.css)
-	Path  string // real path; never shown
+	Path  string // never shown
 	Bytes int64
 }
 
@@ -45,48 +46,49 @@ var folderSizes struct {
 	last    []folderSize // nil until measured
 }
 
-// measuredFolders are the folders to measure, in the order the bars show
-// them, and the paths a walk leaves out because they're counted elsewhere:
-// each other, the database, the library and the watched folder.
-func measuredFolders() (folders []folderSize, skip map[string]bool) {
-	skip = map[string]bool{}
-	for _, suffix := range appDBSuffixes {
-		skip[realPath(filepath.Join(dataDir, appDBFile+suffix))] = true
+func measureFolders() []folderSize {
+	return []folderSize{
+		{backupsLabel, "seg-backups", backupRoot(), backupsSize()},
+		{recycleBinLabel, "seg-recycle", recycleBinDir(), recycleBinSize()},
 	}
-	for _, p := range []string{baseDir, watchDir} {
-		if p != "" {
-			skip[realPath(p)] = true
+}
+
+// backupsSize adds up the files in -backup-dir, not in folders under it.
+func backupsSize() int64 {
+	entries, _ := os.ReadDir(backupRoot())
+	var n int64
+	for _, e := range entries {
+		if e.Type().IsRegular() {
+			if info, err := e.Info(); err == nil {
+				n += info.Size()
+			}
 		}
 	}
-	seen := map[string]bool{}
-	add := func(label, class, path string) {
-		path = realPath(path)
-		if !seen[path] {
-			seen[path] = true
-			folders = append(folders, folderSize{Label: label, Class: class, Path: path})
+	return n
+}
+
+// recycleBinSize is close to what the bin holds: the sizes its batches
+// recorded for what hasn't been restored, and each one's copy of rows from
+// metadata.db.
+func recycleBinSize() int64 {
+	batches, _ := listRecycleBatches()
+	var n int64
+	for _, b := range batches {
+		if st, err := os.Stat(filepath.Join(b.dir(), recycleDBFile)); err == nil {
+			n += st.Size()
+		}
+		for _, bk := range b.Books {
+			if bk.RestoredAt == "" {
+				n += bk.Size
+			}
+		}
+		for _, f := range b.Formats {
+			if f.RestoredAt == "" {
+				n += f.Size
+			}
 		}
 	}
-	add(backupsLabel, "seg-backups", backupRoot())
-	add(recycleBinLabel, "seg-recycle", recycleBinDir())
-	add("Import queue and uploads", "seg-imports", importQueueDir())
-	add("Import queue and uploads", "seg-imports", uploadSpoolDir())
-	add("Cover thumbnails", "seg-thumbs", thumbCacheDir())
-	add("Converted books", "seg-converted", convertedDir())
-	add("Author, series and placeholder pictures", "seg-pictures", filepath.Join(dataDir, hcAuthorImagesDir))
-	add("Author, series and placeholder pictures", "seg-pictures", filepath.Join(dataDir, aggregateImagesDir))
-	add("Author, series and placeholder pictures", "seg-pictures", filepath.Join(dataDir, placeholderCoversDir))
-	add("Edit history covers", "seg-edit-covers", filepath.Join(dataDir, editLogCoversDir))
-	// What's left of the data and cache folders (the catalog snapshot, say),
-	// unless one is the library or the watched folder itself.
-	for _, p := range []string{dataDir, cacheDir} {
-		if p != "" && !skip[realPath(p)] {
-			add(otherOursLabel, "seg-other-ours", p)
-		}
-	}
-	for p := range seen {
-		skip[p] = true
-	}
-	return folders, skip
+	return n
 }
 
 // checkFolderSizes starts a new measurement in the background when the last
@@ -98,9 +100,8 @@ func checkFolderSizes() {
 		return
 	}
 	folderSizes.running = true
-	folders, skip := measuredFolders()
 	go func() {
-		walkFolderSizes(folders, skip)
+		folders := measureFolders()
 		folderSizes.Lock()
 		folderSizes.last = folders
 		folderSizes.at = time.Now()
@@ -123,12 +124,6 @@ func refreshFolderSizes() {
 	folderSizes.Lock()
 	folderSizes.at = time.Time{}
 	folderSizes.Unlock()
-}
-
-func walkFolderSizes(folders []folderSize, skip map[string]bool) {
-	for i := range folders {
-		folders[i].Bytes = dirSizeSkipping(folders[i].Path, skip) // recycle.go: what it can read
-	}
 }
 
 // folderWarnings says which folders are past their limit.
