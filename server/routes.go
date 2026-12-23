@@ -12,6 +12,8 @@ package main
 // (admins, with -allow-writes) in main.go; requireLookups (lookup.go) and
 // requireHardcover (hardcover.go) turn a route off with lookups or
 // Hardcover. Admin-only guards answer anyone else like an unknown path.
+// Someone signed in on a TV is a reader to all of them, and refuseOnTV
+// (auth.go) also closes what could take their account away.
 // Hiding a button is not access control: the guard is.
 //
 // Anything that changes state is POST, PUT, PATCH or DELETE, never GET:
@@ -352,7 +354,7 @@ func registerHardcoverSyncRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/me/books/{uuid}/hardcover/search", requireUser(hardcoverBookSearchHandler))
 	mux.HandleFunc("PUT /api/me/books/{uuid}/hardcover/match", requireUser(hardcoverBookMatchHandler))
 	mux.HandleFunc("DELETE /api/me/books/{uuid}/hardcover/match", requireUser(hardcoverBookMatchHandler))
-	mux.HandleFunc("POST /account/hardcover", requireUser(hardcoverAccountHandler))
+	mux.HandleFunc("POST /account/hardcover", requireUser(refuseOnTV(hardcoverAccountHandler)))
 	mux.HandleFunc("GET /api/me/hardcover", requireUser(hardcoverStatusHandler))
 }
 
@@ -369,14 +371,15 @@ func registerAuthRoutes() {
 	http.HandleFunc("POST /logout", logoutHandler)
 	http.HandleFunc("GET /api/me", meHandler)
 	http.HandleFunc("/account", requireUser(accountHandler))
-	http.HandleFunc("POST /account/sessions/revoke", requireUser(revokeSessionHandler))
+	http.HandleFunc("POST /account", requireUser(refuseOnTV(accountHandler))) // the password
+	http.HandleFunc("POST /account/sessions/revoke", requireUser(refuseOnTV(revokeSessionHandler)))
 	http.HandleFunc("GET /admin/users", requireAdminUser(adminUsersPage))
 	http.HandleFunc("POST /api/admin/users", requireAdminUser(adminCreateUser))
 	http.HandleFunc("PATCH /api/admin/users/{id}", requireAdminUser(adminUpdateUser))
 	http.HandleFunc("DELETE /api/admin/users/{id}", requireAdminUser(adminDeleteUser))
 	http.HandleFunc("POST /api/admin/users/{id}/restore", requireAdminUser(adminRestoreUser))
 	http.HandleFunc("POST /api/admin/users/{id}/import-allowance/reset", requireAdminUser(adminImportAllowanceResetHandler))
-	http.HandleFunc("POST /account/delete", requireUser(deleteOwnAccountHandler))
+	http.HandleFunc("POST /account/delete", requireUser(refuseOnTV(deleteOwnAccountHandler)))
 	// Moving an account out (account_export.go): 404 with -account-export=false.
 	// The link a deleted account gets needs no session: its token is the key.
 	http.HandleFunc("GET /account/export", requireUser(accountExportHandler))
@@ -386,7 +389,7 @@ func registerAuthRoutes() {
 	// preview and apply 404 with -account-import=false.
 	http.HandleFunc("GET /account/move", requireUser(accountMovePage))
 	http.HandleFunc("POST /api/me/account-import/preview", requireUser(accountImportHandler(false)))
-	http.HandleFunc("POST /api/me/account-import", requireUser(accountImportHandler(true)))
+	http.HandleFunc("POST /api/me/account-import", requireUser(refuseOnTV(accountImportHandler(true))))
 	registerOAuthRoutes()
 	registerUserDataRoutes()
 	registerProgressRoutes()
@@ -403,9 +406,9 @@ func registerAuthRoutes() {
 }
 
 func registerOAuthRoutes() {
-	http.HandleFunc("GET /auth/{provider}/start", oauthStart)
+	http.HandleFunc("GET /auth/{provider}/start", refuseOnTV(oauthStart))
 	http.HandleFunc("GET /auth/{provider}/callback", oauthCallback)
-	http.HandleFunc("POST /auth/{provider}/unlink", requireUser(oauthUnlink))
+	http.HandleFunc("POST /auth/{provider}/unlink", requireUser(refuseOnTV(oauthUnlink)))
 }
 
 func registerUserDataRoutes() {
@@ -554,7 +557,7 @@ func registerPairRoutes() {
 	http.HandleFunc("GET /pair", pairPage)
 	http.HandleFunc("GET /pair/status", pairStatusHandler)
 	http.HandleFunc("POST /pair/finish", pairFinishHandler)
-	http.HandleFunc("/link", requireUser(pairLinkHandler))
+	http.HandleFunc("/link", requireUser(refuseOnTV(pairLinkHandler)))
 }
 
 func registerKosyncRoutes(mux *http.ServeMux) {
@@ -567,7 +570,7 @@ func registerKosyncRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /users/auth", kosyncWrongURLHandler)
 	mux.HandleFunc("PUT /syncs/progress", kosyncWrongURLHandler)
 	mux.HandleFunc("GET /syncs/progress/{document}", kosyncWrongURLHandler)
-	mux.HandleFunc("POST /account/sync-key", requireUser(syncKeyHandler))
+	mux.HandleFunc("POST /account/sync-key", requireUser(refuseOnTV(syncKeyHandler)))
 	registerHardcoverSyncRoutes(mux)
 }
 
@@ -579,7 +582,7 @@ func registerPrefsRoutes() {
 
 func registerStatsRoutes() {
 	http.HandleFunc("GET /me/stats", requireUser(statsPage))
-	http.HandleFunc("GET /me/sync", requireUser(meSyncPage)) // device sync and Hardcover (kosync_server.go)
+	http.HandleFunc("GET /me/sync", requireUser(refuseOnTV(meSyncPage))) // device sync and Hardcover (kosync_server.go)
 	http.HandleFunc("GET /api/me/stats", requireUser(statsHandler))
 	http.HandleFunc("PUT /api/me/activity", requireUser(activityPutHandler))
 	http.HandleFunc("DELETE /api/me/activity", requireUser(activityDeleteHandler))

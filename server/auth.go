@@ -75,6 +75,10 @@ type User struct {
 	// not deleted). Until it's purged (account_delete.go) it can't be used,
 	// but an admin can restore it with everything in it.
 	DeletedAt int64 `json:"deleted_at,omitempty"`
+	// OnTV: signed in on a TV, where anyone in the room holds the remote.
+	// Whatever the account may do elsewhere, IsAdmin and IsEditor are false
+	// (userFromSession), and refuseOnTV's routes are closed.
+	OnTV bool `json:"-"`
 }
 
 // PasswordSignIn: whether the user can sign in with a password here: they
@@ -315,11 +319,12 @@ func userFromSession(r *http.Request) *User {
 	var passHash sql.NullString
 	var deleted sql.NullInt64
 	var lastSeen int64
+	var signedInWith string
 	err := appDB.QueryRow(`
-		SELECT u.id, u.username, u.password_hash, u.is_admin, u.is_editor, u.disabled, u.deleted_at, s.last_seen_at
+		SELECT u.id, u.username, u.password_hash, u.is_admin, u.is_editor, u.disabled, u.deleted_at, s.last_seen_at, s.user_agent
 		FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = ? AND s.expires_at > ?`, hash, now).
-		Scan(&u.ID, &u.Username, &passHash, &u.IsAdmin, &u.IsEditor, &u.Disabled, &deleted, &lastSeen)
+		Scan(&u.ID, &u.Username, &passHash, &u.IsAdmin, &u.IsEditor, &u.Disabled, &deleted, &lastSeen, &signedInWith)
 	if err != nil {
 		return nil
 	}
@@ -327,6 +332,10 @@ func userFromSession(r *http.Request) *User {
 	u.HasPass = passHash.Valid && passHash.String != ""
 	if u.Locked() {
 		return nil
+	}
+	// The session counts as well as the request: a TV's stays a TV's.
+	if onTVApp(r) || strings.Contains(signedInWith, tvUserAgent) {
+		u.OnTV, u.IsAdmin, u.IsEditor = true, false, false
 	}
 	if now-lastSeen >= sessionTouchInterval {
 		ua := trimUserAgent(r.UserAgent())
@@ -604,6 +613,24 @@ func requireUser(h http.HandlerFunc) http.HandlerFunc {
 				return
 			}
 			http.Error(w, "sign in required", http.StatusUnauthorized)
+			return
+		}
+		h(w, r)
+	}
+}
+
+// refuseOnTV closes a route to someone signed in on a TV (User.OnTV): what
+// changes how an account is signed in to or deletes it, and approving another
+// device, which would get the powers the TV doesn't have.
+func refuseOnTV(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if u := currentUser(r); u != nil && u.OnTV {
+			const msg = "That can't be done on a TV. Use a phone or computer."
+			if strings.Contains(r.Header.Get("Accept"), "text/html") {
+				http.Redirect(w, r, "/account?error="+url.QueryEscape(msg), http.StatusSeeOther)
+				return
+			}
+			http.Error(w, msg, http.StatusForbidden)
 			return
 		}
 		h(w, r)

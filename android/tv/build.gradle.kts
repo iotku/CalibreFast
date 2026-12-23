@@ -14,8 +14,8 @@ android {
         applicationId = "com.github.iotku.calibrefast.tv"
         minSdk = 28 // Fire OS 7
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1" // web/shell.ts reads it
     }
     signingConfigs {
         if (keystore.isPresent) create("release") {

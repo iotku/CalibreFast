@@ -77,10 +77,25 @@ The remote's microphone button never reaches an app, so there's no searching the
 
 The sign-in page has **Sign in with a code from another device**: open the address it shows on a phone or computer where you're signed in, type the code and approve. The Fire TV app goes straight there. See [SECURITY.md](SECURITY.md#signing-in-with-a-code-tvs).
 
+## Who's reading?
+
+Each person on the TV has a login of their own, so their own place in every book, shelves, voice and reading settings. **Who's reading?** is in the account menu, and the app starts there once there's a second person or a PIN; with one person and no PIN it opens the library directly. It also asks again when you come back after 5 minutes away.
+
+- **Add person** shows a sign-in code. That person approves it on their own phone or computer. They're on the list from then on.
+- **PINs and people** adds, changes or removes a PIN of four digits, and removes a person from the TV. A person's own PIN is asked first.
+- **Forgot it**, on the PIN's screen, signs that person out of the TV. Signing in again with a code removes the PIN.
+- After 5 wrong PINs the app waits 30 seconds, then twice as long each time, up to 15 minutes.
+
+The app can't follow the Fire TV's own profiles: Amazon keeps those to itself and its partners. On a TV whose web view can't keep logins apart there's no Add person, but PINs work.
+
+## Admins and editors
+
+On a TV everyone is a reader, whatever their account may do elsewhere: whoever picks up the remote can't manage users, edit the library or stop the server. The server decides this, not the page. Changing how an account signs in, deleting it, its sync keys and signing in another device also need a phone or computer. See [SECURITY.md](SECURITY.md#signing-in-with-a-code-tvs).
+
 ## What's different
 
 - Bigger text, a strong focus ring, and margins for TVs that cut off the picture's edges. Books open at 140% text size until you change it (kept per device, as everywhere).
-- Uploads, downloads, editing, selecting and the list view aren't shown. This only hides them: the server checks who may do what, as always.
+- Uploads, downloads, editing, selecting and the list view aren't shown. The server also refuses them there ([above](#admins-and-editors)), except in a browser with TV mode turned on by hand.
 
 ## Requirements
 
@@ -94,8 +109,8 @@ A TV's web view has no voices of its own, so reading aloud there needs an AI voi
 
 `web/tv.ts` presses the page's own controls and doesn't do their work itself. Which control an arrow leads to is plain geometry (`web/tv-focus.ts`, tested in `web-tests/tv-focus.test.ts`); `e2e/tests/tv.spec.ts` uses the site by remote only. A new page works by remote if its controls are real links, buttons and fields.
 
-The app is a web view and little else: the page still decides what every button does. `web/shell.ts` lists the messages between the two; `android/shell` has the app's side (`Shell.kt`), the media session and the address, and `android/tv` the screens and buttons. The app goes back itself if the page is still loading, or if it's stuck and hasn't taken Back after 4 seconds.
+The app is a web view and little else: the page still decides what every button does. `web/shell.ts` lists the messages between the two; `android/shell` has the app's side (`Shell.kt`), the media session and the address, and `android/tv` the screens and buttons. Each person has a web view profile, with its own cookies and storage (`Shell.kt`); the list of people and their PINs is in the app (`People.kt`, `WhosReading.kt`). The page asks for "Who's reading?" from version 1.1 of the app on, going by its user agent. The app goes back itself if the page is still loading, or if it's stuck and hasn't taken Back after 4 seconds.
 
 **What the app allows:** only pages from your server's own address; links and forms to any other site aren't opened. A certificate that isn't trusted is never accepted. Only the page itself is listened to, not frames in it, and a book's chapters have no scripts anyway (see "Book content is untrusted" in [SECURITY.md](SECURITY.md)). The app has no access to files, and its data isn't backed up to a cloud.
 
-`gradle :shell:testDebugUnitTest` tests how addresses are read. CI (`.github/workflows/android.yml`) builds the app when `android/` changes.
+`gradle :shell:testDebugUnitTest` tests how addresses are read, and the people and PINs. CI (`.github/workflows/android.yml`) builds the app when `android/` changes.

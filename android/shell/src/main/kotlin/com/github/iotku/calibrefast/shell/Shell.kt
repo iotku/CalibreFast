@@ -11,9 +11,13 @@ import android.webkit.SslErrorHandler
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.Profile
+import androidx.webkit.ProfileStore
+import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONException
@@ -35,6 +39,12 @@ interface ShellHost {
 
     /** Reading aloud started or stopped. */
     fun readingAloud(playing: Boolean)
+
+    /** Who the page is signed in as. */
+    fun signedIn(name: String)
+
+    /** "Who's reading?" was chosen in the page's menu. */
+    fun choosePerson()
 }
 
 /**
@@ -44,10 +54,17 @@ interface ShellHost {
  * Only the server's own pages are ever shown. The page's side of the messages
  * exists on that origin alone, and only its main frame is listened to, so a
  * book's chapter (a frame, without scripts) can't reach the app.
+ *
+ * [person] says whose login it is: each has a web view profile, with cookies
+ * and storage of its own.
  */
 @SuppressLint("SetJavaScriptEnabled")
-class Shell(context: Context, private val server: ServerAddress, userAgent: String, private val host: ShellHost) {
-    val view = WebView(context)
+class Shell(context: Context, private val server: ServerAddress, userAgent: String, person: Int, private val host: ShellHost) {
+    val view = WebView(context).also {
+        // Before anything else is done with it.
+        if (keepsPeopleApart()) WebViewCompat.setProfile(it, profileName(person))
+    }
+    private val cookies = cookiesOf(person)
 
     private val main = Handler(Looper.getMainLooper())
     private val media = ReadAloudSession(context) { command, seconds ->
@@ -73,7 +90,7 @@ class Shell(context: Context, private val server: ServerAddress, userAgent: Stri
             mediaPlaybackRequiresUserGesture = false
             userAgentString = "$userAgentString $userAgent"
         }
-        CookieManager.getInstance().setAcceptThirdPartyCookies(view, false)
+        cookies.setAcceptThirdPartyCookies(view, false)
         view.webViewClient = Client()
         WebViewCompat.addWebMessageListener(view, "cfShell", setOf(server.origin)) { _, message, _, isMainFrame, reply ->
             if (isMainFrame) message.data?.let { heard(it, reply) }
@@ -99,6 +116,8 @@ class Shell(context: Context, private val server: ServerAddress, userAgent: Stri
             }
             "handled" -> if (m.optInt("id") == pressed) answered()
             "exit" -> host.exit()
+            "me" -> host.signedIn(m.optString("name"))
+            "people" -> host.choosePerson()
             "media" -> if (m.optString("state") == "none") quiet() else {
                 val playing = m.optString("state") == "playing"
                 media.show(m.optString("title"), m.optString("author"), playing)
@@ -147,7 +166,7 @@ class Shell(context: Context, private val server: ServerAddress, userAgent: Stri
     /** The app left the screen: nothing goes on reading behind it. */
     fun pause() {
         tell(JSONObject().put("type", "media").put("command", "pause"))
-        CookieManager.getInstance().flush()
+        cookies.flush()
         view.onPause()
     }
 
@@ -199,6 +218,30 @@ class Shell(context: Context, private val server: ServerAddress, userAgent: Stri
 
         /** The web view's Chrome version, or 0. */
         fun engine(): Int = WebView.getCurrentWebViewPackage()?.versionName?.substringBefore('.')?.toIntOrNull() ?: 0
+
+        /** Whether two people can be signed in; without it there's only the web view's own profile. */
+        fun keepsPeopleApart(): Boolean = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+
+        private fun profileName(person: Int) = if (person == 0) Profile.DEFAULT_PROFILE_NAME else "person-$person"
+
+        private fun cookiesOf(person: Int): CookieManager =
+            if (keepsPeopleApart()) ProfileStore.getInstance().getOrCreateProfile(profileName(person)).cookieManager else CookieManager.getInstance()
+
+        /** Deletes the person's login and all the pages kept, then calls [done]. No web view may be showing them. */
+        fun forget(person: Int, done: () -> Unit) {
+            val cookies = cookiesOf(person)
+            val storage =
+                if (keepsPeopleApart()) ProfileStore.getInstance().getOrCreateProfile(profileName(person)).webStorage else WebStorage.getInstance()
+            cookies.removeAllCookies {
+                cookies.flush()
+                if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+                    WebStorageCompat.deleteBrowsingData(storage) { done() }
+                } else {
+                    storage.deleteAllData()
+                    done()
+                }
+            }
+        }
 
         fun supported(): Boolean = engine() >= MIN_ENGINE && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
     }

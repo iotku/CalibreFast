@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Beside a release build, they can be told apart. -->
+    <string name="app_name">CalibreFast debug</string>
+</resources>
