@@ -7,12 +7,26 @@
     margin: 0 auto;
 }
 
-.agg-cloud {
+.agg-cloud,
+.agg-lines {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: var(--space-2) var(--space-4);
     line-height: var(--leading-tight);
+}
+
+/* Some lines of a big cloud on a TV (aggregate.ts groupLines): no work for
+   the browser while they're off screen. That also cuts off what sticks out,
+   so there's room at the edges for the focus ring. */
+.agg-lines {
+    --ring-room: var(--space-8);
+    flex: none;
+    box-sizing: border-box;
+    width: calc(100% + 2 * var(--ring-room));
+    margin: calc(-1 * var(--ring-room));
+    padding: var(--ring-room);
+    content-visibility: auto;
 }
 
 /* A remembered A–Z or Shuffle waits for every entry (web/aggregate.ts). */
