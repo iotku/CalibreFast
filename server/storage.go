@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -86,29 +87,39 @@ func serverStorage() []storageMeter {
 	storageCache.Lock()
 	defer storageCache.Unlock()
 	if storageCache.meters == nil || time.Since(storageCache.at) >= storageTTL {
-		storageCache.meters = measureStorage()
+		storageCache.meters = measureStorage(lastFolderSizes())
 		storageCache.at = time.Now()
 	}
 	return storageCache.meters
 }
 
+// refreshStorage measures again on the next page view (the folders' sizes
+// are in).
+func refreshStorage() {
+	storageCache.Lock()
+	storageCache.at = time.Time{}
+	storageCache.Unlock()
+}
+
 // measureStorage puts the active folders (data folder, recycle bin, import
 // queue, library, cache, watched folder) on bars by the disk they're on,
-// with each disk's used and free space. Only the OS's figures: a stat of
-// calibrefast.db and its -wal and -shm, and a statfs of each folder. No
-// folder is walked, so it stays fast however big the recycle bin gets.
-func measureStorage() []storageMeter {
+// with each disk's used and free space, and what CalibreFast's own folders
+// hold (the last measurement, folder_sizes.go; nil before the first). It
+// walks no folder itself: a stat of calibrefast.db and its -wal and -shm,
+// and a statfs of each folder, so it stays fast however big they get.
+func measureStorage(folders []folderSize) []storageMeter {
 	dirs := []storageDir{
 		{"Data folder", dataDir},
 		{"Recycle bin", recycleBinDir()},
 		{"Import queue", importQueueDir()},
+		{"Backups", backupDir}, // "": in the data folder
 		{"Library", baseDir},
 		{"Cache", cacheDir},
 		{"Watched folder", watchDir},
 	}
 	const dataIdx = 0
 	var db int64
-	for _, suffix := range []string{"", "-wal", "-shm"} {
+	for _, suffix := range appDBSuffixes {
 		if st, err := os.Stat(filepath.Join(dataDir, appDBFile+suffix)); err == nil {
 			db += st.Size()
 		}
@@ -119,6 +130,7 @@ func measureStorage() []storageMeter {
 		info  diskInfo
 		known bool
 		dirs  []int
+		parts []storageSeg // CalibreFast's own files, by label
 	}
 	var disks []*disk
 	byID := map[uint64]*disk{}
@@ -146,6 +158,23 @@ func measureStorage() []storageMeter {
 		dk.dirs = append(dk.dirs, i)
 	}
 
+	// Each measured folder on the bar of the disk it's really on.
+	for _, f := range folders {
+		dk := unknown
+		if info, ok := diskOf(existingDir(f.Path)); ok {
+			dk = byID[info.ID]
+		}
+		if dk == nil {
+			continue
+		}
+		i := slices.IndexFunc(dk.parts, func(s storageSeg) bool { return s.Label == f.Label })
+		if i < 0 {
+			i = len(dk.parts)
+			dk.parts = append(dk.parts, storageSeg{Label: f.Label, Class: f.Class})
+		}
+		dk.parts[i].Bytes += f.Bytes
+	}
+
 	var meters []storageMeter
 	for _, dk := range disks {
 		var m storageMeter
@@ -159,7 +188,10 @@ func measureStorage() []storageMeter {
 				ours = db
 			}
 		}
-		segs := []storageSeg{{Label: "Database", Class: "seg-database", Bytes: ours}}
+		segs := append([]storageSeg{{Label: "Database", Class: "seg-database", Bytes: ours}}, dk.parts...)
+		for _, s := range dk.parts {
+			ours += s.Bytes
+		}
 		whole := ours
 		if dk.known {
 			used := dk.info.Total - dk.info.Free

@@ -158,7 +158,7 @@ func TestServerStorage(t *testing.T) {
 	write(filepath.Join(baseDir, "metadata.db"), 10)
 	disks[realPath(dataDir)] = diskInfo{ID: 1, Total: 100 << 30, Free: 40 << 30}
 	disks[realPath(baseDir)] = diskInfo{ID: 2, Total: 1000 << 30, Free: 50 << 30}
-	ms := measureStorage()
+	ms := measureStorage(nil)
 	if len(ms) != 2 {
 		t.Fatalf("got %d bars, want 2 (data disk, library disk)", len(ms))
 	}
@@ -182,14 +182,54 @@ func TestServerStorage(t *testing.T) {
 	// A recycle bin elsewhere (not made yet) gets its own disk's bar.
 	recycleDir = filepath.Join(t.TempDir(), "bin")
 	disks[filepath.Dir(realPath(recycleDir))] = diskInfo{ID: 3, Total: 10 << 30, Free: 512 << 20}
-	ms = measureStorage()
+	ms = measureStorage(nil)
 	if len(ms) != 3 || !strings.HasPrefix(ms[1].Title, "Recycle bin: ") || ms[1].Low == "" {
 		t.Fatalf("recycle bin elsewhere: %+v", ms)
 	}
 
+	// CalibreFast's folders, each file counted once, on the disk it's on:
+	// the cache is in the data folder, the recycle bin on its own disk.
+	cacheDir = filepath.Join(dataDir, "cache")
+	write(filepath.Join(dataDir, "backups", "x.db"), 300)
+	write(filepath.Join(dataDir, "imports", "a.epub"), 40)
+	write(filepath.Join(dataDir, uploadSpoolSubdir, "s", "0"), 2)
+	write(filepath.Join(dataDir, hcAuthorImagesDir, "a.jpg"), 5)
+	write(filepath.Join(dataDir, placeholderCoversDir, "p.jpg"), 6)
+	write(filepath.Join(dataDir, editLogCoversDir, "e.jpg"), 7)
+	write(filepath.Join(dataDir, secretKeyFile), 8)
+	write(thumbCachePath("u", "1", thumb1x), 50)
+	write(filepath.Join(convertedDir(), "b.epub"), 60)
+	write(catalogSnapshotPath(), 9)
+	write(filepath.Join(recycleDir, "batch", "b.epub"), 70)
+	folders, skip := measuredFolders()
+	walkFolderSizes(folders, skip)
+	ms = measureStorage(folders)
+	want = map[string]int64{
+		"Database": 1200, "Backups": 300, "Import queue and uploads": 42, "Cover thumbnails": 50, "Converted books": 60,
+		"Author, series and placeholder pictures": 11, "Edit history covers": 7, otherOursLabel: 17,
+		"Other files": 60<<30 - 1687, "Free": 40 << 30,
+	}
+	if got := bytesOf(ms[0]); !reflect.DeepEqual(got, want) {
+		t.Errorf("data disk with folders: got %v, want %v", got, want)
+	}
+	if got := bytesOf(ms[1])[recycleBinLabel]; got != 70 {
+		t.Errorf("recycle bin's disk: %d in the bin, want 70", got)
+	}
+
+	// A library inside the data folder isn't counted as CalibreFast's.
+	origLib := baseDir
+	baseDir = filepath.Join(dataDir, "library")
+	write(filepath.Join(baseDir, "book.epub"), 5000)
+	folders, skip = measuredFolders()
+	walkFolderSizes(folders, skip)
+	if got := bytesOf(measureStorage(folders)[0])[otherOursLabel]; got != 17 {
+		t.Errorf("with the library in the data folder: CalibreFast's other files %d, want 17", got)
+	}
+	baseDir = origLib
+
 	// Without disk information: the folders, no free space.
 	diskOf = func(string) (diskInfo, bool) { return diskInfo{}, false }
-	ms = measureStorage()
+	ms = measureStorage(nil)
 	if len(ms) != 1 || bytesOf(ms[0])["Free"] != 0 || !strings.Contains(ms[0].Title, "free space unknown") {
 		t.Errorf("unknown disks: %+v", ms)
 	}

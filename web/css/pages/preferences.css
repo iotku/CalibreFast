@@ -143,13 +143,23 @@
     border-radius: var(--radius-xs);
     display: inline-block;
 }
-.seg-reading, .seg-database { background: var(--status-reading); }
+.seg-reading { background: var(--status-reading); }
 .seg-wanted { background: var(--status-wanted); }
 .seg-finished { background: var(--status-finished); }
-.seg-other, .seg-disk-other { background: var(--chart-other); }
+.seg-other { background: var(--chart-other); }
 .seg-books { background: var(--status-reading); }
 .seg-covers { background: var(--chart-other); }
-.seg-other-data { background: var(--chart-muted); }
+.seg-other-data, .seg-disk-other { background: var(--chart-muted); }
+/* The Server page's disks (storage.go, folder_sizes.go), in bar order. */
+.seg-database { background: var(--chart-1); }
+.seg-backups { background: var(--chart-2); }
+.seg-recycle { background: var(--chart-3); }
+.seg-imports { background: var(--chart-4); }
+.seg-thumbs { background: var(--chart-5); }
+.seg-converted { background: var(--chart-6); }
+.seg-pictures { background: var(--chart-7); }
+.seg-edit-covers { background: var(--chart-8); }
+.seg-other-ours { background: repeating-linear-gradient(135deg, var(--chart-muted) 0 4px, transparent 4px 8px); }
 .seg-partial { background: repeating-linear-gradient(135deg, var(--status-wanted) 0 4px, transparent 4px 8px); }
 .seg-free { background: transparent; }
 .prefs-swatch.seg-free { border: 1px solid var(--border-medium); box-sizing: border-box; }

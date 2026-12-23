@@ -51,7 +51,7 @@ func buildThumbnails(ctx context.Context, out io.Writer) error {
 		return err
 	}
 
-	dir, _ := filepath.Abs(filepath.Join(cacheDir, "covers", "thumb"))
+	dir, _ := filepath.Abs(thumbCacheDir())
 	fmt.Fprintf(out, "%d books with a cover; thumbnails go in %s\n", len(uuids), dir)
 	var n thumbBuildCounts
 	start := time.Now()

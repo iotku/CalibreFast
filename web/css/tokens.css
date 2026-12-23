@@ -163,6 +163,16 @@
     /* Storage bars' other segments (preferences.css, admin-server.css). */
     --chart-other: #a58bd6;
     --chart-muted: #777;
+    /* A bar of many parts, in this order: neighbours stay apart for
+       color-blind readers too. */
+    --chart-1: #338ced;
+    --chart-2: #e76624;
+    --chart-3: #00a888;
+    --chart-4: #d28e05;
+    --chart-5: #e24d8b;
+    --chart-6: #0aac23;
+    --chart-7: #9887ef;
+    --chart-8: #eb6263;
 
     /* Book formats on the upload page (upload.css). */
     --format-pdf: #8a4a4a;
@@ -250,6 +260,14 @@
     --heat-4: #24713c;
 
     --chart-muted: #a5a5a5;
+    --chart-1: #257de0;
+    --chart-2: #f47230;
+    --chart-3: #00b894;
+    --chart-4: #f2a600;
+    --chart-5: #ee7fac;
+    --chart-6: #008a17;
+    --chart-7: #6a4ce2;
+    --chart-8: #ec4647;
 
     --shadow-1: 0 2px 6px rgba(0, 0, 0, 0.14);
     --shadow-2: 0 2px 8px rgba(0, 0, 0, 0.12);
