@@ -405,11 +405,19 @@ function play(): void {
     else find(".modal-overlay.open .cover-link, .book-view .cover-link")?.click();
 }
 
+/** A button held down goes by a sentence this often (ms), so it can be followed. */
+const SENTENCE_EVERY = 120;
+let sentence = { at: -Infinity, dir: 0 };
+
 /** Rewind (-1) and Fast Forward (1). */
 function skip(dir: 1 | -1): void {
     if (inReader()) {
-        if (readingAloud()) find(dir > 0 ? "#tts-forward" : "#tts-back")?.click();
-        else find(dir > 0 ? "#next-btn" : "#prev-btn")?.click();
+        if (readingAloud()) {
+            const now = performance.now();
+            if (dir === sentence.dir && now - sentence.at < SENTENCE_EVERY) return;
+            sentence = { at: now, dir };
+            find(dir > 0 ? "#tts-forward" : "#tts-back")?.click();
+        } else find(dir > 0 ? "#next-btn" : "#prev-btn")?.click();
         return;
     }
     if (find(".modal-overlay.open")) {

@@ -285,6 +285,11 @@ export interface Chunk {
 /** Chunks after the one being spoken that an engine may fetch ahead. */
 const PREFETCH = 2;
 
+/** Skips the same way closer together than this (ms) are a run of them: a button held down, or pressed quickly. */
+const RUN_OF_SKIPS = 600;
+/** How long after the last of a run its sentence is spoken (ms). */
+const SKIPS_OVER = 300;
+
 export interface NarratorHooks<C extends Chunk> {
     /** Before a chunk is spoken (highlight it, bring it on screen). */
     onChunk(chunk: C, index: number): Promise<void> | void;
@@ -304,6 +309,7 @@ export class Narrator<C extends Chunk> {
     private chunks: C[] = [];
     private index = 0;
     private run = 0;
+    private skipped = { at: -Infinity, dir: 0 };
     playing = false;
 
     constructor(
@@ -371,8 +377,26 @@ export class Narrator<C extends Chunk> {
         }
         const max = this.playing ? this.chunks.length : Math.max(0, this.chunks.length - 1);
         this.index = Math.max(0, Math.min(this.index + dir * sentences, max));
-        if (this.playing) this.restart();
+        const now = performance.now();
+        const more = dir === this.skipped.dir && now - this.skipped.at < RUN_OF_SKIPS;
+        this.skipped = { at: now, dir };
+        if (this.playing && more) this.passOver();
+        else if (this.playing) this.restart();
         else if (this.current) void this.hooks.onChunk(this.current, this.index);
+    }
+
+    /**
+     * One of a run of skips: show where it is, and speak once the run is over.
+     * Speaking asks an AI voice for this chunk and the next ones, so doing it
+     * for each one passed over soon uses up what the server allows a minute.
+     */
+    private passOver(): void {
+        const run = ++this.run;
+        this.engine.cancel();
+        if (this.current) void this.hooks.onChunk(this.current, this.index);
+        setTimeout(() => {
+            if (run === this.run) void this.loop(run);
+        }, SKIPS_OVER);
     }
 
     private async stepBack(): Promise<void> {

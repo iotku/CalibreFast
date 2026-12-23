@@ -148,6 +148,86 @@ describe("Narrator", () => {
     });
 });
 
+describe("skipping", () => {
+    const setup = () => {
+        const spoken: string[] = [];
+        const shown: string[] = [];
+        let stop: (() => void) | null = null;
+        const engine: SpeechEngine = {
+            speak(text) {
+                spoken.push(text);
+                return new Promise((r) => (stop = () => r("cancelled")));
+            },
+            cancel() {
+                stop?.();
+                stop = null;
+            },
+            async voices() {
+                return [];
+            },
+        };
+        const narrator = new Narrator<Chunk>(engine, {
+            options: (): SpeakOptions => ({ rate: 1, voice: "", lang: "en" }),
+            onChunk: (c) => void shown.push(c.text),
+            onEnd: async () => false,
+            onState() {},
+            onError: (err) => {
+                throw err;
+            },
+        });
+        narrator.load(Array.from({ length: 50 }, (_, i) => ({ text: `${i}` })));
+        return { narrator, spoken, shown };
+    };
+    const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+    test("one skip speaks at once; a run of them shows each and speaks only the last", async () => {
+        const { narrator, spoken, shown } = setup();
+        narrator.play();
+        await wait(5);
+        narrator.skip(1);
+        await wait(5);
+        expect(spoken).toEqual(["0", "1"]);
+        for (let i = 0; i < 10; i++) {
+            narrator.skip(1);
+            await wait(20);
+        }
+        expect(spoken).toEqual(["0", "1"]);
+        expect(shown).toContain("7");
+        expect(narrator.playing).toBe(true);
+        await wait(350);
+        expect(spoken).toEqual(["0", "1", "11"]);
+    });
+
+    test("back and then forward aren't a run: each speaks at once", async () => {
+        const { narrator, spoken } = setup();
+        narrator.load([{ text: "a" }, { text: "b" }, { text: "c" }], 1);
+        narrator.play();
+        await wait(5);
+        narrator.skip(-1);
+        await wait(5);
+        narrator.skip(1);
+        await wait(5);
+        expect(spoken).toEqual(["b", "a", "b"]);
+        narrator.pause();
+    });
+
+    test("paused during a run, it stays silent", async () => {
+        const { narrator, spoken } = setup();
+        narrator.play();
+        await wait(5);
+        narrator.skip(1);
+        narrator.skip(1);
+        narrator.pause();
+        await wait(350);
+        expect(narrator.playing).toBe(false);
+        expect(spoken).not.toContain("2");
+        narrator.play();
+        await wait(5);
+        expect(spoken.at(-1)).toBe("2");
+        narrator.pause();
+    });
+});
+
 describe("browserVoices & browserEngine", () => {
     test("does not permanently latch an empty voice list after timeout and resumes paused speechSynthesis", async () => {
         const listeners = new Map<string, Set<() => void>>();
