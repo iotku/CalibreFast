@@ -10,6 +10,7 @@
 // never in a text field: only a focused cover link takes the keys.
 
 import { modalOpen } from "./dom.js";
+import { onTV } from "./shell.js";
 
 const KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
 
@@ -52,6 +53,15 @@ function cardToward(card: HTMLElement, key: string): HTMLElement | null {
     return best;
 }
 
+/** Whether there are more books above or below, not drawn yet: skeletons, or a spacer standing in for them. */
+function blankToward(card: HTMLElement, key: string): boolean {
+    if (key !== "ArrowUp" && key !== "ArrowDown") return false;
+    const that = key === "ArrowDown" ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING;
+    return [...(card.parentElement?.children ?? [])].some(
+        (c) => c.matches(".skeleton, .grid-spacer:not([hidden])") && !!(card.compareDocumentPosition(c) & that),
+    );
+}
+
 document.addEventListener("keydown", (e) => {
     if (!KEYS.has(e.key) || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const link = e.target instanceof HTMLElement && e.target.matches(".book .book-link") ? e.target : null;
@@ -61,7 +71,13 @@ document.addEventListener("keydown", (e) => {
     const card = link.closest<HTMLElement>(".book");
     const next = card ? cardToward(card, e.key) : null;
     const to = next?.querySelector<HTMLElement>(".book-link");
-    if (!to) return;
+    if (!to) {
+        // On a TV the page glides after the focus, so a held key can get to
+        // the last line drawn: wait for the next, rather than leave the grid.
+        if (onTV() && card && blankToward(card, e.key)) e.preventDefault();
+        return;
+    }
     e.preventDefault();
-    to.focus(); // scrolled into view: the grid draws around it
+    // Scrolled into view: the grid draws around it. On a TV, tv.ts does it.
+    to.focus({ preventScroll: onTV() });
 });

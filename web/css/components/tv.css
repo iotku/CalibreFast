@@ -28,14 +28,31 @@
     outline-offset: var(--focus-offset);
 }
 
-/* A card clips what's in it, so the ring is the card's own. */
+/* A card clips what's in it, so the ring is the card's own. Never
+   :has(:focus), in any stylesheet a TV loads: with one such rule, every move
+   of the focus checks every book on the page again (60 ms on a Fire TV). */
 [data-tv] .book .book-link:focus {
     outline: none;
 }
 
-[data-tv] .book:has(.book-link:focus) {
+[data-tv] .book:focus-within {
     outline: var(--focus-ring);
     outline-offset: var(--focus-offset);
+}
+
+/* The selected book's title is there at once: a fade is drawn again at every
+   frame, for two cards at every press. */
+[data-tv] .book :is(.book-info, .book-cover, .book-why, .cover-action) {
+    transition-duration: 0s;
+}
+
+/* Shadows and blur are drawn anew for each line that scrolls in. */
+[data-tv] .book:not(.is-reading, .is-finished) {
+    box-shadow: none;
+}
+
+[data-tv] .cover-backdrop {
+    display: none;
 }
 
 /* A cover still loading: its title stands in for it only once that takes a
@@ -71,7 +88,7 @@
     outline: none;
 }
 
-[data-tv] .spread-title:has(.spread-title-link:focus) {
+[data-tv] .spread-title:focus-within {
     outline: var(--focus-ring);
     outline-offset: var(--focus-offset);
 }

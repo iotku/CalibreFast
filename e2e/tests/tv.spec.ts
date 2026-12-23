@@ -80,9 +80,9 @@ test("home: a book, its popup, the reader, and back to the same card", async ({ 
   const main = page.locator("#modal-body .book-page-main");
   await main.evaluate((m) => m.append(Object.assign(document.createElement("div"), { style: "height: 2000px" })));
   for (let i = 0; i < 25; i++) await page.keyboard.press("ArrowDown");
-  expect(await main.evaluate((m) => m.scrollHeight - m.clientHeight - m.scrollTop)).toBeLessThan(2);
+  await expect.poll(() => main.evaluate((m) => m.scrollHeight - m.clientHeight - m.scrollTop)).toBeLessThan(2);
   for (let i = 0; i < 40; i++) await page.keyboard.press("ArrowUp");
-  expect(await main.evaluate((m) => m.scrollTop)).toBeLessThan(2);
+  await expect.poll(() => main.evaluate((m) => m.scrollTop)).toBeLessThan(2);
   expect(await page.evaluate(() => document.querySelector("#book-modal")!.contains(document.activeElement))).toBe(true);
 
   await page.keyboard.press("Escape");
@@ -732,4 +732,54 @@ test("up and down pass over no line, and side panels are entered sideways", asyn
   expect(await inside(".book-page-main")).toBe(true);
   await press("Left");
   expect(await inside(".book-page-side")).toBe(true);
+});
+
+test("the page glides to the selection: never back, and a held arrow doesn't leave it behind", async ({ page }) => {
+  await page.goto("/books");
+  await page.locator("#books .book-link").first().focus();
+  await page.waitForTimeout(700);
+  const seen = await page.evaluate(async () => {
+    const press = (key: string, repeat = false) =>
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, repeat }));
+    // Where the grid is on the screen, however it got there: scrolled, or on its way.
+    const grid = document.getElementById("books")!;
+    const places: number[] = [];
+    let furthest = 0;
+    for (let i = 0; i < 150; i++) {
+      // Two presses close together, then held faster than the page can follow.
+      if (i === 0 || i === 10) press("ArrowDown");
+      if (i > 60 && i < 130) press("ArrowDown", true);
+      furthest = Math.max(furthest, document.activeElement!.getBoundingClientRect().top - innerHeight);
+      await new Promise(requestAnimationFrame);
+      places.push(-grid.getBoundingClientRect().top);
+    }
+    const steps = places.slice(1).map((y, i) => y - places[i]!);
+    return {
+      back: Math.min(...steps),
+      moving: steps.filter((d) => d > 0.5).length,
+      furthest,
+      card: document.activeElement!.getBoundingClientRect().height,
+      inGrid: grid.contains(document.activeElement),
+      y: scrollY,
+    };
+  });
+  expect(seen.back).toBeGreaterThan(-2);
+  expect(seen.moving).toBeGreaterThan(40);
+  expect(seen.furthest).toBeLessThan(seen.card); // at most the next line
+  expect(seen.inGrid).toBe(true);
+  expect(seen.y).toBeGreaterThan(900);
+
+  // Without movement where that's asked for.
+  await page.waitForTimeout(1200);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const jump = await page.evaluate(async () => {
+    const top = () => document.getElementById("books")!.getBoundingClientRect().top;
+    const was = top();
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }));
+    const at = top();
+    await new Promise((r) => setTimeout(r, 300));
+    return { moved: at - was, after: top() - at };
+  });
+  expect(jump.moved).toBeGreaterThan(100);
+  expect(Math.abs(jump.after)).toBeLessThan(2);
 });

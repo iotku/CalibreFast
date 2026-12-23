@@ -29,7 +29,7 @@ page's heading (filtered.html).
         {{- range .Options }}
         <option value="{{ .Key }}"{{ if eq .Key $.Current }} selected{{ end }}>{{ .Label }}</option>
         {{- end }}
-    </select></span>
+    </select><span class="sort-heading-ring"></span></span>
         {{- if ne .Current "best" }}<button type="button" class="sort-dir" aria-pressed="{{ if .Reverse }}true{{ else }}false{{ end }}" aria-label="Reverse the order" title="{{ if .Reverse }}Back to the usual order{{ else }}The other way round{{ end }}"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M6 14l6 6 6-6"/></svg></button>{{ end -}}
     </h1>
     <div class="browse-bar">

@@ -345,12 +345,21 @@
     cursor: pointer;
 }
 
+/* The select over the name is invisible, so its focus shows on the ring after
+   it (not .sort-heading-pick:has(:focus-visible): see tv.css on :has). */
+.sort-heading-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+}
+
 .sort-heading-pick:hover,
-.sort-heading-pick:has(.grid-sort-select:focus-visible) {
+.grid-sort-select:focus-visible + .sort-heading-ring {
     background: var(--tint-soft);
 }
 
-.sort-heading-pick:has(.grid-sort-select:focus-visible) {
+.grid-sort-select:focus-visible + .sort-heading-ring {
     outline: var(--focus-ring);
     outline-offset: 1px;
 }
