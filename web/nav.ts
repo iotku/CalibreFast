@@ -24,6 +24,7 @@ for (const code of document.querySelectorAll<HTMLElement>(".same-origin-url")) {
 }
 import { meRequest } from "./me.js";
 import type { HardcoverIndicator, HardcoverStatus, SystemNotice } from "./types.js";
+import { onTV, shellHasPeople, tellShell } from "./shell.js";
 import { clearable } from "./clearable.js";
 import { attachSearchSuggest } from "./search-suggest.js";
 import { noticeCover, noticeText, type Notice } from "./notice-text.js";
@@ -729,7 +730,7 @@ function init(bar: HTMLElement): void {
             el("hr"),
             syncNowBtn,
             pause,
-            mark(el("a", { href: "/me/sync", textContent: "Device and Hardcover sync" }), "sync"),
+            ...(onTV() ? [] : [mark(el("a", { href: "/me/sync", textContent: "Device and Hardcover sync" }), "sync")]), // refuseOnTV
             mark(el("a", { href: "/preferences", textContent: "Storage and preferences" }), "preferences"),
         );
 
@@ -933,6 +934,7 @@ function init(bar: HTMLElement): void {
             return;
         }
         const name = st.username;
+        tellShell({ type: "me", name }); // the Fire TV app names its people by it
         showSignInWarning(!!st.atRisk);
         // Reading done here signed out, not offered to this account yet or
         // put off: say so, under the bar (guest-data.ts, /account/import).
@@ -983,6 +985,8 @@ function init(bar: HTMLElement): void {
             signingOut = true;
             void Promise.race([turnOffPush(), new Promise((r) => setTimeout(r, 1500))]).finally(() => logout.submit());
         });
+        const people = el("button", { type: "button", textContent: "Who's reading?" });
+        people.addEventListener("click", () => tellShell({ type: "people" }));
         // Sections, with a rule between those that have anything in them:
         // reading, library tools, admin, then the account itself.
         const sections: HTMLElement[][] = [
@@ -1018,8 +1022,10 @@ function init(bar: HTMLElement): void {
             [
                 ...(guestBooks ? [el("a", { href: "/account/import", textContent: "Reading on this device" })] : []),
                 el("a", { href: "/account", textContent: "Account" }),
-                mark(el("a", { href: "/me/sync", textContent: "Device and Hardcover sync" }), "sync"),
+                // Closed on a TV (refuseOnTV, server/auth.go).
+                ...(onTV() ? [] : [mark(el("a", { href: "/me/sync", textContent: "Device and Hardcover sync" }), "sync")]),
                 mark(el("a", { href: "/preferences", textContent: "Preferences" }), "preferences"),
+                ...(shellHasPeople() ? [people] : []),
                 logout,
             ],
         ];

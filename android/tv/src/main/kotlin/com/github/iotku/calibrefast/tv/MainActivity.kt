@@ -6,6 +6,7 @@ import android.content.res.ColorStateList
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.InputType
 import android.view.Gravity
 import android.view.KeyEvent
@@ -18,25 +19,50 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import com.github.iotku.calibrefast.shell.People
 import com.github.iotku.calibrefast.shell.ServerAddress
 import com.github.iotku.calibrefast.shell.Shell
 import com.github.iotku.calibrefast.shell.ShellHost
 
-/** CalibreFast on a Fire TV: the web app, full screen, by remote. Shows the page, a form for the address, or what went wrong. */
+/** CalibreFast on a Fire TV: the web app, full screen, by remote. Shows the page, who's reading (WhosReading.kt), a form for the address, or what went wrong. */
 class MainActivity : Activity(), ShellHost {
     private val main = Handler(Looper.getMainLooper())
     private val prefs by lazy { getSharedPreferences("server", Context.MODE_PRIVATE) }
     private val screenOff = Runnable { keepScreenOn(false) }
+    private val people by lazy {
+        // Written before going on: a wrong PIN counts even if the app is closed at once.
+        People(prefs.getString("people", "")!!) { prefs.edit().putString("people", it).commit() }
+    }
+    private val whosReading by lazy { WhosReading(this, people, ::enter) }
 
-    /** Null while the address form or a message is up. */
+    /** Whose login is used, and whether they were let in: false while the app asks who's reading. */
+    private var person = 0
+    private var entered = false
+    private var leftAt = 0L
+
+    /** Null while one of the app's own screens is up. */
     private var shell: Shell? = null
     private var aloud = false
     private var menuHeld = false
-    private var asking = false
+
+    /** What Back does on the app's own screens; null leaves the app. */
+    private var back: (() -> Unit)? = null
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+        if (people.ask) choosePeople() else enter(people.all.firstOrNull()?.id ?: 0)
+    }
+
+    private fun choosePeople() {
+        close()
+        entered = false
+        whosReading.choose(person)
+    }
+
+    private fun enter(id: Int) {
+        person = id
+        entered = true
         open()
     }
 
@@ -44,12 +70,14 @@ class MainActivity : Activity(), ShellHost {
 
     private fun open() {
         close()
+        whosReading.closed()
+        back = null
         if (!Shell.supported()) {
             showMessage(getString(R.string.old_engine, Shell.engine(), Shell.MIN_ENGINE))
             return
         }
         val server = savedAddress() ?: return askAddress()
-        shell = Shell(this, server, "CalibreFastTV/${BuildConfig.VERSION_NAME}", this).also {
+        shell = Shell(this, server, "CalibreFastTV/${BuildConfig.VERSION_NAME}", person, this).also {
             it.view.setBackgroundColor(getColor(R.color.page))
             setContentView(it.view)
             it.view.requestFocus()
@@ -67,7 +95,16 @@ class MainActivity : Activity(), ShellHost {
 
     // ---- the page's side --------------------------------------------------
 
-    override fun exit() = finish()
+    /** Someone being added who didn't sign in goes back to the others. */
+    override fun exit() {
+        if (people.all.isEmpty() || people[person] != null) finish() else choosePerson()
+    }
+
+    override fun signedIn(name: String) = people.signedIn(person, name)
+
+    override fun choosePerson() {
+        main.post { if (shell != null) choosePeople() }
+    }
 
     override fun failed(reason: String) = showLater(reason)
 
@@ -108,9 +145,15 @@ class MainActivity : Activity(), ShellHost {
         if (down) stayOn()
         val to = shell
         if (to == null) {
-            // Back from the form, unchanged: the library again.
-            if (event.keyCode != KeyEvent.KEYCODE_BACK || !asking || savedAddress() == null) return super.dispatchKeyEvent(event)
-            if (!down) open()
+            val digit = event.number
+            val type = whosReading.digit
+            if (type != null && digit in '0'..'9') {
+                if (down && event.repeatCount == 0) type(digit)
+                return true
+            }
+            val go = back
+            if (event.keyCode != KeyEvent.KEYCODE_BACK || go == null) return super.dispatchKeyEvent(event)
+            if (!down) go()
             return true
         }
         if (event.keyCode == KeyEvent.KEYCODE_MENU) {
@@ -155,7 +198,7 @@ class MainActivity : Activity(), ShellHost {
             true
         }
         show(text(getString(R.string.address_title), 28f), field, error, button(R.string.connect, connect), text(getString(R.string.address_about), 16f))
-        asking = true
+        if (savedAddress() != null) back = ::open // unchanged
         field.requestFocus()
     }
 
@@ -168,14 +211,16 @@ class MainActivity : Activity(), ShellHost {
         retry.requestFocus()
     }
 
-    private fun text(s: String, size: Float) = TextView(this).apply {
+    fun text(s: String, size: Float) = TextView(this).apply {
         text = s
         textSize = size
         setTextColor(getColor(R.color.text))
     }
 
-    private fun button(label: Int, press: () -> Unit) = Button(this).apply {
-        setText(label)
+    fun button(label: Int, press: () -> Unit) = button(getString(label), press)
+
+    fun button(label: String, press: () -> Unit) = Button(this).apply {
+        text = label
         setOnClickListener { press() }
         // Which one Select presses has to show from across the room.
         backgroundTintList = whenFocused(R.color.accent, R.color.button)
@@ -187,8 +232,8 @@ class MainActivity : Activity(), ShellHost {
         intArrayOf(getColor(focused), getColor(otherwise)),
     )
 
-    private fun show(vararg views: View) {
-        asking = false
+    fun show(vararg views: View, back: (() -> Unit)? = null) {
+        this.back = back
         val dp = resources.displayMetrics.density
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -202,10 +247,13 @@ class MainActivity : Activity(), ShellHost {
 
     override fun onStart() {
         super.onStart()
+        // Whoever is back after a while may be someone else.
+        if (entered && people.ask && leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > AWAY_MS) choosePeople()
         shell?.resume()
     }
 
     override fun onStop() {
+        leftAt = SystemClock.elapsedRealtime()
         shell?.pause()
         super.onStop()
     }
@@ -218,6 +266,7 @@ class MainActivity : Activity(), ShellHost {
 
     private companion object {
         const val READING_MS = 10 * 60_000L
+        const val AWAY_MS = 5 * 60_000L
 
         val BUTTONS = mapOf(
             KeyEvent.KEYCODE_BACK to "back",

@@ -648,3 +648,33 @@ test("read aloud: holding Fast Forward moves on without asking for each sentence
   await page.evaluate(() => dispatchEvent(new KeyboardEvent("keydown", { key: "MediaPlayPause", cancelable: true })));
   await expect(play).toHaveAttribute("aria-label", "Read aloud");
 });
+
+test("in the app: the account menu leads to Who's reading?, and has nothing of an admin's", async ({ page, browser, baseURL }, info) => {
+  const menu = async (p: Page): Promise<string[]> => {
+    await p.goto("/books");
+    await p.locator(".tb-user-btn").click();
+    return p.locator(".tb-menu-list:not([hidden]) > *").allTextContents();
+  };
+  // The tests' account is an admin: with the app's user agent, the server says it isn't.
+  expect(await menu(page)).toEqual(expect.arrayContaining(["Manage users"]));
+  const context = await browser.newContext({
+    storageState: info.project.use.storageState ?? `${process.env.CF_E2E_RUN_DIR}/storage.json`,
+    baseURL,
+    viewport: { width: 1280, height: 720 },
+    userAgent: "Mozilla/5.0 (Linux; Android 11; wv) AppleWebKit/537.36 Chrome/150.0.0.0 Safari/537.36 CalibreFastTV/1.1",
+  });
+  const tv = await context.newPage();
+  await tv.addInitScript(() => {
+    const w = window as unknown as { cfShell: object; told: { type: string }[] };
+    w.told = [];
+    w.cfShell = { postMessage: (m: string) => w.told.push(JSON.parse(m) as { type: string }), addEventListener: () => {} };
+  });
+  await tv.goto("/books");
+  await expect.poll(() => tv.evaluate(() => (window as unknown as { told: { type: string; name?: string }[] }).told.find((m) => m.type === "me")?.name)).toBeTruthy();
+  const items = await menu(tv);
+  expect(items).toContain("Who's reading?");
+  for (const gone of ["Manage users", "Server", "Upload books", "Bulk edit", "Device and Hardcover sync"]) expect(items).not.toContain(gone);
+  await tv.getByRole("button", { name: "Who's reading?" }).click();
+  expect(await tv.evaluate(() => (window as unknown as { told: { type: string }[] }).told.some((m) => m.type === "people"))).toBe(true);
+  await context.close();
+});

@@ -83,7 +83,11 @@ A TV opens `/pair`, which shows an 8-letter code. Someone already signed in type
 - **Codes last 10 minutes and work once.** They're kept in memory only (a restart ends them) and never logged. An approval is logged with the user, the device and its address.
 - **An approval ends with the session that gave it:** signing out, changing your password or being disabled before the TV has signed in cancels it.
 - **Limits:** 10 wrong codes per user and 20 new codes per address in 15 minutes, and 1,000 codes waiting at once.
-- The TV's session is like any other: it lasts 30 days, is listed under **Active sessions** and can be signed out there.
+- The TV's session lasts 30 days, is listed under **Active sessions** and can be signed out there.
+- **In the Fire TV app nobody is an admin or editor,** since anyone in the room can pick up the remote. `userFromSession` (`server/auth.go`) clears both roles when the request, or the sign-in that made the session, came from the app, so every guard, page and `/api/me` sees a reader. A session made on the TV stays limited wherever its cookie is used.
+- **What could take the account away is closed there too** (`refuseOnTV`): changing the password or linked sign-ins, signing out other devices, deleting the account, importing one, sync keys and the Hardcover link, and approving another device at `/link`, which would otherwise get the powers the TV lacks.
+- This guards against accidents and whoever has the remote. The app is known by its user agent, so it does nothing about someone who already has an admin's password.
+- **The app's PINs** are the app's own; the server doesn't know them. They're kept salted and hashed, and wrong tries wait longer and longer. They keep out whoever has the remote, not someone who can read the app's files (a rooted TV): the logins are there too. To cut a TV off, sign it out under **Active sessions**.
 
 ### Moving accounts
 

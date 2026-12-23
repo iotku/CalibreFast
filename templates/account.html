@@ -17,6 +17,7 @@
         <h1>{{ .User.Username }}{{ if .User.IsAdmin }} <span class="auth-badge">admin</span>{{ end }}</h1>
         {{ if .Notice }}<p class="auth-notice" role="status">{{ .Notice }}</p>{{ end }}
         {{ if .Error }}<p class="auth-error" role="alert">{{ .Error }}</p>{{ end }}
+        {{ if .User.OnTV }}<p class="auth-muted">You're signed in on a TV, where anyone can pick up the remote. Change your password, sign-ins and devices, delete the account or manage the library on a phone or computer.</p>{{ end }}
         <p class="auth-links">
             <a href="/me/favorites" class="meta-link">Favorites</a>
             <a href="/me/saved" class="meta-link">Saved</a>
@@ -24,7 +25,7 @@
             <a href="/me/finished" class="meta-link">Finished</a>
             <a href="/me/stats" class="meta-link">Reading stats</a>
             <a href="/shelves" class="meta-link">Bookshelves</a>
-            <a href="/me/sync" class="meta-link">Device and Hardcover sync</a>
+            {{ if not .User.OnTV }}<a href="/me/sync" class="meta-link">Device and Hardcover sync</a>{{ end }}
             {{ if .User.IsAdmin }}<a href="/admin/users" class="meta-link">Manage users</a>{{ end }}
         </p>
     </section>
@@ -33,7 +34,7 @@
          favorites. One after the other otherwise. Device sync and
          Hardcover are on their own page, /me/sync (me-sync.html). */}}
     <div class="auth-col">
-    {{ if .Providers }}
+    {{ if and .Providers (not .User.OnTV) }}
     <section class="auth-card" id="linked-sign-ins">
         <h2>Linked sign-ins</h2>
         {{ if .AtRisk }}
@@ -80,7 +81,7 @@
 
     {{/* No password card where passwords are off (-disable-passwords):
          Linked sign-ins says how they sign in. */}}
-    {{ if not .PasswordsOff }}
+    {{ if not (or .PasswordsOff .User.OnTV) }}
     <section class="auth-card">
         <h2>{{ if .User.HasPass }}Change password{{ else }}Set a password{{ end }}</h2>
         <form method="post" action="/account" class="auth-form">
@@ -102,7 +103,7 @@
                     <span class="auth-session-device">{{ .Device }}{{ if .Current }} <span class="auth-badge">This device</span>{{ end }}</span>
                     <span class="auth-session-meta">{{ if .LastActive }}{{ .LastActive }} · {{ end }}Signed in {{ .Created }}</span>
                 </div>
-                {{ if not .Current }}
+                {{ if not (or .Current $.User.OnTV) }}
                 <form method="post" action="/account/sessions/revoke">
                     <input type="hidden" name="id" value="{{ .ID }}">
                     <button class="btn-standard" type="submit">Sign out</button>
@@ -111,8 +112,8 @@
             </li>
             {{ end }}
         </ul>
-        <p><a class="meta-link" href="/link">Sign in a TV or another device</a></p>
-        {{ if .HasOtherSessions }}
+        {{ if not .User.OnTV }}<p><a class="meta-link" href="/link">Sign in a TV or another device</a></p>{{ end }}
+        {{ if and .HasOtherSessions (not .User.OnTV) }}
         <form method="post" action="/account/sessions/revoke" class="auth-sessions-others">
             <input type="hidden" name="scope" value="others">
             <button class="btn-standard" type="submit">Sign out other devices</button>
@@ -134,14 +135,17 @@
         </details>
     </section>
 
+    {{ if not .User.OnTV }}
     {{/* GET /account/move (account_import.go): export here, import there. */}}
     <section class="auth-card" id="move-account">
         <h2>Import / Export account data</h2>
         <p class="sync-intro">Download your favorites, reading statuses, progress, bookmarks, highlights and notes, reading stats, bookshelves and preferences, or import them from another CalibreFast server (with a preview first).</p>
         <p><a class="btn-standard" href="/account/move">Import / Export account data</a></p>
     </section>
+    {{ end }}
     </div>
 
+    {{ if not .User.OnTV }}
     <section class="auth-card" id="delete-account">
         <h2>Delete account</h2>
         <details class="sync-details">
@@ -174,6 +178,7 @@
             {{ end }}
         </details>
     </section>
+    {{ end }}
 </main>
 <script type="module" src="{{ asset "aggregate-fav.js" }}"></script>
 </body>

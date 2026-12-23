@@ -23,4 +23,29 @@
     <string name="old_engine">This Fire TV\'s web view is version %1$d; CalibreFast needs %2$d or newer. Check for updates in Settings, My Fire TV, About.</string>
     <string name="left_site">That link leads to another site, so it isn\'t opened here.</string>
     <string name="crashed">The page stopped working.</string>
+
+    <string name="whos_reading">Who\'s reading?</string>
+    <string name="add_person">Add person</string>
+    <string name="manage_people">PINs and people</string>
+    <string name="manage_title">Whose PIN or login?</string>
+    <string name="done">Done</string>
+    <string name="cancel">Cancel</string>
+    <string name="add_pin">Add a PIN</string>
+    <string name="change_pin">Change the PIN</string>
+    <string name="remove_pin">Remove the PIN</string>
+    <string name="remove_person">Remove from this TV</string>
+    <string name="remove_about">Remove %1$s from this TV? Their account stays as it is. To come back, they sign in with a code again.</string>
+    <string name="pin_for">PIN for %1$s</string>
+    <string name="has_pin">%1$s, asks for a PIN</string>
+    <string name="wrong_pin">That isn\'t the PIN.</string>
+    <string name="pin_wait_seconds">Too many wrong PINs. Try again in %1$d seconds.</string>
+    <string name="pin_wait_minutes">Too many wrong PINs. Try again in %1$d min.</string>
+    <string name="new_pin">Choose a PIN</string>
+    <string name="repeat_pin">Type it again</string>
+    <string name="pins_differ">Those weren\'t the same. Choose a PIN again.</string>
+    <string name="forgot_pin">Forgot it</string>
+    <string name="forgot_about">%1$s signs in again with a code from their phone or computer. That removes the PIN.</string>
+    <string name="sign_in_again">Sign in again</string>
+    <string name="erase">Erase</string>
+    <string name="one_moment">One moment…</string>
 </resources>

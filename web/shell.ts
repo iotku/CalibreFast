@@ -13,6 +13,8 @@
 //                { type: "media", state, title, author }
 //                                                 reading aloud: playing, paused
 //                                                 or none (tts-media.ts)
+//                { type: "me", name }             who is signed in (nav.ts)
+//                { type: "people" }               show "Who's reading?" (nav.ts)
 //
 // The app's side is android/shell (Shell.kt).
 //
@@ -35,6 +37,12 @@ export const onTV = (): boolean => !!document.documentElement?.hasAttribute("dat
 
 /** Whether the page is shown by the app. */
 export const inShell = (): boolean => typeof window.cfShell?.postMessage === "function";
+
+/** Whether the app has a "Who's reading?" screen: 1.1 and later. */
+export const shellHasPeople = (): boolean => {
+    const v = /CalibreFastTV\/(\d+)\.(\d+)/.exec(navigator.userAgent);
+    return inShell() && !!v && (Number(v[1]) > 1 || Number(v[2]) >= 1);
+};
 
 export function tellShell(message: ShellMessage): void {
     window.cfShell?.postMessage(JSON.stringify(message));
