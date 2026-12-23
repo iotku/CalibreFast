@@ -988,8 +988,9 @@ function init(bar: HTMLElement): void {
         const people = el("button", { type: "button", textContent: "Who's reading?" });
         people.addEventListener("click", () => tellShell({ type: "people" }));
         // Sections, with a rule between those that have anything in them:
-        // reading, library tools, admin, then the account itself.
+        // who's reading (the TV app), reading, library tools, admin, then the account itself.
         const sections: HTMLElement[][] = [
+            shellHasPeople() ? [people] : [],
             [
                 mark(el("a", { href: "/me/favorites", textContent: "★ Favorites" }), "favorites"),
                 mark(el("a", { href: "/me/following", textContent: "Following" }), "following"),
@@ -1025,7 +1026,6 @@ function init(bar: HTMLElement): void {
                 // Closed on a TV (refuseOnTV, server/auth.go).
                 ...(onTV() ? [] : [mark(el("a", { href: "/me/sync", textContent: "Device and Hardcover sync" }), "sync")]),
                 mark(el("a", { href: "/preferences", textContent: "Preferences" }), "preferences"),
-                ...(shellHasPeople() ? [people] : []),
                 logout,
             ],
         ];
