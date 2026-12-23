@@ -59,6 +59,8 @@ Build it with `CF_ANDROID_KEYSTORE` (the file's full path) and `CF_ANDROID_KEYST
 | Play/Pause | | Read | Read aloud | Play or pause |
 | Rewind, Fast Forward | A screen of books | The book before or after | The page before or after | The sentence before or after |
 
+↑ and ↓ go one line at a time and pass none over, wherever along it the controls are. They keep to the column they started in, so a line with a single button at its far side doesn't change where the next one is entered. What stands beside something else (the filters, Up next, the two halves of the book popup) is a column of its own: ← and → go into it and out of it, and ↑ and ↓ stay in it.
+
 In a book, the bars go away with Menu, with Select on the page, or by moving off them onto the page (↓ from the top bar, ↑ from the bottom one).
 
 To rate a book, press Select on the stars, then ← →, then Select again. Without that, arrows only pass over them.
@@ -107,7 +109,7 @@ A TV's web view has no voices of its own, so reading aloud there needs an AI voi
 
 `appHead` (`server/sw.go`) puts a small script in every page's head: with the app's user agent (`CalibreFastTV/`) or `cf-tv` set, it marks `<html data-tv>` before the first paint and loads `web/tv.ts`. No other device fetches it. The styles are in `web/css/components/tv.css`, and at the end of `web/reader.css`.
 
-`web/tv.ts` presses the page's own controls and doesn't do their work itself. Which control an arrow leads to is plain geometry (`web/tv-focus.ts`, tested in `web-tests/tv-focus.test.ts`); `e2e/tests/tv.spec.ts` uses the site by remote only. A new page works by remote if its controls are real links, buttons and fields.
+`web/tv.ts` presses the page's own controls and doesn't do their work itself. Which control an arrow leads to comes from where the controls are and which parts of the page they share (`web/tv-focus.ts`, tested in `web-tests/tv-focus.test.ts`): the focus goes on within the innermost part that has more that way, then to the next part. So a new page's sections and columns should be elements of their own; `e2e/tests/tv.spec.ts` uses the site by remote only. A new page works by remote if its controls are real links, buttons and fields.
 
 The app is a web view and little else: the page still decides what every button does. `web/shell.ts` lists the messages between the two; `android/shell` has the app's side (`Shell.kt`), the media session and the address, and `android/tv` the screens and buttons. Each person has a web view profile, with its own cookies and storage (`Shell.kt`); the list of people and their PINs is in the app (`People.kt`, `WhosReading.kt`). The page asks for "Who's reading?" from version 1.1 of the app on, going by its user agent. The app goes back itself if the page is still loading, or if it's stuck and hasn't taken Back after 4 seconds.
 

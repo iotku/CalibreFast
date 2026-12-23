@@ -678,3 +678,58 @@ test("in the app: the account menu leads to Who's reading?, and has nothing of a
   expect(await tv.evaluate(() => (window as unknown as { told: { type: string }[] }).told.some((m) => m.type === "people"))).toBe(true);
   await context.close();
 });
+
+test("up and down pass over no line, and side panels are entered sideways", async ({ page }) => {
+  const press = async (...keys: string[]) => {
+    for (const k of keys) await page.keyboard.press(`Arrow${k}`);
+  };
+  const inside = (selector: string) => page.evaluate((s) => !!document.activeElement!.closest(s), selector);
+
+  // Preferences, from the bar's far end: every setting in the page, though none is under it.
+  await page.goto("/preferences");
+  await page.locator(".tb-user-btn").focus();
+  const missed = await page.evaluate(async () => {
+    const stops = () =>
+      [...document.querySelectorAll<HTMLElement>("main :is(a[href], button, input, select, textarea, summary)")].filter(
+        (e) => e.getClientRects().length && !(e as HTMLButtonElement).disabled && e.tabIndex >= 0 && getComputedStyle(e).visibility !== "hidden",
+      );
+    const seen = new Set<HTMLElement>();
+    for (let i = 0, same = 0; i < 150 && same < 8; i++) {
+      const was = document.activeElement as HTMLElement;
+      was.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+      seen.add(document.activeElement as HTMLElement);
+      same = was === document.activeElement ? same + 1 : 0;
+    }
+    const at = (e: HTMLElement) => e.getBoundingClientRect();
+    return stops()
+      .filter((e) => ![...seen].some((s) => at(s).top < at(e).bottom && at(s).bottom > at(e).top))
+      .map((e) => e.id || e.textContent!.trim());
+  });
+  expect(missed).toEqual([]);
+
+  // The filters beside the grid: left into them, up and down stay there, right goes back.
+  await page.goto("/books");
+  await page.locator("#books .book-link").first().focus();
+  await press("Left");
+  expect(await inside(".filter-rail")).toBe(true);
+  await press("Down", "Down", "Down");
+  expect(await inside(".filter-rail")).toBe(true);
+  await press("Right");
+  expect(await at(page)).toMatch(/^book /);
+
+  // Held down, the focus stays in the grid while its lines are drawn, in the same column.
+  await page.locator("#books .book-link").nth(2).focus();
+  const left = await page.evaluate(() => document.activeElement!.getBoundingClientRect().left);
+  for (let i = 0; i < 12; i++) await page.keyboard.press("ArrowDown", { delay: 0 });
+  expect(await at(page)).toMatch(/^book /);
+  expect(await page.evaluate(() => document.activeElement!.getBoundingClientRect().left)).toBeCloseTo(left, 0);
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(1500);
+
+  // The popup: from Read to the book's links beside it, though none is level with it.
+  await page.keyboard.press("Enter");
+  await expect.poll(() => at(page)).toMatch(/^Read/);
+  await press("Right");
+  expect(await inside(".book-page-main")).toBe(true);
+  await press("Left");
+  expect(await inside(".book-page-side")).toBe(true);
+});
