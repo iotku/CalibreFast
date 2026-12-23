@@ -56,7 +56,7 @@ export interface ReaderSettings {
     /** Percent: 100 is as the voice makes it. AI voices go up to 200, the browser's to 100. */
     ttsVolume: number;
     /** AI voices: every sentence brought to the same loudness. */
-    ttsEvenLoudness: boolean;
+    ttsNormalize: boolean;
 }
 
 /** What each setting with a fixed set of choices may be (anything else stored is ignored). */
@@ -105,7 +105,9 @@ function defaults(): ReaderSettings {
         ttsRate: 1,
         ttsVoice: "",
         ttsVolume: 100,
-        ttsEvenLoudness: false,
+        // Was ttsEvenLoudness, off by default. Every setting is saved when one
+        // changes, so its stored false mostly isn't a choice: hence the new name.
+        ttsNormalize: true,
     };
 }
 

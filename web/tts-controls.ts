@@ -93,7 +93,7 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
         voice: getSettings().ttsVoice || (browserSpeechAvailable() ? "" : voiceSel.value),
         lang: source.lang() || navigator.language,
         volume: Math.min(Math.max(getSettings().ttsVolume, 0), 200) / 100,
-        evenLoudness: getSettings().ttsEvenLoudness,
+        evenLoudness: getSettings().ttsNormalize,
     });
     /** In a tap: lets the voice's audio start later, out of it. */
     const prime = (): void => engine.prime?.(options());
@@ -399,7 +399,7 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
     // Heard from the sentence being read, read again; once the steps stop.
     let louder = 0;
     onSettingsChange((_, changed) => {
-        if (!changed.includes("ttsVolume") && !changed.includes("ttsEvenLoudness")) return;
+        if (!changed.includes("ttsVolume") && !changed.includes("ttsNormalize")) return;
         clearTimeout(louder);
         louder = window.setTimeout(() => narrator.refresh(), 400);
     });
