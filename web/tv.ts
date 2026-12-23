@@ -75,8 +75,12 @@ interface Stop {
     box: DOMRect;
 }
 
-/** The controls at least partly between two heights on screen. */
-function controls(within: HTMLElement, top: number, bottom: number): Stop[] {
+/**
+ * The controls at least partly between two heights on screen. With from,
+ * going up or down from there: of each cloud, only the lines nearest to it,
+ * however far off they are, as none behind those can be nearer.
+ */
+function controls(within: HTMLElement, top: number, bottom: number, from?: Box): Stop[] {
     const found: Stop[] = [];
     const add = (item: HTMLElement): void => {
         const box = item.getBoundingClientRect();
@@ -84,7 +88,10 @@ function controls(within: HTMLElement, top: number, bottom: number): Stop[] {
     };
     const look = (part: Element): void => {
         if (part.matches(CLOUD)) {
-            if (part.getClientRects().length) cloudRun(part, top, bottom).forEach(add);
+            if (!part.getClientRects().length) return;
+            const cloud = part.getBoundingClientRect();
+            const reach = from ? Math.max(0, cloud.top - from.bottom, from.top - cloud.bottom) + innerHeight / 4 : Infinity;
+            cloudRun(part, Math.max(top, from ? from.top - reach : -Infinity), Math.min(bottom, from ? from.bottom + reach : Infinity)).forEach(add);
         } else if (part.querySelector(CLOUD)) {
             for (const child of part.children) {
                 if (child instanceof HTMLElement && child.matches(CONTROLS)) add(child);
@@ -173,7 +180,7 @@ function moveWithin(reach: number, last: boolean, from: HTMLElement, within: HTM
     const box = from.getBoundingClientRect();
     const near: { item: HTMLElement; box: Box }[] = [];
     const fixed: { item: HTMLElement; box: Box }[] = [];
-    for (const c of controls(within, box.top - reach, box.bottom + reach)) {
+    for (const c of controls(within, box.top - reach, box.bottom + reach, box)) {
         if (c.item !== from) (c.item.closest(FIXED) ? fixed : near).push(c);
     }
     // In a bar, sideways stays in it, and down goes to what's on screen.

@@ -495,6 +495,7 @@ test("the greeting shows the whole name, and the quote beside it gives way", asy
 
 test("the Authors page: every link is reached, and passing over one asks the server nothing", async ({ page }) => {
   const asked: string[] = [];
+  page.on("request", (r) => r.url().includes("/api/authors") && asked.push(r.url())); // the search box's list
   page.on("request", (r) => r.url().includes("api=1") && asked.push(r.url()));
   await page.goto("/authors");
   // Many more authors than the test library has, in lines of differing size.
@@ -573,7 +574,11 @@ test("a big cloud: off-screen lines are skipped, and it looks and orders as it d
     });
 
   await page.goto("/authors");
-  await expect.poll(() => groups.count()).toBeGreaterThan(5);
+  // The rest goes in piece by piece; the focus stays where it is meanwhile.
+  await page.locator("#aggregate-grid a").nth(3).focus();
+  await expect(page.locator(".agg-lines a")).toHaveCount(1500);
+  expect(await groups.count()).toBeGreaterThan(5);
+  expect(await page.locator("#aggregate-grid a").nth(3).evaluate((a) => a === document.activeElement)).toBe(true);
   const height = await page.locator("#aggregate-grid").evaluate((g) => g.getBoundingClientRect().height);
   const grouped = await places();
   expect(grouped).toHaveLength(1500);
@@ -583,7 +588,15 @@ test("a big cloud: off-screen lines are skipped, and it looks and orders as it d
 
   // A–Z puts the letters in, and the bar still jumps to one far down.
   await page.locator('#agg-order [data-order="az"]').click();
-  await expect.poll(() => groups.count()).toBeGreaterThan(5);
+  await expect(page.locator(".agg-lines a")).toHaveCount(1500);
+  // Searching while it goes in: it waits, and is as it would have been.
+  const az = await places();
+  await page.locator('#agg-order [data-order="az"]').click();
+  await page.locator("#agg-search").fill("e");
+  await expect(page.locator("#agg-browse")).toBeHidden();
+  await page.locator("#agg-search").fill("");
+  await expect(page.locator(".agg-lines a")).toHaveCount(1500);
+  expect(await places()).toEqual(az);
   const letter = page.locator("#agg-letters a").last();
   await letter.click();
   await expect(letter).toHaveAttribute("aria-current", "true");

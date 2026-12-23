@@ -203,7 +203,9 @@ function runUpdate(): void {
 // Its ✕ empties it with an "input" event: the page comes back at once.
 clearable(input, "Clear the search");
 input.addEventListener("input", queueUpdate);
-input.addEventListener("focus", () => void load(), { once: true });
+// Ahead of the first letter. Not on a TV: a remote passes over the box on its
+// way, and reading in a big library's list holds up the next press. Typing loads it.
+if (document.documentElement.dataset["tv"] === undefined) input.addEventListener("focus", () => void load(), { once: true });
 input.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && input.value) {
         input.value = "";
@@ -281,7 +283,7 @@ function setOrder(order: Order): void {
         sorted = items; // as served: most books first (series: complete ones first, sortByCoverage)
     }
 
-    const nodes: Node[] = [];
+    const nodes: Element[] = [];
     const jump: HTMLElement[] = [];
     let last = "";
     for (const a of sorted) {
@@ -296,8 +298,8 @@ function setOrder(order: Order): void {
         }
         nodes.push(a);
     }
-    grid.replaceChildren(...nodes);
-    groupLines();
+    if (inGroups()) void fillInGroups(nodes, 0);
+    else grid.replaceChildren(...nodes);
     letters.replaceChildren(...jump);
     letters.hidden = order !== "az" || jump.length < 2;
     queueSpy();
@@ -311,43 +313,56 @@ function setOrder(order: Order): void {
     }
 }
 
-/** Lines in a group: about a screen on a TV. */
-const GROUP_LINES = 12;
+/** On a TV, a cloud this big goes in piece by piece, in groups. */
+const inGroups = (): boolean => document.documentElement.dataset["tv"] !== undefined && items.length >= 200;
+/** Entries added at a time: about a screen on a TV. */
+const PIECE = 80;
+let filling = 0;
 
 /**
- * On a TV, a big cloud's lines go into groups the browser leaves out of its
- * work while they're off screen (.agg-lines): thousands of links otherwise
- * slow down every move of the focus. Whole lines, so it looks the same; a
- * TV's page has one width, so they stay whole.
+ * Fills the cloud on a TV, where laying out thousands of links at once
+ * freezes the page for seconds. A piece goes in at a time, with room for a
+ * press between two, and its lines go into a group the browser leaves out
+ * of its work while it's off screen (.agg-lines). Whole lines, so it looks
+ * the same; a TV's page has one width, so they stay whole. The first
+ * placed of the entries are in the cloud already.
  */
-function groupLines(): void {
-    if (document.documentElement.dataset["tv"] === undefined || items.length < 200 || browse.hidden) return;
-    const entries = [...grid.children];
-    const boxes = entries.map((e) => e.getBoundingClientRect());
-    const groups: { entries: Element[]; top: number; bottom: number }[] = [];
-    let lines = GROUP_LINES;
-    let right = Infinity;
-    entries.forEach((e, i) => {
-        const box = boxes[i]!;
-        // Back at the left: a new line.
-        if (box.left < right && ++lines > GROUP_LINES) {
-            groups.push({ entries: [], top: box.top, bottom: box.bottom });
-            lines = 1;
+async function fillInGroups(entries: Element[], placed: number): Promise<void> {
+    const mine = ++filling; // another order was picked meanwhile: that one's fill goes on
+    if (!placed) grid.replaceChildren();
+    let line: Element[] = []; // the last one so far, which the next piece may go on with
+    for (let at = 0; at < entries.length; ) {
+        // Hidden while searching: nothing to measure until it's back.
+        while (browse.hidden) {
+            await new Promise((go) => setTimeout(go, 200));
+            if (mine !== filling) return;
         }
-        right = box.right;
-        const group = groups[groups.length - 1]!;
-        group.entries.push(e);
-        group.top = Math.min(group.top, box.top);
-        group.bottom = Math.max(group.bottom, box.bottom);
-    });
-    grid.replaceChildren(
-        ...groups.map((g) => {
-            const group = el("div", { className: "agg-lines" }, ...g.entries);
+        const next = at < placed ? placed : at + PIECE;
+        const piece = entries.slice(at, next);
+        if (at >= placed) grid.append(...piece);
+        at = next;
+        const open = [...line, ...piece];
+        const boxes = open.map((e) => e.getBoundingClientRect());
+        let end = open.length;
+        // Back at the left: a new line.
+        if (at < entries.length) do end--; while (end > 0 && boxes[end]!.left > boxes[end - 1]!.left);
+        line = open.slice(end);
+        if (end > 0) {
+            const whole = boxes.slice(0, end);
+            const height = Math.max(...whole.map((b) => b.bottom)) - Math.min(...whole.map((b) => b.top));
+            const focus = document.activeElement;
+            const group = el("div", { className: "agg-lines" });
             // Its height until it's first drawn.
-            group.style.setProperty("contain-intrinsic-height", `auto ${g.bottom - g.top}px`);
-            return group;
-        }),
-    );
+            group.style.setProperty("contain-intrinsic-height", `auto ${height}px`);
+            grid.insertBefore(group, open[0]!);
+            group.append(...open.slice(0, end));
+            // Moving an entry takes the focus off it.
+            if (focus instanceof HTMLElement && focus !== document.activeElement && group.contains(focus)) focus.focus({ preventScroll: true });
+        }
+        await new Promise((go) => setTimeout(go, 0));
+        if (mine !== filling) return;
+    }
+    queueSpy();
 }
 
 // ---------------------------------------------------------------------------
@@ -511,12 +526,14 @@ if ("rest" in grid.dataset) {
     requestAnimationFrame(() =>
         setTimeout(() => {
             void rest.then((html) => {
+                const first = [...grid.children];
+                let more: Element[] = [];
                 if (html) {
                     const box = document.createElement("div");
                     serverHtml(box, html); // html/template output from our server (agg-rest)
                     noteBadges(box);
-                    grid.append(...box.childNodes);
-                    items = [...grid.querySelectorAll<HTMLAnchorElement>("a.agg-item")];
+                    more = [...box.children];
+                    items = [...items, ...box.querySelectorAll<HTMLAnchorElement>("a.agg-item")];
                     keys = null; // A–Z keys again, for the whole cloud
                 }
                 let saved: string | null = null;
@@ -526,7 +543,8 @@ if ("rest" in grid.dataset) {
                     // as above
                 }
                 if (!orderBar.hidden && (saved === "az" || saved === "shuffle")) setOrder(saved);
-                else groupLines();
+                else if (inGroups()) void fillInGroups([...first, ...more], first.length);
+                else grid.append(...more);
                 grid.classList.remove("agg-pending");
             });
         }, 0),
