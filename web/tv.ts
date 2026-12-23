@@ -614,8 +614,10 @@ addEventListener("keydown", (e) => {
     if (across && t.matches("input[type=range], [role=tab], [role=slider]")) return; // theirs
     if (inReader() && !focused() && !find(READER_PANEL) && !modalOpen()) return; // the page turns
     if (inReader() && focused() && !find(READER_PANEL) && !modalOpen() && offTheBars(t, dir)) return e.preventDefault();
-    // Nothing that way: the page scrolls, as it always did.
-    if (move(dir) || t.matches("select, input")) e.preventDefault();
+    // Kept even with nothing that way: a key left to it, Android's WebView
+    // moves the focus with, to a control of its own choosing. (From the first
+    // book of a row, ← went to one further on, and round again while held.)
+    if (move(dir) || focused()) e.preventDefault();
 });
 
 // The remote has no pointer to take the focus back out of a chapter's frame.
