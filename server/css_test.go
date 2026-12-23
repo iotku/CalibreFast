@@ -117,6 +117,23 @@ func TestReducedMotionCovered(t *testing.T) {
 	}
 }
 
+// :has() rules that make a browser check every book on the page again
+// (docs/FIRETV.md, "Speed"): on any move of the focus or pointer, when it
+// looks for a :focus or :hover, and on any card drawn, when it's on the page
+// itself and styles something inside it.
+func TestNoPageWideHas(t *testing.T) {
+	atRoot(t)
+	state := regexp.MustCompile(`:has\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*?:(?:focus|hover|active)`)
+	page := regexp.MustCompile(`(?m)(?:^|[\s,])(?:html|body|:root):has\((?:[^()]|\([^()]*\))*\)[ >+~]+[^\s{,]`)
+	for f, src := range cssFiles(t) {
+		for _, bad := range []*regexp.Regexp{state, page} {
+			for _, m := range bad.FindAllStringIndex(src, -1) {
+				t.Errorf("%s:%d: slow on every page of books (use :focus-within, a sibling, or a class): %s", f, strings.Count(src[:m[0]], "\n")+1, strings.TrimSpace(src[m[0]:m[1]]))
+			}
+		}
+	}
+}
+
 // The files that define the scales; the tests below check every other one.
 var scaleFiles = map[string]bool{"web/css/scales.css": true, "web/css/tokens.css": true}
 

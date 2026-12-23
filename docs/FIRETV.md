@@ -105,6 +105,26 @@ A browser engine as new as Chrome 114. On a Fire TV with ADB debugging on, `adb 
 
 A TV's web view has no voices of its own, so reading aloud there needs an AI voice on the server ([TTS.md](TTS.md)). It's used, and shown in the voice menu, without having to be chosen.
 
+## Speed
+
+A TV's processor is many times slower than a phone's, and what costs a computer nothing drops frames there. Measured 2026-12-22 on a Fire TV (Android 11, web view 150), from a press to the new selection, and frames a second of the page's scripts:
+
+| | Before | After |
+|---|---:|---:|
+| Home, down | 36 ms | 37 ms |
+| Home, along a row | 80 ms, 55 frames | 33 ms, 60 |
+| All books, down | 174 ms, 39 frames | 36 ms, 57 |
+| All books, ↓ held | 1,145 ms, 7 frames | 27 ms, 51 |
+
+What to keep to:
+
+- **No `:focus`, `:hover` or `:active` inside `:has()`**, and no `body:has(…) .something-inside`. The browser then checks every book on the page at each press, or for each card drawn. `TestNoPageWideHas` fails on both.
+- **Don't change a variable or a class on a large element while scrolling:** all that's in it is styled again at each frame.
+- **Read positions before changing the page, not in between** (`holding`, `web/app-htmx.ts`).
+- **The page slides, and isn't scrolled frame by frame** (`web/tv-glide.ts`): it's at its new place at once, and what's in it slides there apart from the page's scripts, so drawing books doesn't hold it up. Don't use `behavior: "smooth"`: aimed anew on the way, it steps back. What has something fixed or sticky inside the page's content (the Authors page) jumps instead, as does everything with reduced motion set.
+- **A held arrow waits** while the selection is off the screen.
+- **Look at the screen, not only at the page:** its scripts saw none of those steps back. `adb shell screenrecord` shows them, and `adb shell dumpsys gfxinfo <app> framestats` the frames missed.
+
 ## How it works
 
 `appHead` (`server/sw.go`) puts a small script in every page's head: with the app's user agent (`CalibreFastTV/`) or `cf-tv` set, it marks `<html data-tv>` before the first paint and loads `web/tv.ts`. No other device fetches it. The styles are in `web/css/components/tv.css`, and at the end of `web/reader.css`.

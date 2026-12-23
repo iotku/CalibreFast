@@ -41,9 +41,11 @@ import { sortRedirecting, syncSearchSort } from "./grid-sort.js"; // the sort se
 import { onFilterApply, type FilterApply } from "./filter-rail.js"; // All books' filter rail (browse.go)
 import { listMode, listRow, resetListSelection, setupList, type ListBook } from "./book-list.js"; // the list view, on every page of books
 import "./grid-keys.js"; // the arrow keys between cards
+import { onTV } from "./shell.js";
 
 const RENDER_AHEAD = 1; // screens of rows in the DOM past the viewport, in the scroll direction
-const RENDER_BEHIND = 0.5; // ...and the other way
+const TV = onTV();
+const RENDER_BEHIND = TV ? 1 : 0.5; // ...and the other way (a TV still shows what it's sliding away from)
 const FETCH_AHEAD = 2; // screens of book data fetched ahead, at least
 const FETCH_LEAD = 2; // ...and at speed, how many fetch-times of scrolling ahead
 const MAX_PAGE_FETCHES = 2; // concurrent page-JSON requests
@@ -130,11 +132,13 @@ let lastY = 0; // scrollY the scroll handler last saw
 let lastWidth = 0;
 let keyScrolling = false;
 let lastProgress = "";
+const progressEl = el("div", { className: "grid-progress" });
 let historyTimer: ReturnType<typeof setTimeout> | undefined;
 let historyPending = false; // the anchor moved since the URL was written
 
 /** The system alerts and top bar (the bar's bottom), the page's name held under it (.page-head), and the list's heads held under that. */
 const headerHeight = (): number =>
+    held?.header ??
     (document.querySelector<HTMLElement>(".top-bar")?.getBoundingClientRect().bottom ?? 0) +
     (document.querySelector<HTMLElement>(".page-head")?.offsetHeight ?? 0) +
     (listView ? (document.querySelector<HTMLElement>(".book-list-head")?.offsetHeight ?? 0) : 0);
@@ -147,7 +151,27 @@ const scrollByY = (top: number): void => window.scrollBy({ top, behavior: "insta
 const viewHeight = (): number => window.innerHeight - headerHeight();
 
 /** px of the grid above the screen (under the top bar or scrolled off): row r is at the top when this is r * rowH. */
-const viewTop = (): number => headerHeight() - booksEl.getBoundingClientRect().top;
+const viewTop = (): number => held?.top ?? headerHeight() - booksEl.getBoundingClientRect().top + slid();
+
+/** On a TV the grid slides to where the page already is (tv-glide.ts): px it's still from its place. */
+const slid = (): number => (TV ? parseFloat(getComputedStyle(booksEl).translate.split(" ")[1] ?? "") || 0 : 0);
+
+/**
+ * Where the grid is, read once for everything fn does. Drawing rows moves
+ * nothing (setWindow), so this stays true while it does, and asking again
+ * after each change would lay the page out again each time (a third of what
+ * a new row costs on a TV).
+ */
+let held: { header: number; top: number } | null = null;
+function holding(fn: () => void): void {
+    if (held) return fn();
+    held = { header: headerHeight(), top: viewTop() };
+    try {
+        fn();
+    } finally {
+        held = null;
+    }
+}
 
 /** Rows on screen, counting partly visible ones. */
 const screenRows = (): number => Math.ceil(viewHeight() / rowH) + 1;
@@ -173,7 +197,8 @@ function updateProgress(): void {
     const value = f.toFixed(4);
     if (value === lastProgress) return;
     lastProgress = value;
-    pageHeadEl.style.setProperty("--grid-progress", value);
+    if (!progressEl.isConnected) pageHeadEl.append(progressEl);
+    progressEl.style.transform = `scaleX(${value})`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -626,7 +651,10 @@ function fillPage(page: number): void {
  * the covers, and update the page shown.
  */
 function sync(): void {
-    if (!rows) return;
+    if (rows) holding(syncHeld);
+}
+
+function syncHeld(): void {
     const top = clamp(Math.floor(viewTop() / rowH), 0, rows - 1);
     const [r0, r1] = windowRows(top);
     setWindow(r0 * cols, Math.min(total, r1 * cols));
@@ -894,13 +922,11 @@ function setupScrollTracking(): void {
         () => {
             if (scheduled) return;
             scheduled = true;
-            requestAnimationFrame(() => {
-                scheduled = false;
-
+            const moved = (): void => {
                 const now = performance.now();
                 const y = scrollPos();
                 const dy = y - lastY; // 0 after our own jumpTo
-                speed = (Math.abs(dy) / rowH / (now - lastT || 1)) * 1000;
+                speed = TV ? 0 : (Math.abs(dy) / rowH / (now - lastT || 1)) * 1000; // a TV's page is where it's going at once
                 lastY = y;
                 lastT = now;
                 if (dy) {
@@ -916,6 +942,12 @@ function setupScrollTracking(): void {
                     sync();
                 }, SETTLE_MS);
                 sync();
+            };
+            requestAnimationFrame(() => {
+                scheduled = false;
+                // On a TV the slide starts first: drawing books can take longer than a frame.
+                if (TV) setTimeout(() => holding(moved));
+                else holding(moved);
             });
         },
         { passive: true },
@@ -1005,13 +1037,17 @@ function pumpCovers(): void {
 
     const topEdge = headerHeight();
     const bottomEdge = window.innerHeight;
+    const firstRow = topEdge - viewTop(); // where row 0 is on the screen
     const down = scrollDir > 0;
     // Distance from the viewport in px (0 = on screen); covers behind the
-    // scroll direction cost double.
+    // scroll direction cost double. From its place in the grid: asking the
+    // browser would lay out a card that was only just added.
     const distance = (img: HTMLImageElement): number => {
-        const r = img.getBoundingClientRect();
-        if (r.top > bottomEdge) return (r.top - bottomEdge) * (down ? 1 : 2);
-        if (r.bottom < topEdge) return (topEdge - r.bottom) * (down ? 2 : 1);
+        const index = Number(img.closest<HTMLElement>("[data-index]")?.dataset["index"] ?? 0);
+        const top = firstRow + Math.floor(index / cols) * rowH;
+        const bottom = top + rowH - rowGap;
+        if (top > bottomEdge) return (top - bottomEdge) * (down ? 1 : 2);
+        if (bottom < topEdge) return (topEdge - bottom) * (down ? 2 : 1);
         return 0;
     };
 

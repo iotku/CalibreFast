@@ -18,6 +18,7 @@
 
 import { el, modalOpen } from "./dom.js";
 import { inShell, onShell, tellShell } from "./shell.js";
+import { glideBy, glideIntoView, gliding, readyToSlide, toGo } from "./tv-glide.js";
 import { beside, columnOf, nextLine, type Box, type Dir, type Stop } from "./tv-focus.js";
 
 type Button = "back" | "menu" | "play" | "rewind" | "forward";
@@ -130,6 +131,12 @@ function cloudRun(cloud: Element, top: number, bottom: number): HTMLElement[] {
     return run;
 }
 
+/** A held arrow has run ahead of the glide: the control with the focus isn't all on the screen yet. */
+function ahead(): boolean {
+    const r = gliding() ? focused()?.getBoundingClientRect() : undefined;
+    return !!r && (r.bottom > innerHeight || r.top < 0 || r.right > innerWidth || r.left < 0);
+}
+
 function focusOn(e: HTMLElement): void {
     e.focus({ preventScroll: true });
     // A cloud's lines are short and many, and scrolling a long page is slow
@@ -140,8 +147,11 @@ function focusOn(e: HTMLElement): void {
     }
     // Cards are centred by the focusin listener below, whoever focused them.
     // A bar itself never scrolls, but the menus that hang off it do.
+    // Menus, panels and the popup just step: their lines are short.
     if (e.closest(".tb-nav, .tb-menu-list")) e.scrollIntoView({ block: "nearest", inline: "nearest" });
-    else if (!e.matches(".book-link") && !e.closest(FIXED)) e.scrollIntoView({ block: scope() === document.body ? "center" : "nearest", inline: "nearest" });
+    else if (e.matches(".book-link") || e.closest(FIXED)) return;
+    else if (scope() === document.body) glideIntoView(e, { block: "center", inline: "nearest" });
+    else e.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
 /**
@@ -155,11 +165,15 @@ function readOn(from: HTMLElement, to: HTMLElement | undefined, dir: Dir): boole
     const main = popup?.querySelector<HTMLElement>(".book-page-main");
     const scroller = main && main.scrollHeight > main.clientHeight ? main : (popup?.querySelector<HTMLElement>(".modal-content") ?? document.documentElement);
     const step = scroller.clientHeight * 0.4;
-    const room = dir === "down" ? scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop : scroller.scrollTop;
+    // Mid-glide: as things will be at its end. The page itself is there already (tv-glide.ts).
+    const lag = toGo(scroller, "scrollTop");
+    const top = scroller.scrollTop + (scroller === document.documentElement ? 0 : lag);
+    const room = dir === "down" ? scroller.scrollHeight - scroller.clientHeight - top : top;
     if (room < 1) return false;
     const r = to?.getBoundingClientRect();
-    if (dir === "down" ? r && r.top < innerHeight + step : from.getBoundingClientRect().bottom > 0 && r && r.bottom > -step) return false;
-    scroller.scrollBy({ top: dir === "down" ? step : -step });
+    const f = from.getBoundingClientRect();
+    if (dir === "down" ? r && r.top - lag < innerHeight + step : f.bottom - lag > 0 && r && r.bottom - lag > -step) return false;
+    glideBy(scroller, dir === "down" ? step : -step);
     return true;
 }
 
@@ -170,7 +184,9 @@ let column: number | null = null;
 function placed({ item, box }: Found, within: HTMLElement): Stop<HTMLElement> {
     const path: HTMLElement[] = [];
     for (let e: HTMLElement | null = item; e && e !== within; e = e.parentElement) path.push(e);
-    return { item, box, path: path.reverse() };
+    // The page may still be sliding under the bars (tv-glide.ts): where it will be.
+    const off = within !== document.body || item.closest(`${FIXED}, ${RAIL}`) ? 0 : toGo(document.documentElement, "scrollTop");
+    return { item, box: { left: box.left, right: box.right, top: box.top - off, bottom: box.bottom - off }, path: path.reverse() };
 }
 
 /** Move the focus. False: there's nothing that way. */
@@ -184,7 +200,10 @@ function move(dir: Dir): boolean {
     const page: Stop<HTMLElement>[] = [];
     const bars: Stop<HTMLElement>[] = [];
     const rail: Stop<HTMLElement>[] = [];
-    for (const c of controls(within, across ? 0 : -Infinity, across ? innerHeight : Infinity, across ? undefined : here.box)) {
+    const now = from.getBoundingClientRect();
+    const top = across ? Math.min(0, now.top) : -Infinity;
+    const bottom = across ? Math.max(innerHeight, now.bottom) : Infinity;
+    for (const c of controls(within, top, bottom, across ? undefined : now)) {
         if (c.item === from) continue;
         (c.item.closest(FIXED) ? bars : c.item.closest(RAIL) ? rail : page).push(placed(c, within));
     }
@@ -193,7 +212,7 @@ function move(dir: Dir): boolean {
     if (across) {
         // In a bar, sideways stays in it.
         for (const group of inBar ? [bars] : inRail ? [rail, page] : [page, rail]) {
-            const to = beside(here, group.filter((s) => shown(s.item)), dir, (part) => (part as Element).getBoundingClientRect());
+            const to = beside(here, group.filter((s) => shown(s.item)), dir, (part) => placed({ item: part as HTMLElement, box: (part as Element).getBoundingClientRect() }, within).box);
             if (to) {
                 focusOn(to);
                 return true;
@@ -235,7 +254,7 @@ document.addEventListener("focusin", (e) => {
     if (!link) return;
     remember(link);
     if (starting) return;
-    link.scrollIntoView({ block: "center", inline: "nearest" });
+    glideIntoView(link, { block: "center", inline: "nearest" });
 });
 
 // ---- where the focus was ---------------------------------------------------
@@ -303,6 +322,7 @@ function start(): void {
         find(".r-top")?.append(el("p", { className: "tv-bars-hint" }, "Press ☰ to hide the bars"));
         return;
     }
+    setTimeout(readyToSlide, 500);
     const saved = savedPlace();
     const until = performance.now() + 2000;
     let mine: HTMLElement | null = null;
@@ -529,6 +549,7 @@ addEventListener(
         // ↑ and ↓ after each other keep the column they started in, whoever moves the focus.
         if (e.key !== "ArrowUp" && e.key !== "ArrowDown") column = null;
         else if (column === null && focused()) column = columnOf(focused()!.getBoundingClientRect());
+        if (e.repeat && ARROWS[e.key] && ahead()) return take(e);
         const button = BUTTONS[e.key];
         if (button) {
             take(e);
