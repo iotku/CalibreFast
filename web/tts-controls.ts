@@ -3,7 +3,7 @@
  * "reader-tts"): the top bar's speaker button opens a bar with previous and
  * next sentence, play/pause, speed, voice, volume and normalizing it. The reader supplies what is
  * read (reader-tts.ts for EPUB, reader-pdf-tts.ts for PDF); this runs the
- * narrator, keeps the screen on while it reads, puts the book on the lock
+ * narrator, keeps the screen on while it reads (keep-awake.ts), puts the book on the lock
  * screen (tts-media.ts), and saves speed and voice. Volume and normalizing
  * are reader settings (reader-settings.ts), bound to the bar's controls.
  *
@@ -14,6 +14,7 @@
  */
 
 import { byId, el, maybeId, modalOpen } from "./dom.js";
+import { readingAloud } from "./keep-awake.js";
 import { bindSettingControls, getSettings, onSettingsChange, setSettings } from "./reader-settings.js";
 import { onServerBack } from "./server-watch.js";
 import { browserSpeechAvailable, Narrator, type Chunk, type SpeakOptions, type SpeechEngine } from "./tts.js";
@@ -226,6 +227,7 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
         options,
         onChunk: async (c) => {
             pausedAtChapterEnd = false;
+            readingAloud(true); // the screen's lock again, if the browser took it
             if (await startsNextChapter(c)) {
                 clearSleep();
                 narrator.pause(); // Play goes on from here
@@ -258,7 +260,7 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
             playBtn.querySelector("use")?.setAttribute("href", playing ? "#i-pause" : "#i-play");
             if (playing) armSleepClock();
             else pauseSleepClock();
-            void wakeLock(playing);
+            readingAloud(playing);
             if (!bar.hidden) media.state(playing);
         },
         onError: (err) => {
@@ -276,24 +278,8 @@ export function setupReadAloudControls<C extends Chunk>(source: ReadAloudSource<
         },
     });
 
-    // ---- keeping the screen on while reading (else the phone sleeps and speech stops) ----
-
-    let lock: { release(): Promise<void> } | null = null;
-    async function wakeLock(on: boolean): Promise<void> {
-        const wl = (navigator as Navigator & { wakeLock?: { request(type: "screen"): Promise<{ release(): Promise<void> }> } }).wakeLock;
-        try {
-            if (on && !lock && wl) lock = await wl.request("screen");
-            else if (!on && lock) {
-                await lock.release();
-                lock = null;
-            }
-        } catch {
-            lock = null; // not allowed (battery saver, hidden page): read anyway
-        }
-    }
     document.addEventListener("visibilitychange", () => {
         if (document.visibilityState !== "visible" || bar.hidden) return;
-        if (narrator.playing) void wakeLock(true);
         source.onVisible(narrator);
     });
 
