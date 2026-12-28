@@ -13,6 +13,7 @@
 import { SYNC_PARAM } from "./guest-sync.js";
 import { byId, maybeId, modalOpen } from "./dom.js";
 import { announce } from "./announce.js";
+import { pageTurned, setupKeepAwake } from "./keep-awake.js";
 import { bindSettingControls, getSettings, onSettingsChange } from "./reader-settings.js";
 
 export interface Panel {
@@ -373,6 +374,7 @@ export function setupChrome(opts: ChromeOptions): Chrome {
 
     const settings = makePanel(sheetEl, maybeId("settings-btn"));
     bindSettingControls(sheetEl);
+    setupKeepAwake();
 
     document.addEventListener("keydown", (e) => {
         if (modalOpen()) return; // Escape there closes the dialog, nothing else
@@ -458,6 +460,7 @@ export function setupChrome(opts: ChromeOptions): Chrome {
             heardChapter = name;
         },
         setPosition(text, fraction) {
+            if (text !== positionText) pageTurned();
             positionText = text;
             if (mini.textContent !== text) {
                 mini.textContent = text;

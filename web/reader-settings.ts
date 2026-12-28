@@ -11,6 +11,8 @@ import { onTV } from "./shell.js";
 export interface ReaderSettings {
     /** "auto" follows the system's light/dark setting. */
     theme: "auto" | "light" | "sepia" | "dark" | "black";
+    /** The screen stays on while reading (keep-awake.ts). */
+    keepAwake: boolean;
 
     // ---- EPUB ----
     /** "publisher" leaves the book's own fonts alone. */
@@ -86,6 +88,7 @@ function defaults(): ReaderSettings {
     const size = onTV() ? 140 : 100;
     return {
         theme: "auto",
+        keepAwake: true,
         font: "publisher",
         fontSize: parseInt(old("reader-fontsize") || "", 10) || size,
         lineHeight: 0,

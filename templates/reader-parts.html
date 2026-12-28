@@ -243,6 +243,11 @@
     </div>
 {{ end }}
 {{ define "reader-settings-end" }}
+    {{/* Taken away where the browser can't (web/keep-awake.ts). */}}
+    <div id="keep-awake-group" class="r-group">
+        <h3>Screen</h3>
+        <label class="r-check" title="While reading aloud, and for 10 minutes after the last touch or page turn"><input type="checkbox" data-setting="keepAwake"> Keep screen on</label>
+    </div>
     <p class="r-sheet-foot"><span id="sync-status" role="status"></span></p>
 </section>
 {{ end }}
